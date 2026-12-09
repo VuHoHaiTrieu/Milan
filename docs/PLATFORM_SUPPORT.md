@@ -1,0 +1,14 @@
+# Hỗ trợ nền tảng
+Mọi mức dưới đây là mục tiêu/khả năng dự kiến, chưa xác minh bằng prototype.
+| OS | Storage/cleanup | Metrics | Phạm vi |
+|---|---|---|---|
+| Windows | User-selected local files; trash nếu hỗ trợ | CPU/RAM/disk | MVP; ưu tiên Windows 11, xác định version tối thiểu ở P0 |
+| Linux | Theo quyền user, trash theo desktop | Tùy distro | Sau Windows |
+| macOS | Sandbox/TCC và quyền user | Tùy API | Sau Windows; cần môi trường macOS |
+| Android | SAF/MediaStore và app-owned data | Hạn chế | Prototype riêng; không đọc cache app khác tùy ý |
+| iOS | App sandbox và file picker | Rất hạn chế | Không cam kết cleaner toàn hệ thống |
+Không root/jailbreak, không lạm dụng Accessibility/ADB, không bypass store policy. Mobile có thể dùng Tauri UI nhưng cần adapter native Kotlin/Swift hoặc app riêng nếu ADR chứng minh. Không hứa parity. Capability flags có reason; UI ẩn/vô hiệu hóa thao tác không hỗ trợ. Remote pairing cần threat model, authentication, revocation, encryption và consent từng thiết bị; không mở command server mặc định.
+
+
+## Browser
+GitHub Pages hỗ trợ đọc tài liệu trên thiết bị có browser; không đồng nghĩa hỗ trợ quét/dọn thiết bị. Installer và capability theo từng OS được công bố riêng.
