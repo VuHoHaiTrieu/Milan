@@ -13,6 +13,34 @@ npm ci
 npm run tauri dev
 ```
 
+### Android Foundation
+
+Android Foundation hiện được xây dựng trên branch `feat/android-foundation`. Toolchain local dùng JDK 21, Android SDK/NDK và Gradle cache trên `D:\MilanTools`; không cần Android Studio hoặc emulator cho bước build APK.
+
+```powershell
+$env:JAVA_HOME = 'D:\JDK 21'
+$env:ANDROID_HOME = 'D:\MilanTools\android\sdk'
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$env:NDK_HOME = 'D:\MilanTools\android\sdk\ndk\28.1.13356709'
+$env:GRADLE_USER_HOME = 'D:\MilanTools\gradle-home'
+$env:TEMP = 'D:\MilanTools\temp'
+$env:TMP = $env:TEMP
+
+npm run tauri android build -- --debug --apk --target aarch64
+```
+
+APK debug ARM64 được tạo tại `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`. APK này dùng debug signing để nghiệm thu nội bộ, chưa phải release artifact và chưa được cài tự động lên thiết bị.
+
+### Mobile-first Android test artifact
+
+Android là nền tảng ưu tiên hiện tại; Windows vẫn được duy trì. Bản APK ARM64 release thử nghiệm đã ký bằng debug keystore trên ổ D và có thể lấy trực tiếp tại:
+
+`D:\io\TroLyThietBi\Installers\Milan\Android\Milan-0.2.0-Android-arm64-test.apk`
+
+Artifact này có version `0.2.0`, min SDK `24`, target/compile SDK `37`, chỉ chứa ABI `arm64-v8a`, kích thước `7,719,168` bytes và SHA-256 `2003904D97631F50D857E60BE5DBBC75B2E6F4DB594DEF4033F7C2B9CFB705EC`. Bản này bao gồm Android Device/Battery Diagnostics native bridge. Đây là bản thử nghiệm, không phải production release; chưa publish và chưa được xác nhận runtime trên thiết bị thật.
+
+Quy trình nghiệm thu không cần Android SDK, ADB, USB debugging, Vite hoặc máy tính: chép APK sang điện thoại, mở file, cho phép cài từ nguồn này nếu Android hỏi, cài Milan rồi mở ứng dụng. Kiểm tra chi tiết và giới hạn được ghi trong `docs/PROJECT_STATUS.md`.
+
 ## Phase 1 device diagnostics — 0.2.0
 
 Phase 1 (`0.2.0`) reads operating-system, CPU, memory, storage and Windows DXGI GPU adapter information locally through a typed Tauri IPC command. GPU usage remains explicitly unavailable because the current DXGI description query does not provide a safe usage counter. The dashboard refreshes at a bounded five-second interval and never performs mutations, telemetry or remote requests.
@@ -59,7 +87,7 @@ Installer Windows chưa được phát hành công khai; bản build local và g
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 
-License Apache-2.0 đề xuất, chưa phê duyệt. Không có binary/release.
+License Apache-2.0 đề xuất, chưa phê duyệt. Không có binary/release công khai; APK thử nghiệm cục bộ không được publish.
 
 
 ## Bắt đầu nhanh

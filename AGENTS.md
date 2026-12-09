@@ -1,7 +1,7 @@
 # Milan — AGENTS.md
 
 ## 1. Mission and scope
-Build a free, local-first, privacy-preserving device management application. Windows first; Android, Linux, macOS and iOS later according to platform capabilities. Milan is the confirmed project name. Do not promise unsupported OS features. No mandatory account, cloud service, paid API, root or jailbreak. Vietnamese and English UI. Prefer accessible, responsive, consistent light/dark UI.
+Build a free, local-first, privacy-preserving device management application. Mobile-first and cross-platform: Android is the current priority, Windows remains supported, and iOS/Linux/macOS follow only when platform capabilities permit. Milan is the confirmed project name. Do not promise unsupported OS features. No mandatory account, cloud service, paid API, root or jailbreak. Vietnamese and English UI. Prefer accessible, responsive, consistent light/dark UI.
 
 ## 2. Architecture and stack
 Use Tauri 2, Rust stable, React, TypeScript strict, Vite, Tailwind CSS, Zustand where necessary, SQLite only when persistence is needed. Prefer modular monolith and typed IPC. Verify dependency compatibility, licenses and maintenance before installation; pin lockfiles. Proposed license Apache-2.0; ask owner before final licensing/publication. No unnecessary dependencies or microservices.
@@ -29,7 +29,7 @@ P2: read-only disk analyzer with directory selection, progress, cancel, largest 
 P3: read-only cleanup rules. Add policy engine, immutable preview, approval and audit trail. Test path escape, changed targets and unauthorized actions.
 P4: recoverable cleanup in fixtures/VM, restore and partial failure tests. Release only after manual safety review. No permanent delete.
 P5: duplicate reports and rule-based Vietnamese/English assistant using typed actions; tests for ambiguity, injection, invalid parameters and unauthorized mutations. Optional Ollama only after baseline works.
-P6: app management and Android feasibility. P7: local AI, automation, additional platforms and optional device pairing after owner approval. Android/iOS must respect sandbox and store policies. No claim of cross-platform parity.
+P6: app management and Android feasibility. The approved Android Foundation track may establish the Tauri Android project, shared typed contracts, platform adapters and mobile UI without claiming runtime parity before device validation. P7: local AI, automation, additional platforms and optional device pairing after owner approval. Android/iOS must respect sandbox and store policies. No claim of cross-platform parity.
 
 ## 6. Mandatory workflow for every Codex session
 1. Read this file and existing docs/PROJECT_STATUS.md, docs/DEVELOPMENT_PLAN.md, docs/SYSTEM_ARCHITECTURE.md, SECURITY.md and docs/ARCHITECTURE_DECISIONS.md. Inspect git status and relevant source; never assume previous chat context.

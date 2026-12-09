@@ -15,3 +15,6 @@ Mỗi ADR mới: ID, date, status, context, alternatives, decision, consequences
 ## Bổ sung v0.2
 - ADR-008 (confirmed requirement): tên Milan, website công khai GitHub Pages.
 - ADR-009 (proposed implementation): website/ HTML/CSS/JS tĩnh, Pages Actions, Releases cho binary; tách native boundary. Không cần hosting riêng; cần chủ dự án duyệt trước triển khai/publish.
+
+- ADR-010 (confirmed Android Foundation boundary, 2026-12-09): giữ React/TypeScript, typed IPC và shared metric DTO; đưa platform-specific diagnostics vào adapter theo target. Windows DXGI dependency chỉ khai báo trong `target.'cfg(windows)'.dependencies`; Android không phụ thuộc DXGI và dùng capability/API phù hợp với sandbox. Android storage ngoài app-owned chỉ được mở rộng qua Storage Access Framework trong task riêng, không mặc định có quyền quét toàn hệ thống.
+- ADR-011 (confirmed mobile-first product direction, 2026-12-09): Android là nền tảng ưu tiên; Windows tiếp tục được bảo toàn; iOS/Linux/macOS chỉ triển khai theo capability và gate riêng. Android Foundation dùng cùng typed IPC/domain boundary nhưng giữ adapter và permission theo sandbox từng nền tảng. APK debug/release thử nghiệm không được coi là runtime đạt trước khi kiểm thử trên thiết bị thật hoặc emulator được phê duyệt.

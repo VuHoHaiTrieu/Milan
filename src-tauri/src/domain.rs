@@ -33,6 +33,7 @@ pub enum MetricStatus {
     Unavailable,
     #[allow(dead_code)]
     Unsupported,
+    #[allow(dead_code)]
     Error,
 }
 
@@ -89,6 +90,28 @@ pub struct StorageVolume {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DeviceInfo {
+    pub manufacturer: Metric<String>,
+    pub brand: Metric<String>,
+    pub model: Metric<String>,
+    pub android_version: Metric<String>,
+    pub android_api_level: Metric<u32>,
+    pub supported_abis: Metric<Vec<String>>,
+    pub cpu_architecture: Metric<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatteryInfo {
+    pub level_percent: Metric<f32>,
+    pub charging_status: Metric<String>,
+    pub charging_source: Metric<String>,
+    pub temperature_celsius: Metric<f32>,
+    pub voltage_millivolts: Metric<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DeviceSnapshot {
     pub schema_version: u16,
     pub collected_at_ms: u128,
@@ -97,4 +120,6 @@ pub struct DeviceSnapshot {
     pub memory: MemoryInfo,
     pub gpu: GpuInfo,
     pub storage: Vec<StorageVolume>,
+    pub device: DeviceInfo,
+    pub battery: BatteryInfo,
 }

@@ -38,6 +38,22 @@ export interface DeviceSnapshot {
     totalBytes: Metric<number>;
     availableBytes: Metric<number>;
   }>;
+  device: {
+    manufacturer: Metric<string>;
+    brand: Metric<string>;
+    model: Metric<string>;
+    androidVersion: Metric<string>;
+    androidApiLevel: Metric<number>;
+    supportedAbis: Metric<string[]>;
+    cpuArchitecture: Metric<string>;
+  };
+  battery: {
+    levelPercent: Metric<number>;
+    chargingStatus: Metric<string>;
+    chargingSource: Metric<string>;
+    temperatureCelsius: Metric<number>;
+    voltageMillivolts: Metric<number>;
+  };
 }
 
 export function getSystemSnapshot(): Promise<DeviceSnapshot> {

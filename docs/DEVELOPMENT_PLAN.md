@@ -16,3 +16,6 @@ Kiểm tra git/node/npm/rust/cargo/MSVC/WebView2; báo thiếu, không tự cài
 
 ## Luồng website độc lập
 W0: sau duyệt, xây website tĩnh local và kiểm thử R09. W1: duyệt public/license, kiểm tra secrets, cấu hình Pages, deploy và kiểm tra URL. Không cần đợi P4 để công bố tài liệu trung thực; không công bố binary chưa qua gate. Xem WEBSITE_AND_GITHUB_PAGES.md.
+
+## Android Foundation track
+Android Foundation là track được chủ dự án phê duyệt để chuyển Milan sang định hướng mobile-first, không phải Phase 2 và không thay thế các phase sản phẩm hiện hành. A0–A6 bao gồm toolchain trên ổ D, Tauri Android project, shared typed IPC/platform boundary, read-only diagnostics trong capability Android, mobile UI adaptation, APK build và regression/security review. Gate cuối chỉ đạt khi artifact được xác minh và runtime Android được nghiệm thu trên thiết bị thật hoặc emulator; compile/build không thay thế runtime acceptance. Không triển khai cleaner, mutation, remote management, AI hoặc iOS trong track này.

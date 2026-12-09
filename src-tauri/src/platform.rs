@@ -6,7 +6,7 @@ use std::{
 use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, RefreshKind, System};
 
 use crate::domain::{
-    CpuInfo, DeviceSnapshot, GpuAdapter, GpuInfo, MemoryInfo, Metric, MetricStatus,
+    BatteryInfo, CpuInfo, DeviceInfo, DeviceSnapshot, GpuInfo, MemoryInfo, Metric, MetricStatus,
     OperatingSystemInfo, StorageVolume,
 };
 
@@ -23,7 +23,14 @@ impl fmt::Display for PlatformError {
     }
 }
 
+#[cfg(all(test, windows))]
 pub fn collect_system_snapshot() -> Result<DeviceSnapshot, PlatformError> {
+    collect_system_snapshot_with_app(None)
+}
+
+pub fn collect_system_snapshot_with_app(
+    app: Option<&tauri::AppHandle>,
+) -> Result<DeviceSnapshot, PlatformError> {
     let mut system = System::new_with_specifics(
         RefreshKind::nothing()
             .with_cpu(CpuRefreshKind::everything())
@@ -85,11 +92,262 @@ pub fn collect_system_snapshot() -> Result<DeviceSnapshot, PlatformError> {
         memory,
         gpu: collect_gpu_info(),
         storage,
+        device: collect_device_info(app),
+        battery: collect_battery_info(app),
+    })
+}
+
+#[cfg(target_os = "android")]
+fn collect_device_info(app: Option<&tauri::AppHandle>) -> DeviceInfo {
+    let result = app
+        .ok_or_else(|| "Android app context is unavailable".to_string())
+        .and_then(|app| run_android_bridge(app, read_android_device_info));
+    result.unwrap_or_else(|error| DeviceInfo {
+        manufacturer: Metric::unavailable(error.clone()),
+        brand: Metric::unavailable(error.clone()),
+        model: Metric::unavailable(error.clone()),
+        android_version: Metric::unavailable(error.clone()),
+        android_api_level: Metric::unavailable(error.clone()),
+        supported_abis: Metric::unavailable(error.clone()),
+        cpu_architecture: Metric::unavailable(error),
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn collect_device_info(_app: Option<&tauri::AppHandle>) -> DeviceInfo {
+    let reason = "Android device information is unsupported on this platform";
+    DeviceInfo {
+        manufacturer: Metric::unavailable(reason),
+        brand: Metric::unavailable(reason),
+        model: Metric::unavailable(reason),
+        android_version: Metric::unavailable(reason),
+        android_api_level: Metric::unavailable(reason),
+        supported_abis: Metric::unavailable(reason),
+        cpu_architecture: Metric::unavailable(reason),
+    }
+}
+
+#[cfg(target_os = "android")]
+fn collect_battery_info(app: Option<&tauri::AppHandle>) -> BatteryInfo {
+    let result = app
+        .ok_or_else(|| "Android app context is unavailable".to_string())
+        .and_then(|app| run_android_bridge(app, read_android_battery_info));
+    result.unwrap_or_else(|error| BatteryInfo {
+        level_percent: Metric::unavailable(error.clone()),
+        charging_status: Metric::unavailable(error.clone()),
+        charging_source: Metric::unavailable(error.clone()),
+        temperature_celsius: Metric::unavailable(error.clone()),
+        voltage_millivolts: Metric::unavailable(error),
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn collect_battery_info(_app: Option<&tauri::AppHandle>) -> BatteryInfo {
+    let reason = "Android battery information is unsupported on this platform";
+    BatteryInfo {
+        level_percent: Metric::unavailable(reason),
+        charging_status: Metric::unavailable(reason),
+        charging_source: Metric::unavailable(reason),
+        temperature_celsius: Metric::unavailable(reason),
+        voltage_millivolts: Metric::unavailable(reason),
+    }
+}
+
+#[cfg(target_os = "android")]
+fn run_android_bridge<T>(
+    app: &tauri::AppHandle,
+    reader: fn(&mut jni::JNIEnv<'_>, jni::objects::JObject<'_>) -> Result<T, String>,
+) -> Result<T, String>
+where
+    T: Send + 'static,
+{
+    use std::sync::mpsc::channel;
+
+    let (sender, receiver) = channel();
+    app.run_on_main_thread(move || {
+        let result = (|| {
+            let context = ndk_context::android_context();
+            let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) }
+                .map_err(|error| error.to_string())?;
+            let mut env = vm
+                .attach_current_thread()
+                .map_err(|error| error.to_string())?;
+            let activity = unsafe { jni::objects::JObject::from_raw(context.context().cast()) };
+            reader(&mut env, activity)
+        })();
+        let _ = sender.send(result);
+    })
+    .map_err(|error| error.to_string())?;
+    receiver.recv().map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "android")]
+fn read_android_device_info(
+    env: &mut jni::JNIEnv<'_>,
+    _activity: jni::objects::JObject<'_>,
+) -> Result<DeviceInfo, String> {
+    use jni::JNIEnv;
+
+    fn static_string(env: &mut JNIEnv<'_>, class: &str, field: &str) -> Result<String, String> {
+        let value = env
+            .get_static_field(class, field, "Ljava/lang/String;")
+            .map_err(|error| error.to_string())?
+            .l()
+            .map_err(|error| error.to_string())?;
+        if value.is_null() {
+            return Err(format!("Android field {class}.{field} is unavailable"));
+        }
+        env.get_string(&jni::objects::JString::from(value))
+            .map(|value| value.to_string_lossy().into_owned())
+            .map_err(|error| error.to_string())
+    }
+
+    let api_level = env
+        .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")
+        .map_err(|error| error.to_string())?
+        .i()
+        .map_err(|error| error.to_string())? as u32;
+    let abis = env
+        .get_static_field("android/os/Build", "SUPPORTED_ABIS", "[Ljava/lang/String;")
+        .map_err(|error| error.to_string())?
+        .l()
+        .map_err(|error| error.to_string())?;
+    let abi_array = jni::objects::JObjectArray::from(abis);
+    let mut supported_abis = Vec::new();
+    for index in 0..env
+        .get_array_length(&abi_array)
+        .map_err(|error| error.to_string())?
+    {
+        let value = env
+            .get_object_array_element(&abi_array, index)
+            .map_err(|error| error.to_string())?;
+        supported_abis.push(
+            env.get_string(&jni::objects::JString::from(value))
+                .map_err(|error| error.to_string())?
+                .to_string_lossy()
+                .into_owned(),
+        );
+    }
+    let architecture = std::env::consts::ARCH.to_string();
+    Ok(DeviceInfo {
+        manufacturer: Metric::available(static_string(env, "android/os/Build", "MANUFACTURER")?),
+        brand: Metric::available(static_string(env, "android/os/Build", "BRAND")?),
+        model: Metric::available(static_string(env, "android/os/Build", "MODEL")?),
+        android_version: Metric::available(static_string(
+            env,
+            "android/os/Build$VERSION",
+            "RELEASE",
+        )?),
+        android_api_level: Metric::available(api_level),
+        supported_abis: if supported_abis.is_empty() {
+            Metric::unavailable("Android did not report a supported ABI")
+        } else {
+            Metric::available(supported_abis)
+        },
+        cpu_architecture: Metric::available(architecture),
+    })
+}
+
+#[cfg(target_os = "android")]
+fn read_android_battery_info(
+    env: &mut jni::JNIEnv<'_>,
+    activity: jni::objects::JObject<'_>,
+) -> Result<BatteryInfo, String> {
+    use jni::{
+        JNIEnv,
+        objects::{JObject, JValue},
+    };
+
+    fn extra_int(
+        env: &mut JNIEnv<'_>,
+        intent: &JObject<'_>,
+        key: &str,
+        default: i32,
+    ) -> Result<i32, String> {
+        let key = env.new_string(key).map_err(|error| error.to_string())?;
+        env.call_method(
+            intent,
+            "getIntExtra",
+            "(Ljava/lang/String;I)I",
+            &[JValue::Object(&JObject::from(key)), JValue::Int(default)],
+        )
+        .map_err(|error| error.to_string())?
+        .i()
+        .map_err(|error| error.to_string())
+    }
+
+    let action = env
+        .new_string("android.intent.action.BATTERY_CHANGED")
+        .map_err(|error| error.to_string())?;
+    let filter = env
+        .new_object(
+            "android/content/IntentFilter",
+            "(Ljava/lang/String;)V",
+            &[JValue::Object(&JObject::from(action))],
+        )
+        .map_err(|error| error.to_string())?;
+    let null_receiver = JObject::null();
+    let intent = env
+        .call_method(
+            &activity,
+            "registerReceiver",
+            "(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;",
+            &[JValue::Object(&null_receiver), JValue::Object(&filter)],
+        )
+        .map_err(|error| error.to_string())?
+        .l()
+        .map_err(|error| error.to_string())?;
+    if intent.is_null() {
+        return Err("Android battery broadcast is unavailable".to_string());
+    }
+
+    let level = extra_int(env, &intent, "level", -1)?;
+    let scale = extra_int(env, &intent, "scale", -1)?;
+    let status = extra_int(env, &intent, "status", -1)?;
+    let plugged = extra_int(env, &intent, "plugged", -1)?;
+    let temperature = extra_int(env, &intent, "temperature", -1)?;
+    let voltage = extra_int(env, &intent, "voltage", -1)?;
+    let level_percent = if level >= 0 && scale > 0 {
+        Metric::available((level as f32 / scale as f32) * 100.0)
+    } else {
+        Metric::unavailable("Android did not report a valid battery level")
+    };
+    let charging_status = match status {
+        2 => Metric::available("charging".to_string()),
+        3 => Metric::available("not_charging".to_string()),
+        4 => Metric::available("discharging".to_string()),
+        5 => Metric::available("full".to_string()),
+        1 => Metric::available("unknown".to_string()),
+        _ => Metric::unavailable("Android did not report battery status"),
+    };
+    let charging_source = match plugged {
+        1 => Metric::available("ac".to_string()),
+        2 => Metric::available("usb".to_string()),
+        4 => Metric::available("wireless".to_string()),
+        8 => Metric::available("dock".to_string()),
+        0 => Metric::available("none".to_string()),
+        _ => Metric::unavailable("Android did not report charging source"),
+    };
+    Ok(BatteryInfo {
+        level_percent,
+        charging_status,
+        charging_source,
+        temperature_celsius: if temperature >= 0 {
+            Metric::available(temperature as f32 / 10.0)
+        } else {
+            Metric::unavailable("Android did not report battery temperature")
+        },
+        voltage_millivolts: if voltage >= 0 {
+            Metric::available(voltage as u32)
+        } else {
+            Metric::unavailable("Android did not report battery voltage")
+        },
     })
 }
 
 #[cfg(windows)]
 fn collect_gpu_info() -> GpuInfo {
+    use crate::domain::GpuAdapter;
     use windows::Win32::Graphics::Dxgi::{
         CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_ERROR_NOT_FOUND, IDXGIFactory1,
     };
@@ -178,7 +436,7 @@ fn metric_string(value: Option<String>) -> Metric<String> {
         .unwrap_or_else(|| Metric::unavailable("value is unavailable"))
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::collect_system_snapshot;
 

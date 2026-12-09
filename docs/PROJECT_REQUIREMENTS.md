@@ -21,3 +21,6 @@ Không chặn UI khi quét; giới hạn worker, bộ nhớ và hàng đợi; h�
 
 ## R09 — Website công khai
 Giới thiệu Milan, hướng dẫn, trạng thái nền tảng, privacy, link source/releases thật; responsive, không thu thập dữ liệu mặc định. Không giả lập chức năng native trên website. Gate W0/W1 độc lập MVP.
+
+## Định hướng nền tảng — Mobile-first
+Android là nền tảng ưu tiên hiện tại của sản phẩm; Windows tiếp tục được duy trì với phạm vi và dữ liệu phù hợp năng lực hệ điều hành. Android Foundation là track nền tảng riêng, không thay đổi các gate P0/P1/P2 và không được coi là runtime đạt cho đến khi có kiểm thử trên thiết bị thật hoặc emulator được phê duyệt. Ứng dụng Android phải local-first, không telemetry, không cloud bắt buộc, không root và không thêm quyền nhạy cảm nếu không có yêu cầu được phê duyệt.

@@ -1800,6 +1800,8 @@ dependencies = [
 name = "milan"
 version = "0.2.0"
 dependencies = [
+ "jni",
+ "ndk-context",
  "serde",
  "sysinfo",
  "tauri",
