@@ -478,6 +478,7 @@ Android Foundation is implementation/build complete but not marked `COMPLETED`. 
 
 - Extended the shared typed `DeviceSnapshot` contract with Android device information and battery diagnostics.
 - Added Android-only `jni`/`ndk-context` bridge to read framework-owned, read-only values from `Build`, `Build.VERSION` and the sticky `ACTION_BATTERY_CHANGED` broadcast.
+- New dependencies: `jni 0.21.1` (MIT/Apache-2.0) and `ndk-context 0.1.1` (MIT OR Apache-2.0), both used only for Android target compilation.
 - Device fields: manufacturer, brand, model, Android version, API level, supported ABI list and Rust CPU architecture.
 - Battery fields: level percentage, charging status, charging source, temperature and voltage.
 - Windows keeps the same native behavior and reports Android-only fields as `unavailable`; no fake values are generated.
