@@ -1,6 +1,6 @@
 [package]
 name = "milan"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local-first device management application"
 authors = ["Milan contributors"]
 edition = "2024"
@@ -19,6 +19,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+sysinfo = "0.37"
+windows = { version = "0.61", features = ["Win32_Graphics_Dxgi"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

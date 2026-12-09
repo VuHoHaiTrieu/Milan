@@ -13,6 +13,18 @@ npm ci
 npm run tauri dev
 ```
 
+## Phase 1 device diagnostics
+
+Phase 1 (`0.2.0`) reads operating-system, CPU, memory, storage and Windows DXGI GPU adapter information locally through a typed Tauri IPC command. GPU usage remains explicitly unavailable because the current DXGI description query does not provide a safe usage counter. The dashboard refreshes at a bounded five-second interval and never performs mutations, telemetry or remote requests.
+
+Storage uses binary IEC units (`KiB`, `MiB`, `GiB`, `TiB`). A drive is marked nearly full at 85% or more used capacity; the threshold is documented and covered by frontend tests. The warning includes text and an icon, not color alone.
+
+For a release build, use the Tauri production command below and do not run a Cargo release build afterward, because that can overwrite the Tauri production artifact:
+
+```powershell
+npm run tauri build -- --bundles nsis --ci --no-sign
+```
+
 Kiểm tra chất lượng và build:
 
 ```powershell

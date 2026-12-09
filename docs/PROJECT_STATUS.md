@@ -133,3 +133,145 @@ Phase 1 readiness plan only — no Phase 1 implementation started:
 6. P1-006 — Run performance/security review and update status/ADR only for approved architectural decisions. Acceptance: no new privilege, telemetry, broad capability or mutation; build and CI remain green.
 
 Phase 1 scope is limited to R01/R08 and the P1 gate in `docs/DEVELOPMENT_PLAN.md`: dashboard, settings/i18n basics, real CPU/RAM/storage metrics and unavailable handling. GPU is best-effort only. Disk analysis, cleanup, AI, mutation and remote pairing remain out of scope.
+
+## Phase 1 implementation — 2026-12-09
+
+Phase 0 remains COMPLETED by owner acceptance. GitHub Actions run `48312019154` was reported by the owner as Success (job `checks` PASS; 1/1 Vitest file and 1/1 test result). A fresh API recheck from this session was unavailable because the remote endpoint could not be reached; the owner-provided result is recorded, not independently re-labelled.
+
+### P1-001 to P1-006 status
+
+- P1-001: PASS — versioned-in-practice typed Rust/TypeScript DTO contract with explicit metric status, optional value, reason, units by field name, and Unix-millisecond collection timestamp.
+- P1-002: PASS — read-only `sysinfo` adapter reads OS name/version/architecture, CPU brand/core/thread/usage, memory bytes and mounted volumes. GPU is explicitly unavailable because no GPU adapter is included in this scope.
+- P1-003: PASS — frontend uses `@tauri-apps/api` `invoke` for the single typed command `get_system_snapshot`; no shell executor or direct native API access exists.
+- P1-004: PASS — dashboard displays returned values, loading/error/stale states, bounded five-second refresh, responsive layout, keyboard-focusable controls, VI/EN toggle and explicit unavailable/future-feature labels.
+- P1-005: PASS — frontend 2 files/3 tests; Rust adapter test passes with real OS data; clippy, fmt and cargo test pass. Native release smoke passed outside the restricted GUI sandbox.
+- P1-006: PASS — no telemetry, cloud, remote endpoint, Administrator requirement, mutation, or broad capability was added. `npm audit --audit-level=moderate` reports 0 vulnerabilities.
+
+### Verified checks
+
+- `npm install @tauri-apps/api@2.13.0 --save-exact`: PASS; aligned with Rust Tauri `2.13.0`.
+- `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: PASS; 2 Vitest files and 3 tests pass.
+- `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`: PASS; adapter unit test passes.
+- `npm audit --audit-level=moderate`: PASS; 0 vulnerabilities.
+- `npm run tauri build -- --no-bundle --ci`: PASS.
+- Latest release smoke outside restricted GUI sandbox: PASS; title `Milan`, valid window handle, `Responding=True`, graceful close. No Vite server was started.
+- `npm run tauri build -- --bundles nsis --ci --no-sign`: PASS; no installer installation performed.
+- `git diff --check`: PASS; only Git's normal LF/CRLF conversion warnings were emitted.
+
+### Current artifacts
+
+- Executable: `src-tauri/target/release/milan.exe`, 4,523,008 bytes, SHA-256 `939FC1671A625DFC54DF80234D65A70D1249D793DB7593CC65B13729EC3121E5`.
+- NSIS installer: `src-tauri/target/release/bundle/nsis/Milan_0.1.0_x64-setup.exe`, 1,486,470 bytes, SHA-256 `1EA049C2C1E6CDE5479360C146A0947C330D7C96F68CC0362630A907960BE7F9`.
+- Neither artifact is tracked by Git; no installer was installed over the existing application.
+
+### Changed files
+
+`package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/src/lib.rs`, `src-tauri/src/commands.rs`, `src-tauri/src/domain.rs`, `src-tauri/src/platform.rs`, `src/App.tsx`, `src/App.css`, `src/app/device.ts`, `src/app/format.ts`, `src/app/format.test.ts`, `src/app-shell.test.ts`, and this status document.
+
+### Limitations and next acceptance
+
+- GPU enumeration remains unavailable and is not replaced with fake data.
+- Manual visual acceptance of the new Phase 1 dashboard, including values and language toggle, remains the owner’s step.
+- No Phase 2+ functionality was implemented. No commit, push, tag, release, deployment or installer publication was performed.
+- The requested feature branch could not be created because the managed environment denied writing the `.git/refs` directory; work remains on `main` with no commit.
+
+## Phase 1 final refinement — 2026-12-09
+
+Owner authorized refinement after opening the Phase 1 production executable. The existing Phase 0/Phase 1 changes were preserved; no framework or architecture reset was performed.
+
+### GPU adapter
+
+- Added a Windows-only DXGI adapter using the official `CreateDXGIFactory1` / `IDXGIFactory1::EnumAdapters1` / `IDXGIAdapter1::GetDesc1` APIs.
+- Reports all enumerated adapters, adapter name, software-adapter flag and dedicated video memory when DXGI reports a non-zero value.
+- GPU usage remains `unavailable` with an explicit reason because this adapter query does not expose a reliable usage counter.
+- DXGI factory/enumeration/description failures are represented as `error`; no adapters are represented as `unavailable`; non-Windows builds are represented as `unsupported`.
+- No shell command, Administrator permission, telemetry or device identifier collection was added.
+
+### Dashboard and localization
+
+- CPU and RAM usage progress bars added with accessible `progressbar` semantics.
+- Each drive now shows used percentage, total, available capacity, binary IEC units and a progress bar.
+- The documented nearly-full threshold is 85% used; warning uses icon, text and contrast treatment, not color alone.
+- GPU adapter cards, group icons, responsive spacing and clearer typography added.
+- Vietnamese and English text is localized, including timestamps and unavailable/error states. Raw backend technical errors are not shown in the Vietnamese UI.
+- Future navigation items are explicitly marked `Chưa triển khai` / `Coming soon` and are non-interactive.
+
+### Version and dependencies
+
+- Application version synchronized to `0.2.0` in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`.
+- Added direct `windows 0.61.3` dependency with `Win32_Graphics_Dxgi` feature; license: MIT/Apache-2.0. It is used only for Windows DXGI read-only enumeration.
+- Existing `sysinfo 0.37.2` and `@tauri-apps/api 2.13.0` remain pinned through lockfiles; their published licenses are MIT/Apache-2.0.
+
+### Acceptance status
+
+- Source changes and tests are complete for this refinement. Final regression tests and the `0.2.0` production build are recorded below.
+- Owner visual acceptance of GPU values, drive progress/warnings, language toggle, resize/minimize behavior and keyboard navigation remains pending. Phase 1 is not self-closed.
+
+### Final verification — 2026-12-09
+
+- `npm run lint`: PASS.
+- `npm run typecheck`: PASS.
+- `npm test`: PASS; 2 files, 3 tests.
+- `npm run build`: PASS.
+- `npm audit --audit-level=moderate`: PASS; 0 vulnerabilities (verified with network access).
+- `cargo fmt --check`: PASS.
+- `cargo clippy --all-targets --all-features -- -D warnings`: PASS.
+- `cargo test -- --nocapture`: PASS; native DXGI test reported `Intel(R) Iris(R) Xe Graphics` and `Microsoft Basic Render Driver`.
+- Windows CIM/Storage cross-check: NOT RUN; `Get-CimInstance`/`Get-Volume` returned `Access denied` in the managed shell and no Administrator escalation was used.
+- `npm run tauri build -- --no-bundle --ci`: PASS.
+- Release smoke outside restricted GUI sandbox: PASS; title `Milan`, responsive, valid window handle, graceful close, no Vite server.
+- `npm run tauri build -- --bundles nsis --ci --no-sign`: PASS; installer was not installed.
+- `git diff --check`: PASS; only normal LF/CRLF conversion warnings.
+
+Final artifacts for `0.2.0`:
+
+- Executable: `src-tauri/target/release/milan.exe`, 4,529,152 bytes, SHA-256 `E4EF1B569C91A4AB5274902541DD0B794603F21E82AE5296698CE870C60B02C5`.
+- NSIS installer: `src-tauri/target/release/bundle/nsis/Milan_0.2.0_x64-setup.exe`, 1,487,652 bytes, SHA-256 `834F9F61CDCD4B2C99B15D0CCE2130C85715DE20B32B1472041CE736B9F399EB`.
+
+Phase 1 remains awaiting the owner's final manual acceptance; it is not marked completed by this session.
+
+## Phase 1 final acceptance review — 2026-12-09
+
+Owner-provided manual evidence: production `0.2.0` opened successfully; Dashboard showed CPU, RAM, Windows, storage, Intel Iris Xe Graphics, Microsoft Basic Render Driver classification, CPU/RAM/storage bars, near-full C: warning and preserved Milan branding. The owner accepted the overall Phase 1 UI direction. Installer acceptance remains pending.
+
+### Minor corrections verified
+
+- GPU label now explicitly says `Dedicated video memory` / `Bộ nhớ đồ họa chuyên dụng`; no total GPU-memory inference is performed.
+- GPU usage is explicitly shown as `Unavailable` with the DXGI limitation.
+- Near-full drive progress uses the same warning color as its text/icon; the 85% threshold remains documented and tested.
+- RAM values and percentage use the same binary-byte basis; displayed units are IEC.
+- Remaining user-visible strings are localized VI/EN; backend technical errors are not exposed raw in the UI.
+- Storage navigation remains functional; future items are explicitly non-interactive `Chưa triển khai` / `Coming soon`.
+
+### Final verification results
+
+- `npm ci`: PASS.
+- `npm run lint`: PASS.
+- `npm run typecheck`: PASS.
+- `npm test`: PASS; 2 files, 3 tests.
+- `npm run build`: PASS.
+- `npm audit --audit-level=moderate`: PASS; 0 vulnerabilities when endpoint is reachable.
+- `cargo fmt --check`: PASS.
+- `cargo clippy --all-targets --all-features -- -D warnings`: PASS.
+- `cargo test -- --nocapture`: PASS; DXGI test reported 2 adapters: Intel Iris Xe Graphics and Microsoft Basic Render Driver.
+- `git diff --check`: PASS; only normal LF/CRLF conversion warnings.
+- C:/D free-space command: NOT RUN successfully; `fsutil`, CIM and Storage cmdlets returned Access denied in the managed shell. No Administrator escalation and no cleanup were performed.
+- Runtime smoke: PASS outside restricted GUI sandbox; executable ran without Vite, title `Milan`, responsive, valid handle and graceful close. No `ERR_CONNECTION_REFUSED` or `0xC0000409` observed.
+- `npm run tauri build -- --no-bundle --ci`: PASS.
+- `npm run tauri build -- --bundles nsis --ci --no-sign`: PASS.
+- Installer install, upgrade, launch-after-upgrade and uninstall: NOT RUN by instruction; existing application was not modified.
+
+### Final `0.2.0` artifacts
+
+- Executable: `src-tauri/target/release/milan.exe`, 4,529,152 bytes, SHA-256 `2375EE7A0A500C2C92EEC618D8BE3A2C66FC3BFFFB4A27FC33F61A61A5055E30`.
+- NSIS installer: `src-tauri/target/release/bundle/nsis/Milan_0.2.0_x64-setup.exe`, 1,487,251 bytes, SHA-256 `38DEB31F014CCCCECDAEB2182D8F95BCDB673A80244726AA429441C95A3D8F19`.
+
+### Git readiness
+
+- Branch remains `main`; baseline commit is `7c290aaa5686560fe54d53ff34a70e9bf760c237`.
+- Working tree contains the Phase 1 changes and is not committed.
+- The feature branch could not be created because the managed environment denied writing `.git/refs/heads`; ACLs were not changed and Git metadata was preserved.
+- Expected commit excludes `node_modules`, `dist`, `src-tauri/target`, installers, executables, caches and user data; ignore checks and secret scan found no tracked forbidden artifacts or secret patterns.
+- Suggested commit message: `feat: complete Milan Phase 1 device diagnostics`
+
+Phase 1 is implementation-complete and ready for owner installer/manual acceptance, but is not marked `COMPLETED` by this session because installer upgrade/install/uninstall and final owner acceptance remain outstanding.

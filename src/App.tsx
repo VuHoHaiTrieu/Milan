@@ -1,32 +1,60 @@
+import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import "./App.css";
-import { APP_NAME } from "./app/metadata";
+import { getSystemSnapshot, type DeviceSnapshot, type Metric } from "./app/device";
+import { calculateUsagePercent, formatBytes, formatPercent, formatTimestamp, isNearlyFull } from "./app/format";
+import { APP_NAME, CURRENT_PHASE } from "./app/metadata";
+
+type Language = "vi" | "en";
+const copy = {
+  vi: { overview: "Tổng quan", storage: "Lưu trữ", resources: "Tài nguyên", history: "Lịch sử", settings: "Cài đặt", notImplemented: "Chưa triển khai", title: "Chẩn đoán thiết bị", subtitle: "Thông tin được đọc cục bộ từ máy tính này.", refresh: "Làm mới", loading: "Đang đọc thông tin thiết bị…", error: "Không thể đọc thông tin thiết bị", stale: "Dữ liệu cũ", live: "Dữ liệu hiện tại", os: "Hệ điều hành", cpu: "Bộ xử lý", memory: "Bộ nhớ", gpu: "Đồ họa", disks: "Ổ đĩa", unavailable: "Không khả dụng", cores: "nhân", threads: "luồng", used: "Đã dùng", available: "Còn trống", total: "Tổng", free: "trống", nearlyFull: "Ổ đĩa gần đầy", local: "Dữ liệu chỉ được xử lý cục bộ trên thiết bị.", dedicatedVideoMemory: "Bộ nhớ đồ họa chuyên dụng", gpuUsage: "Mức sử dụng GPU", software: "Bộ điều hợp phần mềm", noGpu: "Không phát hiện bộ điều hợp DXGI.", gpuReadError: "Không thể đọc thông tin GPU từ DXGI.", metricError: "Không thể đọc chỉ số này." },
+  en: { overview: "Overview", storage: "Storage", resources: "Resources", history: "History", settings: "Settings", notImplemented: "Coming soon", title: "Device diagnostics", subtitle: "Information is read locally from this computer.", refresh: "Refresh", loading: "Reading device information…", error: "Unable to read device information", stale: "Stale data", live: "Current data", os: "Operating system", cpu: "Processor", memory: "Memory", gpu: "Graphics", disks: "Drives", unavailable: "Unavailable", cores: "cores", threads: "threads", used: "Used", available: "Available", total: "Total", free: "free", nearlyFull: "Drive nearly full", local: "Data is processed locally on this device.", dedicatedVideoMemory: "Dedicated video memory", gpuUsage: "GPU usage", software: "Software adapter", noGpu: "No DXGI adapter was reported.", gpuReadError: "GPU information could not be read from DXGI.", metricError: "This metric could not be read." },
+} as const;
 
 function App() {
-  return (
-    <main className="app-shell">
-      <aside className="sidebar" aria-label="Điều hướng chính">
-        <div className="brand"><span className="brand-mark" aria-hidden="true">M</span><div><strong>{APP_NAME}</strong><span>Local-first device care</span></div></div>
-        <nav>
-          <a className="nav-item active" href="#overview" aria-current="page">Tổng quan</a>
-          <a className="nav-item" href="#storage">Lưu trữ</a>
-          <a className="nav-item" href="#resources">Tài nguyên</a>
-          <a className="nav-item" href="#history">Lịch sử</a>
-          <a className="nav-item" href="#settings">Cài đặt</a>
-        </nav>
-        <p className="privacy-note">Dữ liệu được xử lý cục bộ trên thiết bị.</p>
-      </aside>
-      <section className="content" id="overview" aria-labelledby="page-title">
-        <header className="page-header"><div><p className="eyebrow">PHASE 0 · APP SHELL</p><h1 id="page-title">Chào mừng đến với {APP_NAME}</h1><p className="subtitle">Một nền tảng quản lý thiết bị minh bạch, riêng tư và local-first.</p></div><span className="status-badge"><span aria-hidden="true" /> Khung ứng dụng sẵn sàng</span></header>
-        <section className="hero-card" aria-labelledby="ready-title"><div><span className="card-kicker">Sẵn sàng để phát triển</span><h2 id="ready-title">Milan đang ở nền tảng an toàn ban đầu</h2><p>App shell đã được thiết lập. Các tính năng đọc thông tin thiết bị sẽ được bổ sung ở Phase 1.</p></div><div className="shield" aria-hidden="true">✓</div></section>
-        <section className="feature-grid" aria-label="Trạng thái tính năng">
-          <article className="feature-card"><span className="feature-icon" aria-hidden="true">◌</span><h2>Chẩn đoán thiết bị</h2><p>Đang chờ Phase 1</p></article>
-          <article className="feature-card"><span className="feature-icon" aria-hidden="true">▦</span><h2>Phân tích lưu trữ</h2><p>Đang chờ Phase 2</p></article>
-          <article className="feature-card"><span className="feature-icon" aria-hidden="true">⌁</span><h2>Dọn dẹp an toàn</h2><p>Đang chờ Phase 3–4</p></article>
+  const [language, setLanguage] = useState<Language>("vi");
+  const [snapshot, setSnapshot] = useState<DeviceSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const t = copy[language];
+  const refresh = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setSnapshot(await getSystemSnapshot()); } catch { setError(t.error); }
+    finally { setLoading(false); }
+  }, [t.error]);
+  useEffect(() => { void refresh(); const timer = window.setInterval(() => void refresh(), 5000); return () => window.clearInterval(timer); }, [refresh]);
+  const stale = snapshot !== null && Date.now() - snapshot.collectedAtMs > 15000;
+
+  return <main className="app-shell">
+    <aside className="sidebar" aria-label={t.overview}>
+      <div className="brand"><span className="brand-mark" aria-hidden="true">M</span><div><strong>{APP_NAME}</strong><span>Local-first device care</span></div></div>
+      <nav><a className="nav-item active" href="#overview" aria-current="page">{t.overview}</a><a className="nav-item" href="#storage">{t.storage}</a><span className="nav-item upcoming" aria-disabled="true">{t.resources} · {t.notImplemented}</span><span className="nav-item upcoming" aria-disabled="true">{t.history} · {t.notImplemented}</span><span className="nav-item upcoming" aria-disabled="true">{t.settings} · {t.notImplemented}</span></nav>
+      <p className="privacy-note">{t.local}</p>
+    </aside>
+    <section className="content" id="overview" aria-labelledby="page-title">
+      <header className="page-header"><div><p className="eyebrow">{CURRENT_PHASE.toUpperCase()} · DEVICE DIAGNOSTICS</p><h1 id="page-title">{t.title}</h1><p className="subtitle">{t.subtitle}</p></div><div className="header-actions"><button className="language-button" type="button" onClick={() => setLanguage(language === "vi" ? "en" : "vi")} aria-label="Change language">{language === "vi" ? "EN" : "VI"}</button><button className="refresh-button" type="button" onClick={() => void refresh()} disabled={loading}>{t.refresh}</button></div></header>
+      {loading && !snapshot && <div className="notice" role="status">{t.loading}</div>}
+      {error && <div className="notice error" role="alert"><strong>{t.error}</strong><span>{error}</span><button type="button" onClick={() => void refresh()}>{t.refresh}</button></div>}
+      {snapshot && <>
+        <div className="snapshot-meta" role="status"><span className={stale ? "status-badge stale" : "status-badge"}><span aria-hidden="true" /> {stale ? t.stale : t.live}</span><span>{formatTimestamp(snapshot.collectedAtMs, language)}</span></div>
+        <section className="metric-grid" aria-label={t.overview}>
+          <MetricCard icon="◉" title={t.os} value={metricText(snapshot.operatingSystem.name, t)} detail={`${metricText(snapshot.operatingSystem.version, t)} · ${metricText(snapshot.operatingSystem.architecture, t)}`} />
+          <MetricCard icon="⌁" title={t.cpu} value={metricText(snapshot.cpu.usagePercent, t, (value) => formatPercent(value))} detail={`${metricText(snapshot.cpu.brand, t)} · ${metricText(snapshot.cpu.physicalCores, t)} ${t.cores} · ${metricText(snapshot.cpu.logicalThreads, t)} ${t.threads}`}><ProgressBar label={t.cpu} value={snapshot.cpu.usagePercent} /></MetricCard>
+          <MetricCard icon="▣" title={t.memory} value={metricText(snapshot.memory.usedBytes, t, formatBytes)} detail={`${t.total}: ${metricText(snapshot.memory.totalBytes, t, formatBytes)} · ${t.available}: ${metricText(snapshot.memory.availableBytes, t, formatBytes)}`}><ProgressBar label={t.memory} value={percentage(snapshot.memory.usedBytes, snapshot.memory.totalBytes)} /></MetricCard>
+          <GpuCard snapshot={snapshot} t={t} />
         </section>
-        <footer className="content-footer">Milan · Windows-first · Không telemetry mặc định</footer>
-      </section>
-    </main>
-  );
+        <StoragePanel snapshot={snapshot} t={t} />
+      </>}
+      <footer className="content-footer">Milan · Windows-first · No telemetry by default</footer>
+    </section>
+  </main>;
 }
 
+type Texts = typeof copy[Language];
+function metricText<T>(metric: Metric<T>, t: Texts, render: (value: T) => string = String): string { return metric.status === "available" && metric.value !== null ? render(metric.value) : metric.status === "error" ? t.metricError : t.unavailable; }
+function percentage(used: Metric<number>, total: Metric<number>): number | null { return calculateUsagePercent(used.value, total.value); }
+function ProgressBar({ label, value }: { label: string; value: Metric<number> | number | null }) { const numeric = typeof value === "number" ? value : value?.value ?? null; const bounded = numeric === null ? null : Math.max(0, Math.min(100, numeric)); return <div className="progress-wrap"><div className="progress-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={bounded ?? undefined}><span style={{ width: `${bounded ?? 0}%` }} /></div><span>{bounded === null ? "—" : formatPercent(bounded)}</span></div>; }
+function MetricCard({ icon, title, value, detail, children }: { icon: string; title: string; value: string; detail: string; children?: ReactNode }) { return <article className="metric-card"><div className="metric-heading"><span className="metric-icon" aria-hidden="true">{icon}</span><p>{title}</p></div><strong>{value}</strong><span className="metric-detail">{detail}</span>{children}</article>; }
+function GpuCard({ snapshot, t }: { snapshot: DeviceSnapshot; t: Texts }) { return <article className="metric-card gpu-card"><div className="metric-heading"><span className="metric-icon" aria-hidden="true">▰</span><p>{t.gpu}</p></div>{snapshot.gpu.adapters.length === 0 ? <strong>{snapshot.gpu.status === "error" ? t.gpuReadError : t.noGpu}</strong> : snapshot.gpu.adapters.map((adapter) => <div className="gpu-entry" key={`${adapter.name.value}-${adapter.software}`}><strong>{metricText(adapter.name, t)}</strong><span>{adapter.software ? t.software : `${t.dedicatedVideoMemory}: ${metricText(adapter.dedicatedMemoryBytes, t, formatBytes)}`}</span><span>{t.gpuUsage}: {metricText(adapter.usagePercent, t, formatPercent)}</span></div>)}</article>; }
+function StoragePanel({ snapshot, t }: { snapshot: DeviceSnapshot; t: Texts }) { return <section className="panel" id="storage" aria-labelledby="storage-title"><div className="panel-heading"><h2 id="storage-title">{t.disks}</h2><span>{snapshot.storage.length}</span></div>{snapshot.storage.length === 0 ? <p className="muted">{t.unavailable}</p> : <div className="drive-list">{snapshot.storage.map((drive) => { const used = percentage({ ...drive.totalBytes, value: drive.totalBytes.value !== null && drive.availableBytes.value !== null ? drive.totalBytes.value - drive.availableBytes.value : null }, drive.totalBytes); const nearlyFull = isNearlyFull(used); return <article className={`drive${nearlyFull ? " nearly-full" : ""}`} key={drive.mountPoint.value}><div className="drive-main"><div className="drive-title"><span className="drive-icon" aria-hidden="true">▰</span><div><strong>{metricText(drive.mountPoint, t)}</strong><span>{metricText(drive.name, t)}</span></div></div><ProgressBar label={metricText(drive.mountPoint, t)} value={used} /></div><div className="drive-size"><strong>{metricText(drive.availableBytes, t, formatBytes)} {t.free}</strong><span>{t.used}: {used === null ? t.unavailable : formatPercent(used)} · {t.total}: {metricText(drive.totalBytes, t, formatBytes)}</span>{nearlyFull && <b role="status">⚠ {t.nearlyFull}</b>}</div></article>; })}</div>}</section>; }
 export default App;
