@@ -164,21 +164,145 @@ where
     use std::sync::mpsc::channel;
 
     let (sender, receiver) = channel();
-    app.run_on_main_thread(move || {
-        let result = (|| {
-            let context = ndk_context::android_context();
-            let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) }
-                .map_err(|error| error.to_string())?;
-            let mut env = vm
-                .attach_current_thread()
-                .map_err(|error| error.to_string())?;
-            let activity = unsafe { jni::objects::JObject::from_raw(context.context().cast()) };
-            reader(&mut env, activity)
-        })();
-        let _ = sender.send(result);
-    })
-    .map_err(|error| error.to_string())?;
+    app.clone()
+        .run_on_main_thread(move || {
+            let result = (|| {
+                let context = ndk_context::android_context();
+                let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) }
+                    .map_err(|error| error.to_string())?;
+                let mut env = vm
+                    .attach_current_thread()
+                    .map_err(|error| error.to_string())?;
+                let activity = unsafe { jni::objects::JObject::from_raw(context.context().cast()) };
+                reader(&mut env, activity)
+            })();
+            let _ = sender.send(result);
+        })
+        .map_err(|error| error.to_string())?;
     receiver.recv().map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "android")]
+pub fn request_android_storage_picker(app: &tauri::AppHandle) -> Result<(), String> {
+    use std::sync::mpsc::channel;
+    let app = app.clone();
+    let (sender, receiver) = channel();
+    app.clone()
+        .run_on_main_thread(move || {
+            let result = with_android_activity(&app, |env, activity| {
+                env.call_method(&activity, "requestMilanTreePicker", "()V", &[])
+                    .map_err(|error| error.to_string())?;
+                Ok(())
+            });
+            let _ = sender.send(result);
+        })
+        .map_err(|error| error.to_string())?;
+    receiver.recv().map_err(|error| error.to_string())?
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn request_android_storage_picker(_app: &tauri::AppHandle) -> Result<(), String> {
+    Err("Android Storage Access Framework is unsupported on this platform".to_string())
+}
+
+#[cfg(target_os = "android")]
+pub fn take_android_storage_picker_result(
+    app: &tauri::AppHandle,
+) -> Result<Option<String>, String> {
+    with_android_activity(app, |env, activity| {
+        let value = env
+            .call_method(
+                &activity,
+                "takeMilanTreePickerResult",
+                "()Ljava/lang/String;",
+                &[],
+            )
+            .map_err(|error| error.to_string())?
+            .l()
+            .map_err(|error| error.to_string())?;
+        if value.is_null() {
+            return Ok(None);
+        }
+        env.get_string(&jni::objects::JString::from(value))
+            .map(|value| Some(value.to_string_lossy().into_owned()))
+            .map_err(|error| error.to_string())
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn take_android_storage_picker_result(
+    _app: &tauri::AppHandle,
+) -> Result<Option<String>, String> {
+    Err("Android Storage Access Framework is unsupported on this platform".to_string())
+}
+
+#[cfg(target_os = "android")]
+pub fn scan_android_storage(
+    app: &tauri::AppHandle,
+    uri: &str,
+    top_n: usize,
+) -> Result<String, String> {
+    with_android_activity(app, |env, activity| {
+        use jni::objects::{JObject, JValue};
+        let uri = env.new_string(uri).map_err(|error| error.to_string())?;
+        let value = env
+            .call_method(
+                &activity,
+                "scanMilanTree",
+                "(Ljava/lang/String;I)Ljava/lang/String;",
+                &[
+                    JValue::Object(&JObject::from(uri)),
+                    JValue::Int(top_n as i32),
+                ],
+            )
+            .map_err(|error| error.to_string())?
+            .l()
+            .map_err(|error| error.to_string())?;
+        if value.is_null() {
+            return Err("Android Storage Access Framework returned no result".to_string());
+        }
+        env.get_string(&jni::objects::JString::from(value))
+            .map(|value| value.to_string_lossy().into_owned())
+            .map_err(|error| error.to_string())
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn scan_android_storage(
+    _app: &tauri::AppHandle,
+    _uri: &str,
+    _top_n: usize,
+) -> Result<String, String> {
+    Err("Android Storage Access Framework is unsupported on this platform".to_string())
+}
+
+#[cfg(target_os = "android")]
+pub fn cancel_android_storage_scan(app: &tauri::AppHandle) -> Result<(), String> {
+    with_android_activity(app, |env, activity| {
+        env.call_method(&activity, "cancelMilanStorageScan", "()V", &[])
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn cancel_android_storage_scan(_app: &tauri::AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn with_android_activity<T>(
+    _app: &tauri::AppHandle,
+    callback: impl FnOnce(&mut jni::JNIEnv<'_>, jni::objects::JObject<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    let context = ndk_context::android_context();
+    let vm =
+        unsafe { jni::JavaVM::from_raw(context.vm().cast()) }.map_err(|error| error.to_string())?;
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|error| error.to_string())?;
+    let activity = unsafe { jni::objects::JObject::from_raw(context.context().cast()) };
+    callback(&mut env, activity)
 }
 
 #[cfg(target_os = "android")]

@@ -66,6 +66,8 @@ export interface ScanEntry { relativePath: string; isDirectory: boolean; sizeByt
 export type ScanStatus = "pending" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
 export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; errors: string[]; partial: boolean } | null; error: string | null; }
 export function registerScanScope(path: string): Promise<ScanScope> { return invoke<ScanScope>("register_scan_scope", { path }); }
+export function requestAndroidScanScope(): Promise<void> { return invoke<void>("request_android_scan_scope"); }
+export function pollAndroidScanScope(): Promise<ScanScope | null> { return invoke<ScanScope | null>("poll_android_scan_scope"); }
 export function startStorageScan(scopeId: string, topN = 20): Promise<ScanJob> { return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN } }); }
 export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("get_storage_scan", { jobId }); }
 export function cancelStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("cancel_storage_scan", { jobId }); }

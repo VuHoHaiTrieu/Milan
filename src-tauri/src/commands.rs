@@ -19,8 +19,20 @@ pub fn register_scan_scope(path: String) -> Result<ScanScope, String> {
 }
 
 #[tauri::command]
-pub fn start_storage_scan(request: ScanRequest) -> Result<ScanJob, String> {
-    storage::start_scan(request)
+pub fn request_android_scan_scope(app: tauri::AppHandle) -> Result<(), String> {
+    platform::request_android_storage_picker(&app)
+}
+
+#[tauri::command]
+pub fn poll_android_scan_scope(app: tauri::AppHandle) -> Result<Option<ScanScope>, String> {
+    platform::take_android_storage_picker_result(&app)?
+        .map(storage::register_android_scope)
+        .transpose()
+}
+
+#[tauri::command]
+pub fn start_storage_scan(app: tauri::AppHandle, request: ScanRequest) -> Result<ScanJob, String> {
+    storage::start_scan(request, Some(app))
 }
 
 #[tauri::command]
@@ -29,6 +41,6 @@ pub fn get_storage_scan(job_id: String) -> Result<ScanJob, String> {
 }
 
 #[tauri::command]
-pub fn cancel_storage_scan(job_id: String) -> Result<ScanJob, String> {
-    storage::cancel_job(&job_id)
+pub fn cancel_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob, String> {
+    storage::cancel_job(&job_id, Some(&app))
 }

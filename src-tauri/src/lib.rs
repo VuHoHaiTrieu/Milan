@@ -10,6 +10,8 @@ pub fn run() {
             commands::get_system_snapshot,
             commands::get_storage_capabilities,
             commands::register_scan_scope,
+            commands::request_android_scan_scope,
+            commands::poll_android_scan_scope,
             commands::start_storage_scan,
             commands::get_storage_scan,
             commands::cancel_storage_scan

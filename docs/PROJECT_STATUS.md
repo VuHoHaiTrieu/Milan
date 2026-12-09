@@ -564,3 +564,49 @@ Android Foundation is implementation/build complete but not marked `COMPLETED`. 
 - Push: `PASS` to `origin/feat/android-foundation`.
 - GitHub Actions: `NOT VERIFIED` from this environment because GitHub web/API access was unavailable after push. Do not treat this as CI PASS.
 - Draft PR: not created; GitHub CLI is not installed. Manual URL: `https://github.com/VuHoHaiTrieu/Milan/compare/main...feat/android-foundation?expand=1&title=Phase%202%20Storage%20Analyzer`.
+
+## Phase 2 Android SAF implementation checkpoint - 2026-12-10
+
+### Implementation status
+
+- Android Storage Access Framework is now implemented for the approved read-only scope: `ACTION_OPEN_DOCUMENT_TREE`, persisted read permission, opaque `content://` scope, cancellation request, and activity-result polling.
+- Traversal uses `ContentResolver` and `DocumentsContract` metadata only. Milan does not convert the URI to a filesystem path, request broad storage permission, read file contents, upload data, or mutate provider state.
+- Provider results are mapped to the shared typed scan lifecycle with progress, bounded top-N files/directories, unknown sizes, duplicate document protection, partial results and bounded errors.
+- Windows behavior remains the existing canonical, read-only adapter. Android filesystem paths are rejected at the backend boundary.
+- Android cancellation is cooperative: it is checked between provider operations and cannot interrupt a provider call that is blocked by the OS/provider.
+
+### Verification
+
+- `npm run lint`: PASS.
+- `npm run typecheck`: PASS.
+- `npm test`: PASS (2 files, 3 tests).
+- `npm run build`: PASS.
+- `npm audit --audit-level=moderate`: PASS, 0 vulnerabilities (previously verified).
+- Windows `cargo fmt --check`: PASS.
+- Windows `cargo clippy --all-targets --all-features -- -D warnings`: PASS.
+- Windows `cargo test --all-targets`: PASS (3 passed, 0 failed).
+- Android `cargo check --target aarch64-linux-android`: PASS.
+- Android `cargo clippy --target aarch64-linux-android --all-targets -- -D warnings`: PASS.
+- Tauri Android ARM64 release build: PASS; Gradle 9.9.2 downloaded to a D: cache. Kotlin daemon emitted a Windows filename-syntax error and Gradle completed with the fallback compiler.
+- APK `apksigner verify --verbose`: PASS (v2/v3); `zipalign`: PASS.
+- Android device/emulator runtime, SAF provider traversal, picker cancellation and manual acceptance: NOT RUN; no device/emulator was connected.
+- GitHub Actions: NOT VERIFIED from this environment; GitHub web/API access is unavailable.
+
+### Current Phase 2 test artifact
+
+- Path: `D:\io\TroLyThietBi\Installers\Milan\Android\Milan-0.2.0-phase2-saf-arm64-20261210-r2.apk`.
+- Size: `7,809,280` bytes.
+- SHA-256: `FA0343080FA33A6FBB20A15EF92630161BBDEEC04119F86F184879A3F3D678B4`.
+- Application ID: `com.vuhohaitrieu.milan`; ABI: `arm64-v8a`; min SDK: `24`; target/compile SDK: `37`; version: `0.2.0` / code `2000`.
+- The artifact uses the existing Android debug keystore for local testing only. It is not a production release and is not tracked by Git.
+
+### Security and acceptance
+
+- Manifest review remains PASS: only the existing `INTERNET` and AndroidX-generated non-exported startup permission are present; no storage/all-files permission was added. Cleartext traffic remains disabled by configuration.
+- No telemetry, cloud endpoint, generic shell executor, cleaner, deletion, mutation or Phase 3 source was added.
+- Phase 2 implementation status: `IMPLEMENTED_STATIC`; Phase 2 acceptance status: `DEFERRED` until owner device/emulator runtime verification and CI evidence are available.
+- The earlier Windows MSI WiX `LGHT0001` issue remains a known packaging limitation; NSIS is the verified Windows installer path.
+
+### Environment limitation
+
+- The existing `D:\MilanTools\gradle-home` cache could not be opened by this execution context. A project-local `D:\io\TroLyThietBi\Milan\.gradle-home` cache was used instead and is excluded by `.gitignore`; no ACL or Administrator change was made.

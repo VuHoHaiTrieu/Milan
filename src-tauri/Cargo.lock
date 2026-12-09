@@ -1803,6 +1803,7 @@ dependencies = [
  "jni",
  "ndk-context",
  "serde",
+ "serde_json",
  "sysinfo",
  "tauri",
  "tauri-build",

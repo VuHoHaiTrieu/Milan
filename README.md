@@ -1,4 +1,13 @@
 # Milan
+## Phase 2 Android SAF implementation
+
+The Android read-only storage analyzer uses `ACTION_OPEN_DOCUMENT_TREE`, persisted read-only URI access, and `ContentResolver`/`DocumentsContract` metadata traversal. The URI remains opaque and is never converted to a filesystem path. Milan does not request broad storage permission, read file contents, upload data, or mutate files.
+
+Current ARM64 test APK: `D:\io\TroLyThietBi\Installers\Milan\Android\Milan-0.2.0-phase2-saf-arm64-20261210-r2.apk`.
+
+SHA-256: `FA0343080FA33A6FBB20A15EF92630161BBDEEC04119F86F184879A3F3D678B4`.
+
+Automated checks and APK build pass. Physical-device/emulator runtime acceptance and GitHub Actions verification remain pending. The APK is debug-signed for local testing only.
 Nền tảng quản lý thiết bị miễn phí, local-first. Phase 0 hiện có app shell Tauri chạy trên Windows; các tính năng quản lý thiết bị chưa được triển khai.
 ## Bắt đầu
 Windows: cần Git, Node.js/npm, Rust stable/Cargo, MSVC C++ Build Tools/Windows SDK và WebView2. Các lệnh phát triển hiện tại:
