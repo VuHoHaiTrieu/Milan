@@ -89,6 +89,10 @@ Installer Windows chưa được phát hành công khai; bản build local và g
 
 License Apache-2.0 đề xuất, chưa phê duyệt. Không có binary/release công khai; APK thử nghiệm cục bộ không được publish.
 
+## Phase 2 Storage Analyzer checkpoint
+
+Phase 2 đang được triển khai theo hướng mobile-first và read-only. Windows hiện có typed scan lifecycle, opaque scope registration, bounded traversal, cancellation, partial-result reporting và bỏ qua symbolic links. Android không nhận filesystem path; Storage Access Framework picker/ContentResolver runtime vẫn là phần cần hoàn thiện và xác minh trên thiết bị. Không có chức năng xóa, sửa, di chuyển hoặc upload dữ liệu.
+
 
 ## Bắt đầu nhanh
 Đọc [START_HERE.md](START_HERE.md). Website công khai dự kiến qua GitHub Pages, installer qua GitHub Releases. Xem [WEBSITE_AND_GITHUB_PAGES.md](docs/WEBSITE_AND_GITHUB_PAGES.md). Chưa có URL hoặc bản phát hành chính thức. Không chạy lệnh build dự kiến khi chưa scaffold.

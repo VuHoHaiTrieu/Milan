@@ -59,3 +59,13 @@ export interface DeviceSnapshot {
 export function getSystemSnapshot(): Promise<DeviceSnapshot> {
   return invoke<DeviceSnapshot>("get_system_snapshot");
 }
+
+export interface ScanScope { scopeId: string; displayName: string; platform: string; }
+export interface ScanProgress { filesProcessed: number; directoriesProcessed: number; bytesKnown: number; inaccessibleEntries: number; unknownSizeEntries: number; isIndeterminate: boolean; }
+export interface ScanEntry { relativePath: string; isDirectory: boolean; sizeBytes: number | null; }
+export type ScanStatus = "pending" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
+export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; errors: string[]; partial: boolean } | null; error: string | null; }
+export function registerScanScope(path: string): Promise<ScanScope> { return invoke<ScanScope>("register_scan_scope", { path }); }
+export function startStorageScan(scopeId: string, topN = 20): Promise<ScanJob> { return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN } }); }
+export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("get_storage_scan", { jobId }); }
+export function cancelStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("cancel_storage_scan", { jobId }); }

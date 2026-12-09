@@ -514,3 +514,46 @@ Android Foundation is implementation/build complete but not marked `COMPLETED`. 
 - Checkpoint commit: `f914127a47e5aec51a5099c485f7fe693db6ec8a`, message `feat: establish Milan mobile-first Android foundation`.
 - Pushed to `origin/feat/android-foundation`. No merge, release or public APK publication was performed.
 - GitHub CI was not triggered by the feature-branch push because the current workflow triggers only on `main` pushes and pull requests; no pull request was created in this task.
+
+## Phase 2 Storage Analyzer & CI checkpoint — 2026-12-10
+
+### Baseline and implementation
+
+- Baseline branch: `feat/android-foundation`, working tree was clean before this task, origin points to the Milan GitHub repository.
+- Added shared serializable scan contracts: opaque `ScanScope`, `ScanRequest`, `ScanProgress`, `ScanEntry`, `ScanResult`, `ScanStatus` and `ScanJob`.
+- Added read-only storage lifecycle commands: capability query, scope registration, start, status query and cancellation.
+- Windows traversal uses the standard library, an explicit canonical directory scope, a bounded stack, top-N limits, bounded error retention, saturating byte aggregation and cooperative cancellation. Symlinks are skipped and permission/metadata errors become partial-result diagnostics.
+- Added a frontend Storage Analyzer panel with real scan results, progress counters, cancellation, partial-result and error states. No cleaner or mutation action was added.
+- Android rejects filesystem paths at the storage boundary. SAF picker/ContentResolver traversal remains `PARTIAL` and requires a native Android implementation plus runtime verification; no broad storage permission was added.
+
+### CI
+
+- Updated `.github/workflows/ci.yml` to run on `main`, `feat/**` and pull requests.
+- Added concurrency cancellation and an Android static check/build job for `aarch64-linux-android`. No Android emulator or real-device runtime is claimed by CI.
+- Draft PR creation and CI execution remain pending the post-change push; no merge, release, tag or publication was performed in this checkpoint.
+
+### Verification in this checkpoint
+
+- `npm run lint`: `PASS`.
+- `npm test`: `PASS`, 2 files / 3 tests.
+- `npm run build`: `PASS`.
+- `cargo fmt`: `PASS` (run with the D: toolchain).
+- Windows `cargo clippy --all-targets --all-features -- -D warnings`: `PASS`.
+- Windows `cargo test --all-targets`: `PASS`, 3 tests.
+- Android `cargo check --target aarch64-linux-android`: `PASS`.
+- Android `cargo clippy --target aarch64-linux-android --all-targets -- -D warnings`: `PASS`.
+- Android emulator and real-device storage acceptance: `NOT RUN`; no device/emulator was connected.
+- Performance measurements on a large fixture, Android SAF runtime, and Windows packaged runtime: `NOT RUN` in this checkpoint.
+
+### Local artifacts
+
+- Android ARM64 unsigned APK: `src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk`, `7,706,769` bytes, SHA-256 `E6E2D2C4DD66F8E67E38177ED9F5127AE885F199D807F187BB4962ADD56B34C5`.
+- Windows production executable: `src-tauri/target/release/milan.exe`, `4,586,496` bytes, SHA-256 `9A3B21E31D3ED7D616441C96291F3AEF5101502D59AE25EEEAB1374972D1244C`; Tauri production compilation `PASS`.
+- Windows NSIS installer: `src-tauri/target/release/bundle/nsis/Milan_0.2.0_x64-setup.exe`, `1,508,921` bytes, SHA-256 `5A8E5F1BCEA1D41C1792961E650E43D9AE8894AAFAA425E20D74A224A953F8C4`; build `PASS`, not installed or published.
+- Windows MSI bundling: `FAIL` in WiX `light.exe` with `LGHT0001` filename/volume syntax error; the executable itself was already built successfully. The NSIS path is the verified installer path for this checkpoint.
+
+### Known limits and next task
+
+- The current UI still accepts a user-entered Windows directory path; the backend canonicalizes and validates it before creating an opaque scope. A native folder picker should replace this input before release acceptance.
+- Android Storage Access Framework picker and provider traversal must be implemented before P2-002/P2-006 can be marked complete.
+- Next task: implement the Android SAF scope adapter and add provider/fixture tests, then create/reuse a Draft PR and verify CI.

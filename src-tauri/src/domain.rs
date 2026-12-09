@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,4 +122,70 @@ pub struct DeviceSnapshot {
     pub storage: Vec<StorageVolume>,
     pub device: DeviceInfo,
     pub battery: BatteryInfo,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanScope {
+    pub scope_id: String,
+    pub display_name: String,
+    pub platform: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanRequest {
+    pub scope_id: String,
+    pub top_n: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanProgress {
+    pub files_processed: u64,
+    pub directories_processed: u64,
+    pub bytes_known: u64,
+    pub inaccessible_entries: u64,
+    pub unknown_size_entries: u64,
+    pub is_indeterminate: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanEntry {
+    pub relative_path: String,
+    pub is_directory: bool,
+    pub size_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanResult {
+    pub scope: ScanScope,
+    pub progress: ScanProgress,
+    pub largest_files: Vec<ScanEntry>,
+    pub largest_directories: Vec<ScanEntry>,
+    pub errors: Vec<String>,
+    pub partial: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanStatus {
+    Pending,
+    Running,
+    Cancelling,
+    Completed,
+    Cancelled,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanJob {
+    pub job_id: String,
+    pub status: ScanStatus,
+    pub progress: ScanProgress,
+    pub result: Option<ScanResult>,
+    pub error: Option<String>,
 }

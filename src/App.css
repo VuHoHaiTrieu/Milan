@@ -104,8 +104,19 @@ button:disabled { cursor: wait; opacity: .6; }
   .drive { display: block; }
   .drive-main { min-width: 0; }
   .drive-size { margin-top: 10px; text-align: left; }
+.analyzer { margin-top: 18px; }
+.scan-controls { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: end; }
+.scan-controls label { grid-column: 1 / -1; color: #70859c; font-size: .82rem; }
+.scan-controls input { min-width: 0; border: 1px solid #cbd8e4; border-radius: 8px; padding: 10px; font: inherit; }
+.scan-controls button { border: 0; border-radius: 8px; padding: 10px 14px; background: #1f6f62; color: #fff; font: inherit; cursor: pointer; }
+.scan-controls button:disabled { opacity: .5; cursor: not-allowed; }
+.scan-result { display: grid; gap: 8px; margin-top: 16px; color: #31485f; }
+.scan-result ol { margin: 0; padding-left: 22px; max-height: 240px; overflow: auto; }
+.scan-result b { color: #9a5a13; }
 }
 @media (max-width: 480px) {
   .metric-grid { grid-template-columns: 1fr; }
+  .scan-controls { grid-template-columns: 1fr; }
+  .scan-controls label { grid-column: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
