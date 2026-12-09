@@ -275,3 +275,71 @@ Owner-provided manual evidence: production `0.2.0` opened successfully; Dashboar
 - Suggested commit message: `feat: complete Milan Phase 1 device diagnostics`
 
 Phase 1 is implementation-complete and ready for owner installer/manual acceptance, but is not marked `COMPLETED` by this session because installer upgrade/install/uninstall and final owner acceptance remain outstanding.
+
+## Official Phase 1 closure and Phase 2 readiness — 2026-12-09
+
+This section is the current authoritative closure record for the implementation baseline. Earlier sections remain historical records and are not rewritten.
+
+### Phase status
+
+- Phase 0: `COMPLETED` by owner acceptance.
+- Phase 1: `COMPLETED` for the documented P1 implementation gate P1-001–P1-006.
+- Version: `0.2.0`.
+- Baseline commit: `cac4e8b47b545eb4b79b2e6ae90817c5be0d29fb`.
+- Completion date: 2026-12-09.
+- GitHub Actions: run `48326180292`, job `checks`, `completed / success`.
+- Workflow: https://github.com/VuHoHaiTrieu/Milan/actions/runs/48326180292
+
+### P1-001 to P1-006 final result
+
+- P1-001: `PASS` — typed read-only DTO and IPC contract with explicit metric status, value, reason and timestamp.
+- P1-002: `PASS` — Windows read-only OS, CPU, RAM, storage and DXGI adapter collection without Administrator permission.
+- P1-003: `PASS` — typed Tauri IPC through `get_system_snapshot`; no generic shell or remote endpoint.
+- P1-004: `PASS` — real-data dashboard, VI/EN localization, loading/error/unavailable/stale states, bounded refresh and accessible progress indicators.
+- P1-005: `PASS` — frontend tests, Rust tests, clippy, fmt and Windows runtime smoke checks.
+- P1-006: `PASS` — security/performance baseline reviewed; no telemetry, cloud, mutation, broad capability or new privilege.
+
+### Final verification evidence
+
+- `npm ci`: `PASS`.
+- `npm run lint`: `PASS`.
+- `npm run typecheck`: `PASS`.
+- `npm test`: `PASS`, 2 files and 3 tests.
+- `npm run build`: `PASS`.
+- `npm audit --audit-level=moderate`: `PASS`, 0 vulnerabilities when endpoint was available.
+- `cargo fmt --check`: `PASS`.
+- `cargo clippy --all-targets --all-features -- -D warnings`: `PASS`.
+- `cargo test -- --nocapture`: `PASS`; DXGI reported Intel Iris Xe Graphics and Microsoft Basic Render Driver.
+- `git diff --check`: `PASS`.
+- Runtime smoke: `PASS`; standalone release executable, responsive window, graceful close, no Vite server and no `ERR_CONNECTION_REFUSED`.
+- CIM, Storage API and `fsutil`: `NOT RUN`; managed shell returned `Access denied`, with no Administrator escalation.
+- GPU usage: `UNAVAILABLE`; the current DXGI query does not expose a reliable usage counter.
+
+### Final artifacts
+
+- Executable: `src-tauri/target/release/milan.exe`; 4,529,152 bytes; SHA-256 `2375EE7A0A500C2C92EEC618D8BE3A2C66FC3BFFFB4A27FC33F61A61A5055E30`.
+- Installer: `src-tauri/target/release/bundle/nsis/Milan_0.2.0_x64-setup.exe`; 1,487,251 bytes; SHA-256 `38DEB31F014CCCCECDAEB2182D8F95BCDB673A80244726AA429441C95A3D8F19`.
+- Installer installation, upgrade and uninstall: `NOT RUN` in this closure review; no claim of PASS is made and the existing installation was not modified.
+
+### Phase 2 scope from the current roadmap
+
+Phase 2 is the read-only disk analyzer. Its documented scope is limited to R02/R03:
+
+1. Directory selection restricted to an explicitly selected local scope.
+2. Background scan job lifecycle with progress and cooperative cancellation.
+3. Largest-file and storage statistics reporting, distinguishing logical size from physical/reclaimable estimates.
+4. Per-item permission errors and partial-result reporting.
+5. No link following by default; explicit handling for symlinks, junctions, reparse points, Unicode and long paths.
+
+Proposed implementation order, pending owner approval:
+
+1. P2-001 — Define versioned scan DTOs, scope validation, job states and typed errors.
+2. P2-002 — Implement Windows read-only directory traversal adapter with bounded concurrency and cancellation.
+3. P2-003 — Implement application service and typed IPC commands/events for start, progress, cancel and result retrieval.
+4. P2-004 — Implement dashboard navigation and scan results UI using real results only.
+5. P2-005 — Add fixture tests for denied paths, links, Unicode, long paths, cancellation, partial results and logical-size reporting.
+6. P2-006 — Run Windows runtime, performance, security and accessibility review; update ADR/status only when required.
+
+Dependencies and risks: reuse the existing typed IPC boundary, status/error conventions, Windows platform adapter boundary and dashboard localization. New traversal code must not follow links by default, must not mutate files, must not expose generic filesystem or shell access, and must bound memory, concurrency and event volume. No new dependency is approved by this closure record. `walkdir` or another traversal dependency requires a separate compatibility/license review before installation.
+
+Phase 2 is not started. Implementation requires separate owner approval. No tag, release, website, GitHub Pages deployment or installer publication was performed.

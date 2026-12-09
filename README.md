@@ -13,9 +13,11 @@ npm ci
 npm run tauri dev
 ```
 
-## Phase 1 device diagnostics
+## Phase 1 device diagnostics — 0.2.0
 
 Phase 1 (`0.2.0`) reads operating-system, CPU, memory, storage and Windows DXGI GPU adapter information locally through a typed Tauri IPC command. GPU usage remains explicitly unavailable because the current DXGI description query does not provide a safe usage counter. The dashboard refreshes at a bounded five-second interval and never performs mutations, telemetry or remote requests.
+
+Phase 1 implementation is complete and has passed the local regression checks and GitHub Actions workflow on Windows. The baseline commit is `cac4e8b47b545eb4b79b2e6ae90817c5be0d29fb`. Installation, upgrade and uninstall are separate release-operations checks; they are not represented as passed here unless manually verified.
 
 Storage uses binary IEC units (`KiB`, `MiB`, `GiB`, `TiB`). A drive is marked nearly full at 85% or more used capacity; the threshold is documented and covered by frontend tests. The warning includes text and an icon, not color alone.
 
