@@ -557,3 +557,10 @@ Android Foundation is implementation/build complete but not marked `COMPLETED`. 
 - The current UI still accepts a user-entered Windows directory path; the backend canonicalizes and validates it before creating an opaque scope. A native folder picker should replace this input before release acceptance.
 - Android Storage Access Framework picker and provider traversal must be implemented before P2-002/P2-006 can be marked complete.
 - Next task: implement the Android SAF scope adapter and add provider/fixture tests, then create/reuse a Draft PR and verify CI.
+
+### Git checkpoint after implementation
+
+- Commit: `90f1195b263e1b38bfb7d003ec7d0445c620f564` (`feat: implement Phase 2 read-only storage analyzer`).
+- Push: `PASS` to `origin/feat/android-foundation`.
+- GitHub Actions: `NOT VERIFIED` from this environment because GitHub web/API access was unavailable after push. Do not treat this as CI PASS.
+- Draft PR: not created; GitHub CLI is not installed. Manual URL: `https://github.com/VuHoHaiTrieu/Milan/compare/main...feat/android-foundation?expand=1&title=Phase%202%20Storage%20Analyzer`.
