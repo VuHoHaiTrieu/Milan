@@ -1,7 +1,7 @@
 # Trạng thái dự án
-Baseline v0.2: chỉ có tài liệu định hướng. Chưa scaffold, chưa xác minh toolchain, chưa build/test, chưa có tính năng hoạt động.
-Phase hiện tại: P0 — chưa bắt đầu. Next: kiểm tra môi trường và xin duyệt kế hoạch scaffold.
-Blockers: chưa biết cấu hình máy, phiên bản Windows, quyền cài đặt, lựa chọn license cuối cùng.
+Baseline v0.2: đã scaffold app shell Tauri 2 + React/TypeScript/Vite và Rust stable cho Phase 0. Chưa có tính năng P1 trở lên.
+Phase hiện tại: P0 — triển khai xong phần mã nguồn và kiểm thử local, chưa đạt hoàn toàn gate installer/release smoke test.
+Blockers: thông tin OS vẫn không nhất quán (registry báo Windows 10 Home 25H2, build 10.0.26200.9445; WMI/systeminfo bị Access Denied); chưa có WiX Toolset/NSIS để tạo installer; release executable chưa xác minh launch ổn định; license chưa được phê duyệt.
 ## Nhật ký nhiệm vụ (cập nhật sau mỗi task)
 - ID / ngày / phạm vi / trạng thái
 - Files thay đổi / quyết định / test command và kết quả thật
@@ -9,5 +9,127 @@ Blockers: chưa biết cấu hình máy, phiên bản Windows, quyền cài đ�
 Không ghi completed nếu chưa đạt gate. Không ghi test passed nếu chưa chạy.
 
 
+## P0 — 2026-12-09
+
+### Trạng thái công việc
+
+| ID | Trạng thái | Kết quả |
+|---|---|---|
+| P0-001 | PASS có giới hạn | Rust stable/Cargo/rustup, MSVC, Windows SDK và WebView2 đã kiểm tra. OS label/build còn cần xác minh với quyền phù hợp. |
+| P0-002 | PASS | Tauri 2 + React + TypeScript strict + Vite app shell Milan đã tạo; giữ nguyên tài liệu hiện có. |
+| P0-003 | PASS | Không có command IPC, shell, filesystem hoặc mutation; capability chỉ `core:default`; CSP local đã cấu hình. |
+| P0-004 | PASS | Frontend lint/typecheck/test/build và Rust fmt/clippy/test đều PASS. |
+| P0-005 | PASS local / NOT RUN remote | Đã tạo `.github/workflows/ci.yml`; workflow GitHub chưa chạy vì chưa push/commit theo phê duyệt. |
+| P0-006 | PARTIAL | `npm run tauri dev` launch được app debug trên Windows và NSIS installer đã build được; release executable vẫn thoát ngay với `0xC0000409`, chưa đạt smoke gate. |
+| P0-007 | PASS | README và file trạng thái này đã cập nhật theo kết quả thực tế. |
+
+### Môi trường đã xác minh
+
+- `cmd /c ver`: `10.0.26200.9445`.
+- Registry: Windows 10 Home Single Language, DisplayVersion 25H2.
+- Git `2.55.0.windows.2`, Node `22.19.0`, npm `10.9.3`.
+- Rust `1.100.1`, Cargo `1.100.1`, toolchain `stable-x86_64-pc-windows-msvc`.
+- MSVC `14.44.35207`, Windows SDK `10.0.26100.0`.
+- Microsoft Edge WebView2 Runtime `157.0.4341.60`.
+- `npm audit --audit-level=moderate`: 0 vulnerabilities sau khi nâng Vitest lên `5.1.2`.
+
+### Lệnh và kết quả
+
+- `npm install`: PASS; tạo `package-lock.json`.
+- `npm run lint`: PASS.
+- `npm run typecheck`: PASS.
+- `npm test`: PASS, 1 test.
+- `npm run build`: PASS.
+- `cargo fmt --check`: PASS.
+- `cargo clippy --all-targets --all-features -- -D warnings`: PASS.
+- `cargo test`: PASS, 0 test Rust.
+- `npm run tauri dev`: launch app shell debug thành công trên Windows.
+- `cargo build --release`: PASS.
+- `npm run tauri build -- --bundles nsis --verbose --ci --no-sign`: PASS, tạo `src-tauri/target/release/bundle/nsis/Milan_0.1.0_x64-setup.exe` (1.40 MiB); NSIS có 1 warning `choowHowToInstall`.
+- Release smoke `milan.exe`: FAIL, thoát ngay với mã `-1073740791` (`0xC0000409`), không có window handle.
+- `npm audit --audit-level=moderate`: NOT RUN trong lần finalization này vì npm audit endpoint không truy cập được; lần kiểm tra trước đó đã ghi nhận 0 vulnerabilities.
+- GitHub Actions CI: NOT RUN; chưa commit/push.
+
+### Files chính đã tạo
+
+`package.json`, `package-lock.json`, `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts`, `index.html`, `.gitignore`, `.github/workflows/ci.yml`, `src/`, `src-tauri/`.
+
+Không tạo `LICENSE`, website, release, database, cleaner, scanner, AI hoặc module rỗng.
+
+### Git và bước tiếp theo
+
+Working tree có các file scaffold chưa commit; không có commit hoặc push được thực hiện. Đề xuất commit message sau khi owner nghiệm thu: `feat: scaffold Milan Phase 0 app shell`.
+
+P0 chỉ được đóng sau khi owner quyết định cách xác minh OS, bổ sung installer toolchain nếu cần, xác minh release launch và nghiệm thu thủ công trên Windows.
+
 ## Baseline v0.2
-Tên Milan và mục tiêu GitHub Pages do chủ dự án xác nhận. W0/W1 chưa bắt đầu; chưa có URL GitHub, website, CI hoặc release. P0 vẫn chưa bắt đầu. Task tiếp theo: P0-001 kiểm tra môi trường và lập kế hoạch; chờ duyệt trước sửa mã.
+Tên Milan, repository GitHub và mục tiêu GitHub Pages do chủ dự án xác nhận. W0/W1 chưa bắt đầu; chưa có website hoặc release. License vẫn chưa được phê duyệt.
+
+## Phase 0 finalization verification — 2026-12-09
+
+- `npm run tauri build -- --bundles nsis --verbose --ci --no-sign`: PASS for native build and NSIS bundling. Artifact: `src-tauri/target/release/bundle/nsis/Milan_0.1.0_x64-setup.exe` (1.40 MiB). NSIS emitted one untranslated-resource warning (`choowHowToInstall`); no build failure.
+- Tauri CLI used its user-local cache. Attempts to obtain a portable NSIS archive under the approved D-drive tools directory were rejected because downloaded responses were HTML and failed the published SHA-256 check; no unverified archive was extracted or used.
+- Release smoke test: FAIL. `milan.exe` exited immediately with code `-1073740791` (`0xC0000409`) and no window handle. Therefore the native release launch gate remains open even though debug launch was previously observed.
+- `cargo build --release --features tauri/custom-protocol`: PASS. Direct release smoke after this build reproduced the immediate exit, so the runtime failure needs focused diagnosis.
+- Security search: no shell/fs/opener plugin, IPC command, process execution, WebSocket or secret assignment found in source/config; capabilities remain `core:default` only. The documentation-only `token` match is policy text, not a secret.
+- `git diff --check`: PASS (only normal LF/CRLF conversion warnings from Git).
+
+Current conclusion: Phase 0 is NOT ACCEPTED yet. Remaining blocker is release-runtime launch failure (`0xC0000409`), plus OS identification ambiguity and the fact that remote CI has not run. No commit, push, deploy, installer installation, or system-wide change was performed.
+
+## Runtime recovery and storage relocation — 2026-12-09
+
+- Root-cause evidence: the original release profile used `strip = true`; that executable exited immediately with `0xC0000409`. Removing only `strip = true` made the release process create a Milan window, remain responsive for 60 seconds, and close gracefully. No dependency, framework, capability, CSP, or architecture change was made.
+- Release smoke after the fix: 60-second run PASS; three additional open/close cycles PASS. Each run reported title `Milan`, a non-zero window handle, `Responding=True`, and graceful close.
+- Windows Event Viewer/WER did not provide a Milan faulting-module record. The available WER record was unrelated (`TiWorker.exe`). No debugger or ProcDump was installed.
+- C: had 0 bytes free. Rust/Cargo caches and toolchains were copied to `D:\MilanTools\cargo-home` and `D:\MilanTools\rustup`; user environment variables were updated. npm cache is now `D:\MilanTools\npm-cache`. Old Cargo/Rustup caches were removed from C; most npm cache was removed, with one locked Node file left in place.
+- C: now has approximately 3.26 GB free; D: approximately 189 GB free. Tauri's managed cache remains on C because the CLI owns that location by default.
+- New NSIS build: `src-tauri/target/release/bundle/nsis/Milan_0.1.0_x64-setup.exe`, 1.40 MiB. Rebuild completed from the unstripped source; installer was not installed.
+
+Current conclusion: the runtime crash blocker is resolved by removing `strip = true`, subject to owner/manual visual acceptance. Phase 0 remains NOT ACCEPTED until the owner confirms the app visually and the remaining OS/remote-CI gates are addressed.
+
+- Final post-bundle smoke: PASS. The executable created by the latest NSIS build showed a `Milan` window, non-zero handle, and `Responding=True`; it remained alive for 60 seconds and closed gracefully. Earlier three consecutive open/close cycles also PASS.
+
+## Phase 0 final acceptance review — 2026-12-09
+
+- Owner manual acceptance evidence: NOT PROVIDED. The submitted review still contains placeholders such as `[điền kết quả thực tế]`; no manual result is inferred.
+- Automated/native evidence available: release launch, visible window title/handle, responsive state, 60-second run, three open/close cycles, and latest NSIS artifact all PASS as recorded above.
+- Fresh-terminal toolchain check: user-level `CARGO_HOME`, `RUSTUP_HOME`, and D-based PATH are present in Windows user environment. The current managed Codex shell does not reload changed user environment variables, so `cargo`/`rustc` were not discoverable without explicitly setting the D paths. Fresh Windows terminal verification remains PENDING until performed outside this session.
+- Repository-local Git identity was verified; the email is intentionally not recorded in public project documentation.
+- GitHub CI: NOT RUN. The workflow exists but no commit/push was authorized or performed.
+
+Acceptance conclusion: Phase 0 is NOT ACCEPTED in this review because owner-provided manual results and fresh-terminal verification are still pending. No acceptance criterion was changed.
+
+## Release frontend recovery — 2026-12-09
+
+- Owner manual verification found the previous executable showed `ERR_CONNECTION_REFUSED` / `localhost refused to connect`; the earlier process/window smoke result was insufficient and is not treated as frontend PASS.
+- Root cause confirmed for the artifact under test: the executable timestamp `16:28:46` was later than the Tauri/NSIS build at `16:24:43`, proving it had been overwritten by a subsequent `cargo build --release`. The production artifact must be produced last by `npm run tauri build`.
+- Production frontend configuration was hardened with `base: "./"` when `TAURI_ENV_PLATFORM` is set. The production `dist/index.html` now references `./assets/...`, not `/assets/...`.
+- Final build command: `npm run tauri build -- --bundles nsis --ci --no-sign`. No Cargo release build was run afterward.
+- Final executable: `src-tauri/target/release/milan.exe`, 4,480,000 bytes, modified `2026-12-09 16:48:00`, SHA-256 `92A711808434CD20EEAB7211F366E6A973C14ECA7F15099319DAC55A4E655D8C`.
+- Final NSIS installer: `src-tauri/target/release/bundle/nsis/Milan_0.1.0_x64-setup.exe`, 1,468,490 bytes, modified `2026-12-09 16:48:00`, SHA-256 `B81C171A7693002110584327B5A1CB973CC8CF8B42468682EB740D884106A72C`.
+- No Vite server was listening on port 1420 during final release smoke. Native smoke showed a Milan window, non-zero handle, `Responding=True`, 60-second lifetime, and graceful close; three additional open/close cycles also passed. WebView content itself remains `PENDING OWNER VISUAL VERIFICATION` because Codex cannot inspect the desktop pixels.
+- Regression: lint/typecheck/test/build/fmt/clippy/cargo test PASS. `npm audit --audit-level=moderate` was NOT RUN/blocked in this run because the npm audit endpoint failed and npm could not write its log; no old audit result is reused.
+
+Current conclusion: Phase 0 remains NOT ACCEPTED until the owner verifies that the final executable displays the React interface without `ERR_CONNECTION_REFUSED`, and confirms the final installer hash/install behavior. The exact production build procedure is now documented above.
+
+## Phase 0 closure and Phase 1 readiness — 2026-12-09
+
+Owner-confirmed manual acceptance:
+
+- Fresh Windows terminal: Rust/Cargo/npm work; Rust toolchain is on D.
+- Final release executable: React interface displayed correctly; no `ERR_CONNECTION_REFUSED`.
+- Installer SHA-256: matched the reported value.
+- Milan 0.1.0: installed successfully at the owner-confirmed local application directory and launched with the correct interface.
+
+Phase 0 closure: ACCEPTED by owner. No commit, push, release publication or deployment has been performed.
+
+Phase 1 readiness plan only — no Phase 1 implementation started:
+
+1. P1-001 — Define typed read-only device-information DTOs and IPC contract for OS, CPU, RAM, GPU-when-supported, and storage. Acceptance: schema validation, unavailable fields represented explicitly, no shell or generic command execution.
+2. P1-002 — Implement Windows read-only platform adapters for OS, CPU, memory, GPU capability detection, and storage. Acceptance: real values with units/timestamps, bounded errors, unsupported metrics reported as unavailable, no Administrator requirement.
+3. P1-003 — Implement typed Rust application/use-case boundary and React IPC client. Acceptance: UI never calls native APIs directly; malformed/unknown requests rejected; no remote endpoint.
+4. P1-004 — Build the dashboard/navigation and Vietnamese/English basics using only returned real data. Acceptance: loading, error, unavailable and stale-data states; accessible keyboard/focus/contrast behavior; no fabricated metrics.
+5. P1-005 — Add unit/integration/native Windows tests and fixtures. Acceptance: DTO validation, adapter error paths, unavailable sensors, timestamp/units, IPC failures, and Windows smoke checks pass.
+6. P1-006 — Run performance/security review and update status/ADR only for approved architectural decisions. Acceptance: no new privilege, telemetry, broad capability or mutation; build and CI remain green.
+
+Phase 1 scope is limited to R01/R08 and the P1 gate in `docs/DEVELOPMENT_PLAN.md`: dashboard, settings/i18n basics, real CPU/RAM/storage metrics and unavailable handling. GPU is best-effort only. Disk analysis, cleanup, AI, mutation and remote pairing remain out of scope.

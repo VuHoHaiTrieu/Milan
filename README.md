@@ -1,7 +1,34 @@
 # Milan
-Nền tảng quản lý thiết bị miễn phí, local-first. Hiện chỉ có tài liệu, chưa có ứng dụng chạy được.
+Nền tảng quản lý thiết bị miễn phí, local-first. Phase 0 hiện có app shell Tauri chạy trên Windows; các tính năng quản lý thiết bị chưa được triển khai.
 ## Bắt đầu
-Windows: chuẩn bị Git, Node.js LTS/npm, Rust stable, MSVC C++ Build Tools/Windows SDK, WebView2. Kiểm tra phiên bản tương thích Tauri 2 trước khi cài. Mở thư mục này bằng Codex, yêu cầu đọc AGENTS.md và docs/PROJECT_STATUS.md, kiểm tra môi trường rồi đề xuất P0. Không chạy lệnh build trước khi scaffold. Sau P0 cập nhật README với lệnh thực tế (dự kiến npm ci, npm run tauri dev, npm run tauri build).
+Windows: cần Git, Node.js/npm, Rust stable/Cargo, MSVC C++ Build Tools/Windows SDK và WebView2. Các lệnh phát triển hiện tại:
+
+```powershell
+# Mở terminal mới sau khi đã cấu hình toolchain; các đường dẫn này ưu tiên ổ D
+$env:CARGO_HOME = 'D:\MilanTools\cargo-home'
+$env:RUSTUP_HOME = 'D:\MilanTools\rustup'
+$env:Path = 'D:\MilanTools\cargo-home\bin;D:\BuildTools\Common7\Tools;D:\Node;' + $env:Path
+
+npm ci
+npm run tauri dev
+```
+
+Kiểm tra chất lượng và build:
+
+```powershell
+npm run lint
+npm run typecheck
+npm test
+npm run build
+cd src-tauri
+cargo fmt --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test
+```
+
+Để tạo release Windows, dùng `npm run tauri build -- --bundles nsis --ci --no-sign`. Không chạy `cargo build --release` sau lệnh này vì có thể ghi đè executable production bằng binary chưa được Tauri đóng gói frontend.
+
+Installer Windows chưa được phát hành công khai; bản build local và giới hạn nghiệm thu được ghi trong `docs/PROJECT_STATUS.md`.
 ## Tài liệu
 - [PROJECT_REQUIREMENTS.md](docs/PROJECT_REQUIREMENTS.md)
 - [SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)
