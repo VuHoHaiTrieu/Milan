@@ -100,7 +100,7 @@ jobs:
           sdkmanager --list_installed | sed -n '1,120p'
 
       - name: Install Android build dependencies
-        run: sdkmanager "platform-tools" "platforms;android-37" "build-tools;35.0.1" "ndk;28.1.13356709"
+        run: sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;35.0.1" "ndk;28.1.13356709"
 
       - name: Install frontend dependencies
         run: npm ci
