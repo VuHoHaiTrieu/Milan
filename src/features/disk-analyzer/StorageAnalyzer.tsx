@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { cancelStorageScan, getStorageScan, pollAndroidScanScope, registerScanScope, requestAndroidScanScope,
   startStorageScan, type ScanJob, type ScanScope, type ScanStatus } from "../../app/device";
 import { poll } from "./poll";
+import { RankedFileList, StorageTreemap } from "../../components/visualization";
 
 const copy = {
   vi: {
@@ -49,20 +51,24 @@ function bytes(value: number, language: Language): string {
 export function ScanResultView({ job, language }: { job: ScanJob; language: Language }) {
   const t = copy[language];
   const count = (value: number) => new Intl.NumberFormat(language).format(value);
+  const [query, setQuery] = useState("");
+  const [descending, setDescending] = useState(true);
+  const observed = (job.result?.largestFiles ?? []).filter(entry => entry.relativePath.toLocaleLowerCase().includes(query.toLocaleLowerCase())).sort((a, b) => descending ? (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1) : (a.sizeBytes ?? -1) - (b.sizeBytes ?? -1));
   return <div className="scan-result">
     <p role="status" aria-live="polite"><strong>{t[job.status]}</strong> · {t.files}: {count(job.progress.filesProcessed)} · {t.dirs}: {count(job.progress.directoriesProcessed)}</p>
     <p>{t.bytes}: {bytes(job.progress.bytesKnown, language)} · {t.unknown}: {count(job.progress.unknownSizeEntries)} · {t.skipped}: {count(job.progress.inaccessibleEntries)}</p>
     {job.error && <p role="alert">{errorText(job.error, language)}</p>}
     {job.result?.partial && <p className="notice">{t.partial}</p>}
     {job.result && <>
-      <h3>{t.top}</h3>
-      {job.result.largestFiles.length === 0 ? <p>{isEmptyComplete(job) ? t.empty : t.noResults}</p> : <ol>{job.result.largestFiles.map((entry, i) => <li key={`${i}-${entry.relativePath}`}><span>{entry.relativePath}</span> · {entry.sizeBytes === null ? t.unknown : bytes(entry.sizeBytes, language)}</li>)}</ol>}
+      <div className="result-toolbar"><h3>{t.top}</h3><label><span className="sr-only">Search</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder={language === "vi" ? "Tìm trong kết quả" : "Search observed results"} /></label><button type="button" onClick={() => setDescending(current => !current)}>{descending ? "↓" : "↑"}</button></div>
+      <StorageTreemap entries={observed} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} />
+      <RankedFileList entries={observed} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} formatSize={value => value === null ? t.unknown : bytes(value, language)} />
       {job.result.errors.length > 0 && <details><summary>{t.errors} ({count(job.result.errors.length)}; {language === "vi" ? "giữ tối đa 100" : "up to 100 retained"})</summary><ul>{job.result.errors.map((e, i) => <li key={i}>{e.relativePath && <span dir="auto">{e.relativePath} · </span>}{errorText(e.code, language)}</li>)}</ul></details>}
     </>}
   </div>;
 }
 
-export default function StorageAnalyzer({ language }: { language: Language }) {
+export default function StorageAnalyzer({ language, onJobChange }: { language: Language; onJobChange?: (job: ScanJob) => void }) {
   const t = copy[language];
   const android = /Android/i.test(navigator.userAgent);
   const [path, setPath] = useState(""); const [scope, setScope] = useState<ScanScope | null>(null);
@@ -70,6 +76,7 @@ export default function StorageAnalyzer({ language }: { language: Language }) {
   const [busy, setBusy] = useState(false); const [picking, setPicking] = useState(false); const [pickerCancelled, setPickerCancelled] = useState(false);
   const [pollEpoch, setPollEpoch] = useState(0);
   const alive = useRef(true);
+  const publishJob = (value: ScanJob) => { setJob(value); onJobChange?.(value); };
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     if (!android) return;
@@ -96,12 +103,21 @@ export default function StorageAnalyzer({ language }: { language: Language }) {
   const jobId = job?.jobId; const terminal = job ? isTerminal(job.status) : true;
   useEffect(() => {
     if (!jobId || terminal) return;
-    return poll(() => getStorageScan(jobId), value => { setJob(value); return isTerminal(value.status); }, () => setError("poll_error"));
+    return poll(() => getStorageScan(jobId), value => { publishJob(value); return isTerminal(value.status); }, () => setError("poll_error"));
   }, [jobId, terminal, pollEpoch]);
   const choose = async () => {
     setBusy(true); setError(null); setPickerCancelled(false);
     try { await requestAndroidScanScope(); if (alive.current) setPicking(true); }
     catch { if (alive.current) setError("picker_error"); }
+    finally { if (alive.current) setBusy(false); }
+  };
+  const chooseWindowsFolder = async () => {
+    setBusy(true); setError(null);
+    try {
+      const selected = await open({ directory: true, multiple: false, title: language === "vi" ? "Chọn thư mục để phân tích" : "Choose folder to analyze" });
+      if (typeof selected === "string" && alive.current) { setPath(selected); setScope(null); setPickerCancelled(false); }
+      else if (alive.current && selected === null) setPickerCancelled(true);
+    } catch { if (alive.current) setError("picker_error"); }
     finally { if (alive.current) setBusy(false); }
   };
   const start = async () => {
@@ -111,13 +127,13 @@ export default function StorageAnalyzer({ language }: { language: Language }) {
       if (!alive.current) return;
       setScope(selected);
       const started = await startStorageScan(selected.scopeId);
-      if (alive.current) setJob(started);
+      if (alive.current) publishJob(started);
     } catch (e) { if (alive.current) { setError(typeof e === "string" ? e : "scan_error"); setScope(null); } }
     finally { if (alive.current) setBusy(false); }
   };
   const cancel = async () => {
     if (!job) return;
-    try { const updated = await cancelStorageScan(job.jobId); if (alive.current) setJob(current => current && isTerminal(current.status) ? current : updated); }
+    try { const updated = await cancelStorageScan(job.jobId); if (alive.current) publishJob(updated); }
     catch { if (alive.current) setError("cancel_error"); }
   };
   const disabled = busy || picking || !terminal;
@@ -125,7 +141,7 @@ export default function StorageAnalyzer({ language }: { language: Language }) {
     <div className="panel-heading"><h2 id="analyzer-title">{t.title}</h2><span aria-hidden="true">RO</span></div>
     <p className="muted">{t.hint}</p><p className="muted">{t.sizes}</p>
     <div className="scan-controls">
-      {android ? <><span>{scope ? path : t.idle}</span><button type="button" disabled={disabled} onClick={() => void choose()}>{t.choose}</button></> : <><label htmlFor="scan-path">{t.path}</label><input id="scan-path" value={path} disabled={disabled} onChange={e => { setPath(e.target.value); setScope(null); }} /></>}
+      {android ? <><span>{scope ? path : t.idle}</span><button type="button" disabled={disabled} onClick={() => void choose()}>{t.choose}</button></> : <><label htmlFor="scan-path">{t.path}</label><input id="scan-path" value={path} disabled={disabled} onChange={e => { setPath(e.target.value); setScope(null); }} /><button type="button" disabled={disabled} onClick={() => void chooseWindowsFolder()}>{t.choose}</button></>}
       <button type="button" disabled={disabled || (android ? !scope : !path.trim())} onClick={() => void start()}>{t.start}</button>
       {!terminal && <button type="button" onClick={() => void cancel()}>{t.cancel}</button>}
     </div>

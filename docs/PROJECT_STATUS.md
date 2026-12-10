@@ -758,6 +758,18 @@ Các mục này chưa sửa trong review do blocker dung lượng/build validati
 
 ### Phase 3 readiness — chỉ kế hoạch chờ duyệt
 
+## Mandatory visualization recovery — 2026-12-10
+
+The V2 design references were read directly, including all 16 PNG files and `README.txt`. The implementation now includes reusable SVG/CSS visualization components in `src/components/visualization.tsx`: `RadialGauge`, `StorageDonut`, `ResourceHistoryChart`, `BatteryIndicator`, `StorageTreemap`, `RankedFileList` and `StatusIndicator`.
+
+- Overview uses real CPU/RAM gauges, real GPU/battery summaries and storage donuts. Unknown values remain unavailable; full drives use warning semantics.
+- Resources is a separate navigation view. CPU/RAM history uses a 60-sample in-memory buffer populated only by real snapshot polling; fewer than two samples shows a collecting state.
+- Storage results now provide real-result search/sort, proportional observed-size treemap and ranked list. The UI labels results as observed top-N and never treats logical size as reclaimable space.
+- Optimization is connected to the last real scan job and bounded audit journal. Candidate discovery remains default-deny; no fake candidates, health score or mutation control is exposed.
+- Windows native folder selection now uses the official Tauri dialog plugin with `dialog:default`; Android remains on SAF. No shell or broad filesystem permission was added.
+
+Verification: `npm run lint`, `npm test` (4 files / 10 tests), `npm run build`, Cargo fmt/clippy/test all PASS after integration. `npm install` reported 0 vulnerabilities during dependency installation, but a separate `npm audit` request later hit the registry audit endpoint error and is not treated as verified PASS. Responsive screenshot evidence is BLOCKED because no browser/screenshot automation is installed; reference images are not committed as runtime backgrounds. Native WebView2 startup remains FAIL with `0x800700AA` from repeated smoke checks. Phase 2 and Phase 3 remain not accepted.
+
 ## Accelerated checkpoint — Phase 3 read-only foundation — 2026-12-10
 
 The owner-approved accelerated track now includes `src-tauri/src/policy.rs` and typed IPC for a versioned rule catalog, metadata-only candidate discovery, immutable previews, one-time approval validation and a bounded in-process audit journal. There is no delete, move, rename, content I/O or mutation executor.

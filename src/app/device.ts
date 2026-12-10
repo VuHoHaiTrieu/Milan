@@ -82,3 +82,4 @@ export function getCleanupRuleCatalog(): Promise<CleanupRule[]> { return invoke<
 export function discoverCleanupCandidates(jobId: string): Promise<CandidateDiscovery> { return invoke<CandidateDiscovery>("discover_cleanup_candidates", { jobId }); }
 export function createCleanupPreview(request: { scopeId: string; candidates: CleanupCandidate[]; sessionId: string }): Promise<CleanupPreview> { return invoke<CleanupPreview>("create_cleanup_preview", { request }); }
 export function validateCleanupApproval(request: { previewId: string; scopeId: string; sessionId: string; candidateIds: string[]; targetIdentities: string[] }): Promise<ApprovalResult> { return invoke<ApprovalResult>("validate_cleanup_approval", { request }); }
+export function getCleanupAuditEvents(): Promise<Array<{ kind: string; outcome: string; reason: string; atMs: number }>> { return invoke("get_cleanup_audit_events"); }
