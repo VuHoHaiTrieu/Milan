@@ -11,6 +11,8 @@ SHA-256: `FA0343080FA33A6FBB20A15EF92630161BBDEEC04119F86F184879A3F3D678B4`.
 
 Remediation on 2026-12-10 adds bounded traversal/jobs, live progress, per-job cancellation, explicit SAF failures, Windows handle-based scope checks and regression fixtures. Windows symbolic-link creation now passes with Developer Mode; Android device/emulator runtime and a new APK build are NOT RUN. See the latest remediation matrix in [PROJECT_STATUS.md](docs/PROJECT_STATUS.md). The APK above is the unchanged, debug-signed checkpoint and **does not contain these source fixes**. Phase 2 remains NOT ACCEPTED.
 
+The remediation checkpoint was pushed as `e4389e5c184a0e77b85e227b143c296e71e33781`, followed by CI package-ID fix `7c4ab08452f004624f2bb7667aabf9809889ed31`. The latest [GitHub Actions run 48507404036](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48507404036) passes Windows checks and Android SDK/dependency/Rust checks, but the Android ARM64 APK build fails; the job log is required before diagnosing Gradle/Tauri.
+
 ### Remediation checks using existing tools on D:
 
 ```powershell

@@ -770,8 +770,8 @@ Chỉ tải test jars đã được dependency test hiện có yêu cầu: JUnit
 | P2-R03 SAF correctness | PARTIAL | Token từng job, typed picker outcomes, permission revoked thành Failed + giữ partial, lỗi provider rõ ràng, READ grant opaque; 11 JVM fixtures PASS và activity compile PASS; runtime NOT RUN |
 | P2-R04 Progress/UI | PARTIAL | Progress live throttle, polling serial/cleanup/retry, localized errors/empty/partial/cancel, logical-vs-physical; frontend tests PASS; keyboard/TalkBack/contrast/runtime NOT RUN |
 | P2-R05 Regression | PARTIAL | Test quota/concurrency/cancel-before-start/revoked/provider/stale/long-path và sửa fixture timeout phải FAIL; tổng Windows suite còn FAIL do symlink prerequisite |
-| P2-R06 GitHub Actions | BLOCKED | API xác nhận Android SDK setup FAIL, tải log 403; chưa đủ bằng chứng root cause, không sửa SDK/dependency đoán mò |
-| P2-R07 Verification/artifacts | PARTIAL | Frontend/Rust lint/check, JVM fixture/compile đã chạy; Windows full test FAIL; native packaging/signature/zipalign mới và runtime NOT RUN |
+| P2-R06 GitHub Actions | PARTIAL | Run mới 48507404036: setup SDK, diagnostics và dependency install PASS; Android APK build FAIL; job log API trả 403 |
+| P2-R07 Verification/artifacts | PARTIAL | Frontend/Rust lint/check, JVM fixture/compile và Windows confinement PASS; CI Android build FAIL; artifact remediation/signature/zipalign/runtime NOT RUN |
 
 Giới hạn triển khai: 2 active jobs, 8 retained jobs tổng, 16 scopes với TTL 600 giây; top-N tối đa 100 (UI yêu cầu 20), 100 issues, queue 256, path/ID length 2,048 theo đơn vị implementation. Windows tối đa 100,000 entries và 64 ancestor handles; SAF tối đa 4,096 distinct IDs và 100,000 callback entries. Chạm quota có lỗi/partial rõ ràng; không giữ tất cả file để aggregate. SAF khá bảo thủ: folder trên khoảng 4,095 distinct entries có thể partial; không trình bày thành inventory đầy đủ. Không bịa largestDirectories khi chưa tính aggregate.
 
@@ -821,20 +821,24 @@ Các lỗi check trung gian đã xử lý: Rust formatting/clippy; native sharin
 | Persisted READ-only grant qua restart, picker thật và revoked grant thực tế | NOT RUN |
 | Không đọc ngoài scope khi có race/provider bất thường trên target OS | PARTIAL, native Windows fixtures có giới hạn; Android NOT RUN |
 | Accessibility, benchmark Android, background/resize/close | NOT RUN |
-| Android CI | NOT RUN cho bản sửa; baseline FAIL do legacy `tools` package, workflow đã sửa nhưng cần push để xác minh |
+| Android CI | FAIL ở run `48507404036`: setup SDK/dependencies/Rust check PASS, APK build FAIL; Windows checks PASS. Job log chi tiết trả HTTP 403 |
 | Artifact đồng bộ source remediation | BLOCKED, chưa build bản mới |
 | Phase 2 ACCEPTED | **Chưa đủ điều kiện** |
 
 ### GitHub CI và bước cần log
 
-Đã truy cập API công khai `actions/runs/48380028206/jobs`: Windows job `checks` success; Android job `android-static` failure tại `Set up Android SDK`; install build dependencies, Android check/build đều skipped. [Run](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206), [job cần log](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206/job/148575192438). Endpoint tải job logs trả HTTP 403; public web không thay thế được log đầy đủ. Đây là CI của baseline, không phải working tree mới.
+Baseline run `48380028206`: Windows job `checks` success; Android job `android-static` failure tại `Set up Android SDK`; install/build/check đều skipped. [Baseline run](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206), [baseline job](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206/job/148575192438). Endpoint tải job logs trả HTTP 403.
+
+Remediation commit `e4389e5c184a0e77b85e227b143c296e71e33781` đã được push; CI run `48506362536` xác nhận `setup-android@v3` và diagnostics PASS nhưng dependency install với package ID cũ `platforms;android-37` FAIL. Sau đó commit CI `7c4ab08452f004624f2bb7667aabf9809889ed31` đổi sang package ID `platforms;android-37.0` theo SDK metadata local. [Remediation CI run](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48506362536).
+
+Run mới nhất `48507404036`: [workflow](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48507404036), [Android job](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48507404036/job/149016682476), [Windows checks job](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48507404036/job/149016682842). Android setup, diagnostics, dependency install, frontend dependencies và Android Rust check đều PASS; Android ARM64 release APK build FAIL. Windows checks PASS. API tải log job mới trả HTTP 403, vì vậy nguyên nhân Gradle/Tauri build chưa được xác minh.
 
 Workflow hiện dùng Ubuntu latest, setup-android@v3, setup-java@v4/JDK 21, checkout/setup-node@v4, ARM64 Rust target, NDK 28.1.13356709, build-tools 35.0.1 và platform package `platforms;android-37.0`. Root cause đầu tiên đã xác minh từ log và action metadata: `setup-android@v3` có input mặc định `packages: tools platform-tools`; action sau đó gọi `sdkmanager tools`, nhưng package legacy `tools` không tồn tại. Sau khi sửa `packages: ''`, setup action PASS nhưng bước cài package với `platforms;android-37` FAIL. Metadata SDK local xác nhận package ID thực tế là `platforms;android-37.0` (display name Android SDK Platform 37.0), nên workflow đã đổi đúng ID này; compile/target SDK Gradle vẫn là 37. Thêm diagnostics chỉ in Java/sdkmanager/Rust targets/disk/package inventory, không in secrets. Không hạ SDK, không bỏ Android checks, không dùng continue-on-error. CI mới cần xác minh liệu package ID này có sẵn trên runner hay không.
 
-Chủ dự án cung cấp toàn bộ log `Set up Android SDK` từ dòng đầu đến error/exit code (che token nếu có), hoặc chạy trong phiên GitHub đã xác thực:
+Chủ dự án cung cấp log đầy đủ của bước `Android ARM64 release APK build` từ dòng đầu đến error/exit code (che token nếu có), hoặc chạy trong phiên GitHub đã xác thực:
 
 ```powershell
-gh run view 48380028206 --repo VuHoHaiTrieu/Milan --log-failed
+gh run view 48507404036 --repo VuHoHaiTrieu/Milan --log-failed
 ```
 
 Phương án emulator CI đã nêu trong review trước vẫn là đề xuất: Ubuntu/KVM, APK/test APK **x86_64** riêng (không giả định APK ARM64 hiện tại tương thích), fixture DocumentsProvider + system DocumentsUI, kiểm tra launch/picker/grant restart/revoke/progress/cancel/metadata-only. Dự trù một emulator, image/cache vài GiB và job timeout khoảng 30 phút; đây là dự toán, chưa benchmark hoặc xác nhận quota GitHub miễn phí. Cần duyệt workflow/push và quyền KVM trên disposable runner; không cài image local hoặc kích hoạt CI runtime trong lượt này.
