@@ -133,7 +133,7 @@ pub struct ScanScope {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScanRequest {
     pub scope_id: String,
     pub top_n: usize,
@@ -160,12 +160,19 @@ pub struct ScanEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ScanIssue {
+    pub code: String,
+    pub relative_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScanResult {
     pub scope: ScanScope,
     pub progress: ScanProgress,
     pub largest_files: Vec<ScanEntry>,
     pub largest_directories: Vec<ScanEntry>,
-    pub errors: Vec<String>,
+    pub errors: Vec<ScanIssue>,
     pub partial: bool,
 }
 

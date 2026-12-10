@@ -1,433 +1,678 @@
-use std::{
-    collections::HashMap,
-    fs,
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock},
-    thread,
+use crate::{
+    domain::{
+        ScanEntry, ScanIssue, ScanJob, ScanProgress, ScanRequest, ScanResult, ScanScope, ScanStatus,
+    },
+    platform,
+    scan_limits::*,
 };
-
 use serde::Deserialize;
-
-use crate::domain::{
-    ScanEntry, ScanJob, ScanProgress, ScanRequest, ScanResult, ScanScope, ScanStatus,
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
-use crate::platform;
-
-const MAX_TOP_N: usize = 100;
-const MAX_ERRORS: usize = 200;
 
 #[derive(Clone)]
 struct JobControl {
-    cancel: Arc<std::sync::atomic::AtomicBool>,
+    cancel: Arc<AtomicBool>,
     state: Arc<Mutex<ScanJob>>,
+    android: bool,
 }
-
 #[derive(Clone)]
 enum ScopeTarget {
-    Windows(PathBuf),
+    #[cfg(windows)]
+    Windows(std::path::PathBuf, crate::scan_windows::Identity),
     #[allow(dead_code)]
     AndroidUri(String),
 }
-
 struct StorageState {
-    scopes: HashMap<String, (ScanScope, ScopeTarget)>,
+    scopes: HashMap<String, (ScanScope, ScopeTarget, Instant)>,
+    scope_order: VecDeque<String>,
     jobs: HashMap<String, JobControl>,
+    order: VecDeque<String>,
     next_id: u64,
 }
+impl StorageState {
+    fn new() -> Self {
+        Self {
+            scopes: HashMap::new(),
+            scope_order: VecDeque::new(),
+            jobs: HashMap::new(),
+            order: VecDeque::new(),
+            next_id: 1,
+        }
+    }
+    fn reserve(&mut self, android: bool) -> Result<(ScanJob, JobControl), String> {
+        let active = self
+            .jobs
+            .values()
+            .filter(|c| c.state.lock().map(|j| !terminal(&j.status)).unwrap_or(true))
+            .count();
+        if active >= MAX_ACTIVE {
+            return Err("job_quota".into());
+        }
+        // Retained jobs include active jobs; never retain more than eight in total.
+        while self.jobs.len() >= MAX_HISTORY {
+            let index = self
+                .order
+                .iter()
+                .position(|id| {
+                    self.jobs
+                        .get(id)
+                        .is_some_and(|c| c.state.lock().is_ok_and(|j| terminal(&j.status)))
+                })
+                .ok_or("job_quota")?;
+            let id = self.order.remove(index).ok_or("job_quota")?;
+            self.jobs.remove(&id);
+        }
+        let id = format!("scan-{}", self.next_id);
+        self.next_id += 1;
+        let job = ScanJob {
+            job_id: id.clone(),
+            status: ScanStatus::Pending,
+            progress: empty_progress(),
+            result: None,
+            error: None,
+        };
+        let control = JobControl {
+            cancel: Arc::new(AtomicBool::new(false)),
+            state: Arc::new(Mutex::new(job.clone())),
+            android,
+        };
+        self.order.push_back(id.clone());
+        self.jobs.insert(id, control.clone());
+        Ok((job, control))
+    }
 
+    fn resolve_scope(&self, id: &str) -> Result<(ScanScope, ScopeTarget), String> {
+        let (scope, target, at) = self.scopes.get(id).ok_or("invalid_scope")?;
+        if at.elapsed() > Duration::from_secs(600) {
+            return Err("stale_scope".into());
+        }
+        Ok((scope.clone(), target.clone()))
+    }
+}
 fn state() -> &'static Mutex<StorageState> {
     static STATE: OnceLock<Mutex<StorageState>> = OnceLock::new();
-    STATE.get_or_init(|| {
-        Mutex::new(StorageState {
-            scopes: HashMap::new(),
-            jobs: HashMap::new(),
-            next_id: 1,
-        })
-    })
+    STATE.get_or_init(|| Mutex::new(StorageState::new()))
 }
-
+fn terminal(status: &ScanStatus) -> bool {
+    matches!(
+        status,
+        ScanStatus::Completed | ScanStatus::Cancelled | ScanStatus::Failed
+    )
+}
+fn empty_progress() -> ScanProgress {
+    ScanProgress {
+        files_processed: 0,
+        directories_processed: 0,
+        bytes_known: 0,
+        inaccessible_entries: 0,
+        unknown_size_entries: 0,
+        is_indeterminate: true,
+    }
+}
 pub fn capabilities() -> Vec<String> {
     vec![
-        "register_scope".to_string(),
-        "read_only_scan".to_string(),
-        "progress_query".to_string(),
-        "cancellation".to_string(),
-        if cfg!(target_os = "android") {
-            "android_saf_pending_runtime_validation"
-        } else {
-            "windows_filesystem"
-        }
-        .to_string(),
+        "read_only_scan".into(),
+        "bounded_jobs".into(),
+        "logical_size_only".into(),
     ]
 }
 
+fn insert_scope(target: ScopeTarget, display_name: String) -> Result<ScanScope, String> {
+    let mut s = state().lock().map_err(|_| "state_unavailable")?;
+    while s.scopes.len() >= MAX_SCOPES {
+        if let Some(id) = s.scope_order.pop_front() {
+            s.scopes.remove(&id);
+        } else {
+            return Err("scope_quota".into());
+        }
+    }
+    let id = format!("scope-{}", s.next_id);
+    s.next_id += 1;
+    let scope = ScanScope {
+        scope_id: id.clone(),
+        display_name,
+        platform: std::env::consts::OS.into(),
+    };
+    s.scope_order.push_back(id.clone());
+    s.scopes.insert(id, (scope.clone(), target, Instant::now()));
+    Ok(scope)
+}
 pub fn register_scope(path: String) -> Result<ScanScope, String> {
-    if cfg!(target_os = "android") {
-        return Err("Android scope selection requires the Storage Access Framework picker; filesystem paths are not accepted".to_string());
+    #[cfg(windows)]
+    {
+        let pinned = crate::scan_windows::pin(std::path::Path::new(&path))?;
+        let display = pinned.path.display().to_string();
+        insert_scope(ScopeTarget::Windows(pinned.path, pinned.identity), display)
     }
-    let root = PathBuf::from(path);
-    if !root.is_absolute() || !root.is_dir() {
-        return Err("scan scope must be an existing absolute directory".to_string());
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("unsupported_scope".into())
     }
-    let canonical = root
-        .canonicalize()
-        .map_err(|_| "scan scope cannot be resolved".to_string())?;
-    let mut guard = state().lock().map_err(|_| "storage state is unavailable")?;
-    let id = format!("scope-{}", guard.next_id);
-    guard.next_id += 1;
-    let scope = ScanScope {
-        scope_id: id.clone(),
-        display_name: canonical.display().to_string(),
-        platform: std::env::consts::OS.to_string(),
-    };
-    guard
-        .scopes
-        .insert(id, (scope.clone(), ScopeTarget::Windows(canonical)));
-    Ok(scope)
 }
-
-#[cfg(target_os = "android")]
 pub fn register_android_scope(uri: String) -> Result<ScanScope, String> {
-    if uri.trim().is_empty() || !uri.starts_with("content://") {
-        return Err("Android returned an invalid document scope".to_string());
+    if !cfg!(target_os = "android") || !uri.starts_with("content://") || uri.len() > MAX_PATH {
+        return Err("invalid_scope".into());
     }
-    let mut guard = state().lock().map_err(|_| "storage state is unavailable")?;
-    let id = format!("scope-{}", guard.next_id);
-    guard.next_id += 1;
-    let scope = ScanScope {
-        scope_id: id.clone(),
-        display_name: "Android selected folder".to_string(),
-        platform: "android".to_string(),
-    };
-    guard
-        .scopes
-        .insert(id, (scope.clone(), ScopeTarget::AndroidUri(uri)));
-    Ok(scope)
+    insert_scope(ScopeTarget::AndroidUri(uri), "SAF".into())
 }
-
-#[cfg(not(target_os = "android"))]
-pub fn register_android_scope(_uri: String) -> Result<ScanScope, String> {
-    Err("Android Storage Access Framework is unsupported on this platform".to_string())
-}
-
 pub fn start_scan(request: ScanRequest, app: Option<tauri::AppHandle>) -> Result<ScanJob, String> {
-    let (scope, target) = {
-        let guard = state().lock().map_err(|_| "storage state is unavailable")?;
-        guard
-            .scopes
-            .get(&request.scope_id)
-            .cloned()
-            .ok_or_else(|| "invalid or stale scan scope".to_string())?
+    if request.top_n == 0 || request.top_n > MAX_TOP_N {
+        return Err("invalid_top_n".into());
+    }
+    let (scope, target, job, control) = {
+        let mut s = state().lock().map_err(|_| "state_unavailable")?;
+        let (scope, target) = s.resolve_scope(&request.scope_id)?;
+        let (job, control) = s.reserve(matches!(target, ScopeTarget::AndroidUri(_)))?;
+        (scope, target, job, control)
     };
-    let top_n = request.top_n.clamp(1, MAX_TOP_N);
-    let job_id = {
-        let mut guard = state().lock().map_err(|_| "storage state is unavailable")?;
-        let id = format!("scan-{}", guard.next_id);
-        guard.next_id += 1;
-        id
-    };
-    let progress = ScanProgress {
-        files_processed: 0,
-        directories_processed: 0,
-        bytes_known: 0,
-        inaccessible_entries: 0,
-        unknown_size_entries: 0,
-        is_indeterminate: true,
-    };
-    let job = ScanJob {
-        job_id: job_id.clone(),
-        status: ScanStatus::Pending,
-        progress,
-        result: None,
-        error: None,
-    };
-    let state_ref = Arc::new(Mutex::new(job.clone()));
-    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let control = JobControl {
-        cancel: cancel.clone(),
-        state: state_ref.clone(),
-    };
-    state()
-        .lock()
-        .map_err(|_| "storage state is unavailable")?
-        .jobs
-        .insert(job_id.clone(), control);
-    thread::spawn(move || run_scan(job_id, scope, target, top_n, cancel, state_ref, app));
+    if control.android {
+        let prepared = app
+            .as_ref()
+            .ok_or_else(|| "bridge_unavailable".to_string())
+            .and_then(|a| platform::prepare_android_storage_scan(a, &job.job_id));
+        if let Err(e) = prepared {
+            fail(&control, &e);
+            return Err(e);
+        }
+    }
+    let id = job.job_id.clone();
+    let fallback = control.clone();
+    let fallback_app = app.clone();
+    let spawn = std::thread::Builder::new()
+        .name("milan-scan".into())
+        .spawn(move || {
+            if let Ok(mut j) = control.state.lock()
+                && !control.cancel.load(Ordering::Acquire)
+            {
+                j.status = ScanStatus::Running;
+            }
+            match target {
+                #[cfg(windows)]
+                ScopeTarget::Windows(root, identity) => {
+                    run_windows(scope, root, identity, request.top_n, &control)
+                }
+                ScopeTarget::AndroidUri(uri) => {
+                    let payload = app
+                        .as_ref()
+                        .ok_or_else(|| "bridge_unavailable".into())
+                        .and_then(|a| platform::scan_android_storage(a, &id, &uri, request.top_n));
+                    finish_android(scope, payload, &control);
+                    if let Some(a) = app.as_ref()
+                        && platform::release_android_storage_scan(a, &id).is_err()
+                    {
+                        fail(&control, "bridge_cleanup_error");
+                    }
+                }
+            }
+        });
+    if spawn.is_err() {
+        fail(&fallback, "worker_unavailable");
+        if fallback.android
+            && let Some(a) = fallback_app.as_ref()
+        {
+            platform::release_android_storage_scan(a, &job.job_id)?;
+        }
+        return Err("worker_unavailable".into());
+    }
     Ok(job)
 }
-
-pub fn get_job(job_id: &str) -> Result<ScanJob, String> {
-    let guard = state().lock().map_err(|_| "storage state is unavailable")?;
-    let control = guard
-        .jobs
-        .get(job_id)
-        .ok_or_else(|| "invalid job id".to_string())?;
-    control
-        .state
+fn control(id: &str) -> Result<JobControl, String> {
+    state()
         .lock()
-        .map(|job| job.clone())
-        .map_err(|_| "job state is unavailable".to_string())
-}
-
-pub fn cancel_job(job_id: &str, app: Option<&tauri::AppHandle>) -> Result<ScanJob, String> {
-    let guard = state().lock().map_err(|_| "storage state is unavailable")?;
-    let control = guard
+        .map_err(|_| "state_unavailable")?
         .jobs
-        .get(job_id)
-        .ok_or_else(|| "invalid job id".to_string())?;
-    control
-        .cancel
-        .store(true, std::sync::atomic::Ordering::Release);
-    let _ = app.map(platform::cancel_android_storage_scan);
-    let mut job = control
-        .state
-        .lock()
-        .map_err(|_| "job state is unavailable")?;
-    if matches!(job.status, ScanStatus::Pending | ScanStatus::Running) {
-        job.status = ScanStatus::Cancelling;
-    }
-    Ok(job.clone())
+        .get(id)
+        .cloned()
+        .ok_or_else(|| "invalid_job".into())
 }
-
-fn run_scan(
-    job_id: String,
-    scope: ScanScope,
-    target: ScopeTarget,
-    top_n: usize,
-    cancel: Arc<std::sync::atomic::AtomicBool>,
-    state_ref: Arc<Mutex<ScanJob>>,
-    app: Option<tauri::AppHandle>,
-) {
-    if let Ok(mut job) = state_ref.lock() {
-        job.status = ScanStatus::Running;
+pub fn get_job(id: &str, app: Option<&tauri::AppHandle>) -> Result<ScanJob, String> {
+    let c = control(id)?;
+    let current = c.state.lock().map_err(|_| "state_unavailable")?.clone();
+    if c.android
+        && !terminal(&current.status)
+        && let Some(a) = app
+        && let Some(json) = platform::android_storage_progress(a, id)?
+    {
+        let progress: ScanProgress = serde_json::from_str(&json).map_err(|_| "invalid_progress")?;
+        let mut j = c.state.lock().map_err(|_| "state_unavailable")?;
+        if !terminal(&j.status) {
+            j.progress = progress;
+        }
     }
-    let mut progress = ScanProgress {
-        files_processed: 0,
-        directories_processed: 0,
-        bytes_known: 0,
-        inaccessible_entries: 0,
-        unknown_size_entries: 0,
-        is_indeterminate: true,
-    };
-    let mut errors = Vec::new();
-    let mut largest_files = Vec::new();
-    let mut largest_directories = Vec::new();
-    let mut stack = match &target {
-        ScopeTarget::Windows(root) => vec![root.clone()],
-        ScopeTarget::AndroidUri(uri) => {
-            let payload = app
-                .as_ref()
-                .ok_or_else(|| "Android app context is unavailable".to_string())
-                .and_then(|app| platform::scan_android_storage(app, uri, top_n));
-            finish_android_scan(scope, payload, state_ref);
-            return;
+    let job = c.state.lock().map_err(|_| "state_unavailable")?.clone();
+    Ok(job)
+}
+pub fn cancel_job(id: &str, app: Option<&tauri::AppHandle>) -> Result<ScanJob, String> {
+    let c = control(id)?;
+    {
+        let mut j = c.state.lock().map_err(|_| "state_unavailable")?;
+        if terminal(&j.status) {
+            return Ok(j.clone());
         }
-    };
-    let root = match &target {
-        ScopeTarget::Windows(root) => root.clone(),
-        ScopeTarget::AndroidUri(_) => unreachable!(),
-    };
-    let mut cancelled = false;
-    while let Some(directory) = stack.pop() {
-        if cancel.load(std::sync::atomic::Ordering::Acquire) {
-            cancelled = true;
-            break;
-        }
-        progress.directories_processed = progress.directories_processed.saturating_add(1);
-        let entries = match fs::read_dir(&directory) {
-            Ok(entries) => entries,
-            Err(error) => {
-                record_error(
-                    &mut errors,
-                    format!("{}: {error}", relative_display(&root, &directory)),
-                );
-                progress.inaccessible_entries = progress.inaccessible_entries.saturating_add(1);
-                continue;
-            }
+        c.cancel.store(true, Ordering::Release);
+        j.status = ScanStatus::Cancelling;
+    }
+    if c.android {
+        let a = app.ok_or("bridge_unavailable")?;
+        // Do not swallow JNI errors; UI can retry cancellation.
+        platform::cancel_android_storage_scan(a, id)?;
+    }
+    get_job(id, None)
+}
+fn fail(c: &JobControl, error: &str) {
+    if let Ok(mut j) = c.state.lock() {
+        j.status = ScanStatus::Failed;
+        j.error = Some(error.chars().take(128).collect());
+    }
+}
+#[cfg(any(windows, test))]
+fn record_error(errors: &mut Vec<ScanIssue>, error: &str) {
+    if errors.len() < MAX_ERRORS {
+        errors.push(ScanIssue {
+            code: error.chars().take(64).collect(),
+            relative_path: None,
+        });
+    } else if let Some(last) = errors.last_mut() {
+        *last = ScanIssue {
+            code: "errors_truncated".into(),
+            relative_path: None,
         };
-        for item in entries {
-            if cancel.load(std::sync::atomic::Ordering::Acquire) {
-                cancelled = true;
-                break;
-            }
-            let entry = match item {
-                Ok(entry) => entry,
-                Err(error) => {
-                    record_error(&mut errors, error.to_string());
-                    progress.inaccessible_entries = progress.inaccessible_entries.saturating_add(1);
-                    continue;
-                }
-            };
-            let file_type = match entry.file_type() {
-                Ok(value) => value,
-                Err(error) => {
-                    record_error(&mut errors, error.to_string());
-                    progress.inaccessible_entries = progress.inaccessible_entries.saturating_add(1);
-                    continue;
-                }
-            };
-            if file_type.is_symlink() {
-                record_error(
-                    &mut errors,
-                    format!("skipped link: {}", relative_display(&root, &entry.path())),
-                );
-                continue;
-            }
-            let relative = relative_display(&root, &entry.path());
-            if file_type.is_dir() {
-                largest_directories.push(ScanEntry {
-                    relative_path: relative,
-                    is_directory: true,
-                    size_bytes: None,
-                });
-                stack.push(entry.path());
-                continue;
-            }
-            if !file_type.is_file() {
-                continue;
-            }
-            progress.files_processed = progress.files_processed.saturating_add(1);
-            let size = match entry.metadata() {
-                Ok(metadata) => Some(metadata.len()),
-                Err(error) => {
-                    record_error(&mut errors, format!("{relative}: {error}"));
-                    progress.unknown_size_entries = progress.unknown_size_entries.saturating_add(1);
-                    None
-                }
-            };
-            if let Some(bytes) = size {
-                progress.bytes_known = progress.bytes_known.saturating_add(bytes);
-                largest_files.push(ScanEntry {
-                    relative_path: relative,
-                    is_directory: false,
-                    size_bytes: Some(bytes),
-                });
-            } else {
-                largest_files.push(ScanEntry {
-                    relative_path: relative,
-                    is_directory: false,
-                    size_bytes: None,
-                });
-            }
-        }
     }
-    largest_files.sort_by_key(|entry| std::cmp::Reverse(entry.size_bytes.unwrap_or(0)));
-    largest_directories.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
-    largest_files.truncate(top_n);
-    largest_directories.truncate(top_n);
+}
+#[cfg(windows)]
+fn record_path_error(
+    errors: &mut Vec<ScanIssue>,
+    code: &str,
+    root: &std::path::Path,
+    path: &std::path::Path,
+) {
+    let index = errors.len();
+    record_error(errors, code);
+    if index < MAX_ERRORS {
+        errors[index].relative_path = path
+            .strip_prefix(root)
+            .ok()
+            .map(|r| r.to_string_lossy().chars().take(MAX_PATH).collect());
+    }
+}
+#[cfg(any(windows, test))]
+fn publish(c: &JobControl, p: &ScanProgress) {
+    if let Ok(mut j) = c.state.lock() {
+        j.progress = p.clone();
+    }
+}
+fn finish(
+    scope: ScanScope,
+    progress: ScanProgress,
+    files: Vec<ScanEntry>,
+    errors: Vec<ScanIssue>,
+    cancelled: bool,
+    failure: Option<String>,
+    c: &JobControl,
+) {
     let result = ScanResult {
         scope,
         progress: progress.clone(),
-        largest_files,
-        largest_directories,
-        errors,
+        largest_files: files,
+        largest_directories: vec![],
         partial: cancelled
+            || failure.is_some()
+            || !errors.is_empty()
             || progress.inaccessible_entries > 0
             || progress.unknown_size_entries > 0,
+        errors,
     };
-    if let Ok(mut job) = state_ref.lock() {
-        job.progress = progress;
-        job.result = Some(result);
-        job.status = if cancelled {
+    if let Ok(mut j) = c.state.lock() {
+        j.progress = progress;
+        j.result = Some(result);
+        j.error = failure;
+        j.status = if j.error.is_some() {
+            ScanStatus::Failed
+        } else if cancelled {
             ScanStatus::Cancelled
         } else {
             ScanStatus::Completed
         };
     }
-    let _ = job_id;
+}
+#[cfg(windows)]
+fn run_windows(
+    scope: ScanScope,
+    root: std::path::PathBuf,
+    expected: crate::scan_windows::Identity,
+    top_n: usize,
+    c: &JobControl,
+) {
+    use crate::scan_windows::{open_metadata, pin};
+    let root_guard = match pin(&root) {
+        Ok(g) if g.identity == expected => g,
+        _ => {
+            fail(c, "stale_or_unsafe_scope");
+            return;
+        }
+    };
+    let mut p = empty_progress();
+    let mut errors = Vec::new();
+    let mut top = Vec::<(Option<u64>, String)>::new();
+    let mut pending = vec![root_guard.path.clone()];
+    let mut last = Instant::now();
+    let mut quota = false;
+    let mut root_failed = false;
+    let mut visited = 0u64;
+    while let Some(path) = pending.pop() {
+        if c.cancel.load(Ordering::Acquire) || quota {
+            break;
+        }
+        // Re-pin every ancestor while root_guard stays alive. Never enumerate an unpinned path.
+        let dir_guard = match pin(&path) {
+            Ok(g) if g.path.starts_with(&root_guard.path) => g,
+            _ => {
+                p.inaccessible_entries += 1;
+                record_path_error(
+                    &mut errors,
+                    "unsafe_or_inaccessible_directory",
+                    &root_guard.path,
+                    &path,
+                );
+                continue;
+            }
+        };
+        let entries = match std::fs::read_dir(&dir_guard.path) {
+            Ok(e) => e,
+            Err(_) => {
+                root_failed |= path == root_guard.path;
+                p.inaccessible_entries += 1;
+                record_path_error(
+                    &mut errors,
+                    "inaccessible_directory",
+                    &root_guard.path,
+                    &path,
+                );
+                continue;
+            }
+        };
+        p.directories_processed += 1;
+        if p.directories_processed == 1 || last.elapsed() >= Duration::from_millis(100) {
+            publish(c, &p);
+            last = Instant::now();
+        }
+        for entry in entries {
+            if c.cancel.load(Ordering::Acquire) {
+                break;
+            }
+            if visited >= MAX_ENTRIES {
+                quota = true;
+                record_error(&mut errors, "entry_quota");
+                break;
+            }
+            visited += 1;
+            let entry = match entry {
+                Ok(e) => e,
+                Err(_) => {
+                    p.inaccessible_entries += 1;
+                    record_error(&mut errors, "inaccessible_entry");
+                    continue;
+                }
+            };
+            let path = entry.path();
+            if path.as_os_str().len() > MAX_PATH {
+                p.inaccessible_entries += 1;
+                record_path_error(&mut errors, "path_quota", &root_guard.path, &path);
+                continue;
+            }
+            let file = match open_metadata(&path) {
+                Ok(f) => f,
+                Err(e) => {
+                    p.inaccessible_entries += 1;
+                    record_path_error(&mut errors, &e, &root_guard.path, &path);
+                    continue;
+                }
+            };
+            let meta = match file.metadata() {
+                Ok(m) => m,
+                Err(_) => {
+                    p.inaccessible_entries += 1;
+                    record_path_error(&mut errors, "metadata_error", &root_guard.path, &path);
+                    continue;
+                }
+            };
+            if meta.is_dir() {
+                if !push_bounded(&mut pending, path.clone(), MAX_PENDING) {
+                    p.inaccessible_entries += 1;
+                    record_path_error(&mut errors, "queue_quota", &root_guard.path, &path);
+                }
+            } else if meta.is_file() {
+                p.files_processed += 1;
+                p.bytes_known = match p.bytes_known.checked_add(meta.len()) {
+                    Some(total) => total,
+                    None => {
+                        record_path_error(&mut errors, "size_overflow", &root_guard.path, &path);
+                        u64::MAX
+                    }
+                };
+                let relative = match path.strip_prefix(&root_guard.path) {
+                    Ok(r) => r.to_string_lossy().into_owned(),
+                    Err(_) => {
+                        record_error(&mut errors, "scope_escape");
+                        continue;
+                    }
+                };
+                retain_largest(&mut top, (Some(meta.len()), relative), top_n);
+            }
+            if last.elapsed() >= Duration::from_millis(100) {
+                publish(c, &p);
+                last = Instant::now();
+            }
+        }
+    }
+    let files = top
+        .into_iter()
+        .map(|(size_bytes, relative_path)| ScanEntry {
+            relative_path,
+            size_bytes,
+            is_directory: false,
+        })
+        .collect();
+    finish(
+        scope,
+        p,
+        files,
+        errors,
+        c.cancel.load(Ordering::Acquire),
+        root_failed.then(|| "permission_denied".into()),
+        c,
+    );
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AndroidScanPayload {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AndroidPayload {
     progress: ScanProgress,
     largest_files: Vec<ScanEntry>,
-    largest_directories: Vec<ScanEntry>,
-    errors: Vec<String>,
-    partial: bool,
+    errors: Vec<ScanIssue>,
     cancelled: bool,
+    failure: Option<String>,
 }
-
-fn finish_android_scan(
-    scope: ScanScope,
-    payload: Result<String, String>,
-    state_ref: Arc<Mutex<ScanJob>>,
-) {
-    match payload.and_then(|json| {
-        serde_json::from_str::<AndroidScanPayload>(&json).map_err(|error| error.to_string())
+fn finish_android(scope: ScanScope, payload: Result<String, String>, c: &JobControl) {
+    match payload.and_then(|text| {
+        if text.len() > 1_000_000 {
+            return Err("payload_quota".into());
+        }
+        serde_json::from_str::<AndroidPayload>(&text).map_err(|_| "invalid_provider_result".into())
     }) {
-        Ok(payload) => {
-            let result = ScanResult {
-                scope,
-                progress: payload.progress.clone(),
-                largest_files: payload.largest_files,
-                largest_directories: payload.largest_directories,
-                errors: payload.errors,
-                partial: payload.partial,
-            };
-            if let Ok(mut job) = state_ref.lock() {
-                job.progress = payload.progress;
-                job.result = Some(result);
-                job.status = if payload.cancelled {
-                    ScanStatus::Cancelled
-                } else {
-                    ScanStatus::Completed
-                };
-            }
-        }
-        Err(error) => {
-            if let Ok(mut job) = state_ref.lock() {
-                job.status = ScanStatus::Failed;
-                job.error = Some(error);
-            }
-        }
+        Ok(p) if p.largest_files.len() <= MAX_TOP_N && p.errors.len() <= MAX_ERRORS => finish(
+            scope,
+            p.progress,
+            p.largest_files,
+            p.errors,
+            p.cancelled || c.cancel.load(Ordering::Acquire),
+            p.failure,
+            c,
+        ),
+        Ok(_) => fail(c, "payload_quota"),
+        Err(e) => fail(c, &e),
     }
 }
-
-fn record_error(errors: &mut Vec<String>, error: String) {
-    if errors.len() < MAX_ERRORS {
-        errors.push(error);
-    }
-}
-fn relative_display(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn rejects_relative_scope() {
-        assert!(register_scope("relative".to_string()).is_err());
+    fn scope() -> ScanScope {
+        ScanScope {
+            scope_id: "fixture".into(),
+            display_name: "fixture".into(),
+            platform: "test".into(),
+        }
     }
     #[test]
-    fn scans_fixture_without_mutation() {
-        let root = std::env::temp_dir().join(format!("milan-storage-{}", std::process::id()));
-        fs::create_dir_all(root.join("nested")).unwrap();
-        fs::write(root.join("nested/file.txt"), b"milan").unwrap();
-        let scope = register_scope(root.display().to_string()).unwrap();
+    fn quotas_and_independent_cancellation() {
+        let mut s = StorageState::new();
+        let (_, a) = s.reserve(false).unwrap();
+        let (_, b) = s.reserve(false).unwrap();
+        assert!(s.reserve(false).is_err());
+        a.cancel.store(true, Ordering::Release);
+        assert!(!b.cancel.load(Ordering::Acquire));
+        fail(&a, "fixture");
+        fail(&b, "fixture");
+        for _ in 0..40 {
+            let (_, c) = s.reserve(false).unwrap();
+            fail(&c, "fixture");
+            assert!(s.jobs.len() <= MAX_HISTORY);
+        }
+    }
+    #[test]
+    fn errors_and_progress_are_bounded_and_observable_before_terminal() {
+        let (_, c) = StorageState::new().reserve(false).unwrap();
+        let mut errors = vec![];
+        for _ in 0..1000 {
+            record_error(&mut errors, &"a".repeat(500));
+        }
+        assert_eq!(errors.len(), MAX_ERRORS);
+        assert_eq!(errors[0].code.len(), 64);
+        assert_eq!(errors.last().unwrap().code, "errors_truncated");
+        let mut p = empty_progress();
+        p.files_processed = 42;
+        publish(&c, &p);
+        assert_eq!(c.state.lock().unwrap().progress.files_processed, 42);
+        assert!(!terminal(&c.state.lock().unwrap().status));
+        finish(scope(), p, vec![], errors, true, None, &c);
+        let j = c.state.lock().unwrap();
+        assert!(matches!(j.status, ScanStatus::Cancelled));
+        assert!(j.result.as_ref().unwrap().partial);
+    }
+    #[test]
+    fn revoked_permission_cannot_be_success() {
+        let (_, c) = StorageState::new().reserve(true).unwrap();
+        let json = r#"{"progress":{"filesProcessed":0,"directoriesProcessed":0,"bytesKnown":0,"inaccessibleEntries":1,"unknownSizeEntries":0,"isIndeterminate":true},"largestFiles":[],"errors":[{"code":"permission_denied","relativePath":null}],"cancelled":false,"failure":"permission_denied"}"#;
+        finish_android(scope(), Ok(json.into()), &c);
+        assert!(matches!(c.state.lock().unwrap().status, ScanStatus::Failed));
+    }
+    #[test]
+    fn invalid_scope_and_unknown_request_fields_rejected() {
+        assert!(
+            start_scan(
+                ScanRequest {
+                    scope_id: "missing".into(),
+                    top_n: 20
+                },
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_str::<ScanRequest>(r#"{"scopeId":"x","topN":2,"path":"outside"}"#)
+                .is_err()
+        );
+        assert!(register_scope("relative".into()).is_err());
+    }
+    #[test]
+    fn scope_expiry_is_enforced_without_opening_a_provider() {
+        let mut s = StorageState::new();
+        let record = scope();
+        s.scopes.insert(
+            record.scope_id.clone(),
+            (
+                record,
+                ScopeTarget::AndroidUri("content://fixture".into()),
+                Instant::now() - Duration::from_secs(601),
+            ),
+        );
+        assert!(matches!(s.resolve_scope("fixture"), Err(e) if e == "stale_scope"));
+        assert!(matches!(s.resolve_scope("missing"), Err(e) if e == "invalid_scope"));
+    }
+    #[test]
+    fn concurrent_reservations_cannot_exceed_worker_quota() {
+        let shared = Arc::new(Mutex::new(StorageState::new()));
+        let start = Arc::new(std::sync::Barrier::new(12));
+        let workers: Vec<_> = (0..12)
+            .map(|_| {
+                let shared = shared.clone();
+                let start = start.clone();
+                std::thread::spawn(move || {
+                    start.wait();
+                    shared.lock().unwrap().reserve(false).is_ok()
+                })
+            })
+            .collect();
+        let accepted = workers
+            .into_iter()
+            .filter_map(|worker| worker.join().ok())
+            .filter(|ok| *ok)
+            .count();
+        assert_eq!(accepted, MAX_ACTIVE);
+        assert_eq!(shared.lock().unwrap().jobs.len(), MAX_ACTIVE);
+    }
+    #[test]
+    #[cfg(windows)]
+    fn fixture_completes_without_mutation_or_silent_timeout() {
+        let fixture_root = std::env::current_dir()
+            .unwrap()
+            .join(".milan-test-fixtures");
+        std::fs::create_dir_all(&fixture_root).unwrap();
+        let root = fixture_root.join(format!(
+            "milan-remediation-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("Unicode-越南")).unwrap();
+        std::fs::write(root.join("Unicode-越南/data.txt"), b"milan").unwrap();
+        let scope = register_scope(root.to_string_lossy().into_owned()).unwrap();
         let job = start_scan(
             ScanRequest {
                 scope_id: scope.scope_id,
-                top_n: 10,
+                top_n: 20,
             },
             None,
         )
         .unwrap();
-        for _ in 0..100 {
-            let current = get_job(&job.job_id).unwrap();
-            if matches!(
-                current.status,
-                ScanStatus::Completed | ScanStatus::Cancelled | ScanStatus::Failed
-            ) {
-                assert_eq!(current.result.unwrap().progress.files_processed, 1);
-                break;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let result = loop {
+            let j = get_job(&job.job_id, None).unwrap();
+            if terminal(&j.status) {
+                break j;
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        fs::remove_dir_all(root).unwrap();
+            assert!(Instant::now() < deadline, "fixture scan timed out");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert!(
+            matches!(result.status, ScanStatus::Completed),
+            "{:?}",
+            result.error
+        );
+        assert_eq!(result.result.unwrap().progress.files_processed, 1);
+        assert_eq!(
+            std::fs::read(root.join("Unicode-越南/data.txt")).unwrap(),
+            b"milan"
+        );
+        // Isolated fixture only. Retained on assertion failure for diagnosis.
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,0 +1,53 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ScanResultView, isEmptyComplete, isTerminal } from "./StorageAnalyzer";
+import { poll } from "./poll";
+import type { ScanJob } from "../../app/device";
+
+function fixture(): ScanJob {
+  const progress = { filesProcessed: 0, directoriesProcessed: 1, bytesKnown: 0, inaccessibleEntries: 0, unknownSizeEntries: 0, isIndeterminate: true };
+  return { jobId: "test", status: "completed", progress, error: null, result: { scope: { scopeId: "test", displayName: "fixture", platform: "test" }, progress, largestFiles: [], largestDirectories: [], errors: [], partial: false } };
+}
+afterEach(() => vi.useRealTimers());
+describe("scan result states (render tests, not native runtime)", () => {
+  it("does not call a failed or partial result empty", () => {
+    const job = fixture(); expect(isEmptyComplete(job)).toBe(true);
+    job.result!.partial = true; expect(isEmptyComplete(job)).toBe(false);
+    job.status = "failed"; job.error = "permission_denied";
+    const html = renderToStaticMarkup(<ScanResultView job={job} language="vi" />);
+    expect(html).toContain("Phân tích thất bại"); expect(html).toContain("role=\"alert\"");
+    expect(html).not.toContain("Không có tệp trong phạm vi đã quét");
+  });
+  it("renders localized terminal states, unknown sizes and escaped provider names", () => {
+    const job = fixture(); job.status = "cancelled"; job.result!.partial = true;
+    job.result!.largestFiles = [{ relativePath: "<script>越南</script>", sizeBytes: null, isDirectory: false }];
+    job.result!.errors = [{ code: "provider_error", relativePath: "fixture" }, { code: "entry_quota", relativePath: null }];
+    const html = renderToStaticMarkup(<ScanResultView job={job} language="vi" />);
+    expect(html).toContain("Đã hủy"); expect(html).toContain("Không rõ kích thước");
+    expect(html).toContain("&lt;script&gt;"); expect(html).not.toContain("<script>");
+    expect(html).toContain("giới hạn tài nguyên");
+    expect(isTerminal("cancelling")).toBe(false); expect(isTerminal("failed")).toBe(true);
+  });
+});
+describe("serial IPC polling", () => {
+  it("never overlaps requests and suppresses late results on unmount", async () => {
+    vi.useFakeTimers(); let resolve!: (value: number) => void;
+    const read = vi.fn(() => new Promise<number>(r => { resolve = r; }));
+    const receive = vi.fn(() => false); const error = vi.fn();
+    const stop = poll(read, receive, error);
+    await vi.advanceTimersByTimeAsync(2000); expect(read).toHaveBeenCalledTimes(1);
+    stop(); resolve(1); await Promise.resolve(); expect(receive).not.toHaveBeenCalled();
+  });
+  it("stops at terminal result or picker timeout", async () => {
+    vi.useFakeTimers(); const read = vi.fn(async () => "cancelled");
+    poll(read, value => value === "cancelled", vi.fn(), 120000);
+    await vi.advanceTimersByTimeAsync(2000); expect(read).toHaveBeenCalledTimes(1);
+    const error = vi.fn(); poll(() => new Promise(() => {}), () => false, error, 1000);
+    await vi.advanceTimersByTimeAsync(1001); expect(error).toHaveBeenCalledWith("picker_timeout");
+  });
+  it("surfaces provider/IPC errors instead of silent retry loops", async () => {
+    vi.useFakeTimers(); const read = vi.fn(async () => { throw new Error("denied"); }); const failed = vi.fn();
+    poll(read, () => false, failed); await vi.advanceTimersByTimeAsync(5000);
+    expect(failed).toHaveBeenCalledOnce(); expect(read).toHaveBeenCalledOnce();
+  });
+});

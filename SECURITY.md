@@ -1,4 +1,16 @@
 # Chính sách bảo mật
+
+## Phase 2 remediation boundary — 2026-12-10
+
+- Scanning remains read-only metadata traversal, not cleanup. No new manifest permission, shell IPC, upload endpoint, content stream or mutation operation was added. Android's existing INTERNET permission remains; source review is not network-isolation proof.
+- Backend scopes expire after 600 seconds; at most 16 are retained. At most 2 jobs run concurrently, with at most 8 retained jobs total. Each traversal retains at most 100 top files, 100 issues and 256 pending directories; Windows visits at most 100,000 entries. SAF also caps distinct IDs at 4,096 and emitted entries at 100,000. Paths/IDs are bounded to 2,048 units as measured by each implementation. Quota hits produce explicit partial results; truncated issue retention is marked.
+- Windows accepts local fixed/removable drive namespaces only, opens reparse points without following them, rejects reparse/offline/recall attributes and pins ancestors using handles without WRITE/DELETE sharing. READ_DATA/LIST_DIRECTORY access is requested to enforce Windows sharing checks, but file content is never read. Root volume/file identity is revalidated. Busy/inaccessible/unsupported paths fail closed. This is stricter than ordinary enumeration and can exclude legitimate busy folders. It is not an atomic filesystem snapshot, a hard-link deduplication scheme or a guarantee against privileged/kernel interference.
+- Native fixtures verify blocked directory replacement while pinned, changed identity, junction rejection, long Unicode paths and busy-file rejection. Symbolic-link fixture creation currently FAILS with Windows error 1314; that safety gate remains open, not implicitly passed by the junction test.
+- SAF retains only READ grants, keeps URIs opaque and rechecks the grant before traversal. Each job owns its cancellation token; revoked permission cannot become empty success. Provider calls can block: cancellation is cooperative between/cursor operations, not a forced interruption guarantee. `EXTRA_LOCAL_ONLY` does not prove a third-party provider is offline. Persisted permission, actual picker lifecycle and provider behavior still require Android runtime evidence.
+- Issues expose bounded scope-relative display paths and codes, not raw provider exceptions. React escapes display text. Logical bytes are not physical/reclaimable bytes; unknown sizes remain unknown. Read-only scanning is not a consistent snapshot of concurrently changing data.
+
+See the evidence and remaining gates in `docs/PROJECT_STATUS.md`. Phase 2 is NOT ACCEPTED; these controls do not authorize mutation or Phase 3.
+
 ## Threat model
 Tài sản: dữ liệu cá nhân, tính toàn vẹn OS, quyền người dùng, nhật ký. Đối thủ: input độc hại, webview bị khai thác, file/link thay đổi trong lúc quét, dependency/update độc hại, model bị prompt injection. Trust boundary: IPC, filesystem, OS permissions, optional AI/network.
 ## Kiểm soát bắt buộc

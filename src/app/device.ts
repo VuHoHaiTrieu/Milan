@@ -64,10 +64,11 @@ export interface ScanScope { scopeId: string; displayName: string; platform: str
 export interface ScanProgress { filesProcessed: number; directoriesProcessed: number; bytesKnown: number; inaccessibleEntries: number; unknownSizeEntries: number; isIndeterminate: boolean; }
 export interface ScanEntry { relativePath: string; isDirectory: boolean; sizeBytes: number | null; }
 export type ScanStatus = "pending" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
-export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; errors: string[]; partial: boolean } | null; error: string | null; }
+export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; errors: Array<{ code: string; relativePath: string | null }>; partial: boolean } | null; error: string | null; }
 export function registerScanScope(path: string): Promise<ScanScope> { return invoke<ScanScope>("register_scan_scope", { path }); }
 export function requestAndroidScanScope(): Promise<void> { return invoke<void>("request_android_scan_scope"); }
-export function pollAndroidScanScope(): Promise<ScanScope | null> { return invoke<ScanScope | null>("poll_android_scan_scope"); }
+export interface PickerOutcome { status: "idle" | "pending" | "selected" | "cancelled" | "error"; scope: ScanScope | null; }
+export function pollAndroidScanScope(): Promise<PickerOutcome> { return invoke<PickerOutcome>("poll_android_scan_scope"); }
 export function startStorageScan(scopeId: string, topN = 20): Promise<ScanJob> { return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN } }); }
 export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("get_storage_scan", { jobId }); }
 export function cancelStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("cancel_storage_scan", { jobId }); }

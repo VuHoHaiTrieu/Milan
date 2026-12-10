@@ -12,6 +12,9 @@ dist
 dist-ssr
 coverage
 .cargo-target/
+.milan-test-fixtures/
+.milan-test-temp/
+.npm-cache/
 src-tauri/target-temp/
 .gradle-home/
 *.local

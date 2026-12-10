@@ -7,8 +7,32 @@ Current ARM64 test APK: `D:\io\TroLyThietBi\Installers\Milan\Android\Milan-0.2.0
 
 SHA-256: `FA0343080FA33A6FBB20A15EF92630161BBDEEC04119F86F184879A3F3D678B4`.
 
-Automated checks and APK build pass. Physical-device/emulator runtime acceptance and GitHub Actions verification remain pending. The APK is debug-signed for local testing only.
-Nền tảng quản lý thiết bị miễn phí, local-first. Phase 0 hiện có app shell Tauri chạy trên Windows; các tính năng quản lý thiết bị chưa được triển khai.
+**Acceptance review — 2026-12-10: Phase 2 is NOT ACCEPTED.** The prior local APK build succeeded, but this does not prove runtime acceptance. GitHub Actions [run 48380028206](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206) for commit `33d73520afc76f116fcebfb4f7f8ce3859898318` completed with failure: Windows checks passed; Android SDK setup failed and Android compilation/build steps were skipped. Device/emulator runtime is NOT RUN.
+
+Remediation on 2026-12-10 adds bounded traversal/jobs, live progress, per-job cancellation, explicit SAF failures, Windows handle-based scope checks and regression fixtures. Windows symbolic-link creation now passes with Developer Mode; Android device/emulator runtime and a new APK build are NOT RUN. See the latest remediation matrix in [PROJECT_STATUS.md](docs/PROJECT_STATUS.md). The APK above is the unchanged, debug-signed checkpoint and **does not contain these source fixes**. Phase 2 remains NOT ACCEPTED.
+
+### Remediation checks using existing tools on D:
+
+```powershell
+# Process-only environment; no registry or global environment changes.
+. ./scripts/Use-MilanDevEnvironment.ps1
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm audit --audit-level=moderate
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --offline --locked --all-targets --all-features -j 1 -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --offline --locked -j 1
+./scripts/Test-WindowsConfinement.ps1
+./scripts/Test-SafCore.ps1 -CompileActivity
+```
+
+The environment helper uses existing local D: directories, `.cargo-target` for new Rust output and `.gradle-home` for existing project Gradle caches. It does not move or delete anything. Heavy native packaging is deferred while C: has approximately 1 GiB free. Do not overwrite checkpoint artifacts; after approval and sufficient capacity, use Tauri packaging, not a subsequent `cargo build --release`.
+
+The Windows helper creates a private temporary junction fixture on D: and runs it explicitly. Its symbolic-link test currently fails at fixture creation without the necessary existing Windows privilege; do not elevate or skip it to claim acceptance. The JVM helper uses cached Kotlin/Android classes and preverified JUnit 4.13.2/Hamcrest 1.3 jars in `D:\MilanTools\downloads\phase2-test-jars`. It tests the SAF metadata seam and optionally compiles the real activity, **not** Android instrumentation, an APK or runtime. Missing caches are reported, not installed automatically.
+
+Nền tảng quản lý thiết bị miễn phí, local-first. Phase 0/1 Windows đã hoàn thành theo hồ sơ nghiệm thu; Android Foundation và Phase 2 chưa được nghiệm thu runtime. Không có chức năng cleanup hoặc mutation.
 ## Bắt đầu
 Windows: cần Git, Node.js/npm, Rust stable/Cargo, MSVC C++ Build Tools/Windows SDK và WebView2. Các lệnh phát triển hiện tại:
 
@@ -32,7 +56,7 @@ $env:ANDROID_HOME = 'D:\MilanTools\android\sdk'
 $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 $env:NDK_HOME = 'D:\MilanTools\android\sdk\ndk\28.1.13356709'
 $env:GRADLE_USER_HOME = 'D:\MilanTools\gradle-home'
-$env:TEMP = 'D:\MilanTools\temp'
+$env:TEMP = 'D:\io\TroLyThietBi\Milan\.milan-test-temp'
 $env:TMP = $env:TEMP
 
 npm run tauri android build -- --debug --apk --target aarch64
@@ -100,8 +124,8 @@ License Apache-2.0 đề xuất, chưa phê duyệt. Không có binary/release c
 
 ## Phase 2 Storage Analyzer checkpoint
 
-Phase 2 đang được triển khai theo hướng mobile-first và read-only. Windows hiện có typed scan lifecycle, opaque scope registration, bounded traversal, cancellation, partial-result reporting và bỏ qua symbolic links. Android không nhận filesystem path; Storage Access Framework picker/ContentResolver runtime vẫn là phần cần hoàn thiện và xác minh trên thiết bị. Không có chức năng xóa, sửa, di chuyển hoặc upload dữ liệu.
+Phase 2 đang được triển khai theo hướng mobile-first và read-only. Windows có typed scan lifecycle và opaque scope registration; Android có mã SAF picker/ContentResolver và không nhận filesystem path. Không được coi giới hạn bộ nhớ, tiến độ trực tiếp, cancellation, xử lý quyền hoặc chống link/race là đã đạt chỉ vì build thành công. Các lỗi và test còn thiếu được ghi trong biên bản review mới nhất; không có chức năng xóa, sửa, di chuyển hoặc upload dữ liệu.
 
 
 ## Bắt đầu nhanh
-Đọc [START_HERE.md](START_HERE.md). Website công khai dự kiến qua GitHub Pages, installer qua GitHub Releases. Xem [WEBSITE_AND_GITHUB_PAGES.md](docs/WEBSITE_AND_GITHUB_PAGES.md). Chưa có URL hoặc bản phát hành chính thức. Không chạy lệnh build dự kiến khi chưa scaffold.
+Đọc [START_HERE.md](START_HERE.md) cùng trạng thái mới nhất trong [PROJECT_STATUS.md](docs/PROJECT_STATUS.md); phần onboarding documentation-only là lịch sử. Website công khai dự kiến qua GitHub Pages, installer qua GitHub Releases. Xem [WEBSITE_AND_GITHUB_PAGES.md](docs/WEBSITE_AND_GITHUB_PAGES.md). Chưa có bản phát hành chính thức.

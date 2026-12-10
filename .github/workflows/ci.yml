@@ -84,6 +84,20 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # setup-android@v3 defaults to the removed legacy `tools` package.
+          # Milan installs only the packages required by the Android build below.
+          packages: ''
+
+      - name: Diagnose Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version
+          sdkmanager --version
+          rustup target list --installed
+          df -h "$ANDROID_SDK_ROOT" "$GITHUB_WORKSPACE"
+          sdkmanager --list_installed | sed -n '1,120p'
 
       - name: Install Android build dependencies
         run: sdkmanager "platform-tools" "platforms;android-37" "build-tools;35.0.1" "ndk;28.1.13356709"

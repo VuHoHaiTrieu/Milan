@@ -610,3 +610,278 @@ Android Foundation is implementation/build complete but not marked `COMPLETED`. 
 ### Environment limitation
 
 - The existing `D:\MilanTools\gradle-home` cache could not be opened by this execution context. A project-local `D:\io\TroLyThietBi\Milan\.gradle-home` cache was used instead and is excluded by `.gitignore`; no ACL or Administrator change was made.
+
+## Phase 2 final acceptance review / Phase 3 readiness — 2026-12-10
+
+### Kết luận và phạm vi bằng chứng
+
+- Phase 0/1 giữ nguyên hồ sơ `COMPLETED`. Phase 2: **NOT ACCEPTED — lỗi triển khai còn mở, runtime BLOCKED, CI FAIL**. `IMPLEMENTED_STATIC` ở checkpoint trước chỉ mô tả mã nguồn/build đã tồn tại, không phải đủ tiêu chí nghiệm thu.
+- Review này thay thế các khẳng định trước đó về bounded traversal/top-N/progress đã hoàn chỉnh. Không thay đổi roadmap, kiến trúc hoặc tiêu chí nghiệm thu.
+- Không sửa mã chức năng, không thêm dependency/test, không rebuild, cài/gỡ ứng dụng, xóa dữ liệu, nâng quyền, commit/push hoặc triển khai Phase 3 trong review này. Công việc sửa lỗi và bổ sung regression tests vẫn chưa hoàn thành, không được báo cáo PASS.
+- Đã đọc tài liệu, kiểm tra mã Rust/React/Kotlin, workflow và cấu hình bảo mật. Các lỗi dưới đây là bằng chứng phân tích mã tĩnh, không phải kết quả runtime giả định.
+
+### Git và môi trường
+
+- Branch: `feat/android-foundation`; HEAD: `33d73520afc76f116fcebfb4f7f8ce3859898318`.
+- Working tree sạch khi bắt đầu. `git ls-remote origin refs/heads/feat/android-foundation` trả cùng SHA; origin là `https://github.com/VuHoHaiTrieu/Milan.git`. Không fetch/push hoặc sửa Git metadata.
+- `git diff --check` trước và sau thay đổi: PASS (exit 0; có cảnh báo LF/CRLF của Git, không có whitespace error). Working tree cuối có đúng 3 file tài liệu modified: README, PROJECT_STATUS và ARCHITECTURE_DECISIONS; không có file untracked mới. Mã nguồn/lockfiles/artifact không đổi.
+- Ổ C còn khoảng 0,64 GiB lúc kiểm tra đầu, 0,548 GiB tại 02:06 giờ Việt Nam; ổ D còn khoảng 145,556 GiB. Không suy diễn nguyên nhân dung lượng giảm và không tự dọn ổ C.
+- Phiên shell hiện tại có TEMP/TMP trên C; ANDROID_HOME, ANDROID_USER_HOME, ANDROID_AVD_HOME, GRADLE_USER_HOME, CARGO_HOME và RUSTUP_HOME chưa được đặt trong process environment. Điều này không phủ nhận hồ sơ terminal trước đây, nhưng không thể giả định phiên hiện tại đã dùng cache trên D. Các lệnh kiểm tra SDK dùng đường dẫn D tuyệt đối; ADB được gọi với ANDROID_USER_HOME trên D.
+- Dừng phần sửa/build/test Android nặng theo ràng buộc an toàn dung lượng đã được chủ dự án yêu cầu. Cần khôi phục khoảng trống ổ hệ thống và xác minh lại toàn bộ cache/temp trên D trước khi tiếp tục. Không có ngưỡng dung lượng nghiệm thu chính thức trong tài liệu; đây là quyết định phòng ngừa khi ổ hệ thống còn dưới 1 GiB, không phải thay đổi gate sản phẩm.
+
+### GitHub Actions — bằng chứng mới
+
+- API công khai truy cập được: query runs theo đúng HEAD và query jobs thành công. Run ID `48380028206`, trạng thái `completed`, kết luận `failure`.
+- URL: https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206
+- Windows job `checks`, ID `148575193198`: **PASS**. Các step `npm ci`, lint, typecheck, frontend tests, frontend build, fmt, clippy và Rust tests đều `success`. Đây là bằng chứng CI của baseline, không phải lần chạy local mới. Workflow này không chạy Tauri Windows production build/runtime.
+- Android job `android-static`, ID `148575192438`: **FAIL** tại `Set up Android SDK`. Install build dependencies, npm ci, Android Rust check và ARM64 APK build đều `skipped`, không phải PASS.
+- URL job lỗi: https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206/job/148575192438
+- Check annotations chỉ có cảnh báo Node 20/action deprecation; chưa có bằng chứng cho thấy đó là nguyên nhân lỗi SDK. API download job logs trả HTTP 403; trang HTML công khai yêu cầu đăng nhập để xem log. Không thay workflow theo phỏng đoán.
+- Để xác định nguyên nhân gốc: chủ dự án đăng nhập GitHub, mở job trên, mở step `Set up Android SDK` và gửi log lỗi (che credential nếu có). Hoặc dùng `gh run view 48380028206 --repo VuHoHaiTrieu/Milan --log-failed` trong phiên GitHub CLI đã được chủ dự án xác thực. `gh` không được tìm thấy trong PATH phiên này; không cài hoặc lấy token.
+
+### Runtime và artifact
+
+- `D:\MilanTools\android\sdk\platform-tools\adb.exe devices -l`: lệnh thành công, danh sách trống. Chưa cài hoặc khởi chạy APK.
+- SDK trên D không có `emulator` hoặc `system-images`; không có AVD tại Android user-home trên D hoặc `.android/avd` mặc định của user, không tìm thấy lệnh emulator trong PATH hay process emulator/qemu đang chạy. Không khẳng định đã tìm mọi đường dẫn trên máy.
+- Android startup/crash, SAF picker, cancel/deny, restart/persisted grant, revoked grant, real scan, progress/cancel/partial/top-N/unknown-size, provider faults, Unicode/empty folder và accessibility runtime: **NOT RUN**, do chưa có target kiểm thử.
+- APK r2 vẫn tồn tại: `D:\io\TroLyThietBi\Installers\Milan\Android\Milan-0.2.0-phase2-saf-arm64-20261210-r2.apk`.
+- `Get-Item` và `Get-FileHash -Algorithm SHA256`: **PASS**, 7.809.280 bytes; SHA-256 `FA0343080FA33A6FBB20A15EF92630161BBDEEC04119F86F184879A3F3D678B4`.
+- `aapt dump badging`: version `0.2.0`, versionCode `2000`, minSdk `24`, target/compile SDK `37`, ABI `arm64-v8a`, application ID `com.vuhohaitrieu.milan`.
+- `aapt dump permissions`: `INTERNET` và `com.vuhohaitrieu.milan.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; không broad storage permission. Không có APK mới; chữ ký/zipalign giữ bằng chứng checkpoint trước, không chạy lại hay tuyên bố đã kiểm tra mới.
+
+### Ma trận nghiệm thu Phase 2
+
+PASS dưới đây luôn ghi rõ giới hạn static/CI; không thay thế native runtime.
+
+| Tiêu chí | Trạng thái | Bằng chứng / phần thiếu |
+|---|---|---|
+| R02 — metadata read-only, không content I/O, shell hoặc mutation | PASS (static) | Kotlin query ID/name/MIME/size; Rust đọc metadata; không thấy content-read/write/delete/upload trong scan path. Chưa xác minh hành vi runtime/provider |
+| Android không broad storage permission | PASS (artifact) | `aapt dump permissions` trên APK r2 |
+| Typed IPC và opaque scopes | PASS (cấu trúc) | DTO TypeScript/Rust, scope registry; typed error/schema-version/strict unknown-field validation còn thiếu, chưa đạt trọn P2-001 |
+| Scope invalid/stale và denied entries | NOT RUN (fixtures) | Có kiểm tra registry, nhưng không có test stale scope/provider denied |
+| Windows symlink/junction/path escape/TOCTOU | NOT RUN (fixtures) | Có `is_symlink`, chưa chứng minh reparse/race confinement; không coi canonicalization là đủ |
+| Tiến độ trực tiếp trong scan | FAIL (static) | Rust và Kotlin chỉ gán counters vào payload/job khi scan kết thúc |
+| Bounded memory/concurrency/top-N | FAIL (static) | Vectors/JSON arrays gom toàn bộ rồi mới truncate; stack, seen IDs, scope/job maps, worker creation chưa có quota |
+| Picker cancel/deny/error và polling lifecycle | FAIL (static) | Cancel trả về như chưa có kết quả; SecurityException bị nuốt; timer chọn thư mục không cleanup khi unmount |
+| Persisted grant sau restart | NOT RUN | Có takePersistableUriPermission; không có khôi phục selected scope vào phiên mới; scope registry chỉ nằm trong RAM |
+| Revoked permission/provider failure | FAIL (static) | Outer catch Kotlin chỉ thêm lỗi, không đổi inaccessible/partial; Rust chuyển payload hợp lệ thành Completed |
+| Cancellation và partial results | FAIL (static), runtime NOT RUN | Cờ hủy Kotlin dùng chung, reset lúc bắt đầu; lỗi bridge cancel bị bỏ qua; chưa test cancel-before-start/concurrent jobs |
+| R03 — logical vs physical/reclaimable | FAIL (UI static) | Có size metadata nhưng UI chỉ ghi dung lượng đã biết, thiếu giải thích logical/physical và ảnh hưởng hard links/sparse/compressed |
+| Top-N kết quả và unknown size/provider metadata | NOT RUN (fixtures) | Có sort/truncate cuối và null size, không có kiểm thử; largestDirectories không tính aggregate size |
+| Empty/error/cancelled states, VI/EN và a11y | FAIL (static), runtime NOT RUN | Status hiển thị raw English; job.error/result.errors không được trình bày; empty list không có trạng thái rõ; có label/status/alert nhưng chưa kiểm tra bàn phím/TalkBack/contrast |
+| Provider fixtures, Unicode/long paths, bounded errors | NOT RUN | Không tìm thấy SAF unit/instrumentation test trong source; Rust storage chỉ có relative-path và simple fixture test |
+| Existing lint/typecheck/tests/build/fmt/clippy | PASS (Windows CI baseline) | Job `checks` success; không chứng minh đầy đủ coverage Phase 2 |
+| Android build CI | FAIL | SDK setup thất bại, build skipped |
+| Android native acceptance và benchmark | BLOCKED | Không có target sẵn có; disk C không an toàn cho thêm toolchain/build |
+
+### Lỗi đã xác định và hướng khắc phục — chưa thực hiện
+
+1. `src-tauri/src/storage.rs::run_scan`, `MainActivity.kt::scanMilanTree`: publish progress định kỳ có giới hạn tần suất, snapshot nhất quán; thêm test quan sát progress trước terminal và partial sau cancel.
+2. Giới hạn thực sự top-N trong lúc duyệt, queue/visited-ID/path lengths, số worker, retention của jobs/scopes; khi đạt quota trả partial + lý do thay vì mất dữ liệu im lặng. Test tập lớn, bounded errors và bộ nhớ; không chỉ assert độ dài kết quả cuối.
+3. Trả typed picker outcome pending/selected/cancelled/error, không nuốt SecurityException; lifecycle timer không overlap, cleanup khi unmount. Permission bị thu hồi phải Failed hoặc Partial tùy dữ liệu đã đọc, không Completed/full rỗng.
+4. Cancellation theo job, không reset mất yêu cầu cancel-before-start; không bỏ qua lỗi JNI; xác minh provider operation đang chặn và thông báo giới hạn. Test nhiều job không hủy nhầm nhau.
+5. Scope persistence cần giữ/khôi phục tham chiếu được cấp và xác minh lại grant, không tự mở rộng quyền. Windows cần kiểm tra root/reparse/identity khi dùng; thêm fixture thay directory bằng link giữa validate/use. Chưa chứng minh exploit runtime, nhưng hiện không đủ bằng chứng fail-closed confinement.
+6. `commands.rs::request_android_scan_scope` gọi bridge đồng bộ; `platform.rs` chờ `recv()` sau `run_on_main_thread` không có timeout. Có nguy cơ block/deadlock phụ thuộc dispatch thread; chưa tái hiện. Cần tách worker/async đúng thread và có integration test, không tuyên bố đã xác minh crash.
+7. Storage UI: dịch toàn bộ lifecycle, hiển thị error/empty/partial/unknown-size chính xác, giải thích logical size khác physical/reclaimable; không gọi danh sách directory có size null là ranking dung lượng đã xác minh.
+8. Test `scans_fixture_without_mutation` hiện hết vòng chờ có thể thoát mà không assert terminal, và không kiểm tra nội dung fixture sau scan. Cần timeout failure rõ ràng, fixture riêng cho từng case, assert bảo toàn dữ liệu; thêm các test còn thiếu ở ma trận.
+9. CI SDK setup: cần log lỗi trước khi chọn sửa action/download/version. Không suy diễn warning deprecation thành root cause.
+
+Các mục này chưa sửa trong review do blocker dung lượng/build validation. Không đánh dấu nhiệm vụ sửa lỗi hoặc bổ sung regression test đã hoàn thành. APK r2 không chứa bất kỳ bản sửa nào kể trên.
+
+### Security và kiểm soát Git
+
+- Không thấy generic shell, telemetry, network request hay file-content I/O trong các đường scan được rà soát. Đây là source review, không phải network capture hoặc security certification.
+- SAF có thể hiển thị cloud-backed provider theo Android; metadata query không chứng minh provider hoàn toàn offline. Cần kiểm thử local provider và đánh giá giới hạn chọn provider trước khi cam kết local-only end-to-end. Tham khảo [Android SAF](https://developer.android.com/training/data-storage/shared/documents-files).
+- App manifest vẫn có INTERNET; CSP còn cho phép localhost Vite trong cấu hình chung. Không tuyên bố network bị OS cấm. Cần review tách CSP development/production, không thay đổi bừa trong phiên này.
+- `.gitignore` thực tế loại trừ node_modules, dist, .cargo-target, .gradle-home, src-tauri/target, Android app/build và local.properties; lockfiles package-lock.json/Cargo.lock được theo dõi. Không thấy APK/exe/keystore/jks/.env trong kết quả `git ls-files` theo các mẫu đó. Đây không phải quét secret toàn bộ lịch sử Git.
+
+### Phương án emulator CI — đánh giá, chưa chạy
+
+- Có phương án hợp lệ dùng GitHub-hosted Ubuntu với KVM và x86_64 emulator; thiếu điện thoại thật không phải blocker vĩnh viễn. [Tài liệu android-emulator-runner](https://github.com/ReactiveCircus/android-emulator-runner) mô tả emulator, KVM và instrumentation tests.
+- APK r2 chỉ ARM64; không giả định chạy trên emulator x86_64. Cần build APK/test APK phù hợp x86_64, chọn system image đã xác minh khả dụng (ví dụ API 35 cho compatibility), fixture DocumentsProvider trong test source set, không đưa provider/test data vào production.
+- Ma trận: launch/no-crash; system picker select/cancel; persisted READ không WRITE sau process restart; revoked grant; empty/Unicode/unknown/invalid metadata; denied cursor/query exception; progress/cancel/partial/top-N; counter trong fake provider xác nhận không gọi openDocument/write/delete; latency và memory. Thêm smoke với DocumentsUI/provider hệ thống vì fixture không thay native integration.
+- CI hiện chỉ push/PR, không có workflow_dispatch hoặc emulator job. Không tự push, tạo PR hay kích hoạt thay đổi remote trong nhiệm vụ này. Cấu hình KVM theo hướng dẫn có thao tác sudo trên runner disposable: cần chủ dự án duyệt rõ trước khi dùng; không thực hiện nâng quyền trên máy hiện tại, không dùng runner trả phí.
+- Cần chủ dự án chọn cung cấp thiết bị test hoặc phê duyệt nhiệm vụ CI runtime riêng (workflow + push theo review), đồng thời cung cấp log SDK và xử lý khoảng trống ổ C. Không cài system image/Android Studio/emulator mới ở local.
+
+### Phase 3 readiness — chỉ kế hoạch chờ duyệt
+
+Gate vào Phase 3: Phase 2 sửa các lỗi bắt buộc, đủ fixture coverage, Windows regression, Android emulator/device runtime và CI đạt; chủ dự án nghiệm thu. Hiện **chưa đủ điều kiện bắt đầu**.
+
+Roadmap chính thức chỉ định **P3 — Rule scanner, policy, preview, journal**, requirement **R04**, gate **deny/expired/race, chưa mutation thật**. Không có bộ task P3-001… được định nghĩa sẵn trong DEVELOPMENT_PLAN. Các mã dưới đây là **đề xuất phân rã**, không tự nhận là task ID đã phê duyệt và không sửa roadmap.
+
+| Task đề xuất | Phạm vi | Acceptance gate |
+|---|---|---|
+| P3-001 | Rule catalog read-only, provenance và allowlist theo platform | Mỗi rule có nguồn, version, lý do, scope/exclusions; không phân loại bằng size/age/extension đơn lẻ; không suy ra thư mục SAF tùy ý là cache; chủ dự án duyệt danh mục |
+| P3-002 | Typed cleanup candidates từ metadata trong scope được cấp | Có candidate/rule/scope identity, logical size, unknown/physical status, risk/reason; stale/invalid/unknown fields bị từ chối; không file-content read hoặc mutation |
+| P3-003 | Backend policy engine và typed action registry | Default deny; chỉ discovery/preview/approval-validation; không đăng ký shell hoặc executor xóa; tài liệu/OS/credentials/cloud placeholder/unknown app data fail closed; có authorized/unauthorized/denied tests |
+| P3-004 | Immutable cleanup preview | Plan ID, rule version, scope/target identities, expiry, exclusions, size estimate và giới hạn recovery; UI không sửa được plan đã tạo; target thay đổi làm invalid, không âm thầm thay plan |
+| P3-005 | Approval validation, không execution | Xác nhận UI riêng, bind plan/session/scope/expiry/nonce; deny replay/expired/wrong-session/wrong-plan/changed-target; race dẫn tới reject; approval không tự cấp bởi chat/AI |
+| P3-006 | Audit journal cục bộ cho discovery/preview/decision | Operation ID, trạng thái và lý do, retention/redaction; chỉ ghi app-owned audit data, không ghi vào scan roots; failure/disk-full không tạo success giả. Nếu cần SQLite/dependency mới phải review riêng |
+| P3-007 | Fixture/integration/UI review và cập nhật docs | Unauthorized/denied/expired/replay/changed-target/path escape/race tests; dữ liệu fixture bất biến; không delete/move/rename/restore executor; Android permission constraints và Windows regression, VI/EN/a11y |
+
+Thứ tự: P3-001 → P3-002 → P3-003 → P3-004 → P3-005 → P3-006 → P3-007; tests viết cùng từng task, không dồn cuối. Tái sử dụng typed IPC, platform adapter, scope/job lifecycle sau khi sửa Phase 2, format/i18n và scan UI patterns. Không tái sử dụng các bảo đảm an toàn chưa được kiểm chứng. Không cần thay framework; domain/policy thuần, adapter hệ điều hành nằm ngoài domain, không scaffold module rỗng.
+
+Quyết định chờ chủ dự án: phương án Android runtime; log lỗi CI; phương án dung lượng C; acceptance Phase 2 sau remediation; phê duyệt task breakdown/rule allowlist/journal retention và version cho Phase 3. Không Phase 4/5, mutation, cleanup thật, AI, release hoặc deploy.
+
+## Phase 2 remediation & environment recovery — 2026-12-10
+
+Đây là kết quả triển khai tiếp theo sau review ở trên; giữ nguyên lịch sử review, không đổi acceptance gate. Branch `feat/android-foundation`, HEAD `33d73520afc76f116fcebfb4f7f8ce3859898318`, version `0.2.0`. Ba tài liệu dirty từ review trước được bảo toàn. **Phase 2: REMEDIATION_PARTIAL / NOT ACCEPTED**; mã nguồn đã sửa nhưng chưa đóng gói lại hoặc nghiệm thu Android runtime. Không commit/push, Phase 3, cleanup mutation, nâng quyền, cài emulator hay đổi cấu hình hệ thống.
+
+### ENV-001 — dung lượng và môi trường
+
+| Phép đo chỉ đọc | C trống (GiB) | D trống (GiB) |
+|---|---:|---:|
+| Đầu lượt remediation | 0.553 | 145.555 |
+| Cuối lượt, khoảng 14:43 UTC+07 | 1.016 | 146.119 |
+
+Dung lượng thay đổi trong phiên; không quy phần tăng này cho việc dọn dẹp của agent. Không xóa cache/artifact/dữ liệu có sẵn. C vẫn quá ít headroom để chạy native packaging nặng; không thể coi vấn đề ổ C đã được khắc phục hoàn toàn. Chỉ chạy kiểm tra incremental single-job bằng cache D, frontend build và JVM compiler giới hạn heap 256 MiB. Không chạy production Gradle/Tauri build.
+
+Khảo sát dung lượng logic (không phải dung lượng vật lý/reclaimable; thư mục lồng nhau không cộng hai lần):
+
+| Vị trí | GiB logic quan sát |
+|---|---:|
+| User TEMP trên C | 0.276 |
+| User `.cargo` trên C | 0.167 |
+| User npm-cache trên C | 0.314 |
+| `D:\MilanTools` tổng | 6.978 |
+| Android dưới MilanTools / SDK NDK | 3.008 / 2.122 |
+| MilanTools cargo-home / rustup | 0.682 / 1.844 |
+| MilanTools gradle-home / npm-cache / downloads / temp | 1.261 / 0.034 / 0.145 / 0.007 |
+| Repository `.cargo-target` / `.gradle-home` | 6.545 / 1.238 |
+| Repository `src-tauri/target` | 19.830 |
+| Android `app/build` / repository node_modules | 0.758 / 0.102 |
+| Thư mục Installers | 0.022 |
+
+User `.gradle` trên C không tồn tại tại lần kiểm tra. Không duyệt toàn bộ dữ liệu cá nhân để kết luận nguyên nhân đầy C; các cache C đã đo không giải thích toàn bộ dung lượng ổ đĩa.
+
+`scripts/Use-MilanDevEnvironment.ps1` chỉ cấu hình process khi dot-source: TEMP/TMP vào `.milan-test-temp`, Cargo/Rustup, npm cache vào `.npm-cache`, Android SDK/NDK/user-home/AVD, JDK và PATH trên D; Rust output `.cargo-target`, Gradle cache `.gradle-home` hiện có của repository. Không `setx`, Registry, machine/user environment, di chuyển toolchain hay dừng Java daemon của người dùng. Terminal mới phải dot-source lại; không tuyên bố đã sửa cấu hình toàn hệ thống. Các thư mục tạm/cache của helper bị ignore và chỉ được tạo trong repository trên ổ D.
+
+Toolchain thực dùng: Rust/Cargo 1.100.1; Node 22.19.0; npm 10.9.3; JDK 21.0.8; cached Kotlin compiler 2.2.10; cached Gradle 9.9.2; AGP cấu hình 9.5.2; NDK 28.1.13356709. SDK inventory: platform-tools 37.0.3, build-tools 35.0.1 và 36.0.0, platforms 35/36/37.0/37.2. Không cài mới các toolchain này. Compile-only activity dùng Android API jar thật tại `platforms/android-37.0/android.jar`, không mock framework.
+
+Chỉ tải test jars đã được dependency test hiện có yêu cầu: JUnit 4.13.2 (EPL-1.0), Hamcrest Core 1.3 (New BSD), khoảng 430 KiB, vào `D:\MilanTools\downloads\phase2-test-jars`. Nguồn Maven Central qua HTTPS, đối chiếu checksum công bố; SHA-1 lần lượt `8AC9E16D933B6FB43BC7F576336B8F4D7EB5BA12` và `42A25DC3219429F0E5D060061F71ACB49BF010A0` (không gọi đây là xác minh chữ ký). License theo [JUnit POM](https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom) và [Hamcrest parent POM](https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-parent/1.3/hamcrest-parent-1.3.pom). Không thêm dependency production, không đổi lockfiles.
+
+### Trạng thái từng task và nguyên nhân khắc phục
+
+| Task | Trạng thái | Thay đổi / bằng chứng / phần còn thiếu |
+|---|---|---|
+| ENV-001 | PARTIAL | Đã đo cache, cấu hình process D và dùng cache hiện có; C còn khoảng 1 GiB, chưa đủ an toàn cho native build nặng |
+| P2-R01 Resource bounds | PASS ở source/unit/fixture | Thay accumulate-then-truncate bằng bounded top-N ngay trong traversal; quota worker/history/scope/queue/entries/errors, lifecycle release; chưa có benchmark RAM Android |
+| P2-R02 Windows confinement | PARTIAL | Pin ancestor handles, root identity, reject reparse/cloud/network namespace; junction/replace/busy/Unicode/long-path tests PASS; symlink fixture FAIL 1314, chưa chứng minh mọi race |
+| P2-R03 SAF correctness | PARTIAL | Token từng job, typed picker outcomes, permission revoked thành Failed + giữ partial, lỗi provider rõ ràng, READ grant opaque; 11 JVM fixtures PASS và activity compile PASS; runtime NOT RUN |
+| P2-R04 Progress/UI | PARTIAL | Progress live throttle, polling serial/cleanup/retry, localized errors/empty/partial/cancel, logical-vs-physical; frontend tests PASS; keyboard/TalkBack/contrast/runtime NOT RUN |
+| P2-R05 Regression | PARTIAL | Test quota/concurrency/cancel-before-start/revoked/provider/stale/long-path và sửa fixture timeout phải FAIL; tổng Windows suite còn FAIL do symlink prerequisite |
+| P2-R06 GitHub Actions | BLOCKED | API xác nhận Android SDK setup FAIL, tải log 403; chưa đủ bằng chứng root cause, không sửa SDK/dependency đoán mò |
+| P2-R07 Verification/artifacts | PARTIAL | Frontend/Rust lint/check, JVM fixture/compile đã chạy; Windows full test FAIL; native packaging/signature/zipalign mới và runtime NOT RUN |
+
+Giới hạn triển khai: 2 active jobs, 8 retained jobs tổng, 16 scopes với TTL 600 giây; top-N tối đa 100 (UI yêu cầu 20), 100 issues, queue 256, path/ID length 2,048 theo đơn vị implementation. Windows tối đa 100,000 entries và 64 ancestor handles; SAF tối đa 4,096 distinct IDs và 100,000 callback entries. Chạm quota có lỗi/partial rõ ràng; không giữ tất cả file để aggregate. SAF khá bảo thủ: folder trên khoảng 4,095 distinct entries có thể partial; không trình bày thành inventory đầy đủ. Không bịa largestDirectories khi chưa tính aggregate.
+
+Windows giữ ancestor/root handle, revalidate volume/file identity và từ chối namespace/placeholder/reparse/target đang có writer. Native test ban đầu phát hiện READ_ATTRIBUTES-only không đủ áp dụng share lock: đã đổi access thành READ_ATTRIBUTES + READ_DATA/LIST_DIRECTORY, không thực hiện đọc nội dung. Test pinned rename và busy file sau sửa PASS. Đây là bằng chứng cho các tình huống cụ thể, không tuyên bố loại bỏ toàn bộ TOCTOU hoặc chống được kernel/privileged attacker. Tham chiếu [CreateFile sharing semantics](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).
+
+SAF tách `SafScanner` thuần metadata với provider seam; cursor được đóng bằng `use`, cancellation token được chuẩn bị trước khi worker chạy, không reset mất cancel-before-start, JNI exception được chuyển thành lỗi thay vì nuốt. Request picker chạy main thread nhưng IPC command dùng worker async, đợi dispatch có timeout. Persisted READ grant được đọc lại khi activity khởi tạo; chưa chứng minh process-restart behavior bằng runtime. Provider đang block có thể chưa trả về để quan sát cancel; tối đa 2 workers không giải quyết được mọi provider hang. `EXTRA_LOCAL_ONLY` không phải bảo đảm offline end-to-end của provider thứ ba.
+
+UI tách component analyzer khỏi snapshot diagnostics để lỗi diagnostics không che analyzer. Progress có trước terminal, publish khoảng 100 ms, UI poll serial khoảng 500 ms; không phần trăm giả. Picker timeout 120 giây; cleanup bỏ callback muộn. Issues là `{code, relativePath}` giới hạn, không raw exception/absolute path; hiển thị VI/EN và React escaping. Unknown size không biến thành 0; giải thích hard links/sparse/compressed và logical size không phải reclaimable bytes. Không redesign Dashboard hoặc thêm cleanup.
+
+### Lệnh kiểm thử và kết quả thực tế
+
+Các lệnh dùng environment helper trên D. `--offline --locked` áp dụng Cargo; kiểm tra incremental `-j 1`. PASS dưới đây chỉ áp dụng phạm vi ghi rõ, không thay runtime.
+
+| Kiểm tra | Kết quả cuối |
+|---|---|
+| `npm run lint` | PASS; script hiện tại là TypeScript noEmit, không gọi đây là ESLint |
+| `npm run typecheck` | PASS |
+| `npm test` | PASS, 3 files / 8 tests |
+| `npm run build` | PASS, Vite frontend build; không phải APK/native build |
+| `npm audit --audit-level=moderate` | PASS, 0 vulnerabilities tại lần chạy |
+| `cargo fmt --manifest-path src-tauri/Cargo.toml --check` | PASS sau format |
+| Windows `cargo clippy --all-targets --all-features -j 1 -- -D warnings` | PASS sau sửa lint phát hiện trong lượt |
+| Windows `cargo test -j 1` | PASS, 11 library tests; integration 7 PASS / 1 ignored fixture-dependent |
+| Symbolic-link integration | PASS sau Developer Mode; Rust fixture tạo được symlink không Administrator và adapter từ chối scope reparse |
+| `./scripts/Test-WindowsConfinement.ps1` | Junction riêng PASS; full helper 7 PASS / 1 ignored (junction phụ thuộc fixture ngoài, đã chạy explicit PASS). Không tính ignored thành PASS |
+| Android `cargo check --target aarch64-linux-android -j 1` | PASS |
+| Android `cargo clippy --target aarch64-linux-android --all-targets -j 1 -- -D warnings` | PASS |
+| `./scripts/Test-SafCore.ps1 -CompileActivity` | PASS, 11 JVM tests và compile-only MainActivity bằng SDK/classes thật; warning deprecated `startActivityForResult` còn tồn tại |
+| `git diff --check` | PASS; Git cảnh báo chuyển LF/CRLF không phải whitespace error |
+| Windows Tauri build, Android ARM64 APK build | NOT RUN: C thiếu headroom; không ghi đè checkpoint |
+| APK signature/zipalign cho bản sửa | NOT RUN: chưa có APK mới |
+| Android runtime / memory benchmark / keyboard / TalkBack | NOT RUN; ADB danh sách rỗng, SDK không có emulator/system-images, chưa có AVD |
+
+Các lỗi check trung gian đã xử lý: Rust formatting/clippy; native sharing lock test nêu trên; compile-only classpath ban đầu trỏ sai tên platform `android-37` và chọn API jars cũ, đã dùng SDK `android-37.0` hiện có và cached API jars phù hợp. Không đổi SDK vì lỗi classpath helper. Trước khi Developer Mode có hiệu lực, symlink tạo lỗi 1314; sau đó test Rust và full helper đã PASS mà không nâng quyền.
+
+### Ma trận nghiệm thu Phase 2 cập nhật
+
+| Tiêu chí | Trạng thái / bằng chứng |
+|---|---|
+| Read-only, typed IPC, opaque scoped URI, không broad permission/content read/mutation | PASS source review; runtime provider/network observation NOT RUN |
+| Top-N, jobs/queue/history/errors bounded | PASS fixtures; performance trên Android NOT RUN |
+| Windows root identity, junction, busy entry, Unicode/long path | PASS native fixtures trong phạm vi đã nêu |
+| Windows symbolic link | PASS với Developer Mode; fixture Rust tạo được symlink và adapter từ chối reparse scope |
+| Invalid/stale scope, unknown fields, concurrency | PASS Rust tests |
+| SAF revoked/provider error, unknown/malformed metadata, cancellation isolation | PASS JVM fixtures; không phải Android integration |
+| Progress/cancel/partial/error/empty UI | PASS logic/SSR/poll tests; interactive runtime NOT RUN |
+| Persisted READ-only grant qua restart, picker thật và revoked grant thực tế | NOT RUN |
+| Không đọc ngoài scope khi có race/provider bất thường trên target OS | PARTIAL, native Windows fixtures có giới hạn; Android NOT RUN |
+| Accessibility, benchmark Android, background/resize/close | NOT RUN |
+| Android CI | NOT RUN cho bản sửa; baseline FAIL do legacy `tools` package, workflow đã sửa nhưng cần push để xác minh |
+| Artifact đồng bộ source remediation | BLOCKED, chưa build bản mới |
+| Phase 2 ACCEPTED | **Chưa đủ điều kiện** |
+
+### GitHub CI và bước cần log
+
+Đã truy cập API công khai `actions/runs/48380028206/jobs`: Windows job `checks` success; Android job `android-static` failure tại `Set up Android SDK`; install build dependencies, Android check/build đều skipped. [Run](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206), [job cần log](https://github.com/VuHoHaiTrieu/Milan/actions/runs/48380028206/job/148575192438). Endpoint tải job logs trả HTTP 403; public web không thay thế được log đầy đủ. Đây là CI của baseline, không phải working tree mới.
+
+Workflow hiện dùng Ubuntu latest, setup-android@v3, setup-java@v4/JDK 21, checkout/setup-node@v4, ARM64 Rust target, NDK 28.1.13356709, build-tools 35.0.1 và `platforms;android-37`. Root cause đã xác minh từ log và action metadata: `setup-android@v3` có input mặc định `packages: tools platform-tools`; action sau đó gọi `sdkmanager tools`, nhưng package legacy `tools` không tồn tại. Workflow đã được sửa tối thiểu bằng `packages: ''`, rồi cài đặt riêng platform-tools, platform 37, build-tools 35.0.1 và NDK 28.1.13356709. Thêm diagnostics chỉ in Java/sdkmanager/Rust targets/disk/package inventory, không in secrets. Local inventory dùng `android-37.0`; đây vẫn là khác biệt package ID cần xác minh trên CI, không tự suy diễn là lỗi. Không hạ SDK, không bỏ Android checks, không dùng continue-on-error.
+
+Chủ dự án cung cấp toàn bộ log `Set up Android SDK` từ dòng đầu đến error/exit code (che token nếu có), hoặc chạy trong phiên GitHub đã xác thực:
+
+```powershell
+gh run view 48380028206 --repo VuHoHaiTrieu/Milan --log-failed
+```
+
+Phương án emulator CI đã nêu trong review trước vẫn là đề xuất: Ubuntu/KVM, APK/test APK **x86_64** riêng (không giả định APK ARM64 hiện tại tương thích), fixture DocumentsProvider + system DocumentsUI, kiểm tra launch/picker/grant restart/revoke/progress/cancel/metadata-only. Dự trù một emulator, image/cache vài GiB và job timeout khoảng 30 phút; đây là dự toán, chưa benchmark hoặc xác nhận quota GitHub miễn phí. Cần duyệt workflow/push và quyền KVM trên disposable runner; không cài image local hoặc kích hoạt CI runtime trong lượt này.
+
+### Artifact và Git
+
+Không có executable/installer/APK mới. Đã xác minh lại checkpoint không đổi:
+
+- `D:\io\TroLyThietBi\Installers\Milan\Android\Milan-0.2.0-phase2-saf-arm64-20261210-r2.apk`
+- 7,809,280 bytes; SHA-256 `FA0343080FA33A6FBB20A15EF92630161BBDEEC04119F86F184879A3F3D678B4`.
+- Metadata theo checkpoint: 0.2.0 / code 2000, arm64-v8a, min SDK 24, target SDK 37, debug-signed test artifact. Không chứa bản sửa remediation; không dùng APK này để tuyên bố đã kiểm tra bản sửa.
+
+Git working tree gồm 12 tracked files sửa và 11 files mới; không staging/commit/push. `package-lock.json` và `src-tauri/Cargo.lock` vẫn tracked, không thay đổi. Danh sách chính xác (bao gồm ba tài liệu dirty có sẵn):
+
+```text
+M README.md
+M SECURITY.md
+M docs/ARCHITECTURE_DECISIONS.md
+M docs/PROJECT_STATUS.md
+M src-tauri/gen/android/app/src/main/java/com/vuhohaitrieu/milan/MainActivity.kt
+M src-tauri/src/commands.rs
+M src-tauri/src/domain.rs
+M src-tauri/src/lib.rs
+M src-tauri/src/platform.rs
+M src-tauri/src/storage.rs
+M src/App.tsx
+M src/app/device.ts
+A scripts/Test-SafCore.ps1
+A scripts/Test-WindowsConfinement.ps1
+A scripts/Use-MilanDevEnvironment.ps1
+A src-tauri/gen/android/app/src/main/java/com/vuhohaitrieu/milan/SafScanner.kt
+A src-tauri/gen/android/app/src/test/java/com/vuhohaitrieu/milan/SafScannerTest.kt
+A src-tauri/src/scan_limits.rs
+A src-tauri/src/scan_windows.rs
+A src-tauri/tests/windows_confinement.rs
+A src/features/disk-analyzer/StorageAnalyzer.test.tsx
+A src/features/disk-analyzer/StorageAnalyzer.tsx
+A src/features/disk-analyzer/poll.ts
+```
+
+`A` ở danh sách là file mới chưa tracked, không phải đã staging. Build outputs, caches và temporary synthetic fixtures nằm ở vị trí ignore/D ngoài repository; không thêm jars, APK, secrets hoặc dữ liệu cá nhân vào source. Các đường dẫn D trong helper là cấu hình toolchain local đã được chủ dự án chỉ định. Rà soát mẫu secret không thay thế full-history security audit.
+
+### Việc tiếp theo cần chủ dự án xử lý/phê duyệt
+
+1. Cung cấp log SDK setup CI để sửa đúng nguyên nhân; chưa duyệt commit/push mới.
+2. Xử lý headroom C bằng thao tác do chủ dự án quyết định. Không tự xóa cache; các phép đo logic ở trên không phải cam kết dung lượng sẽ thu hồi. Sau đó mới build Tauri Windows/Android vào output tách checkpoint, xác minh hash/signature/zipalign.
+3. Cung cấp runner/fixture có sẵn quyền tạo symlink hoặc duyệt phương án kiểm thử phù hợp; không nâng quyền hoặc bật Developer Mode tự động. Chạy lại cả suite, không bỏ test đang FAIL.
+4. Chọn thiết bị/emulator sẵn có hoặc phê duyệt CI runtime riêng; kiểm thử bản APK mới, persisted READ permission/revoke/picker, provider thật, performance và accessibility.
+
+Sau các bước này mới đề nghị ACCEPTED. Phase 3 vẫn chỉ là kế hoạch trong review trước; không triển khai, không đóng Phase 2.

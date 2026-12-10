@@ -1,6 +1,9 @@
 mod commands;
 mod domain;
 mod platform;
+mod scan_limits;
+#[cfg(windows)]
+mod scan_windows;
 mod storage;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
