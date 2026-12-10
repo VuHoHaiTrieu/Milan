@@ -1,0 +1,3 @@
+MILAN ATLAS CORE — Visual references, not runtime screenshots.
+Use PNG as layout targets and SVG as editable source. Icon is a new geometric core, not an M or envelope. ICO is a candidate Windows asset; verify embedded executable/titlebar/taskbar and Android adaptive resources separately.
+Implement responsive components, real typed IPC data, semantic theme tokens, accessible SVG icons (not the placeholder glyphs in mockups). All numbers are illustrative. Preserve Phase 2 read-only security. Use npm run milan for native review. Compare actual screenshots to references; fix contrast and overflow. Do not mark Phase 2 accepted until Android APK CI/runtime and remaining regression gates are verified.

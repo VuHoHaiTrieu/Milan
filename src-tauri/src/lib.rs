@@ -1,6 +1,7 @@
 mod commands;
 mod domain;
 mod platform;
+mod policy;
 mod scan_limits;
 #[cfg(windows)]
 mod scan_windows;
@@ -17,7 +18,12 @@ pub fn run() {
             commands::poll_android_scan_scope,
             commands::start_storage_scan,
             commands::get_storage_scan,
-            commands::cancel_storage_scan
+            commands::cancel_storage_scan,
+            commands::get_cleanup_rule_catalog,
+            commands::discover_cleanup_candidates,
+            commands::create_cleanup_preview,
+            commands::validate_cleanup_approval,
+            commands::get_cleanup_audit_events
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -23,5 +23,9 @@ Không telemetry/network mặc định; logs local, retention và redaction khi 
 Chưa có kênh security chính thức; chủ dự án cần thiết lập kênh riêng trước public release. Không công khai dữ liệu nhạy cảm trong issue. Dừng release khi có nguy cơ mất dữ liệu hoặc bypass policy.
 
 
+## Phase 3 read-only boundary — 2026-12-10
+
+Phase 3 policy APIs are discovery, preview and approval-validation only. The backend catalog is default-deny and has no enabled production rule because extension, age, size or personal-folder location do not establish provenance. Candidate paths reject absolute, empty, oversized and traversal inputs. Approval binds session, scope, candidate IDs, target identities and expiry, and is single-use. Audit data is bounded and contains no file content. `mutation_enabled` is always false; no cleanup executor exists.
+
 ## Public repository và website
 Website không có quyền native, không nhận dữ liệu thiết bị, không nhúng secret. Kiểm tra lịch sử Git trước public; nếu secret đã lộ phải thu hồi/rotate. Pages workflow chỉ xuất bản website/; không tải log/DB/fixture riêng tư lên artifact. Không load Pages trong privileged WebView.

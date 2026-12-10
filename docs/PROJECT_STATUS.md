@@ -1,4 +1,57 @@
 # Trạng thái dự án
+
+## Phase 2.5 UI/UX checkpoint — 2026-12-10
+
+Đã triển khai vertical slice UI/UX theo yêu cầu review: design tokens CSS, theme
+light/dark/system, logo SVG concept có thể khôi phục, app shell responsive,
+navigation chỉ gồm Tổng quan/Lưu trữ, và ẩn Android API/ABI trên Windows. Không
+thay đổi backend, IPC, quyền Android hoặc phạm vi Phase 2. Chi tiết nằm trong
+[UI_UX_DESIGN_SYSTEM.md](UI_UX_DESIGN_SYSTEM.md).
+
+Kiểm tra thực tế: `npm run lint` PASS; `npm test` PASS (3 files/8 tests);
+`npm run build` PASS (Vite, JS 241.12 kB, CSS 7.60 kB); `git diff --check`
+PASS. Screenshot native Windows/Android, visual review ở các viewport và đo
+startup/idle CPU/memory chưa thực hiện (NOT RUN); browser build không thay thế
+runtime native. Dừng tại checkpoint chờ chủ dự án xem giao diện trước khi tiếp
+tục hoàn thiện component hoặc commit/push. Phase 2 technical acceptance vẫn
+chưa đạt do Android APK build/runtime chưa được xác minh.
+
+Unified runtime checkpoint: đã thêm `Start-Milan.ps1` và script `npm run milan`.
+Smoke test native ngày 2026-12-10 đã xác minh launcher nạp toolchain D:, gọi
+`tauri-cli 2.13.0`, chạy Vite qua Tauri và khởi động Rust `cargo run` với target
+`.cargo-target`. Một lỗi PowerShell npm shim đã được sửa bằng `npm.cmd`; lần
+chạy sau đó đi tới bước compile native. Đây chưa phải native visual acceptance:
+chưa có screenshot hoặc kiểm tra tương tác thủ công.
+
+Brand checkpoint: đã tạo ba SVG concept nguyên bản `milan-mark-atlas.svg`,
+`milan-mark-orbit.svg` và `milan-mark-grid.svg`; Atlas đang được dùng trong app
+shell. Chờ chủ dự án review hình ảnh trước khi coi brand/UI đã được chấp thuận.
+
+## Atlas Core redesign — 2026-12-10
+
+Đã đọc toàn bộ asset tham chiếu trong `docs/design-reference/` (README.txt, SVG,
+PNG và ICO). Frontend đã chuyển từ bố cục card grid và logo M sang Device Atlas:
+header/rail tối giản, identity panel bất đối xứng, device line-art, cảnh báo ổ
+đĩa có căn cứ, resource meters, storage overview và Storage Analyzer là view
+riêng. Số liệu runtime tiếp tục lấy từ typed backend; không dùng số minh họa của
+mockup. Android API/ABI chỉ hiển thị khi user-agent là Android.
+
+Master icon `01-app-icon.svg` đã được đồng bộ vào frontend, favicon, Tauri
+Windows `milan-atlas.ico`/`milan-atlas.png` và Android adaptive resource. Tauri
+config không còn tham chiếu icon bundle cũ. Hash ICO nguồn và ICO Tauri khớp:
+`0E3FA3D0C4259CBE85F0DD1B509E23313E3EC721E5106242837193C9A4ADD49D`.
+
+Kiểm tra mới: lint PASS; frontend tests 8/8 PASS; frontend build PASS (JS
+239.12 kB, CSS 7.91 kB); Rust fmt/clippy PASS; Rust tests 11/11 PASS; Windows
+integration 7 PASS/1 ignored. `npm run milan` native smoke PASS đến Vite ready,
+Rust compile hoàn tất và debug executable khởi động trên `.cargo-target`; phiên
+được dừng chủ động, chưa có screenshot hoặc tương tác native thủ công.
+
+NOT RUN/BLOCKED: native screenshots và viewport review, Windows packaging mới,
+Android APK build/runtime, signature/zipalign, GitHub CI log/root cause, audit
+endpoint hiện tại và disk capacity do Access Denied. Phase 2 và Phase 2.5 chưa
+được ACCEPTED; chưa đủ điều kiện Phase 3.
+
 Baseline v0.2: đã scaffold app shell Tauri 2 + React/TypeScript/Vite và Rust stable cho Phase 0. Chưa có tính năng P1 trở lên.
 Phase hiện tại: P0 — triển khai xong phần mã nguồn và kiểm thử local, chưa đạt hoàn toàn gate installer/release smoke test.
 Blockers: thông tin OS vẫn không nhất quán (registry báo Windows 10 Home 25H2, build 10.0.26200.9445; WMI/systeminfo bị Access Denied); chưa có WiX Toolset/NSIS để tạo installer; release executable chưa xác minh launch ổn định; license chưa được phê duyệt.
@@ -704,6 +757,18 @@ Các mục này chưa sửa trong review do blocker dung lượng/build validati
 - Cần chủ dự án chọn cung cấp thiết bị test hoặc phê duyệt nhiệm vụ CI runtime riêng (workflow + push theo review), đồng thời cung cấp log SDK và xử lý khoảng trống ổ C. Không cài system image/Android Studio/emulator mới ở local.
 
 ### Phase 3 readiness — chỉ kế hoạch chờ duyệt
+
+## Accelerated checkpoint — Phase 3 read-only foundation — 2026-12-10
+
+The owner-approved accelerated track now includes `src-tauri/src/policy.rs` and typed IPC for a versioned rule catalog, metadata-only candidate discovery, immutable previews, one-time approval validation and a bounded in-process audit journal. There is no delete, move, rename, content I/O or mutation executor.
+
+- The rule catalog is versioned, provenance-aware and default-deny; no production rule is enabled without an app-owned provenance contract.
+- Candidate discovery only consumes metadata from an existing scan result. Unknown sizes and arbitrary personal folders are not classified as candidates.
+- Preview records bind scope, candidate IDs, target identities, policy version, session and expiry. Approval rejects replay, wrong session/scope, changed targets and expiry.
+- Audit retention is bounded to 256 events and contains no file content or mutation-success claim.
+- The Optimization UI is explicitly read-only and does not show fake health scores, reclaimable bytes or a cleanup action.
+
+Verification: frontend lint/test/build PASS; Rust fmt/clippy PASS; Rust tests PASS (16 library tests, Windows integration 7 PASS / 1 ignored fixture-dependent); Phase 3 denial tests for unauthorized, path escape, changed target, expiry and replay PASS. `npm audit` BLOCKED because the registry audit endpoint errored and npm could not write its cache log. `npm run milan` reached the real Tauri executable twice but native startup FAILed with WebView2 `HRESULT 0x800700AA` (resource in use); no Milan process or port 1420 remained afterward. Phase 2 remains NOT ACCEPTED because Android runtime/CI APK and interactive native gates remain open. Phase 3 is `IMPLEMENTED_READ_ONLY_FOUNDATION`, not accepted.
 
 Gate vào Phase 3: Phase 2 sửa các lỗi bắt buộc, đủ fixture coverage, Windows regression, Android emulator/device runtime và CI đạt; chủ dự án nghiệm thu. Hiện **chưa đủ điều kiện bắt đầu**.
 

@@ -1,6 +1,6 @@
 use crate::{
     domain::{DeviceSnapshot, ScanJob, ScanRequest, ScanScope},
-    platform, storage,
+    platform, policy, storage,
 };
 
 #[tauri::command]
@@ -80,4 +80,31 @@ pub fn get_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob
 #[tauri::command]
 pub fn cancel_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob, String> {
     storage::cancel_job(&job_id, Some(&app))
+}
+
+#[tauri::command]
+pub fn get_cleanup_rule_catalog() -> Vec<policy::RuleDefinition> {
+    policy::catalog()
+}
+
+#[tauri::command]
+pub fn discover_cleanup_candidates(job_id: String) -> Result<policy::CandidateDiscovery, String> {
+    policy::discover(&job_id)
+}
+
+#[tauri::command]
+pub fn create_cleanup_preview(
+    request: policy::PreviewRequest,
+) -> Result<policy::CleanupPreview, String> {
+    policy::create_preview(request)
+}
+
+#[tauri::command]
+pub fn validate_cleanup_approval(request: policy::ApprovalRequest) -> policy::ApprovalResult {
+    policy::validate_approval(request)
+}
+
+#[tauri::command]
+pub fn get_cleanup_audit_events() -> Vec<policy::AuditEvent> {
+    policy::audit_events()
 }

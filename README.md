@@ -1,6 +1,10 @@
 # Milan
 ## Phase 2 Android SAF implementation
 
+UI hiện tại theo hướng Milan Device Atlas và dùng Atlas Core làm master icon.
+Các số liệu hiển thị trong ứng dụng luôn lấy từ backend typed read-only; ảnh
+tham chiếu trong `docs/design-reference/` không được nhúng làm dữ liệu runtime.
+
 The Android read-only storage analyzer uses `ACTION_OPEN_DOCUMENT_TREE`, persisted read-only URI access, and `ContentResolver`/`DocumentsContract` metadata traversal. The URI remains opaque and is never converted to a filesystem path. Milan does not request broad storage permission, read file contents, upload data, or mutate files.
 
 Current ARM64 test APK: `D:\io\TroLyThietBi\Installers\Milan\Android\Milan-0.2.0-phase2-saf-arm64-20261210-r2.apk`.
@@ -37,6 +41,17 @@ The Windows helper creates a private temporary junction fixture on D: and runs i
 Nền tảng quản lý thiết bị miễn phí, local-first. Phase 0/1 Windows đã hoàn thành theo hồ sơ nghiệm thu; Android Foundation và Phase 2 chưa được nghiệm thu runtime. Không có chức năng cleanup hoặc mutation.
 ## Bắt đầu
 Windows: cần Git, Node.js/npm, Rust stable/Cargo, MSVC C++ Build Tools/Windows SDK và WebView2. Các lệnh phát triển hiện tại:
+
+Lệnh native chính thức cho development là:
+
+```powershell
+npm run milan
+```
+
+Lệnh này nạp môi trường D:, kiểm tra toolchain và cổng 1420 rồi chạy Tauri
+development mode với Rust backend thật. Nó không fallback sang browser và không
+tự dừng process khác. Dùng `npm run dev` riêng cho browser visual preview; preview
+không có native IPC.
 
 ```powershell
 # Mở terminal mới sau khi đã cấu hình toolchain; các đường dẫn này ưu tiên ổ D
@@ -113,6 +128,7 @@ Installer Windows chưa được phát hành công khai; bản build local và g
 - [AI_ACTION_POLICY.md](docs/AI_ACTION_POLICY.md)
 - [PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md)
 - [UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)
+- [UI_UX_DESIGN_SYSTEM.md](docs/UI_UX_DESIGN_SYSTEM.md)
 - [CODING_STANDARDS.md](docs/CODING_STANDARDS.md)
 - [TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md)
 - [PROJECT_STATUS.md](docs/PROJECT_STATUS.md)

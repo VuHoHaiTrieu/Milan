@@ -12,3 +12,16 @@ Tiếp tục Milan theo AGENTS.md. Đọc docs/PROJECT_STATUS.md, DEVELOPMENT_PL
 ## Quy trình
 Mỗi task có ID, phạm vi, acceptance, test và handoff. Không cần dán lại 18 file mỗi phiên. AGENTS.md hướng dẫn agent, không phải sandbox; quyền thực thi vẫn do Codex và hệ điều hành kiểm soát. Nếu Codex cloud không có Windows, ghi blocked cho native build/test và chạy trên máy Windows trước khi nghiệm thu.
 
+## Khởi chạy native thống nhất
+
+Từ PowerShell tại repository, chạy một lệnh duy nhất:
+
+```powershell
+npm run milan
+```
+
+Launcher này nạp môi trường D:, kiểm tra toolchain và cổng 1420, sau đó chạy
+Tauri development mode với Rust backend thật. Nó không fallback sang browser,
+không tự dừng process khác và không nâng quyền. Browser preview chỉ dùng cho
+visual development bằng `npm run dev`.
+

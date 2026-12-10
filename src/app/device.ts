@@ -72,3 +72,13 @@ export function pollAndroidScanScope(): Promise<PickerOutcome> { return invoke<P
 export function startStorageScan(scopeId: string, topN = 20): Promise<ScanJob> { return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN } }); }
 export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("get_storage_scan", { jobId }); }
 export function cancelStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("cancel_storage_scan", { jobId }); }
+
+export interface CleanupRule { stableId: string; platform: string; description: string; provenance: string; risk: string; enabled: boolean; }
+export interface CandidateDiscovery { scopeId: string; candidates: CleanupCandidate[]; excludedCount: number; unknownCount: number; policyVersion: string; }
+export interface CleanupCandidate { candidateId: string; ruleId: string; scopeId: string; relativePath: string; logicalSizeBytes: number | null; classification: string; risk: string; reason: string; targetIdentity: string; }
+export interface CleanupPreview { previewId: string; scopeId: string; candidateIds: string[]; targetIdentities: string[]; ruleVersion: string; policyVersion: string; sessionId: string; createdAtMs: number; expiresAtMs: number; immutable: boolean; mutationEnabled: boolean; }
+export interface ApprovalResult { approved: boolean; reason: string; mutationEnabled: boolean; }
+export function getCleanupRuleCatalog(): Promise<CleanupRule[]> { return invoke<CleanupRule[]>("get_cleanup_rule_catalog"); }
+export function discoverCleanupCandidates(jobId: string): Promise<CandidateDiscovery> { return invoke<CandidateDiscovery>("discover_cleanup_candidates", { jobId }); }
+export function createCleanupPreview(request: { scopeId: string; candidates: CleanupCandidate[]; sessionId: string }): Promise<CleanupPreview> { return invoke<CleanupPreview>("create_cleanup_preview", { request }); }
+export function validateCleanupApproval(request: { previewId: string; scopeId: string; sessionId: string; candidateIds: string[]; targetIdentities: string[] }): Promise<ApprovalResult> { return invoke<ApprovalResult>("validate_cleanup_approval", { request }); }
