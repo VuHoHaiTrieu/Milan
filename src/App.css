@@ -137,6 +137,27 @@ h2 { color: var(--text); }
 .audit-list { display: grid; gap: 8px; margin: 0 20px 20px; padding: 0; list-style: none; }
 .audit-list li { display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
 .audit-list strong { color: var(--text); }
+.candidate-list { display: grid; gap: 8px; margin: 0 20px 14px; padding: 0; list-style: none; }
+.candidate-list li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.candidate-list label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.candidate-list span { display: grid; gap: 4px; min-width: 0; }
+.candidate-list small { color: var(--muted); overflow-wrap: anywhere; }
+.preview-card { margin: 0 20px 16px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 88%, var(--lime)); }
+.preview-card h3 { margin-top: 0; }
+.preview-card button { min-height: 38px; padding: 0 12px; border-radius: 8px; background: var(--lime); color: var(--carbon); font-weight: 700; }
+.storage-insights { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.storage-insights h3 { margin: 0 0 6px; }
+.insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.insight-card { padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.insight-card.warning { border-color: color-mix(in srgb, var(--warning) 55%, var(--line)); }
+.insight-card.unavailable { opacity: .72; }
+.insight-card p { margin: 7px 0; color: var(--text); }
+.insight-card small { color: var(--muted); }
+.snapshot-history { margin: 18px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; }
+.snapshot-history h3 { margin: 0 0 6px; }
+.snapshot-history ul { display: grid; gap: 7px; margin: 10px 0 0; padding: 0; list-style: none; }
+.snapshot-history li { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
+.snapshot-history strong { color: var(--text); }
 .analyzer .panel-heading { padding: 16px 20px; border-radius: 16px 16px 0 0; background: var(--surface); }
 .analyzer > .muted, .analyzer > .scan-controls, .analyzer > [role="alert"], .analyzer > [role="status"], .analyzer > .scan-result { margin-left: 20px; margin-right: 20px; }
 .scan-controls { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: end; padding: 16px 0; }

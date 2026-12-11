@@ -1,5 +1,32 @@
 # Trạng thái dự án
 
+## Phase 3 completion sprint checkpoint — 2026-12-11
+
+Đã tiếp tục hoàn thiện phần read-only Phase 3 từ commit `4b69064`.
+
+Implemented:
+
+- C03/C04/C05: Optimization Center dùng typed IPC cho discovery, tìm kiếm candidate, chọn candidate trong scope, tạo immutable preview và xác minh approval read-only. Selection mới sẽ làm mất preview/approval cũ trên UI.
+- C01/C02: Candidate discovery trả về danh sách exclusion có giới hạn, classification, reason và logical size; rule catalog vẫn versioned, có provenance và default-deny.
+- C06/C07: UI hiển thị báo cáo candidate/exclusion, trạng thái preview/approval và bounded audit journal. Không có cleanup executor hoặc mutation API.
+- B06: Storage Insights hiển thị coverage, unknown metadata, dominant category và age review dựa trên kết quả scan thật; không coi file lớn/cũ là rác.
+- B05: Storage Analyzer hiển thị lịch sử aggregate snapshot cục bộ và không hiển thị nội dung file/path list từ snapshot.
+
+Verification thực tế:
+
+- `npm run lint`: PASS.
+- `npm test -- --run`: PASS (4 files, 11 tests).
+- `npm run build`: PASS (JS 260.38 kB, CSS 15.81 kB).
+- `npm audit --audit-level=high`: BLOCKED vì npm audit endpoint trả lỗi và npm cache không ghi được log trên `D:\MilanTools\npm-cache`.
+- `cargo check --locked`: PASS.
+- `cargo clippy --locked --all-targets --all-features -j 1 -- -D warnings`: PASS.
+- `cargo test --locked -j 1`: PASS (library 16/16; Windows confinement 7 passed, 1 ignored vì junction fixture cần script riêng).
+- `git diff --check`: PASS.
+- `cargo fmt --check`: BLOCKED vì rustfmt không ghi được `src-tauri/src/commands.rs` với Access Denied; không nâng quyền, sửa ACL hoặc bypass.
+- Windows native runtime, Android runtime/APK, screenshot comparison và GitHub Actions: NOT RUN/NOT VERIFIED trong checkpoint này.
+
+Phase 3 implementation: PARTIAL/IMPLEMENTATION_COMPLETE cho phần read-only đã triển khai; Phase 3 acceptance: NOT ACCEPTED do còn thiếu runtime, visual và CI evidence. Không chuyển Phase 4. Thay đổi hiện tại chưa commit/push.
+
 ## Continued development checkpoint — 2026-12-10
 
 Scope: Phase 2/2.5 completion and Phase 3 read-only foundation extension. No cleanup mutation, delete, move, rename, upload, telemetry, shell executor, or Phase 4/5 work was introduced.

@@ -47,9 +47,19 @@ pub struct CleanupCandidate {
 pub struct CandidateDiscovery {
     pub scope_id: String,
     pub candidates: Vec<CleanupCandidate>,
+    pub exclusions: Vec<Exclusion>,
     pub excluded_count: usize,
     pub unknown_count: usize,
     pub policy_version: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Exclusion {
+    pub relative_path: String,
+    pub classification: String,
+    pub reason: String,
+    pub logical_size_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -195,6 +205,7 @@ pub fn discover(job_id: &str) -> Result<CandidateDiscovery, String> {
     let job = storage::get_job(job_id, None)?;
     let result = job.result.ok_or("no_scan_result")?;
     let candidates = Vec::new();
+    let mut exclusions = Vec::new();
     let mut excluded_count = 0;
     let mut unknown_count = 0;
     // No currently enabled rule can classify arbitrary user files. This is intentional:
@@ -204,6 +215,12 @@ pub fn discover(job_id: &str) -> Result<CandidateDiscovery, String> {
             unknown_count += 1;
         }
         excluded_count += 1;
+        exclusions.push(Exclusion {
+            relative_path: entry.relative_path.clone(),
+            classification: "excluded".into(),
+            reason: "no_enabled_rule_with_verified_provenance".into(),
+            logical_size_bytes: entry.size_bytes,
+        });
     }
     audit(
         "candidate_discovery",
@@ -216,6 +233,7 @@ pub fn discover(job_id: &str) -> Result<CandidateDiscovery, String> {
     Ok(CandidateDiscovery {
         scope_id: result.scope.scope_id,
         candidates,
+        exclusions,
         excluded_count,
         unknown_count,
         policy_version: POLICY_VERSION.into(),

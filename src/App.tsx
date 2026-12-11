@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 import mark from "./assets/atlas-core.svg";
-import { discoverCleanupCandidates, getCleanupAuditEvents, getCleanupRuleCatalog, getSystemSnapshot, type CandidateDiscovery, type CleanupRule, type DeviceSnapshot, type Metric, type ScanJob } from "./app/device";
+import { createCleanupPreview, discoverCleanupCandidates, getCleanupAuditEvents, getCleanupRuleCatalog, getSystemSnapshot, validateCleanupApproval, type CandidateDiscovery, type CleanupCandidate, type CleanupPreview, type CleanupRule, type DeviceSnapshot, type Metric, type ScanJob } from "./app/device";
 import StorageAnalyzer from "./features/disk-analyzer/StorageAnalyzer";
 import { calculateUsagePercent, formatBytes, formatTimestamp, isNearlyFull } from "./app/format";
 import { BatteryIndicator, RadialGauge, ResourceHistoryChart, StorageDonut } from "./components/visualization";
@@ -42,7 +42,70 @@ function App() {
 
 function PageHeading({ eyebrow, title }: { eyebrow: string; title: string }) { return <header className="page-heading"><p>{eyebrow}</p><h1>{title}</h1></header>; }
 function Icon({ name }: { name: "overview" | "resources" | "storage" | "optimization" }) { return name === "overview" ? <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h3" /></svg> : name === "resources" ? <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18V6M4 18h16M7 15l3-4 3 2 5-7" /></svg> : name === "storage" ? <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16v10H4zM7 4h10M7 20h10M8 10h8M8 14h5" /></svg> : <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.2 5.1L20 10l-5.8 1.9L12 17l-2.2-5.1L4 10l5.8-1.9zM18 16v5M15.5 18.5h5" /></svg>; }
-function OptimizationView({ language, jobId }: { language: Language; jobId: string | null }) { const [rules, setRules] = useState<CleanupRule[] | null>(null); const [discovery, setDiscovery] = useState<CandidateDiscovery | null>(null); const [audit, setAudit] = useState<Array<{ kind: string; outcome: string; reason: string; atMs: number }>>([]); const [error, setError] = useState(false); const [busy, setBusy] = useState(false); const vi = language === "vi"; useEffect(() => { void getCleanupRuleCatalog().then(setRules).catch(() => setError(true)); void getCleanupAuditEvents().then(setAudit).catch(() => setError(true)); }, []); const discover = async () => { if (!jobId) return; setBusy(true); setError(false); try { setDiscovery(await discoverCleanupCandidates(jobId)); setAudit(await getCleanupAuditEvents()); } catch { setError(true); } finally { setBusy(false); } }; return <section className="panel optimization-view" aria-labelledby="optimization-title"><div className="panel-heading"><h2 id="optimization-title">{vi ? "Phân tích an toàn" : "Safe analysis"}</h2><span>RO</span></div><p className="muted">{vi ? "Chỉ đề xuất dựa trên metadata trong phạm vi đã quét. Không đọc nội dung và không thay đổi tệp." : "Suggestions use metadata only within a scanned scope. No content is read and no files are changed."}</p><div className="optimization-controls"><span>{jobId ? (vi ? "Đã có kết quả scan" : "Scan result available") : (vi ? "Hãy chạy Storage Analyzer trước" : "Run Storage Analyzer first")}</span><button type="button" disabled={!jobId || busy} onClick={() => void discover()}>{busy ? (vi ? "Đang đọc…" : "Reading…") : (vi ? "Phân tích candidate" : "Discover candidates")}</button></div>{discovery && <div className="optimization-summary"><strong>{discovery.candidates.length}</strong> {vi ? "candidate được phép" : "authorized candidates"} · {discovery.excludedCount} {vi ? "mục bị loại trừ" : "excluded"} · {discovery.unknownCount} {vi ? "mục chưa biết kích thước" : "unknown size"}</div>}<div className="notice">{vi ? "Không có candidate đủ provenance để đề xuất. Các rule mặc định bị từ chối cho đến khi nguồn dữ liệu được xác minh." : "No candidates with sufficient provenance are available. Default rules remain denied until their source is verified."}</div>{error && <p role="alert">{vi ? "Không thể đọc policy hoặc audit journal." : "Unable to read policy or audit journal."}</p>}<h3>{vi ? "Rule catalog" : "Rule catalog"}</h3>{rules?.map(rule => <div className="rule-row" key={rule.stableId}><strong>{rule.stableId}</strong><span>{rule.enabled ? (vi ? "Đã bật" : "Enabled") : (vi ? "Mặc định từ chối" : "Default deny")}</span><small>{rule.provenance}</small></div>)}<h3>{vi ? "Nhật ký quyết định" : "Decision journal"}</h3>{audit.length === 0 ? <p className="muted">{vi ? "Chưa có sự kiện." : "No events yet."}</p> : <ul className="audit-list">{audit.slice(-10).map((event, index) => <li key={`${event.atMs}-${index}`}><strong>{event.kind}</strong><span>{event.outcome} · {event.reason}</span></li>)}</ul>}</section>; }
+function OptimizationView({ language, jobId }: { language: Language; jobId: string | null }) {
+  const [rules, setRules] = useState<CleanupRule[] | null>(null);
+  const [discovery, setDiscovery] = useState<CandidateDiscovery | null>(null);
+  const [audit, setAudit] = useState<Array<{ kind: string; outcome: string; reason: string; atMs: number }>>([]);
+  const [preview, setPreview] = useState<CleanupPreview | null>(null);
+  const [approval, setApproval] = useState<{ approved: boolean; reason: string; mutationEnabled: boolean } | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const vi = language === "vi";
+  useEffect(() => {
+    void getCleanupRuleCatalog().then(setRules).catch(() => setError("policy"));
+    void getCleanupAuditEvents().then(setAudit).catch(() => setError("audit"));
+  }, []);
+  const discover = async () => {
+    if (!jobId) return;
+    setBusy(true); setError(null); setPreview(null); setApproval(null); setSelected(new Set());
+    try { setDiscovery(await discoverCleanupCandidates(jobId)); setAudit(await getCleanupAuditEvents()); }
+    catch { setError("discovery"); } finally { setBusy(false); }
+  };
+  const candidates = (discovery?.candidates ?? []).filter(candidate => candidate.relativePath.toLowerCase().includes(query.toLowerCase()));
+  const selectedCandidates = (discovery?.candidates ?? []).filter(candidate => selected.has(candidate.candidateId));
+  const selectedBytes = selectedCandidates.reduce((total, candidate) => total + (candidate.logicalSizeBytes ?? 0), 0);
+  const toggle = (candidate: CleanupCandidate) => {
+    setPreview(null); setApproval(null);
+    setSelected(current => { const next = new Set(current); if (next.has(candidate.candidateId)) next.delete(candidate.candidateId); else next.add(candidate.candidateId); return next; });
+  };
+  const selectAll = () => { setPreview(null); setApproval(null); setSelected(new Set(candidates.map(candidate => candidate.candidateId))); };
+  const makePreview = async () => {
+    if (!discovery || selectedCandidates.length === 0) return;
+    setBusy(true); setError(null);
+    try {
+      setPreview(await createCleanupPreview({ scopeId: discovery.scopeId, candidates: selectedCandidates, sessionId: `session-${crypto.randomUUID()}` }));
+      setAudit(await getCleanupAuditEvents());
+    } catch { setError("preview"); } finally { setBusy(false); }
+  };
+  const validate = async () => {
+    if (!preview) return;
+    setBusy(true); setError(null);
+    try {
+      setApproval(await validateCleanupApproval({ previewId: preview.previewId, scopeId: preview.scopeId, sessionId: preview.sessionId, candidateIds: preview.candidateIds, targetIdentities: preview.targetIdentities }));
+      setAudit(await getCleanupAuditEvents());
+    } catch { setError("approval"); } finally { setBusy(false); }
+  };
+  return <section className="panel optimization-view" aria-labelledby="optimization-title">
+    <div className="panel-heading"><h2 id="optimization-title">{vi ? "Trung tâm phân tích an toàn" : "Safe optimization center"}</h2><span>RO</span></div>
+    <p className="muted">{vi ? "Chỉ đọc metadata trong scope đã cấp quyền. Không có thao tác xóa, di chuyển, đổi tên hoặc ghi dữ liệu." : "Metadata-only within the granted scope. No delete, move, rename or write operation is available."}</p>
+    <div className="optimization-controls"><span>{jobId ? (vi ? "Có kết quả Storage Analyzer" : "Storage scan result available") : (vi ? "Hãy chạy Storage Analyzer trước" : "Run Storage Analyzer first")}</span><button type="button" disabled={!jobId || busy} onClick={() => void discover()}>{busy ? (vi ? "Đang đọc…" : "Reading…") : (vi ? "Bắt đầu phân tích" : "Analyze optimization")}</button></div>
+    {discovery && <>
+      <div className="optimization-summary"><strong>{discovery.candidates.length}</strong> {vi ? "candidate đủ điều kiện" : "eligible candidates"} · <strong>{discovery.excludedCount}</strong> {vi ? "mục bị loại trừ" : "excluded"} · <strong>{discovery.unknownCount}</strong> {vi ? "mục chưa biết kích thước" : "unknown size"}</div>
+      <div className="result-toolbar explorer-filters"><input value={query} onChange={event => setQuery(event.target.value)} placeholder={vi ? "Tìm candidate" : "Search candidates"} aria-label={vi ? "Tìm candidate" : "Search candidates"} /><button type="button" disabled={candidates.length === 0} onClick={selectAll}>{vi ? "Chọn tất cả trong scope" : "Select all in scope"}</button></div>
+      {candidates.length === 0 ? <div className="notice">{vi ? "Không có candidate được ủy quyền. Rule hiện mặc định từ chối vì chưa có provenance an toàn." : "No authorized candidates. Rules remain default-deny because safe provenance is not available."}</div> : <ul className="candidate-list">{candidates.map(candidate => <li key={candidate.candidateId}><label><input type="checkbox" checked={selected.has(candidate.candidateId)} onChange={() => toggle(candidate)} /><span><strong>{candidate.relativePath}</strong><small>{candidate.reason} · {candidate.risk} · {candidate.logicalSizeBytes === null ? (vi ? "không rõ kích thước" : "unknown size") : `${candidate.logicalSizeBytes} bytes`}</small></span></label></li>)}</ul>}
+      {discovery.exclusions.length > 0 && <details><summary>{vi ? `Mục bị loại trừ (${discovery.exclusions.length})` : `Excluded entries (${discovery.exclusions.length})`}</summary><ul className="audit-list">{discovery.exclusions.slice(0, 20).map(item => <li key={item.relativePath}><strong>{item.relativePath}</strong><span>{item.reason}</span></li>)}</ul></details>}
+      <div className="optimization-summary">{vi ? "Đã chọn" : "Selected"}: <strong>{selectedCandidates.length}</strong> · logical bytes: <strong>{selectedBytes}</strong><button type="button" disabled={busy || selectedCandidates.length === 0} onClick={() => void makePreview()}>{vi ? "Tạo preview bất biến" : "Generate immutable preview"}</button></div>
+    </>}
+    {preview && <div className="preview-card"><h3>{vi ? "Preview bất biến" : "Immutable preview"}</h3><p>{preview.previewId} · {vi ? "hết hạn" : "expires"}: {new Date(Number(preview.expiresAtMs)).toLocaleString()}</p><p>Scope: {preview.scopeId} · Rule: {preview.ruleVersion}</p><p>{preview.mutationEnabled ? "Mutation enabled" : (vi ? "Chỉ xác minh read-only; chưa thực hiện dọn dẹp dữ liệu." : "Read-only validation only; no cleanup has been executed.")}</p><button type="button" disabled={busy} onClick={() => void validate()}>{vi ? "Xác minh approval read-only" : "Validate read-only approval"}</button></div>}
+    {approval && <div className={approval.approved ? "notice" : "notice error"} role="status">{approval.approved ? (vi ? "Đã xác minh kế hoạch. Chưa thực hiện dọn dẹp dữ liệu." : "Plan verified. No data cleanup has been executed.") : `${vi ? "Approval bị từ chối" : "Approval denied"}: ${approval.reason}`}</div>}
+    {!discovery && <div className="notice">{vi ? "Chạy phân tích để tạo báo cáo candidate thực tế. Không có dữ liệu mẫu." : "Run analysis to create a real candidate report. No sample data is used."}</div>}
+    {error && <p role="alert">{vi ? `Không thể hoàn tất bước: ${error}.` : `Unable to complete step: ${error}.`}</p>}
+    <h3>{vi ? "Rule catalog" : "Rule catalog"}</h3>{rules?.map(rule => <div className="rule-row" key={rule.stableId}><strong>{rule.stableId}</strong><span>{rule.enabled ? (vi ? "Đã bật" : "Enabled") : (vi ? "Mặc định từ chối" : "Default deny")}</span><small>{rule.provenance}</small></div>)}
+    <h3>{vi ? "Nhật ký audit" : "Audit journal"}</h3>{audit.length === 0 ? <p className="muted">{vi ? "Chưa có sự kiện." : "No events yet."}</p> : <ul className="audit-list">{audit.slice(-10).map((event, index) => <li key={`${event.atMs}-${index}`}><strong>{event.kind}</strong><span>{event.outcome} · {event.reason}</span></li>)}</ul>}
+  </section>;
+}
 function metricText<T>(metric: Metric<T>, t: { unavailable: string; metricError: string }, render: (value: T) => string = String): string { return metric.status === "available" && metric.value !== null ? render(metric.value) : metric.status === "error" ? t.metricError : t.unavailable; }
 function DeviceIdentity({ snapshot, t, android }: { snapshot: DeviceSnapshot; t: Texts; android: boolean }) { const title = metricText(snapshot.operatingSystem.name, t); const model = metricText(snapshot.device.model, t); return <section className="identity-panel" aria-labelledby="identity-title"><div><p className="section-kicker">{t.current}</p><h2 id="identity-title">{title}</h2><p className="identity-detail">{metricText(snapshot.cpu.brand, t)}</p><p className="identity-link">{t.hardware} <span aria-hidden="true">↗</span></p><div className="identity-meta"><span>{t.os}: {metricText(snapshot.operatingSystem.version, t)}</span>{model !== t.unavailable && <span>{t.model}: {model}</span>}{android && <span>{t.api}: {metricText(snapshot.device.androidApiLevel, t)}</span>}</div></div><DeviceIllustration android={android} /></section>; }
 function DeviceIllustration({ android }: { android: boolean }) { return <svg className="device-illustration" viewBox="0 0 220 150" aria-label={android ? "Android device illustration" : "Computer device illustration"} role="img"><circle cx="110" cy="72" r="62" /><circle cx="110" cy="72" r="48" strokeDasharray="3 6" /><rect x={android ? 90 : 58} y={android ? 25 : 37} width={android ? 40 : 104} height={android ? 94 : 62} rx={android ? 9 : 5} /><path d={android ? "M100 32h20M100 112h20" : "M58 99 42 113h136l-16-14M42 113v6h136v-6"} /><rect x="101" y="63" width="18" height="18" rx="2" /><path d="M105 67h10v10h-10z" /></svg>; }

@@ -79,7 +79,8 @@ export function getStorageSnapshotHistory(): Promise<StorageSnapshot[]> { return
 export function cancelStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("cancel_storage_scan", { jobId }); }
 
 export interface CleanupRule { stableId: string; platform: string; description: string; provenance: string; risk: string; enabled: boolean; }
-export interface CandidateDiscovery { scopeId: string; candidates: CleanupCandidate[]; excludedCount: number; unknownCount: number; policyVersion: string; }
+export interface CandidateExclusion { relativePath: string; classification: string; reason: string; logicalSizeBytes: number | null; }
+export interface CandidateDiscovery { scopeId: string; candidates: CleanupCandidate[]; exclusions: CandidateExclusion[]; excludedCount: number; unknownCount: number; policyVersion: string; }
 export interface CleanupCandidate { candidateId: string; ruleId: string; scopeId: string; relativePath: string; logicalSizeBytes: number | null; classification: string; risk: string; reason: string; targetIdentity: string; }
 export interface CleanupPreview { previewId: string; scopeId: string; candidateIds: string[]; targetIdentities: string[]; ruleVersion: string; policyVersion: string; sessionId: string; createdAtMs: number; expiresAtMs: number; immutable: boolean; mutationEnabled: boolean; }
 export interface ApprovalResult { approved: boolean; reason: string; mutationEnabled: boolean; }
