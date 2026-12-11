@@ -22,10 +22,11 @@ Verification thực tế:
 - `cargo clippy --locked --all-targets --all-features -j 1 -- -D warnings`: PASS.
 - `cargo test --locked -j 1`: PASS (library 16/16; Windows confinement 7 passed, 1 ignored vì junction fixture cần script riêng).
 - `git diff --check`: PASS.
-- `cargo fmt --check`: BLOCKED vì rustfmt không ghi được `src-tauri/src/commands.rs` với Access Denied; không nâng quyền, sửa ACL hoặc bypass.
-- Windows native runtime, Android runtime/APK, screenshot comparison và GitHub Actions: NOT RUN/NOT VERIFIED trong checkpoint này.
+- `cargo fmt --check`: PASS sau khi format các Rust source liên quan.
+- Windows native runtime, Android runtime/APK và screenshot comparison: NOT RUN/NOT VERIFIED trong checkpoint này.
+- GitHub Actions run `48749776385`: checks FAIL tại Rust format check (run được tạo trước remediation); android-static vẫn đang chạy tại thời điểm kiểm tra.
 
-Phase 3 implementation: PARTIAL/IMPLEMENTATION_COMPLETE cho phần read-only đã triển khai; Phase 3 acceptance: NOT ACCEPTED do còn thiếu runtime, visual và CI evidence. Không chuyển Phase 4. Checkpoint này đã commit/push với commit `9beb72e` trên `feat/android-foundation`; GitHub Actions chưa được xác minh.
+Phase 3 implementation: PARTIAL/IMPLEMENTATION_COMPLETE cho phần read-only đã triển khai; Phase 3 acceptance: NOT ACCEPTED do còn thiếu runtime, visual và CI evidence. Không chuyển Phase 4. Phase 4 chỉ ở trạng thái preparation gate; chưa có mutation IPC, executor, quarantine hoặc restore implementation.
 
 ## Continued development checkpoint — 2026-12-10
 

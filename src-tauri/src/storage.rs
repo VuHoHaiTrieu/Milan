@@ -1,12 +1,12 @@
 use crate::{
-        domain::{
-        AgeSummary, CategorySummary, ScanEntry, ScanIssue, ScanJob, ScanProgress, ScanRequest, ScanResult, ScanScope, ScanStatus,
+    domain::{
+        AgeSummary, CategorySummary, ScanEntry, ScanIssue, ScanJob, ScanProgress, ScanRequest,
+        ScanResult, ScanScope, ScanStatus,
     },
     platform,
     scan_limits::*,
 };
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -15,6 +15,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
+use tauri::Manager;
 
 #[derive(Clone)]
 struct JobControl {
@@ -377,15 +378,23 @@ fn record_path_error(
 
 #[cfg(windows)]
 fn classify_extension(path: &std::path::Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
-        Some("jpg") | Some("jpeg") | Some("png") | Some("gif") | Some("webp") | Some("svg") | Some("bmp") => "images",
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("jpg") | Some("jpeg") | Some("png") | Some("gif") | Some("webp") | Some("svg")
+        | Some("bmp") => "images",
         Some("mp4") | Some("mkv") | Some("mov") | Some("avi") | Some("webm") => "videos",
         Some("mp3") | Some("wav") | Some("flac") | Some("m4a") | Some("ogg") => "audio",
-        Some("pdf") | Some("doc") | Some("docx") | Some("xls") | Some("xlsx") | Some("ppt") | Some("pptx") | Some("txt") | Some("md") => "documents",
+        Some("pdf") | Some("doc") | Some("docx") | Some("xls") | Some("xlsx") | Some("ppt")
+        | Some("pptx") | Some("txt") | Some("md") => "documents",
         Some("zip") | Some("7z") | Some("rar") | Some("tar") | Some("gz") => "archives",
         Some("msi") | Some("exe") | Some("dmg") | Some("pkg") => "installers",
         Some("apk") | Some("aab") => "apk",
-        Some("rs") | Some("ts") | Some("tsx") | Some("js") | Some("jsx") | Some("py") | Some("java") | Some("kt") | Some("go") | Some("c") | Some("cpp") | Some("h") => "source",
+        Some("rs") | Some("ts") | Some("tsx") | Some("js") | Some("jsx") | Some("py")
+        | Some("java") | Some("kt") | Some("go") | Some("c") | Some("cpp") | Some("h") => "source",
         Some("tmp") | Some("temp") | Some("bak") => "temporary",
         Some("log") => "logs",
         Some(_) => "other",
@@ -395,7 +404,9 @@ fn classify_extension(path: &std::path::Path) -> &'static str {
 
 #[cfg(windows)]
 fn age_bucket(modified_at_ms: Option<u128>, now_ms: u128) -> &'static str {
-    let Some(value) = modified_at_ms else { return "unknown" };
+    let Some(value) = modified_at_ms else {
+        return "unknown";
+    };
     let age = now_ms.saturating_sub(value);
     match age {
         0..=604_800_000 => "0-7d",
@@ -420,7 +431,18 @@ fn finish(
     failure: Option<String>,
     c: &JobControl,
 ) {
-    finish_with_analysis(scope, progress, files, vec![], vec![], vec![], errors, cancelled, failure, c);
+    finish_with_analysis(
+        scope,
+        progress,
+        files,
+        vec![],
+        vec![],
+        vec![],
+        errors,
+        cancelled,
+        failure,
+        c,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -490,7 +512,10 @@ fn run_windows(
     let mut categories = std::collections::HashMap::<String, (u64, u64)>::new();
     let mut ages = std::collections::HashMap::<String, (u64, u64)>::new();
     let mut directory_sizes = std::collections::HashMap::<String, u64>::new();
-    let scan_now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+    let scan_now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
     while let Some(path) = pending.pop() {
         if c.cancel.load(Ordering::Acquire) || quota {
             break;
@@ -590,7 +615,11 @@ fn run_windows(
                         continue;
                     }
                 };
-                let modified_at_ms = meta.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis());
+                let modified_at_ms = meta
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis());
                 let category = classify_extension(&path).to_string();
                 let entry = categories.entry(category.clone()).or_default();
                 entry.0 = entry.0.saturating_add(1);
@@ -601,11 +630,17 @@ fn run_windows(
                 age_entry.1 = age_entry.1.saturating_add(size);
                 let mut parent = std::path::Path::new(&relative).parent();
                 while let Some(value) = parent.filter(|path| !path.as_os_str().is_empty()) {
-                    let total = directory_sizes.entry(value.to_string_lossy().into_owned()).or_default();
+                    let total = directory_sizes
+                        .entry(value.to_string_lossy().into_owned())
+                        .or_default();
                     *total = total.saturating_add(size);
                     parent = value.parent();
                 }
-                retain_largest(&mut top, (Some(size), relative, Some(category), modified_at_ms), top_n);
+                retain_largest(
+                    &mut top,
+                    (Some(size), relative, Some(category), modified_at_ms),
+                    top_n,
+                );
             }
             if last.elapsed() >= Duration::from_millis(100) {
                 publish(c, &p);
@@ -613,14 +648,48 @@ fn run_windows(
             }
         }
     }
-    let files = top.into_iter().map(|(size_bytes, relative_path, category, modified_at_ms)| ScanEntry { relative_path, is_directory: false, size_bytes, category, modified_at_ms }).collect();
+    let files = top
+        .into_iter()
+        .map(
+            |(size_bytes, relative_path, category, modified_at_ms)| ScanEntry {
+                relative_path,
+                is_directory: false,
+                size_bytes,
+                category,
+                modified_at_ms,
+            },
+        )
+        .collect();
     let mut directory_top = Vec::new();
     for (path, size) in directory_sizes {
         retain_largest(&mut directory_top, (Some(size), path), top_n);
     }
-    let directories = directory_top.into_iter().map(|(size_bytes, relative_path)| ScanEntry { relative_path, is_directory: true, size_bytes, category: None, modified_at_ms: None }).collect();
-    let categories = categories.into_iter().map(|(category, (file_count, logical_bytes))| CategorySummary { category, file_count, logical_bytes }).collect();
-    let ages = ages.into_iter().map(|(bucket, (file_count, logical_bytes))| AgeSummary { bucket, file_count, logical_bytes }).collect();
+    let directories = directory_top
+        .into_iter()
+        .map(|(size_bytes, relative_path)| ScanEntry {
+            relative_path,
+            is_directory: true,
+            size_bytes,
+            category: None,
+            modified_at_ms: None,
+        })
+        .collect();
+    let categories = categories
+        .into_iter()
+        .map(|(category, (file_count, logical_bytes))| CategorySummary {
+            category,
+            file_count,
+            logical_bytes,
+        })
+        .collect();
+    let ages = ages
+        .into_iter()
+        .map(|(bucket, (file_count, logical_bytes))| AgeSummary {
+            bucket,
+            file_count,
+            logical_bytes,
+        })
+        .collect();
     finish_with_analysis(
         scope,
         p,
