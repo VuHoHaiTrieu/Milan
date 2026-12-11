@@ -176,6 +176,42 @@ pub struct DiagnosticReport {
     pub health: HealthAssessment,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessInfo {
+    pub pid: u32,
+    pub name: Metric<String>,
+    pub cpu_usage_percent: Metric<f32>,
+    pub memory_bytes: Metric<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessReport {
+    pub collected_at_ms: u128,
+    pub status: MetricStatus,
+    pub processes: Vec<ProcessInfo>,
+    pub total_count: u32,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkInterfaceInfo {
+    pub name: String,
+    pub received_bytes: Metric<u64>,
+    pub transmitted_bytes: Metric<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkReport {
+    pub collected_at_ms: u128,
+    pub status: MetricStatus,
+    pub interfaces: Vec<NetworkInterfaceInfo>,
+    pub reason: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanScope {

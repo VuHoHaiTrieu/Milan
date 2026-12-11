@@ -2,6 +2,24 @@
 
 ## Parallel development sprint checkpoint — 2026-12-11
 
+Continuation update:
+
+- CI run `48793535906` đã hoàn tất `success` cho cả `checks` và
+  `android-static`.
+- `npm audit --audit-level=high --registry=https://registry.npmjs.org
+  --cache D:\\MilanTools\\npm-cache --prefer-online`: PASS, 0 vulnerabilities.
+- Thêm typed read-only `ProcessReport` và `NetworkReport` từ `sysinfo`; process
+  list được giới hạn 200 entries và sắp xếp theo logical memory, network chỉ
+  đọc counters theo interface. Không có kill/suspend/inject, packet capture,
+  port scan hoặc kết nối endpoint.
+- Tích hợp hai báo cáo vào Resource view với empty/unavailable states.
+- Sửa test fixture policy cấp preview ID duy nhất để loại bỏ race giữa các test
+  chạy song song.
+
+Automated verification sau continuation: frontend lint/test/build PASS; Rust
+fmt/clippy/test PASS (19 library tests, Windows confinement 7 passed, 1
+ignored junction fixture); `git diff --check` PASS.
+
 Đã hoàn tất một batch độc lập, vẫn giữ Phase 3 ở trạng thái chưa nghiệm thu và
 không mở khóa mutation Phase 4:
 

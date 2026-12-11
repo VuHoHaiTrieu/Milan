@@ -453,8 +453,10 @@ mod tests {
     fn insert_test_preview() -> CleanupPreview {
         let c = candidate();
         let mut s = state().lock().unwrap();
+        let preview_id = format!("test-preview-{}", s.next_id);
+        s.next_id += 1;
         let p = CleanupPreview {
-            preview_id: format!("test-preview-{}", s.next_id),
+            preview_id,
             scope_id: c.scope_id.clone(),
             candidate_ids: vec![c.candidate_id],
             target_identities: vec![c.target_identity],

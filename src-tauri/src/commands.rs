@@ -1,7 +1,7 @@
 use crate::{
     domain::{
-        DeviceSnapshot, DiagnosticReport, HealthAssessment, PlatformCapability, ScanJob,
-        ScanRequest, ScanScope,
+        DeviceSnapshot, DiagnosticReport, HealthAssessment, NetworkReport, PlatformCapability,
+        ProcessReport, ScanJob, ScanRequest, ScanScope,
     },
     health, platform, policy, storage,
 };
@@ -54,6 +54,22 @@ pub async fn get_diagnostic_report(app: tauri::AppHandle) -> Result<DiagnosticRe
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn get_process_report() -> Result<ProcessReport, String> {
+    tauri::async_runtime::spawn_blocking(platform::collect_process_report)
+        .await
+        .map_err(|_| "worker_unavailable".to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn get_network_report() -> Result<NetworkReport, String> {
+    tauri::async_runtime::spawn_blocking(platform::collect_network_report)
+        .await
+        .map_err(|_| "worker_unavailable".to_string())?
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

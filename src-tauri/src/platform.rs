@@ -3,16 +3,81 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, RefreshKind, System};
+use sysinfo::{
+    CpuRefreshKind, Disks, MemoryRefreshKind, Networks, ProcessesToUpdate, RefreshKind, System,
+};
 
 use crate::domain::{
     BatteryInfo, CpuInfo, DeviceInfo, DeviceSnapshot, GpuInfo, MemoryInfo, Metric, MetricStatus,
-    OperatingSystemInfo, StorageVolume,
+    NetworkInterfaceInfo, NetworkReport, OperatingSystemInfo, ProcessInfo, ProcessReport,
+    StorageVolume,
 };
 
 #[derive(Debug)]
 pub enum PlatformError {
     ClockUnavailable,
+}
+
+pub fn collect_process_report() -> Result<ProcessReport, PlatformError> {
+    #[cfg(target_os = "android")]
+    return Ok(ProcessReport {
+        collected_at_ms: now_ms()?,
+        status: MetricStatus::Unsupported,
+        processes: Vec::new(),
+        total_count: 0,
+        reason: Some("Android does not expose a complete system process list to this app".into()),
+    });
+    #[cfg(not(target_os = "android"))]
+    {
+        let mut system = System::new_with_specifics(
+            RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::everything()),
+        );
+        system.refresh_processes(ProcessesToUpdate::All, true);
+        let mut processes: Vec<ProcessInfo> = system
+            .processes()
+            .values()
+            .map(|process| ProcessInfo {
+                pid: process.pid().as_u32(),
+                name: Metric::available(process.name().to_string_lossy().into_owned()),
+                cpu_usage_percent: Metric::available(process.cpu_usage()),
+                memory_bytes: Metric::available(process.memory()),
+            })
+            .collect();
+        processes.sort_by_key(|process| std::cmp::Reverse(process.memory_bytes.value));
+        processes.truncate(200);
+        Ok(ProcessReport {
+            collected_at_ms: now_ms()?,
+            status: MetricStatus::Available,
+            total_count: system.processes().len() as u32,
+            processes,
+            reason: None,
+        })
+    }
+}
+
+pub fn collect_network_report() -> Result<NetworkReport, PlatformError> {
+    let networks = Networks::new_with_refreshed_list();
+    let interfaces = networks
+        .iter()
+        .map(|(name, data)| NetworkInterfaceInfo {
+            name: name.to_string(),
+            received_bytes: Metric::available(data.total_received()),
+            transmitted_bytes: Metric::available(data.total_transmitted()),
+        })
+        .collect();
+    Ok(NetworkReport {
+        collected_at_ms: now_ms()?,
+        status: MetricStatus::Available,
+        interfaces,
+        reason: None,
+    })
+}
+
+fn now_ms() -> Result<u128, PlatformError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .map_err(|_| PlatformError::ClockUnavailable)
 }
 
 impl fmt::Display for PlatformError {

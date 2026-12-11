@@ -50,3 +50,12 @@ Website không có quyền native, không nhận dữ liệu thiết bị, khôn
 - UI mới không có process termination, network probing, upload, telemetry,
   shell execution hoặc mutation. Network/process/application intelligence chưa
   được triển khai khi chưa có bằng chứng platform và test riêng.
+
+Continuation evidence:
+
+- Process report uses bounded read-only metadata (`pid`, process name, CPU
+  usage and memory) and does not read command lines/environment variables.
+- Network report reads local interface counters only. It does not capture
+  packets, scan ports, resolve external endpoints or upload observations.
+- Android process enumeration is explicitly reported unsupported rather than
+  presenting a partial list as the complete device process inventory.

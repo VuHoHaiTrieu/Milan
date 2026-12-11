@@ -67,6 +67,12 @@ export interface DiagnosticReport { schemaVersion: number; generatedAtMs: number
 export function getDeviceCapabilities(): Promise<PlatformCapability[]> { return invoke<PlatformCapability[]>("get_device_capabilities"); }
 export function getHealthAssessment(): Promise<HealthAssessment> { return invoke<HealthAssessment>("get_health_assessment"); }
 export function getDiagnosticReport(): Promise<DiagnosticReport> { return invoke<DiagnosticReport>("get_diagnostic_report"); }
+export interface ProcessInfo { pid: number; name: Metric<string>; cpuUsagePercent: Metric<number>; memoryBytes: Metric<number>; }
+export interface ProcessReport { collectedAtMs: number; status: MetricStatus; processes: ProcessInfo[]; totalCount: number; reason: string | null; }
+export interface NetworkInterfaceInfo { name: string; receivedBytes: Metric<number>; transmittedBytes: Metric<number>; }
+export interface NetworkReport { collectedAtMs: number; status: MetricStatus; interfaces: NetworkInterfaceInfo[]; reason: string | null; }
+export function getProcessReport(): Promise<ProcessReport> { return invoke<ProcessReport>("get_process_report"); }
+export function getNetworkReport(): Promise<NetworkReport> { return invoke<NetworkReport>("get_network_report"); }
 
 export interface ScanScope { scopeId: string; displayName: string; platform: string; }
 export interface ScanProgress { filesProcessed: number; directoriesProcessed: number; bytesKnown: number; inaccessibleEntries: number; unknownSizeEntries: number; isIndeterminate: boolean; }
