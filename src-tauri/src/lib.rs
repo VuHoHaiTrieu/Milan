@@ -19,6 +19,8 @@ pub fn run() {
             commands::poll_android_scan_scope,
             commands::start_storage_scan,
             commands::get_storage_scan,
+            commands::save_storage_snapshot,
+            commands::get_storage_snapshot_history,
             commands::cancel_storage_scan,
             commands::get_cleanup_rule_catalog,
             commands::discover_cleanup_candidates,

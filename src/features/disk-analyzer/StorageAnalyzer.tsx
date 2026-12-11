@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { cancelStorageScan, getStorageScan, pollAndroidScanScope, registerScanScope, requestAndroidScanScope,
+import { cancelStorageScan, getStorageScan, pollAndroidScanScope, registerScanScope, requestAndroidScanScope, saveStorageSnapshot,
   startStorageScan, type ScanJob, type ScanScope, type ScanStatus } from "../../app/device";
 import { poll } from "./poll";
 import { RankedFileList, StorageTreemap } from "../../components/visualization";
@@ -52,17 +52,44 @@ export function ScanResultView({ job, language }: { job: ScanJob; language: Lang
   const t = copy[language];
   const count = (value: number) => new Intl.NumberFormat(language).format(value);
   const [query, setQuery] = useState("");
+  const [minSize, setMinSize] = useState("");
+  const [maxSize, setMaxSize] = useState("");
+  const [extension, setExtension] = useState("");
+  const [category, setCategory] = useState("");
+  const [sort, setSort] = useState<"size" | "name" | "modified">("size");
   const [descending, setDescending] = useState(true);
-  const observed = (job.result?.largestFiles ?? []).filter(entry => entry.relativePath.toLocaleLowerCase().includes(query.toLocaleLowerCase())).sort((a, b) => descending ? (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1) : (a.sizeBytes ?? -1) - (b.sizeBytes ?? -1));
+  const [page, setPage] = useState(0);
+  const pageSize = 10;
+  const entries = job.result?.largestFiles ?? [];
+  const availableCategories = [...new Set(entries.map(entry => entry.category).filter((value): value is string => Boolean(value)))].sort();
+  const observed = entries.filter(entry => {
+    const path = entry.relativePath.toLocaleLowerCase();
+    const ext = path.includes(".") ? path.slice(path.lastIndexOf(".") + 1) : "";
+    const size = entry.sizeBytes ?? -1;
+    const min = minSize === "" ? null : Number(minSize);
+    const max = maxSize === "" ? null : Number(maxSize);
+    return path.includes(query.toLocaleLowerCase()) && (!extension || ext === extension.toLocaleLowerCase().replace(/^\./, "")) && (!category || entry.category === category) && (min === null || (Number.isFinite(min) && size >= min)) && (max === null || (Number.isFinite(max) && size <= max));
+  }).sort((a, b) => {
+    const left = sort === "name" ? a.relativePath : sort === "modified" ? (a.modifiedAtMs ?? -1) : (a.sizeBytes ?? -1);
+    const right = sort === "name" ? b.relativePath : sort === "modified" ? (b.modifiedAtMs ?? -1) : (b.sizeBytes ?? -1);
+    const result = typeof left === "string" ? left.localeCompare(right as string) : (left as number) - (right as number);
+    return descending ? -result : result;
+  });
+  const totalPages = Math.max(1, Math.ceil(observed.length / pageSize));
+  const safePage = Math.min(page, totalPages - 1);
+  const visible = observed.slice(safePage * pageSize, (safePage + 1) * pageSize);
   return <div className="scan-result">
     <p role="status" aria-live="polite"><strong>{t[job.status]}</strong> · {t.files}: {count(job.progress.filesProcessed)} · {t.dirs}: {count(job.progress.directoriesProcessed)}</p>
     <p>{t.bytes}: {bytes(job.progress.bytesKnown, language)} · {t.unknown}: {count(job.progress.unknownSizeEntries)} · {t.skipped}: {count(job.progress.inaccessibleEntries)}</p>
     {job.error && <p role="alert">{errorText(job.error, language)}</p>}
     {job.result?.partial && <p className="notice">{t.partial}</p>}
     {job.result && <>
-      <div className="result-toolbar"><h3>{t.top}</h3><label><span className="sr-only">Search</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder={language === "vi" ? "Tìm trong kết quả" : "Search observed results"} /></label><button type="button" onClick={() => setDescending(current => !current)}>{descending ? "↓" : "↑"}</button></div>
-      <StorageTreemap entries={observed} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} />
-      <RankedFileList entries={observed} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} formatSize={value => value === null ? t.unknown : bytes(value, language)} />
+      {(job.result.categories?.length || job.result.ages?.length) ? <div className="analysis-breakdown"><div><h3>{language === "vi" ? "Phân loại metadata" : "Metadata categories"}</h3><ul>{(job.result.categories ?? []).sort((a, b) => b.logicalBytes - a.logicalBytes).map(item => <li key={item.category}><span>{item.category}</span><strong>{count(item.fileCount)} · {bytes(item.logicalBytes, language)}</strong></li>)}</ul></div><div><h3>{language === "vi" ? "Độ tuổi file" : "File age"}</h3><ul>{(job.result.ages ?? []).map(item => <li key={item.bucket}><span>{item.bucket}</span><strong>{count(item.fileCount)} · {bytes(item.logicalBytes, language)}</strong></li>)}</ul></div></div> : null}
+      <div className="result-toolbar explorer-filters"><h3>{t.top}</h3><input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={language === "vi" ? "Tìm trong kết quả" : "Search observed results"} aria-label="Search" /><input value={extension} onChange={event => { setExtension(event.target.value); setPage(0); }} placeholder=".ext" aria-label="Extension filter" /><select value={category} onChange={event => { setCategory(event.target.value); setPage(0); }} aria-label="Category filter"><option value="">{language === "vi" ? "Mọi category" : "All categories"}</option>{availableCategories.map(value => <option key={value} value={value}>{value}</option>)}</select><input type="number" min="0" value={minSize} onChange={event => { setMinSize(event.target.value); setPage(0); }} placeholder={language === "vi" ? "Min bytes" : "Min bytes"} aria-label="Minimum size" /><input type="number" min="0" value={maxSize} onChange={event => { setMaxSize(event.target.value); setPage(0); }} placeholder={language === "vi" ? "Max bytes" : "Max bytes"} aria-label="Maximum size" /><select value={sort} onChange={event => setSort(event.target.value as typeof sort)} aria-label="Sort field"><option value="size">Size</option><option value="name">Name</option><option value="modified">Modified</option></select><button type="button" onClick={() => setDescending(current => !current)} aria-label="Toggle sort direction">{descending ? "↓" : "↑"}</button></div>
+      <StorageTreemap entries={visible} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} />
+      <RankedFileList entries={visible} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} formatSize={value => value === null ? t.unknown : bytes(value, language)} />
+      <div className="pagination" aria-label="Pagination"><span>{count(observed.length)} {language === "vi" ? "mục phù hợp" : "matching entries"}</span><button type="button" disabled={safePage === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>←</button><span>{safePage + 1}/{totalPages}</span><button type="button" disabled={safePage >= totalPages - 1} onClick={() => setPage(value => Math.min(totalPages - 1, value + 1))}>→</button></div>
+      {job.result.largestDirectories.length > 0 && <div className="folder-breakdown"><h3>{language === "vi" ? "Thư mục lớn nhất đã quan sát" : "Largest observed folders"}</h3><ul>{job.result.largestDirectories.map(folder => <li key={folder.relativePath}><span>{folder.relativePath}</span><strong>{folder.sizeBytes === null ? t.unknown : bytes(folder.sizeBytes, language)}</strong></li>)}</ul></div>}
       {job.result.errors.length > 0 && <details><summary>{t.errors} ({count(job.result.errors.length)}; {language === "vi" ? "giữ tối đa 100" : "up to 100 retained"})</summary><ul>{job.result.errors.map((e, i) => <li key={i}>{e.relativePath && <span dir="auto">{e.relativePath} · </span>}{errorText(e.code, language)}</li>)}</ul></details>}
     </>}
   </div>;
@@ -103,7 +130,7 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
   const jobId = job?.jobId; const terminal = job ? isTerminal(job.status) : true;
   useEffect(() => {
     if (!jobId || terminal) return;
-    return poll(() => getStorageScan(jobId), value => { publishJob(value); return isTerminal(value.status); }, () => setError("poll_error"));
+    return poll(() => getStorageScan(jobId), value => { publishJob(value); if (value.status === "completed") void saveStorageSnapshot(value.jobId).catch(() => undefined); return isTerminal(value.status); }, () => setError("poll_error"));
   }, [jobId, terminal, pollEpoch]);
   const choose = async () => {
     setBusy(true); setError(null); setPickerCancelled(false);

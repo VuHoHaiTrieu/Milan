@@ -171,14 +171,24 @@ fn audit(
 }
 
 pub fn catalog() -> Vec<RuleDefinition> {
-    vec![RuleDefinition {
-        stable_id: "known-app-cache.v1".into(),
+    [
+        ("known-app-cache.v1", "Known application-owned cache with explicit provenance", "high"),
+        ("known-app-temp.v1", "Known application-owned temporary files", "medium"),
+        ("known-app-logs.v1", "Known application-owned logs", "medium"),
+        ("temporary-review.v1", "Temporary file review candidate", "medium"),
+        ("old-log-review.v1", "Old log review candidate", "medium"),
+        ("installer-leftover-review.v1", "Installer leftover review candidate", "high"),
+        ("old-download-review.v1", "Old download review candidate", "high"),
+        ("large-file-review.v1", "Large file review candidate", "high"),
+        ("archive-review.v1", "Archive review candidate", "medium"),
+    ].into_iter().map(|(stable_id, description, risk)| RuleDefinition {
+        stable_id: stable_id.into(),
         platform: "windows,android".into(),
-        description: "Known application-owned cache with explicit provenance".into(),
-        provenance: "Milan rule catalog; requires an app-owned scope contract".into(),
-        risk: "high".into(),
+        description: description.into(),
+        provenance: "Milan catalog; disabled until explicit provenance and scope contract are verified".into(),
+        risk: risk.into(),
         enabled: false,
-    }]
+    }).collect()
 }
 
 pub fn discover(job_id: &str) -> Result<CandidateDiscovery, String> {

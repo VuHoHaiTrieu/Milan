@@ -78,6 +78,16 @@ pub fn get_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob
 }
 
 #[tauri::command]
+pub fn save_storage_snapshot(app: tauri::AppHandle, job_id: String) -> Result<storage::StorageSnapshot, String> {
+    storage::save_snapshot(&app, &job_id)
+}
+
+#[tauri::command]
+pub fn get_storage_snapshot_history(app: tauri::AppHandle) -> Result<Vec<storage::StorageSnapshot>, String> {
+    storage::snapshot_history(&app)
+}
+
+#[tauri::command]
 pub fn cancel_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob, String> {
     storage::cancel_job(&job_id, Some(&app))
 }

@@ -156,6 +156,26 @@ pub struct ScanEntry {
     pub relative_path: String,
     pub is_directory: bool,
     pub size_bytes: Option<u64>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub modified_at_ms: Option<u128>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategorySummary {
+    pub category: String,
+    pub file_count: u64,
+    pub logical_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgeSummary {
+    pub bucket: String,
+    pub file_count: u64,
+    pub logical_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -172,6 +192,10 @@ pub struct ScanResult {
     pub progress: ScanProgress,
     pub largest_files: Vec<ScanEntry>,
     pub largest_directories: Vec<ScanEntry>,
+    #[serde(default)]
+    pub categories: Vec<CategorySummary>,
+    #[serde(default)]
+    pub ages: Vec<AgeSummary>,
     pub errors: Vec<ScanIssue>,
     pub partial: bool,
 }

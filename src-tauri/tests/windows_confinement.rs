@@ -5,9 +5,11 @@ pub mod scan_limits;
 mod scan_windows;
 
 fn fixture() -> std::path::PathBuf {
-    let fixture_root = std::env::current_dir()
-        .unwrap()
-        .join(".milan-test-fixtures");
+    let fixture_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("workspace root")
+        .join(".milan-test-temp")
+        .join("confinement");
     std::fs::create_dir_all(&fixture_root).unwrap();
     let root = fixture_root.join(format!(
         "milan-confinement-{}",

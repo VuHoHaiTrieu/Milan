@@ -62,15 +62,20 @@ export function getSystemSnapshot(): Promise<DeviceSnapshot> {
 
 export interface ScanScope { scopeId: string; displayName: string; platform: string; }
 export interface ScanProgress { filesProcessed: number; directoriesProcessed: number; bytesKnown: number; inaccessibleEntries: number; unknownSizeEntries: number; isIndeterminate: boolean; }
-export interface ScanEntry { relativePath: string; isDirectory: boolean; sizeBytes: number | null; }
 export type ScanStatus = "pending" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
-export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; errors: Array<{ code: string; relativePath: string | null }>; partial: boolean } | null; error: string | null; }
+export interface ScanEntry { relativePath: string; isDirectory: boolean; sizeBytes: number | null; category?: string | null; modifiedAtMs?: number | null; }
+export interface CategorySummary { category: string; fileCount: number; logicalBytes: number; }
+export interface AgeSummary { bucket: string; fileCount: number; logicalBytes: number; }
+export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; categories?: CategorySummary[]; ages?: AgeSummary[]; errors: Array<{ code: string; relativePath: string | null }>; partial: boolean } | null; error: string | null; }
 export function registerScanScope(path: string): Promise<ScanScope> { return invoke<ScanScope>("register_scan_scope", { path }); }
 export function requestAndroidScanScope(): Promise<void> { return invoke<void>("request_android_scan_scope"); }
 export interface PickerOutcome { status: "idle" | "pending" | "selected" | "cancelled" | "error"; scope: ScanScope | null; }
 export function pollAndroidScanScope(): Promise<PickerOutcome> { return invoke<PickerOutcome>("poll_android_scan_scope"); }
 export function startStorageScan(scopeId: string, topN = 20): Promise<ScanJob> { return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN } }); }
 export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("get_storage_scan", { jobId }); }
+export interface StorageSnapshot { schemaVersion: number; snapshotId: string; createdAtMs: number; scopeId: string; filesProcessed: number; directoriesProcessed: number; bytesKnown: number; partial: boolean; categories: CategorySummary[]; }
+export function saveStorageSnapshot(jobId: string): Promise<StorageSnapshot> { return invoke<StorageSnapshot>("save_storage_snapshot", { jobId }); }
+export function getStorageSnapshotHistory(): Promise<StorageSnapshot[]> { return invoke<StorageSnapshot[]>("get_storage_snapshot_history"); }
 export function cancelStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("cancel_storage_scan", { jobId }); }
 
 export interface CleanupRule { stableId: string; platform: string; description: string; provenance: string; risk: string; enabled: boolean; }

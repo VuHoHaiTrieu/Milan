@@ -1,5 +1,32 @@
 # Trạng thái dự án
 
+## Continued development checkpoint — 2026-12-10
+
+Scope: Phase 2/2.5 completion and Phase 3 read-only foundation extension. No cleanup mutation, delete, move, rename, upload, telemetry, shell executor, or Phase 4/5 work was introduced.
+
+Implemented:
+
+- Windows metadata-only scan entries include conservative category and modified timestamp fields.
+- Windows scan results include bounded category/age aggregates and observed largest directories.
+- Storage Analyzer renders category and file-age summaries only when real scan metadata exists.
+- Test fixtures use the ignored `.milan-test-temp` directory instead of Cargo output directories.
+- B02/B03: size, extension, category, name and modified-time filters; pagination; metadata display; observed folder breakdown.
+- B05: bounded schema-versioned aggregate snapshots are saved under Milan app data without file content or file paths.
+- C01: expanded default-deny rule catalog for app-owned and manual-review classes; all rules remain disabled pending provenance.
+
+Verification:
+
+- `npm run lint`: PASS.
+- `npm test -- --run`: PASS (4 files, 11 tests).
+- `npm run build`: PASS.
+- `cargo check --locked`: PASS with Cargo home and target on D:.
+- `cargo test --locked`: PASS for library tests (16/16); Windows confinement suite 7 passed and 1 ignored because the junction fixture requires its dedicated script.
+- `cargo clippy --locked --all-targets --all-features -- -D warnings`: PASS.
+- `cargo fmt --check`: BLOCKED by Access Denied while rustfmt attempts to write `src-tauri/src/storage.rs`; no Administrator escalation or ACL change performed.
+- Android runtime, Android APK rebuild, Windows native runtime, screenshot comparison, and GitHub Actions for this uncommitted checkpoint: NOT RUN.
+
+Acceptance remains NOT ACCEPTED for Phase 2/2.5/3 until native runtime, Android/CI, and visual evidence are verified. Working-tree changes are uncommitted and unpushed.
+
 ## Phase 2.5 UI/UX checkpoint — 2026-12-10
 
 Đã triển khai vertical slice UI/UX theo yêu cầu review: design tokens CSS, theme

@@ -1,11 +1,12 @@
 use crate::{
-    domain::{
-        ScanEntry, ScanIssue, ScanJob, ScanProgress, ScanRequest, ScanResult, ScanScope, ScanStatus,
+        domain::{
+        AgeSummary, CategorySummary, ScanEntry, ScanIssue, ScanJob, ScanProgress, ScanRequest, ScanResult, ScanScope, ScanStatus,
     },
     platform,
     scan_limits::*,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use tauri::Manager;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -266,6 +267,77 @@ pub fn cancel_job(id: &str, app: Option<&tauri::AppHandle>) -> Result<ScanJob, S
     }
     get_job(id, None)
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageSnapshot {
+    pub schema_version: u16,
+    pub snapshot_id: String,
+    pub created_at_ms: u128,
+    pub scope_id: String,
+    pub files_processed: u64,
+    pub directories_processed: u64,
+    pub bytes_known: u64,
+    pub partial: bool,
+    pub categories: Vec<CategorySummary>,
+}
+
+const MAX_SNAPSHOTS: usize = 20;
+
+fn snapshot_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "app_data_unavailable")?
+        .join("storage-snapshots.json"))
+}
+
+pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnapshot, String> {
+    let job = get_job(job_id, Some(app))?;
+    let result = job.result.ok_or("no_scan_result")?;
+    let created_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "clock_unavailable")?
+        .as_millis();
+    let snapshot = StorageSnapshot {
+        schema_version: 1,
+        snapshot_id: format!("snapshot-{created_at_ms}-{job_id}"),
+        created_at_ms,
+        scope_id: result.scope.scope_id,
+        files_processed: result.progress.files_processed,
+        directories_processed: result.progress.directories_processed,
+        bytes_known: result.progress.bytes_known,
+        partial: result.partial,
+        categories: result.categories,
+    };
+    let path = snapshot_path(app)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|_| "snapshot_storage_unavailable")?;
+    }
+    let mut history = read_snapshot_history(app)?;
+    history.push(snapshot.clone());
+    if history.len() > MAX_SNAPSHOTS {
+        history.drain(..history.len() - MAX_SNAPSHOTS);
+    }
+    let text = serde_json::to_vec(&history).map_err(|_| "snapshot_encode_error")?;
+    let temp = path.with_extension("json.tmp");
+    std::fs::write(&temp, text).map_err(|_| "snapshot_write_error")?;
+    std::fs::rename(&temp, &path).map_err(|_| "snapshot_commit_error")?;
+    Ok(snapshot)
+}
+
+fn read_snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, String> {
+    let path = snapshot_path(app)?;
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "snapshot_decode_error".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(_) => Err("snapshot_read_error".into()),
+    }
+}
+
+pub fn snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, String> {
+    read_snapshot_history(app)
+}
 fn fail(c: &JobControl, error: &str) {
     if let Ok(mut j) = c.state.lock() {
         j.status = ScanStatus::Failed;
@@ -302,6 +374,37 @@ fn record_path_error(
             .map(|r| r.to_string_lossy().chars().take(MAX_PATH).collect());
     }
 }
+
+#[cfg(windows)]
+fn classify_extension(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+        Some("jpg") | Some("jpeg") | Some("png") | Some("gif") | Some("webp") | Some("svg") | Some("bmp") => "images",
+        Some("mp4") | Some("mkv") | Some("mov") | Some("avi") | Some("webm") => "videos",
+        Some("mp3") | Some("wav") | Some("flac") | Some("m4a") | Some("ogg") => "audio",
+        Some("pdf") | Some("doc") | Some("docx") | Some("xls") | Some("xlsx") | Some("ppt") | Some("pptx") | Some("txt") | Some("md") => "documents",
+        Some("zip") | Some("7z") | Some("rar") | Some("tar") | Some("gz") => "archives",
+        Some("msi") | Some("exe") | Some("dmg") | Some("pkg") => "installers",
+        Some("apk") | Some("aab") => "apk",
+        Some("rs") | Some("ts") | Some("tsx") | Some("js") | Some("jsx") | Some("py") | Some("java") | Some("kt") | Some("go") | Some("c") | Some("cpp") | Some("h") => "source",
+        Some("tmp") | Some("temp") | Some("bak") => "temporary",
+        Some("log") => "logs",
+        Some(_) => "other",
+        None => "unknown",
+    }
+}
+
+#[cfg(windows)]
+fn age_bucket(modified_at_ms: Option<u128>, now_ms: u128) -> &'static str {
+    let Some(value) = modified_at_ms else { return "unknown" };
+    let age = now_ms.saturating_sub(value);
+    match age {
+        0..=604_800_000 => "0-7d",
+        604_800_001..=2_592_000_000 => "8-30d",
+        2_592_000_001..=7_776_000_000 => "31-90d",
+        7_776_000_001..=31_536_000_000 => "91-365d",
+        _ => "365d+",
+    }
+}
 #[cfg(any(windows, test))]
 fn publish(c: &JobControl, p: &ScanProgress) {
     if let Ok(mut j) = c.state.lock() {
@@ -317,11 +420,29 @@ fn finish(
     failure: Option<String>,
     c: &JobControl,
 ) {
+    finish_with_analysis(scope, progress, files, vec![], vec![], vec![], errors, cancelled, failure, c);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_with_analysis(
+    scope: ScanScope,
+    progress: ScanProgress,
+    files: Vec<ScanEntry>,
+    directories: Vec<ScanEntry>,
+    categories: Vec<CategorySummary>,
+    ages: Vec<AgeSummary>,
+    errors: Vec<ScanIssue>,
+    cancelled: bool,
+    failure: Option<String>,
+    c: &JobControl,
+) {
     let result = ScanResult {
         scope,
         progress: progress.clone(),
         largest_files: files,
-        largest_directories: vec![],
+        largest_directories: directories,
+        categories,
+        ages,
         partial: cancelled
             || failure.is_some()
             || !errors.is_empty()
@@ -360,12 +481,16 @@ fn run_windows(
     };
     let mut p = empty_progress();
     let mut errors = Vec::new();
-    let mut top = Vec::<(Option<u64>, String)>::new();
+    let mut top = Vec::<(Option<u64>, String, Option<String>, Option<u128>)>::new();
     let mut pending = vec![root_guard.path.clone()];
     let mut last = Instant::now();
     let mut quota = false;
     let mut root_failed = false;
     let mut visited = 0u64;
+    let mut categories = std::collections::HashMap::<String, (u64, u64)>::new();
+    let mut ages = std::collections::HashMap::<String, (u64, u64)>::new();
+    let mut directory_sizes = std::collections::HashMap::<String, u64>::new();
+    let scan_now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
     while let Some(path) = pending.pop() {
         if c.cancel.load(Ordering::Acquire) || quota {
             break;
@@ -450,7 +575,8 @@ fn run_windows(
                 }
             } else if meta.is_file() {
                 p.files_processed += 1;
-                p.bytes_known = match p.bytes_known.checked_add(meta.len()) {
+                let size = meta.len();
+                p.bytes_known = match p.bytes_known.checked_add(size) {
                     Some(total) => total,
                     None => {
                         record_path_error(&mut errors, "size_overflow", &root_guard.path, &path);
@@ -464,7 +590,22 @@ fn run_windows(
                         continue;
                     }
                 };
-                retain_largest(&mut top, (Some(meta.len()), relative), top_n);
+                let modified_at_ms = meta.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis());
+                let category = classify_extension(&path).to_string();
+                let entry = categories.entry(category.clone()).or_default();
+                entry.0 = entry.0.saturating_add(1);
+                entry.1 = entry.1.saturating_add(size);
+                let age = age_bucket(modified_at_ms, scan_now_ms).to_string();
+                let age_entry = ages.entry(age).or_default();
+                age_entry.0 = age_entry.0.saturating_add(1);
+                age_entry.1 = age_entry.1.saturating_add(size);
+                let mut parent = std::path::Path::new(&relative).parent();
+                while let Some(value) = parent.filter(|path| !path.as_os_str().is_empty()) {
+                    let total = directory_sizes.entry(value.to_string_lossy().into_owned()).or_default();
+                    *total = total.saturating_add(size);
+                    parent = value.parent();
+                }
+                retain_largest(&mut top, (Some(size), relative, Some(category), modified_at_ms), top_n);
             }
             if last.elapsed() >= Duration::from_millis(100) {
                 publish(c, &p);
@@ -472,18 +613,21 @@ fn run_windows(
             }
         }
     }
-    let files = top
-        .into_iter()
-        .map(|(size_bytes, relative_path)| ScanEntry {
-            relative_path,
-            size_bytes,
-            is_directory: false,
-        })
-        .collect();
-    finish(
+    let files = top.into_iter().map(|(size_bytes, relative_path, category, modified_at_ms)| ScanEntry { relative_path, is_directory: false, size_bytes, category, modified_at_ms }).collect();
+    let mut directory_top = Vec::new();
+    for (path, size) in directory_sizes {
+        retain_largest(&mut directory_top, (Some(size), path), top_n);
+    }
+    let directories = directory_top.into_iter().map(|(size_bytes, relative_path)| ScanEntry { relative_path, is_directory: true, size_bytes, category: None, modified_at_ms: None }).collect();
+    let categories = categories.into_iter().map(|(category, (file_count, logical_bytes))| CategorySummary { category, file_count, logical_bytes }).collect();
+    let ages = ages.into_iter().map(|(bucket, (file_count, logical_bytes))| AgeSummary { bucket, file_count, logical_bytes }).collect();
+    finish_with_analysis(
         scope,
         p,
         files,
+        directories,
+        categories,
+        ages,
         errors,
         c.cancel.load(Ordering::Acquire),
         root_failed.then(|| "permission_denied".into()),
@@ -631,9 +775,11 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn fixture_completes_without_mutation_or_silent_timeout() {
-        let fixture_root = std::env::current_dir()
-            .unwrap()
-            .join(".milan-test-fixtures");
+        let fixture_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("workspace root")
+            .join(".milan-test-temp")
+            .join("fixtures");
         std::fs::create_dir_all(&fixture_root).unwrap();
         let root = fixture_root.join(format!(
             "milan-remediation-{}",

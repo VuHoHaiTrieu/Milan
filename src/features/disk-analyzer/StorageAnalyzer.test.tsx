@@ -28,6 +28,16 @@ describe("scan result states (render tests, not native runtime)", () => {
     expect(html).toContain("giới hạn tài nguyên");
     expect(isTerminal("cancelling")).toBe(false); expect(isTerminal("failed")).toBe(true);
   });
+  it("renders real metadata summaries and folder breakdown without file contents", () => {
+    const job = fixture();
+    job.result!.largestFiles = [{ relativePath: "docs/report.pdf", sizeBytes: 2048, isDirectory: false, category: "documents", modifiedAtMs: 1 }];
+    job.result!.largestDirectories = [{ relativePath: "docs", sizeBytes: 2048, isDirectory: true }];
+    job.result!.categories = [{ category: "documents", fileCount: 1, logicalBytes: 2048 }];
+    job.result!.ages = [{ bucket: "365d+", fileCount: 1, logicalBytes: 2048 }];
+    const html = renderToStaticMarkup(<ScanResultView job={job} language="en" />);
+    expect(html).toContain("documents"); expect(html).toContain("365d+"); expect(html).toContain("docs");
+    expect(html).not.toContain("report contents");
+  });
 });
 describe("serial IPC polling", () => {
   it("never overlaps requests and suppresses late results on unmount", async () => {
