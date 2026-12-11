@@ -24,9 +24,9 @@ Verification thực tế:
 - `git diff --check`: PASS.
 - `cargo fmt --check`: PASS sau khi format các Rust source liên quan.
 - Windows native runtime, Android runtime/APK và screenshot comparison: NOT RUN/NOT VERIFIED trong checkpoint này.
-- GitHub Actions run `48749776385`: checks FAIL tại Rust format check (run được tạo trước remediation); android-static vẫn đang chạy tại thời điểm kiểm tra.
+- GitHub Actions run `48749776385`: hoàn tất với `cancelled`; job `checks` trước đó FAIL tại Rust format check, còn `android-static` bị hủy theo run. Sau push `a6c53e2`, chưa xuất hiện run mới qua API; CI cần kiểm tra/khởi chạy lại trên GitHub.
 
-Phase 3 implementation: PARTIAL/IMPLEMENTATION_COMPLETE cho phần read-only đã triển khai; Phase 3 acceptance: NOT ACCEPTED do còn thiếu runtime, visual và CI evidence. Không chuyển Phase 4. Phase 4 chỉ ở trạng thái preparation gate; chưa có mutation IPC, executor, quarantine hoặc restore implementation.
+Phase 3 implementation: PARTIAL/IMPLEMENTATION_COMPLETE cho phần read-only đã triển khai; Phase 3 acceptance: NOT ACCEPTED do còn thiếu runtime, visual và CI evidence. Không chuyển Phase 4. Phase 4 chỉ ở trạng thái preparation gate; chưa có mutation IPC, executor, quarantine hoặc restore implementation. Latest local remediation commit: `a6c53e2`.
 
 ## Continued development checkpoint — 2026-12-10
 
