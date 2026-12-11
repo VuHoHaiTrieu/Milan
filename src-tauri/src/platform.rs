@@ -3,14 +3,15 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use sysinfo::{
-    CpuRefreshKind, Disks, MemoryRefreshKind, Networks, ProcessesToUpdate, RefreshKind, System,
-};
+#[cfg(not(target_os = "android"))]
+use sysinfo::ProcessesToUpdate;
+use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, Networks, RefreshKind, System};
 
+#[cfg(not(target_os = "android"))]
+use crate::domain::ProcessInfo;
 use crate::domain::{
     BatteryInfo, CpuInfo, DeviceInfo, DeviceSnapshot, GpuInfo, MemoryInfo, Metric, MetricStatus,
-    NetworkInterfaceInfo, NetworkReport, OperatingSystemInfo, ProcessInfo, ProcessReport,
-    StorageVolume,
+    NetworkInterfaceInfo, NetworkReport, OperatingSystemInfo, ProcessReport, StorageVolume,
 };
 
 #[derive(Debug)]

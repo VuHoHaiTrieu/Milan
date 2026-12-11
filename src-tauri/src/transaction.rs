@@ -13,6 +13,9 @@ pub enum TransactionState {
     Failed,
     Cancelled,
     Restorable,
+    RecoveryRequired,
+    Recovering,
+    Restored,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +61,27 @@ pub enum RestoreOutcome {
     Rejected { reason: String },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SimulationFault {
+    None,
+    Interrupted,
+    JournalWriteFailure,
+    DiskFull,
+    PermissionRevoked,
+    DestinationConflict,
+    DuplicateOperation,
+    StaleTarget,
+    PartialFailure,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecoverySimulation {
+    pub state: TransactionState,
+    pub committed_items: usize,
+    pub pending_items: usize,
+    pub reason: String,
+}
+
 pub fn transition(from: TransactionState, to: TransactionState) -> bool {
     matches!(
         (from, to),
@@ -68,7 +92,51 @@ pub fn transition(from: TransactionState, to: TransactionState) -> bool {
             | (TransactionState::Executing, TransactionState::Failed)
             | (TransactionState::Approved, TransactionState::Cancelled)
             | (TransactionState::Completed, TransactionState::Restorable)
+            | (
+                TransactionState::Completed,
+                TransactionState::RecoveryRequired
+            )
+            | (
+                TransactionState::RecoveryRequired,
+                TransactionState::Recovering
+            )
+            | (TransactionState::Recovering, TransactionState::Restored)
     )
+}
+
+pub fn simulate_recovery(item_count: usize, fault: SimulationFault) -> RecoverySimulation {
+    let committed = match fault {
+        SimulationFault::None => item_count,
+        SimulationFault::PartialFailure => item_count.saturating_sub(1).min(item_count),
+        SimulationFault::Interrupted => item_count / 2,
+        SimulationFault::JournalWriteFailure
+        | SimulationFault::DiskFull
+        | SimulationFault::PermissionRevoked
+        | SimulationFault::DestinationConflict
+        | SimulationFault::DuplicateOperation
+        | SimulationFault::StaleTarget => 0,
+    };
+    let state = if matches!(fault, SimulationFault::None) {
+        TransactionState::Completed
+    } else {
+        TransactionState::RecoveryRequired
+    };
+    RecoverySimulation {
+        state,
+        committed_items: committed,
+        pending_items: item_count.saturating_sub(committed),
+        reason: match fault {
+            SimulationFault::None => "completed_without_fault".into(),
+            SimulationFault::Interrupted => "interrupted_transaction".into(),
+            SimulationFault::JournalWriteFailure => "journal_write_failure".into(),
+            SimulationFault::DiskFull => "disk_full".into(),
+            SimulationFault::PermissionRevoked => "permission_revoked".into(),
+            SimulationFault::DestinationConflict => "destination_conflict".into(),
+            SimulationFault::DuplicateOperation => "duplicate_operation".into(),
+            SimulationFault::StaleTarget => "stale_target".into(),
+            SimulationFault::PartialFailure => "partial_failure".into(),
+        },
+    }
 }
 
 pub fn validate_restore(plan: &RestorePlan, manifest: &QuarantineManifest) -> RestoreOutcome {
@@ -129,5 +197,23 @@ mod tests {
             validate_restore(&p, &m),
             RestoreOutcome::Rejected { .. }
         ));
+    }
+
+    #[test]
+    fn recovery_simulation_covers_faults_without_filesystem_access() {
+        for fault in [
+            SimulationFault::Interrupted,
+            SimulationFault::JournalWriteFailure,
+            SimulationFault::DiskFull,
+            SimulationFault::PermissionRevoked,
+            SimulationFault::DestinationConflict,
+            SimulationFault::DuplicateOperation,
+            SimulationFault::StaleTarget,
+            SimulationFault::PartialFailure,
+        ] {
+            let result = simulate_recovery(4, fault);
+            assert_eq!(result.state, TransactionState::RecoveryRequired);
+            assert_eq!(result.committed_items + result.pending_items, 4);
+        }
     }
 }

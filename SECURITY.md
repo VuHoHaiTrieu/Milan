@@ -59,3 +59,12 @@ Continuation evidence:
   packets, scan ports, resolve external endpoints or upload observations.
 - Android process enumeration is explicitly reported unsupported rather than
   presenting a partial list as the complete device process inventory.
+
+Recovery simulation evidence:
+
+- B05 simulation is test-only pure state/data logic. It models interrupted,
+  journal failure, disk-full, revoked permission, destination conflict,
+  duplicate, stale-target and partial-failure outcomes without opening or
+  mutating filesystem paths.
+- The simulation is not an executor, does not prove atomic filesystem moves,
+  and does not authorize production cleanup or restore.

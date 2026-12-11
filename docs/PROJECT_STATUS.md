@@ -2,6 +2,27 @@
 
 ## Parallel development sprint checkpoint — 2026-12-11
 
+Feature completion/native build update:
+
+- CI run `48795399952`: PASS (`checks`, `android-static`).
+- `npm audit --audit-level=high --registry=https://registry.npmjs.org
+  --cache D:\\MilanTools\\npm-cache --prefer-online`: PASS, 0 vulnerabilities.
+- B05 recovery simulation pure/in-memory đã bao phủ interrupted transaction,
+  journal failure, disk full, permission revoked, destination conflict,
+  duplicate operation, stale target và partial failure. Không có filesystem
+  mutation.
+- Windows production executable build PASS:
+  `src-tauri/target/release/milan.exe`.
+- Windows NSIS build PASS:
+  `src-tauri/target/release/bundle/nsis/Milan_0.2.0_x64-setup.exe`.
+- Windows MSI build NOT AVAILABLE: WiX `LGHT0001 (0x8007007B)` khi `light.exe`
+  tạo cabinet, liên quan filename/path syntax; không nâng quyền hoặc sửa ACL.
+- Android ARM64 split debug APK build PASS:
+  `src-tauri/gen/android/app/build/outputs/apk/arm64/debug/app-arm64-debug.apk`.
+  `apksigner verify --verbose --print-certs`: PASS với APK Signature Scheme v2.
+- Android runtime trên thiết bị/emulator và Windows native visual runtime vẫn
+  NOT RUN/NOT VERIFIED.
+
 Continuation update:
 
 - CI run `48793535906` đã hoàn tất `success` cho cả `checks` và
