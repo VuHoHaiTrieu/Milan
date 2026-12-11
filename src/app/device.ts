@@ -59,6 +59,12 @@ export interface DeviceSnapshot {
 export function getSystemSnapshot(): Promise<DeviceSnapshot> {
   return invoke<DeviceSnapshot>("get_system_snapshot");
 }
+export type CapabilityStatus = "supported" | "partiallySupported" | "permissionRequired" | "unsupported" | "unavailable" | "error";
+export interface PlatformCapability { id: string; status: CapabilityStatus; evidence: string; reason: string | null; }
+export interface HealthFinding { id: string; severity: string; evidence: string; explanation: string; suggestedAction: string | null; }
+export interface HealthAssessment { schemaVersion: number; collectedAtMs: number; coveragePercent: number; findings: HealthFinding[]; }
+export function getDeviceCapabilities(): Promise<PlatformCapability[]> { return invoke<PlatformCapability[]>("get_device_capabilities"); }
+export function getHealthAssessment(): Promise<HealthAssessment> { return invoke<HealthAssessment>("get_health_assessment"); }
 
 export interface ScanScope { scopeId: string; displayName: string; platform: string; }
 export interface ScanProgress { filesProcessed: number; directoriesProcessed: number; bytesKnown: number; inaccessibleEntries: number; unknownSizeEntries: number; isIndeterminate: boolean; }

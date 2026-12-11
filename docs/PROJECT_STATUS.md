@@ -1,5 +1,42 @@
 # Trạng thái dự án
 
+## Parallel development sprint checkpoint — 2026-12-11
+
+Đã hoàn tất một batch độc lập, vẫn giữ Phase 3 ở trạng thái chưa nghiệm thu và
+không mở khóa mutation Phase 4:
+
+- Thêm capability registry typed IPC (`Supported`, `PartiallySupported`,
+  `PermissionRequired`, `Unsupported`, `Unavailable`, `Error`) dựa trên
+  `DeviceSnapshot` thật.
+- Thêm health assessment xác định bằng CPU/RAM/storage metrics thật; cảnh báo
+  chỉ xuất hiện khi có bằng chứng, metric thiếu vẫn được báo unavailable.
+- Dashboard hiển thị coverage, findings và trạng thái capability; không có số
+  liệu mẫu.
+- Thêm Phase 4 pure contracts: transaction state machine, cleanup plan,
+  quarantine manifest và restore validation bất biến. Chưa có filesystem move,
+  quarantine, restore executor hoặc mutation IPC.
+
+Kiểm tra batch thực tế:
+
+- `npm run lint`: PASS.
+- `npm test -- --run`: PASS (4 files, 11 tests).
+- `npm run build`: PASS (JS 261.85 kB, CSS 16.36 kB).
+- `cargo fmt --check`: PASS (với `RUSTUP_HOME`/`CARGO_HOME` trên `D:\MilanTools`).
+- `cargo clippy --locked --all-targets --all-features -j 1 -- -D warnings`: PASS.
+- `cargo test --locked -j 1`: PASS (19 library tests, Windows confinement 7
+  passed, 1 ignored vì junction fixture cần script riêng).
+- `git diff --check`: PASS.
+- `npm audit --audit-level=high`: BLOCKED bởi endpoint/cache logging; chưa
+  được suy diễn thành PASS.
+
+CI commit `6bcb20e` đã được xác minh: GitHub Actions run `48751139545`
+(`checks` và `android-static`) đều completed `success`:
+<https://github.com/VuHoHaiTrieu/Milan/actions/runs/48751139545>.
+
+Phase 3 vẫn `IMPLEMENTATION_COMPLETE / NOT ACCEPTED` cho đến khi có đủ Windows
+native runtime, Android runtime và visual evidence. Phase 4 chỉ ở
+`PREPARATION_ONLY`; cần Phase 3 acceptance trước khi xem xét mutation.
+
 ## Phase 3 completion sprint checkpoint — 2026-12-11
 
 Đã tiếp tục hoàn thiện phần read-only Phase 3 từ commit `4b69064`.

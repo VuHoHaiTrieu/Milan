@@ -29,3 +29,24 @@ Phase 3 policy APIs are discovery, preview and approval-validation only. The bac
 
 ## Public repository và website
 Website không có quyền native, không nhận dữ liệu thiết bị, không nhúng secret. Kiểm tra lịch sử Git trước public; nếu secret đã lộ phải thu hồi/rotate. Pages workflow chỉ xuất bản website/; không tải log/DB/fixture riêng tư lên artifact. Không load Pages trong privileged WebView.
+
+## Phase 4 preparation boundary — 2026-12-11
+
+- Transaction contracts, state transitions, quarantine manifest fields và
+  restore validation hiện chỉ là logic thuần trong bộ nhớ. Chúng không mở,
+  di chuyển, đổi tên, xóa hoặc khôi phục entry filesystem và chưa được expose
+  thành mutation command.
+- Restore validation yêu cầu transaction identity, manifest integrity digest và
+  item IDs phải khớp; plan thay đổi hoặc không xác định sẽ bị từ chối.
+- State machine chỉ mô hình hóa transition cho implementation tương lai, không
+  tự cấp quyền thực thi. Phase 3 acceptance, threat-model review và fixture
+  tests cô lập vẫn là gate bắt buộc trước mọi executor.
+
+## Device intelligence boundary — 2026-12-11
+
+- Capability và health lấy từ platform snapshot local read-only qua typed IPC.
+  Metric thiếu vẫn ở trạng thái unavailable; không suy diễn health từ dữ liệu
+  thiếu.
+- UI mới không có process termination, network probing, upload, telemetry,
+  shell execution hoặc mutation. Network/process/application intelligence chưa
+  được triển khai khi chưa có bằng chứng platform và test riêng.

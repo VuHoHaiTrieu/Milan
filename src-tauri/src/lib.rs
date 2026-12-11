@@ -1,11 +1,13 @@
 mod commands;
 mod domain;
+mod health;
 mod platform;
 mod policy;
 mod scan_limits;
 #[cfg(windows)]
 mod scan_windows;
 mod storage;
+mod transaction;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -13,6 +15,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_system_snapshot,
+            commands::get_device_capabilities,
+            commands::get_health_assessment,
             commands::get_storage_capabilities,
             commands::register_scan_scope,
             commands::request_android_scan_scope,

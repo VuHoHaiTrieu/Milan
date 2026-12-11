@@ -1,12 +1,38 @@
 use crate::{
-    domain::{DeviceSnapshot, ScanJob, ScanRequest, ScanScope},
-    platform, policy, storage,
+    domain::{
+        DeviceSnapshot, HealthAssessment, PlatformCapability, ScanJob, ScanRequest, ScanScope,
+    },
+    health, platform, policy, storage,
 };
 
 #[tauri::command]
 pub async fn get_system_snapshot(app: tauri::AppHandle) -> Result<DeviceSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
         platform::collect_system_snapshot_with_app(Some(&app)).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn get_device_capabilities(
+    app: tauri::AppHandle,
+) -> Result<Vec<PlatformCapability>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let snapshot = platform::collect_system_snapshot_with_app(Some(&app))
+            .map_err(|error| error.to_string())?;
+        Ok(health::capabilities(&snapshot))
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn get_health_assessment(app: tauri::AppHandle) -> Result<HealthAssessment, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let snapshot = platform::collect_system_snapshot_with_app(Some(&app))
+            .map_err(|error| error.to_string())?;
+        Ok(health::assess(&snapshot))
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?

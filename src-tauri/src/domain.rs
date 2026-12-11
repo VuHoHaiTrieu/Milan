@@ -124,6 +124,47 @@ pub struct DeviceSnapshot {
     pub battery: BatteryInfo,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CapabilityStatus {
+    Supported,
+    #[allow(dead_code)]
+    PartiallySupported,
+    #[allow(dead_code)]
+    PermissionRequired,
+    Unsupported,
+    Unavailable,
+    Error,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformCapability {
+    pub id: String,
+    pub status: CapabilityStatus,
+    pub evidence: String,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthFinding {
+    pub id: String,
+    pub severity: String,
+    pub evidence: String,
+    pub explanation: String,
+    pub suggested_action: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthAssessment {
+    pub schema_version: u16,
+    pub collected_at_ms: u128,
+    pub coverage_percent: u8,
+    pub findings: Vec<HealthFinding>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanScope {
