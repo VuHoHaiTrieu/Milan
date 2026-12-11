@@ -17,6 +17,7 @@ pub fn run() {
             commands::get_system_snapshot,
             commands::get_device_capabilities,
             commands::get_health_assessment,
+            commands::get_diagnostic_report,
             commands::get_storage_capabilities,
             commands::register_scan_scope,
             commands::request_android_scan_scope,

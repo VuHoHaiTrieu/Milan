@@ -104,11 +104,16 @@ pub fn assess(snapshot: &DeviceSnapshot) -> HealthAssessment {
     ];
     let coverage_percent = ((available_metrics.iter().filter(|value| **value).count() * 100)
         / available_metrics.len()) as u8;
+    let recommendations = findings
+        .iter()
+        .filter_map(|finding| finding.suggested_action.clone())
+        .collect();
     HealthAssessment {
         schema_version: 1,
         collected_at_ms: snapshot.collected_at_ms,
         coverage_percent,
         findings,
+        recommendations,
     }
 }
 

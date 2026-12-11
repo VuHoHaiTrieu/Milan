@@ -163,6 +163,17 @@ pub struct HealthAssessment {
     pub collected_at_ms: u128,
     pub coverage_percent: u8,
     pub findings: Vec<HealthFinding>,
+    pub recommendations: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticReport {
+    pub schema_version: u16,
+    pub generated_at_ms: u128,
+    pub snapshot: DeviceSnapshot,
+    pub capabilities: Vec<PlatformCapability>,
+    pub health: HealthAssessment,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

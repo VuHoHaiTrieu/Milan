@@ -12,6 +12,8 @@ không mở khóa mutation Phase 4:
   chỉ xuất hiện khi có bằng chứng, metric thiếu vẫn được báo unavailable.
 - Dashboard hiển thị coverage, findings và trạng thái capability; không có số
   liệu mẫu.
+- Thêm diagnostic report typed IPC và recommendations deterministic; report
+  gộp snapshot, capability và health cùng timestamp, không upload dữ liệu.
 - Thêm Phase 4 pure contracts: transaction state machine, cleanup plan,
   quarantine manifest và restore validation bất biến. Chưa có filesystem move,
   quarantine, restore executor hoặc mutation IPC.
