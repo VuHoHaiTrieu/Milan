@@ -25,7 +25,7 @@ Verification thực tế:
 - `cargo fmt --check`: BLOCKED vì rustfmt không ghi được `src-tauri/src/commands.rs` với Access Denied; không nâng quyền, sửa ACL hoặc bypass.
 - Windows native runtime, Android runtime/APK, screenshot comparison và GitHub Actions: NOT RUN/NOT VERIFIED trong checkpoint này.
 
-Phase 3 implementation: PARTIAL/IMPLEMENTATION_COMPLETE cho phần read-only đã triển khai; Phase 3 acceptance: NOT ACCEPTED do còn thiếu runtime, visual và CI evidence. Không chuyển Phase 4. Thay đổi hiện tại chưa commit/push.
+Phase 3 implementation: PARTIAL/IMPLEMENTATION_COMPLETE cho phần read-only đã triển khai; Phase 3 acceptance: NOT ACCEPTED do còn thiếu runtime, visual và CI evidence. Không chuyển Phase 4. Checkpoint này đã commit/push với commit `9beb72e` trên `feat/android-foundation`; GitHub Actions chưa được xác minh.
 
 ## Continued development checkpoint — 2026-12-10
 
