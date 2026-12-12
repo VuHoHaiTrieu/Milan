@@ -24,7 +24,7 @@
 
 ## Deferred or blocked
 
-- GitHub Actions: latest inspection still showed run #21 for `16cc9ed` in progress and no visible run for M04; investigate without empty commits or check bypass.
+- GitHub Actions: latest inspection on 2026-12-13 still showed run #21 for old `16cc9ed` in progress; no visible run for `0066a75` or `9a971e2`. Runs #18-#20 are older successful runs. Do not create an empty trigger commit or bypass checks.
 - Runtime/visual acceptance on Windows and Android: requires user/device or emulator observation; never claim from static checks.
 - B-wave filesystem mutation/recovery execution: locked by unattended-session security boundaries; only pure contracts/simulations are permitted.
 - E/F external AI/automation: not started; no network or external AI API.
