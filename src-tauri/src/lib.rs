@@ -5,6 +5,7 @@ mod domain;
 mod health;
 mod platform;
 mod policy;
+mod resources;
 mod scan_limits;
 #[cfg(windows)]
 mod scan_windows;
@@ -23,6 +24,7 @@ pub fn run() {
             commands::get_diagnostic_report,
             commands::get_process_report,
             commands::get_network_report,
+            commands::get_resource_report,
             commands::get_application_report,
             commands::get_storage_capabilities,
             commands::register_scan_scope,

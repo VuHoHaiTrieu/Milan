@@ -1,9 +1,44 @@
 # Trạng thái dự án
 
+## M03 live resource intelligence checkpoint — 2026-12-13
+
+M02 checkpoint `16cc9ed` was pushed to `feat/android-foundation`; GitHub
+Actions CI run `21` is still in progress for that exact SHA. M03 changes are
+currently uncommitted and have not been pushed. The implementation adds typed
+`ResourceReport` IPC and one bounded, read-only sampling source for CPU, RAM,
+GPU usage when available, disk I/O and network throughput. Throughput is
+derived from cumulative counter deltas and actual elapsed timestamps; first
+samples, zero elapsed time, counter reset/overflow, missing interfaces and
+unavailable metrics remain unavailable rather than becoming zero or negative.
+History is bounded to 60 samples. The Resources UI now has a single polling
+lifecycle with 1/5/10-second intervals, pause/resume, visibility throttling,
+cleanup, duplicate/in-flight protection and ordered response handling.
+Recommendations require three consecutive high-CPU samples; one high sample
+does not create a sustained-pressure finding.
+
+M03 verification so far: Rust fmt/check/clippy/test PASS (29 library tests;
+Windows confinement 7 passed/1 ignored), Android ARM64 cargo check/clippy PASS,
+frontend lint/build PASS (17 tests across 6 files), npm audit reports 0
+vulnerabilities, and `git diff --check` PASS. Runtime/visual acceptance is
+NOT RUN. Native M03 artifacts are not yet rebuilt; the M02 artifacts must not
+be used as M03 evidence.
+
+M02 test APK closure: existing debug keystore
+`D:\MilanTools\android\user-home\debug.keystore` was used only for a test
+signature. Signed artifact:
+`D:\MilanTools\artifacts\working-tree-m02-2026-12-13\milan-arm64-test-signed.apk`,
+9,555,344 bytes, SHA-256
+`F5110236736361D84B789A73E7E29F3B454F0050397B250F14C16CFAE524C133`.
+`apksigner verify --verbose` and `zipalign -c -v 4` PASS; package
+`com.vuhohaitrieu.milan`, version `0.2.0`, ABI `arm64-v8a`. Certificate is
+Android Debug (`androiddebugkey`, SHA-256 fingerprint
+`96:15:AC:2A:80:C0:21:36:BA:52:49:88:4C:94:99:86:52:58:19:73:5D:F7:66:ED:49:53:26:F1:3A:DC:51:AF`). This is a development/test artifact,
+not a production release and not committed.
+
 ## M02 completion and Android recovery checkpoint — 2026-12-13
 
-The integrated checkpoint is committed on `feat/android-foundation` and has
-not been pushed. M01 and M02 source changes are therefore
+The integrated checkpoint is committed on `feat/android-foundation` and was
+pushed as `16cc9ed`. M01 and M02 source changes are therefore
 reviewable as one buildable commit. The repository helper now accepts `MILAN_TOOLS_ROOT` (or an
 explicit `-MilanToolsRoot`) instead of embedding the current machine's tools
 path. The external launcher remains at
@@ -44,10 +79,9 @@ also PASS; current working-tree artifacts are:
   — 1,674,384 bytes — SHA-256
   `F1984A8EB37F31B5584216D27C80D44B64ACDDD0AC785896C9641EABB4FF4F98`.
 
-Remaining gates: configure an approved Android signing key outside the
-repository if a signed APK is required; run Windows and Android runtime/visual
-acceptance; then create/run CI for the reviewed checkpoint commit. No C-drive
-cleanup, ACL/registry changes, elevation, or system mutations were performed.
+Remaining gates: run Windows and Android runtime/visual acceptance; CI for
+`16cc9ed` was started after the push. No C-drive cleanup, ACL/registry
+changes, elevation, or system mutations were performed.
 
 ## Phase 4 M01 checkpoint — 2026-12-12
 

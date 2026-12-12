@@ -76,6 +76,20 @@ pub fn collect_network_report() -> Result<NetworkReport, PlatformError> {
     })
 }
 
+pub fn collect_disk_io_counters() -> Vec<(String, u64, u64)> {
+    Disks::new_with_refreshed_list()
+        .iter()
+        .map(|disk| {
+            let usage = disk.usage();
+            (
+                disk.mount_point().display().to_string(),
+                usage.total_read_bytes,
+                usage.total_written_bytes,
+            )
+        })
+        .collect()
+}
+
 fn now_ms() -> Result<u128, PlatformError> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

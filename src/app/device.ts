@@ -79,6 +79,9 @@ export interface NetworkInterfaceInfo { name: string; receivedBytes: Metric<numb
 export interface NetworkReport { collectedAtMs: number; status: MetricStatus; interfaces: NetworkInterfaceInfo[]; reason: string | null; }
 export function getProcessReport(): Promise<ProcessReport> { return invoke<ProcessReport>("get_process_report"); }
 export function getNetworkReport(): Promise<NetworkReport> { return invoke<NetworkReport>("get_network_report"); }
+export interface ResourceSample { collectedAtMs: number; cpuUsagePercent: Metric<number>; memoryUsagePercent: Metric<number>; gpuUsagePercent: Metric<number>; diskReadBytesPerSecond: Metric<number>; diskWriteBytesPerSecond: Metric<number>; networkReceiveBytesPerSecond: Metric<number>; networkTransmitBytesPerSecond: Metric<number>; }
+export interface ResourceReport { schemaVersion: number; collectedAtMs: number; sample: ResourceSample; history: ResourceSample[]; network: NetworkReport; capabilities: PlatformCapability[]; recommendations: string[]; }
+export function getResourceReport(): Promise<ResourceReport> { return invoke<ResourceReport>("get_resource_report"); }
 export interface ApplicationInfo { identity: string; name: Metric<string>; version: Metric<string>; publisher: Metric<string>; installedSizeBytes: Metric<number>; source: string; }
 export interface ApplicationReport { collectedAtMs: number; status: MetricStatus; applications: ApplicationInfo[]; observedCount: number; returnedCount: number; inaccessibleCount: number; truncated: boolean; reason: string | null; }
 export function getApplicationReport(): Promise<ApplicationReport> { return invoke<ApplicationReport>("get_application_report"); }

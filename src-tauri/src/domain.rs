@@ -241,6 +241,31 @@ pub struct NetworkReport {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ResourceSample {
+    pub collected_at_ms: u128,
+    pub cpu_usage_percent: Metric<f32>,
+    pub memory_usage_percent: Metric<f32>,
+    pub gpu_usage_percent: Metric<f32>,
+    pub disk_read_bytes_per_second: Metric<f64>,
+    pub disk_write_bytes_per_second: Metric<f64>,
+    pub network_receive_bytes_per_second: Metric<f64>,
+    pub network_transmit_bytes_per_second: Metric<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceReport {
+    pub schema_version: u16,
+    pub collected_at_ms: u128,
+    pub sample: ResourceSample,
+    pub history: Vec<ResourceSample>,
+    pub network: NetworkReport,
+    pub capabilities: Vec<PlatformCapability>,
+    pub recommendations: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ApplicationInfo {
     pub identity: String,
     pub name: Metric<String>,
