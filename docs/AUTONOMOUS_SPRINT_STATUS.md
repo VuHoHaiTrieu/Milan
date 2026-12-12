@@ -2,8 +2,8 @@
 
 - Session objective: Continue read-only autonomous product advancement from M04.
 - Starting commit: `e3da7b6`.
-- Current source checkpoint: `1e39ea2` (pre-checkpoint working tree contains A02-A05 implementation).
-- Current documentation checkpoint: `e3da7b6` (ledger and status note pending checkpoint commit).
+- Current source checkpoint: `0066a75` (pushed to `feat/android-foundation`).
+- Current documentation checkpoint: `0066a75` (artifact follow-up pending).
 - Branch: `feat/android-foundation`.
 - Working tree at ledger creation: clean.
 - Push status: source and documentation pushed.
@@ -14,6 +14,7 @@
 - Confirmed M01-M04 are implementation-complete only; runtime/device acceptance remains open.
 - A02-A05 implementation: typed health status, typed recommendations and bounded unified diagnostic summaries for battery/resource/network/application/process/storage.
 - Verification: Rust, Android static checks, frontend checks/build and dependency audit pass; runtime acceptance remains open.
+- Native Windows release compile PASS; EXE and NSIS provenance copied outside the repository. MSI bundling remains blocked by WiX path error `LGHT0001` in the Unicode user environment.
 
 ## Active queue
 
@@ -27,6 +28,7 @@
 - Runtime/visual acceptance on Windows and Android: requires user/device or emulator observation; never claim from static checks.
 - B-wave filesystem mutation/recovery execution: locked by unattended-session security boundaries; only pure contracts/simulations are permitted.
 - E/F external AI/automation: not started; no network or external AI API.
+- Native artifact limitation: no MSI artifact for `0066a75`; no runtime launch/device validation was performed.
 
 ## Security invariants
 
