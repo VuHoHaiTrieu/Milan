@@ -44,6 +44,15 @@ Website không có quyền native, không nhận dữ liệu thiết bị, khôn
 
 ## Device intelligence boundary — 2026-12-11
 
+Application Center remains read-only. Windows reads only uninstall metadata
+from HKLM 32/64-bit and HKCU registry views with bounded enumeration, no
+registry writes, uninstall commands, shell execution, startup changes or
+private application data. Missing/invalid values remain unavailable; registry
+access failures are counted and reported as partial coverage. Android uses
+`PackageManager.getInstalledApplications(0)` through the existing JNI bridge,
+does not request `QUERY_ALL_PACKAGES`, does not use ADB/root/Accessibility and
+reports partial coverage because package visibility rules limit inventory.
+
 - Capability và health lấy từ platform snapshot local read-only qua typed IPC.
   Metric thiếu vẫn ở trạng thái unavailable; không suy diễn health từ dữ liệu
   thiếu.

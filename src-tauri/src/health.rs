@@ -12,6 +12,9 @@ fn metric_capability<T>(id: &str, metric: &Metric<T>, evidence: &str) -> Platfor
         crate::domain::MetricStatus::Unavailable => {
             (CapabilityStatus::Unavailable, metric.reason.clone())
         }
+        crate::domain::MetricStatus::PartiallySupported => {
+            (CapabilityStatus::PartiallySupported, metric.reason.clone())
+        }
     };
     PlatformCapability {
         id: id.into(),
@@ -55,6 +58,9 @@ pub fn capabilities(snapshot: &DeviceSnapshot) -> Vec<PlatformCapability> {
                 crate::domain::MetricStatus::Unsupported => CapabilityStatus::Unsupported,
                 crate::domain::MetricStatus::Error => CapabilityStatus::Error,
                 crate::domain::MetricStatus::Unavailable => CapabilityStatus::Unavailable,
+                crate::domain::MetricStatus::PartiallySupported => {
+                    CapabilityStatus::PartiallySupported
+                }
             },
             evidence: format!(
                 "{} graphics adapter(s) reported",
@@ -67,7 +73,32 @@ pub fn capabilities(snapshot: &DeviceSnapshot) -> Vec<PlatformCapability> {
             &snapshot.battery.level_percent,
             "Battery level metric",
         ),
+        application_capability(),
     ]
+}
+
+fn application_capability() -> PlatformCapability {
+    #[cfg(windows)]
+    return PlatformCapability {
+        id: "applications".into(),
+        status: CapabilityStatus::Supported,
+        evidence: "Windows uninstall registry metadata is read-only and bounded".into(),
+        reason: None,
+    };
+    #[cfg(target_os = "android")]
+    return PlatformCapability {
+        id: "applications".into(),
+        status: CapabilityStatus::PartiallySupported,
+        evidence: "Android PackageManager is subject to package visibility rules".into(),
+        reason: Some("Coverage depends on Android package visibility".into()),
+    };
+    #[cfg(not(any(windows, target_os = "android")))]
+    PlatformCapability {
+        id: "applications".into(),
+        status: CapabilityStatus::Unsupported,
+        evidence: "No application metadata adapter is available on this platform".into(),
+        reason: Some("unsupported_platform".into()),
+    }
 }
 
 pub fn assess(snapshot: &DeviceSnapshot) -> HealthAssessment {
@@ -95,6 +126,19 @@ pub fn assess(snapshot: &DeviceSnapshot) -> HealthAssessment {
             evidence: format!("Memory usage {:.1}%", used as f64 * 100.0 / total as f64),
             explanation: "Available physical memory is low.".into(),
             suggested_action: Some("Review active applications.".into()),
+        });
+    }
+    if snapshot.battery.present.value != Some(false)
+        && let Some(level) = snapshot.battery.level_percent.value
+        && level <= 20.0
+        && snapshot.battery.charging_source.value.as_deref() == Some("none")
+    {
+        findings.push(HealthFinding {
+            id: "battery-low".into(),
+            severity: "warning".into(),
+            evidence: format!("Battery level {:.0}% and not connected to AC", level),
+            explanation: "Battery level is low.".into(),
+            suggested_action: Some("Connect AC power when practical.".into()),
         });
     }
     let available_metrics = [

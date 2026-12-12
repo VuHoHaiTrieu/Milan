@@ -32,6 +32,8 @@ pub enum MetricStatus {
     Available,
     Unavailable,
     #[allow(dead_code)]
+    PartiallySupported,
+    #[allow(dead_code)]
     Unsupported,
     #[allow(dead_code)]
     Error,
@@ -103,11 +105,36 @@ pub struct DeviceInfo {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatteryInfo {
+    pub present: Metric<bool>,
+    pub level_percent: Metric<f32>,
+    pub charging_status: Metric<String>,
+    pub charging_source: Metric<String>,
+    pub health_status: Metric<String>,
+    pub charge_counter_uah: Metric<i64>,
+    pub temperature_celsius: Metric<f32>,
+    pub voltage_millivolts: Metric<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatterySample {
+    pub collected_at_ms: u128,
+    pub present: Metric<bool>,
     pub level_percent: Metric<f32>,
     pub charging_status: Metric<String>,
     pub charging_source: Metric<String>,
     pub temperature_celsius: Metric<f32>,
-    pub voltage_millivolts: Metric<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatteryReport {
+    pub schema_version: u16,
+    pub collected_at_ms: u128,
+    pub battery: BatteryInfo,
+    pub history: Vec<BatterySample>,
+    pub capabilities: Vec<PlatformCapability>,
+    pub recommendations: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -209,6 +236,30 @@ pub struct NetworkReport {
     pub collected_at_ms: u128,
     pub status: MetricStatus,
     pub interfaces: Vec<NetworkInterfaceInfo>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationInfo {
+    pub identity: String,
+    pub name: Metric<String>,
+    pub version: Metric<String>,
+    pub publisher: Metric<String>,
+    pub installed_size_bytes: Metric<u64>,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationReport {
+    pub collected_at_ms: u128,
+    pub status: MetricStatus,
+    pub applications: Vec<ApplicationInfo>,
+    pub observed_count: u32,
+    pub returned_count: u32,
+    pub inaccessible_count: u32,
+    pub truncated: bool,
     pub reason: Option<String>,
 }
 

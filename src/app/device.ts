@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type MetricStatus = "available" | "unavailable" | "unsupported" | "error";
+export type MetricStatus = "available" | "partiallySupported" | "unavailable" | "unsupported" | "error";
 
 export interface Metric<T> {
   value: T | null;
@@ -48,9 +48,12 @@ export interface DeviceSnapshot {
     cpuArchitecture: Metric<string>;
   };
   battery: {
+    present: Metric<boolean>;
     levelPercent: Metric<number>;
     chargingStatus: Metric<string>;
     chargingSource: Metric<string>;
+    healthStatus: Metric<string>;
+    chargeCounterUah: Metric<number>;
     temperatureCelsius: Metric<number>;
     voltageMillivolts: Metric<number>;
   };
@@ -59,6 +62,9 @@ export interface DeviceSnapshot {
 export function getSystemSnapshot(): Promise<DeviceSnapshot> {
   return invoke<DeviceSnapshot>("get_system_snapshot");
 }
+export interface BatterySample { collectedAtMs: number; present: Metric<boolean>; levelPercent: Metric<number>; chargingStatus: Metric<string>; chargingSource: Metric<string>; temperatureCelsius: Metric<number>; }
+export interface BatteryReport { schemaVersion: number; collectedAtMs: number; battery: DeviceSnapshot["battery"] & { present: Metric<boolean>; healthStatus: Metric<string>; chargeCounterUah: Metric<number> }; history: BatterySample[]; capabilities: PlatformCapability[]; recommendations: string[]; }
+export function getBatteryReport(): Promise<BatteryReport> { return invoke<BatteryReport>("get_battery_report"); }
 export type CapabilityStatus = "supported" | "partiallySupported" | "permissionRequired" | "unsupported" | "unavailable" | "error";
 export interface PlatformCapability { id: string; status: CapabilityStatus; evidence: string; reason: string | null; }
 export interface HealthFinding { id: string; severity: string; evidence: string; explanation: string; suggestedAction: string | null; }
@@ -73,6 +79,9 @@ export interface NetworkInterfaceInfo { name: string; receivedBytes: Metric<numb
 export interface NetworkReport { collectedAtMs: number; status: MetricStatus; interfaces: NetworkInterfaceInfo[]; reason: string | null; }
 export function getProcessReport(): Promise<ProcessReport> { return invoke<ProcessReport>("get_process_report"); }
 export function getNetworkReport(): Promise<NetworkReport> { return invoke<NetworkReport>("get_network_report"); }
+export interface ApplicationInfo { identity: string; name: Metric<string>; version: Metric<string>; publisher: Metric<string>; installedSizeBytes: Metric<number>; source: string; }
+export interface ApplicationReport { collectedAtMs: number; status: MetricStatus; applications: ApplicationInfo[]; observedCount: number; returnedCount: number; inaccessibleCount: number; truncated: boolean; reason: string | null; }
+export function getApplicationReport(): Promise<ApplicationReport> { return invoke<ApplicationReport>("get_application_report"); }
 
 export interface ScanScope { scopeId: string; displayName: string; platform: string; }
 export interface ScanProgress { filesProcessed: number; directoriesProcessed: number; bytesKnown: number; inaccessibleEntries: number; unknownSizeEntries: number; isIndeterminate: boolean; }

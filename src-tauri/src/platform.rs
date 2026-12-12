@@ -9,6 +9,8 @@ use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, Networks, RefreshKind, S
 
 #[cfg(not(target_os = "android"))]
 use crate::domain::ProcessInfo;
+#[cfg(target_os = "android")]
+use crate::domain::{ApplicationInfo, ApplicationReport};
 use crate::domain::{
     BatteryInfo, CpuInfo, DeviceInfo, DeviceSnapshot, GpuInfo, MemoryInfo, Metric, MetricStatus,
     NetworkInterfaceInfo, NetworkReport, OperatingSystemInfo, ProcessReport, StorageVolume,
@@ -199,23 +201,96 @@ fn collect_battery_info(app: Option<&tauri::AppHandle>) -> BatteryInfo {
         .ok_or_else(|| "Android app context is unavailable".to_string())
         .and_then(|app| run_android_bridge(app, read_android_battery_info));
     result.unwrap_or_else(|error| BatteryInfo {
+        present: Metric::unavailable(error.clone()),
         level_percent: Metric::unavailable(error.clone()),
         charging_status: Metric::unavailable(error.clone()),
         charging_source: Metric::unavailable(error.clone()),
+        health_status: Metric::unavailable(error.clone()),
+        charge_counter_uah: Metric::unavailable(error.clone()),
         temperature_celsius: Metric::unavailable(error.clone()),
         voltage_millivolts: Metric::unavailable(error),
     })
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(all(not(target_os = "android"), windows))]
+fn collect_battery_info(_app: Option<&tauri::AppHandle>) -> BatteryInfo {
+    collect_windows_battery_info()
+}
+
+#[cfg(all(not(target_os = "android"), not(windows)))]
 fn collect_battery_info(_app: Option<&tauri::AppHandle>) -> BatteryInfo {
     let reason = "Android battery information is unsupported on this platform";
     BatteryInfo {
+        present: Metric::unavailable(reason),
         level_percent: Metric::unavailable(reason),
         charging_status: Metric::unavailable(reason),
         charging_source: Metric::unavailable(reason),
+        health_status: Metric::unavailable(reason),
+        charge_counter_uah: Metric::unavailable(reason),
         temperature_celsius: Metric::unavailable(reason),
         voltage_millivolts: Metric::unavailable(reason),
+    }
+}
+
+#[cfg(windows)]
+fn collect_windows_battery_info() -> BatteryInfo {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+
+    let mut status = SYSTEM_POWER_STATUS::default();
+    if unsafe { GetSystemPowerStatus(&mut status) }.is_err() {
+        let reason = "Windows did not return system power status";
+        return BatteryInfo {
+            present: Metric::unavailable(reason),
+            level_percent: Metric::unavailable(reason),
+            charging_status: Metric::unavailable(reason),
+            charging_source: Metric::unavailable(reason),
+            health_status: Metric::unavailable(reason),
+            charge_counter_uah: Metric::unavailable(reason),
+            temperature_celsius: Metric::unavailable(
+                "Windows power status does not report battery temperature",
+            ),
+            voltage_millivolts: Metric::unavailable(
+                "Windows power status does not report battery voltage",
+            ),
+        };
+    }
+
+    let has_battery = status.BatteryLifePercent <= 100 && status.BatteryFlag != 128;
+    let level_percent = if has_battery {
+        Metric::available(status.BatteryLifePercent as f32)
+    } else {
+        Metric::unavailable("Windows did not report a battery")
+    };
+    let charging_source = match status.ACLineStatus {
+        1 => Metric::available("ac".to_string()),
+        0 => Metric::available("none".to_string()),
+        _ => Metric::unavailable("Windows did not report AC line status"),
+    };
+    let charging_status = if !has_battery {
+        Metric::unavailable("Windows did not report a battery")
+    } else if status.ACLineStatus == 1 {
+        Metric::available("charging_or_full".to_string())
+    } else if status.ACLineStatus == 0 {
+        Metric::available("discharging".to_string())
+    } else {
+        Metric::unavailable("Windows did not report charging status")
+    };
+
+    BatteryInfo {
+        present: Metric::available(has_battery),
+        level_percent,
+        charging_status,
+        charging_source,
+        health_status: Metric::unavailable("Windows power status does not report battery health"),
+        charge_counter_uah: Metric::unavailable(
+            "Windows power status does not report charge counter",
+        ),
+        temperature_celsius: Metric::unavailable(
+            "Windows power status does not report battery temperature",
+        ),
+        voltage_millivolts: Metric::unavailable(
+            "Windows power status does not report battery voltage",
+        ),
     }
 }
 
@@ -246,6 +321,97 @@ where
         })
         .map_err(|error| error.to_string())?;
     receiver.recv().map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "android")]
+pub fn collect_android_application_report(
+    app: Option<&tauri::AppHandle>,
+) -> Result<ApplicationReport, String> {
+    let app = app.ok_or_else(|| "Android app context is unavailable".to_string())?;
+    let json = run_android_bridge(app, read_android_application_report)?;
+    let raw: AndroidApplicationReport =
+        serde_json::from_str(&json).map_err(|_| "invalid_application_report")?;
+    let status = match raw.status.as_str() {
+        "partiallySupported" => MetricStatus::PartiallySupported,
+        "available" => MetricStatus::Available,
+        _ => MetricStatus::Unavailable,
+    };
+    Ok(ApplicationReport {
+        collected_at_ms: raw.collected_at_ms,
+        status,
+        applications: raw
+            .applications
+            .into_iter()
+            .map(|item| ApplicationInfo {
+                identity: item.identity,
+                name: metric_string(item.name),
+                version: metric_string(item.version),
+                publisher: Metric::unavailable(
+                    "Android PackageManager does not expose publisher metadata",
+                ),
+                installed_size_bytes: item
+                    .installed_size_bytes
+                    .map(Metric::available)
+                    .unwrap_or_else(|| {
+                        Metric::unavailable("Android PackageManager did not report installed size")
+                    }),
+                source: "android:PackageManager".into(),
+            })
+            .collect(),
+        observed_count: raw.observed_count,
+        returned_count: raw.returned_count,
+        inaccessible_count: raw.inaccessible_count,
+        truncated: raw.truncated,
+        reason: raw.reason,
+    })
+}
+
+#[cfg(target_os = "android")]
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AndroidApplicationReport {
+    collected_at_ms: u128,
+    status: String,
+    applications: Vec<AndroidApplication>,
+    observed_count: u32,
+    returned_count: u32,
+    inaccessible_count: u32,
+    truncated: bool,
+    reason: Option<String>,
+}
+
+#[cfg(target_os = "android")]
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AndroidApplication {
+    identity: String,
+    name: Option<String>,
+    version: Option<String>,
+    installed_size_bytes: Option<u64>,
+}
+
+#[cfg(target_os = "android")]
+fn read_android_application_report(
+    env: &mut jni::JNIEnv<'_>,
+    activity: jni::objects::JObject<'_>,
+) -> Result<String, String> {
+    use jni::objects::JString;
+    let value = env
+        .call_method(
+            &activity,
+            "getMilanApplicationReport",
+            "()Ljava/lang/String;",
+            &[],
+        )
+        .map_err(|error| error.to_string())?
+        .l()
+        .map_err(|error| error.to_string())?;
+    if value.is_null() {
+        return Err("application_report_unavailable".into());
+    }
+    env.get_string(&JString::from(value))
+        .map(|value| value.to_string_lossy().into_owned())
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(target_os = "android")]
@@ -528,6 +694,27 @@ fn read_android_battery_info(
         .map_err(|error| error.to_string())
     }
 
+    fn extra_bool(
+        env: &mut JNIEnv<'_>,
+        intent: &JObject<'_>,
+        key: &str,
+        default: bool,
+    ) -> Result<bool, String> {
+        let key = env.new_string(key).map_err(|error| error.to_string())?;
+        env.call_method(
+            intent,
+            "getBooleanExtra",
+            "(Ljava/lang/String;Z)Z",
+            &[
+                JValue::Object(&JObject::from(key)),
+                JValue::Bool(if default { 1 } else { 0 }),
+            ],
+        )
+        .map_err(|error| error.to_string())?
+        .z()
+        .map_err(|error| error.to_string())
+    }
+
     let action = env
         .new_string("android.intent.action.BATTERY_CHANGED")
         .map_err(|error| error.to_string())?;
@@ -553,12 +740,14 @@ fn read_android_battery_info(
         return Err("Android battery broadcast is unavailable".to_string());
     }
 
+    let present = extra_bool(env, &intent, "present", false)?;
     let level = extra_int(env, &intent, "level", -1)?;
     let scale = extra_int(env, &intent, "scale", -1)?;
     let status = extra_int(env, &intent, "status", -1)?;
     let plugged = extra_int(env, &intent, "plugged", -1)?;
     let temperature = extra_int(env, &intent, "temperature", -1)?;
     let voltage = extra_int(env, &intent, "voltage", -1)?;
+    let health = extra_int(env, &intent, "health", -1)?;
     let level_percent = if level >= 0 && scale > 0 {
         Metric::available((level as f32 / scale as f32) * 100.0)
     } else {
@@ -580,10 +769,24 @@ fn read_android_battery_info(
         0 => Metric::available("none".to_string()),
         _ => Metric::unavailable("Android did not report charging source"),
     };
+    let health_status = match health {
+        1 => Metric::available("unknown".to_string()),
+        2 => Metric::available("good".to_string()),
+        3 => Metric::available("overheat".to_string()),
+        4 => Metric::available("dead".to_string()),
+        5 => Metric::available("over_voltage".to_string()),
+        6 => Metric::available("unspecified_failure".to_string()),
+        7 => Metric::available("cold".to_string()),
+        _ => Metric::unavailable("Android did not report battery health"),
+    };
+    let charge_counter_uah = read_android_charge_counter(env, &activity);
     Ok(BatteryInfo {
+        present: Metric::available(present),
         level_percent,
         charging_status,
         charging_source,
+        health_status,
+        charge_counter_uah,
         temperature_celsius: if temperature >= 0 {
             Metric::available(temperature as f32 / 10.0)
         } else {
@@ -595,6 +798,38 @@ fn read_android_battery_info(
             Metric::unavailable("Android did not report battery voltage")
         },
     })
+}
+
+#[cfg(target_os = "android")]
+fn read_android_charge_counter(
+    env: &mut jni::JNIEnv<'_>,
+    activity: &jni::objects::JObject<'_>,
+) -> Metric<i64> {
+    use jni::objects::{JObject, JValue};
+
+    let service_name = match env.new_string("batterymanager") {
+        Ok(value) => value,
+        Err(_) => return Metric::unavailable("Android BatteryManager is unavailable"),
+    };
+    let service = match env
+        .call_method(
+            activity,
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[JValue::Object(&JObject::from(service_name))],
+        )
+        .and_then(|value| value.l())
+    {
+        Ok(value) if !value.is_null() => value,
+        _ => return Metric::unavailable("Android BatteryManager is unavailable"),
+    };
+    match env
+        .call_method(&service, "getIntProperty", "(I)I", &[JValue::Int(1)])
+        .and_then(|value| value.i())
+    {
+        Ok(value) if value >= 0 => Metric::available(i64::from(value)),
+        _ => Metric::unavailable("Android did not report charge counter"),
+    }
 }
 
 #[cfg(windows)]

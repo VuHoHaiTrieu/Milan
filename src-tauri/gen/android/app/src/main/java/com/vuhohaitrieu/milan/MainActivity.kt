@@ -42,6 +42,36 @@ class MainActivity : TauriActivity() {
   @Keep fun releaseMilanStorageScan(id: String) { jobs.remove(id) }
   @Keep fun getMilanStorageProgress(id: String): String? = jobs.get(id)?.let { progressJson(it.progress.get()).toString() }
 
+  /** Uses the normal PackageManager visibility rules; no QUERY_ALL_PACKAGES permission is requested. */
+  @Keep fun getMilanApplicationReport(): String {
+    val applications = JSONArray()
+    var inaccessible = 0
+    val installed = try { packageManager.getInstalledApplications(0) } catch (_: SecurityException) { emptyList() }
+    installed.forEach { info ->
+      try {
+        val packageInfo = packageManager.getPackageInfo(info.packageName, 0)
+        val label = packageManager.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }
+        applications.put(JSONObject()
+          .put("identity", info.packageName)
+          .put("name", label ?: JSONObject.NULL)
+          .put("version", packageInfo.versionName ?: JSONObject.NULL)
+          .put("installedSizeBytes", JSONObject.NULL))
+      } catch (_: Exception) { inaccessible++ }
+    }
+    // Android 11+ package visibility limits inventory without broad declarations.
+    val partial = true
+    return JSONObject()
+      .put("collectedAtMs", System.currentTimeMillis())
+      .put("status", if (partial) "partiallySupported" else "available")
+      .put("applications", applications)
+      .put("observedCount", installed.size)
+      .put("returnedCount", applications.length())
+      .put("inaccessibleCount", inaccessible)
+      .put("truncated", false)
+      .put("reason", if (partial) "Some packages were inaccessible; Android package visibility may limit coverage" else "Android package visibility rules apply")
+      .toString()
+  }
+
   @Keep fun scanMilanTree(jobId: String, uriText: String, topN: Int): String {
     val job = jobs.get(jobId) ?: throw IllegalStateException("invalid_job")
     try {

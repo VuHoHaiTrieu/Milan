@@ -1,7 +1,8 @@
 use crate::{
+    applications,
     domain::{
-        DeviceSnapshot, DiagnosticReport, HealthAssessment, NetworkReport, PlatformCapability,
-        ProcessReport, ScanJob, ScanRequest, ScanScope,
+        ApplicationReport, BatteryReport, DeviceSnapshot, DiagnosticReport, HealthAssessment,
+        NetworkReport, PlatformCapability, ProcessReport, ScanJob, ScanRequest, ScanScope,
     },
     health, platform, policy, storage,
 };
@@ -10,6 +11,15 @@ use crate::{
 pub async fn get_system_snapshot(app: tauri::AppHandle) -> Result<DeviceSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
         platform::collect_system_snapshot_with_app(Some(&app)).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn get_battery_report(app: tauri::AppHandle) -> Result<BatteryReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::battery::report(Some(&app)).map_err(|error| error.to_string())
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?
@@ -70,6 +80,16 @@ pub async fn get_network_report() -> Result<NetworkReport, String> {
         .await
         .map_err(|_| "worker_unavailable".to_string())?
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn get_application_report(app: tauri::AppHandle) -> Result<ApplicationReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        applications::collect_application_report(Some(app))
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

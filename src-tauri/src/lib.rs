@@ -1,3 +1,5 @@
+mod applications;
+mod battery;
 mod commands;
 mod domain;
 mod health;
@@ -15,11 +17,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_system_snapshot,
+            commands::get_battery_report,
             commands::get_device_capabilities,
             commands::get_health_assessment,
             commands::get_diagnostic_report,
             commands::get_process_report,
             commands::get_network_report,
+            commands::get_application_report,
             commands::get_storage_capabilities,
             commands::register_scan_scope,
             commands::request_android_scan_scope,

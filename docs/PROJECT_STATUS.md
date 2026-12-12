@@ -1,5 +1,167 @@
 # Trạng thái dự án
 
+## M02 completion and Android recovery checkpoint — 2026-12-13
+
+The integrated checkpoint is committed on `feat/android-foundation` and has
+not been pushed. M01 and M02 source changes are therefore
+reviewable as one buildable commit. The repository helper now accepts `MILAN_TOOLS_ROOT` (or an
+explicit `-MilanToolsRoot`) instead of embedding the current machine's tools
+path. The external launcher remains at
+`D:\MilanTools\scripts\Enter-MilanDev.ps1`.
+
+M02 now has a typed `BatteryReport` IPC command, bounded in-memory history of
+60 observed samples, Windows `GetSystemPowerStatus` presence/level/AC/state
+adapter, Android presence/health/temperature/voltage and charge-counter
+queries through the existing JNI bridge, capability evidence, deterministic
+low-battery recommendations, health integration, and desktop/mobile Battery
+Center UI. Unsupported capacity, health, temperature or voltage values remain
+unavailable; no fake health percentage or mutation/control operation exists.
+Runtime visual/device acceptance remains NOT RUN, so M02 is not marked
+COMPLETE.
+
+Android recovery evidence: Gradle offline diagnostics identified the missing
+cached module `androidx.graphics:graphics-shapes-desktop:1.0.1`, brought in by
+`com.google.android.material:material:1.13.0`. The official online Tauri build
+then completed with Gradle 9.9.2, AGP 9.5.2, Kotlin 2.2.10, JDK 21 and NDK
+28.1.13356709. The produced ARM64 APK is unsigned:
+
+- `D:\MilanTools\artifacts\working-tree-m02-2026-12-13\milan-arm64-release-unsigned.apk`
+  — 9,491,037 bytes — SHA-256
+  `DA74ACC2DE1BD9435C8ADE392E01AB37FC61E89E4949E6CE9ACBCCF732F06EFC`.
+- ABI inspection found `lib/arm64-v8a/libmilan_lib.so`.
+- `apksigner verify --verbose` correctly failed with `Missing
+  META-INF/MANIFEST.MF`; no signature is claimed.
+
+Current verification after M02 changes: frontend lint/build and 17 frontend
+tests across 6 files PASS; npm audit reports 0 vulnerabilities; Rust fmt/check/clippy/test
+PASS with 26 library tests and Windows confinement 7 passed/1 ignored; Android
+ARM64 cargo check/clippy PASS; `git diff --check` PASS. Windows NSIS rebuild
+also PASS; current working-tree artifacts are:
+
+- `D:\MilanTools\cargo-target\release\milan.exe` — 5,141,504 bytes —
+  SHA-256 `13FBD3BD22DB90ED2482B2BF512C7FAD945E41C9F533D54726D8B39ACC042C70`.
+- `D:\MilanTools\cargo-target\release\bundle\nsis\Milan_0.2.0_x64-setup.exe`
+  — 1,674,384 bytes — SHA-256
+  `F1984A8EB37F31B5584216D27C80D44B64ACDDD0AC785896C9641EABB4FF4F98`.
+
+Remaining gates: configure an approved Android signing key outside the
+repository if a signed APK is required; run Windows and Android runtime/visual
+acceptance; then create/run CI for the reviewed checkpoint commit. No C-drive
+cleanup, ACL/registry changes, elevation, or system mutations were performed.
+
+## Phase 4 M01 checkpoint — 2026-12-12
+
+### D-drive development environment migration — 2026-12-12
+
+The development session was redirected to D without modifying system/user
+environment variables and without deleting C-drive data. At inspection time C
+had 0 GB free and D had 110.76 GB free; after the D-side build activity D had
+approximately 106.93 GB free. Existing validated toolchains were reused:
+`D:\MilanTools\cargo-home`, `D:\MilanTools\rustup`,
+`D:\MilanTools\android\sdk` with NDK `28.1.13356709`, and `D:\JDK 21`.
+
+Created/reused D-side working directories for Cargo target, Gradle home/cache,
+Android user/AVD data, npm cache, temp files and artifacts. Added
+`D:\MilanTools\scripts\Enter-MilanDev.ps1`, and updated the repository helper
+`scripts/Use-MilanDevEnvironment.ps1` to dot-source it. The launcher validates
+toolchain paths and D free space, sets process/session-level variables, changes
+to the Milan repository, and performs no cleanup or system configuration.
+Verification showed Gradle 9.9.2 running from
+`D:\MilanTools\gradle-home`, npm cache and Java temp on D, and Cargo target
+`D:\MilanTools\cargo-target`.
+
+Windows rebuild completed with the D launcher. New artifacts (working-tree
+source; not yet tied to a commit) are:
+
+- `D:\MilanTools\cargo-target\release\milan.exe` — 5,112,320 bytes —
+  SHA-256 `831036F9C2B250872D04A93608C06165001B7B093ECE83E9ADF452D43A7E0D2B`.
+- `D:\MilanTools\cargo-target\release\bundle\nsis\Milan_0.2.0_x64-setup.exe`
+  — 1,665,786 bytes — SHA-256
+  `B91447BE564C523A3787F3765E6B8B6D4BE7F659543EA24A9FC621ACE52EED9A`.
+
+The D-side verification rerun passed frontend lint/tests/build, npm audit,
+Rust fmt/check/clippy/test and diff check. At the end of the rerun C remained
+at 0 GB free and D had 101.58 GB free. The APK build remains blocked on a
+remote Android dependency download; no APK/signature/hash is claimed.
+
+The first post-migration Android packaging attempt reached native release
+compilation but Gradle waited on a remote artifact download without producing
+an APK; the build processes started by this session were stopped after a
+thread-dump confirmed network I/O wait. APK packaging remains NOT VERIFIED.
+Windows release/NSIS rebuild completed with the D launcher; the artifacts and
+hashes are listed above and are explicitly working-tree artifacts.
+
+### M02 Battery Center foundation — 2026-12-12
+
+Added a read-only Windows power adapter using `GetSystemPowerStatus`. Windows
+now reports battery percentage, AC source and charging/discharging state when
+the OS exposes them. Temperature and voltage remain explicitly unavailable
+because this API does not provide those values; no fabricated metrics or new
+permissions were added. Non-Windows desktop behavior remains unavailable and
+Android continues to use the existing BatteryManager broadcast bridge.
+
+Checks after this change: `cargo fmt --check`, `cargo check --locked`,
+`cargo clippy --locked --all-targets --all-features -- -D warnings`, and
+`cargo test --locked` PASS (24 library tests; Windows confinement 7 passed/1
+ignored). Runtime UI/device acceptance for Battery Center is NOT RUN.
+
+### M01 completion implementation checkpoint — 2026-12-12
+
+M01 implementation is COMPLETE for the approved read-only scope; runtime UI
+acceptance remains separate and is NOT RUN. Windows enumerates real uninstall
+metadata from HKLM 64-bit/32-bit and HKCU registry views. Android uses the
+existing main-thread JNI bridge to call PackageManager with normal
+package-visibility rules and no `QUERY_ALL_PACKAGES`; its report is explicitly
+`partiallySupported`. Frontend navigation includes Application Center on
+desktop and mobile layouts, with search, sort, details, refresh,
+loading/empty/error/unsupported/partial/truncated states and no mutation
+controls.
+
+Tests cover missing metadata, report serialization, duplicate identity
+retention, real Windows registry read-only enumeration, frontend search/sort
+and distinct identities. Verification: `npm run lint`, `npm test -- --run`
+(5 files, 14 tests), `npm run build`, `npm audit` (0 vulnerabilities),
+`cargo fmt --check`, desktop `cargo check --locked`, desktop `cargo clippy
+--locked --all-targets --all-features -- -D warnings`, desktop `cargo test
+--locked` (24 library tests; Windows confinement 7 passed/1 ignored), Android
+`cargo check --locked --target aarch64-linux-android`, and `git diff --check`
+all PASS. GitHub Actions run `48803253735` for commit `1c40ffb` was verified
+as Success; it predates this working-tree checkpoint.
+
+Windows visual/UI runtime and Android device/emulator runtime remain NOT RUN.
+Android ARM64 APK attempt reached optimized Rust release and failed at the
+Gradle wrapper download because the disk became full while fetching Gradle
+9.9.2; APK, signature and artifact hash are therefore NOT VERIFIED for this
+checkpoint. No release artifact is claimed for this uncommitted source.
+
+Scope: read-only Application Center backend foundation. Added a typed
+`ApplicationReport` IPC command and Windows registry metadata enumeration over
+the HKLM 64-bit, HKLM 32-bit and HKCU uninstall views. Enumeration is bounded
+to 1,000 entries, deduplicates by uninstall identity, tolerates missing values
+and inaccessible keys, and reports name/version/publisher/estimated size only
+when the OS provides them. No uninstall, registry write, startup mutation or
+shell execution was added. Android now uses PackageManager through the native
+bridge and reports `PartiallySupported` because package visibility limits
+coverage.
+
+Files changed: `src-tauri/src/applications.rs`, `src-tauri/src/domain.rs`,
+`src-tauri/src/commands.rs`, `src-tauri/src/lib.rs`, `src-tauri/Cargo.toml`,
+and typed/frontend UI files `src/app/device.ts`,
+`src/features/applications/ApplicationCenter.tsx`, `src/App.tsx`, `src/App.css`,
+the Android `MainActivity.kt`, and related tests. This earlier
+backend-only note is superseded by the M01 completion implementation
+checkpoint above; runtime acceptance remains separate.
+
+Checks: `npm run lint` PASS; `npm test -- --run` PASS (4 files, 11 tests);
+`git diff --check` PASS. `cargo fmt` and `cargo check --locked` were BLOCKED
+by Access Denied on the managed `src-tauri/src/applications.rs`/target lock
+paths before compilation; no privilege escalation or ACL change was made.
+UI integration, Windows runtime enumeration, Android PackageManager adapter,
+application-specific tests and capability evidence remain open. Next task:
+add a small frontend Application Center component and Windows fixture/API
+tests, then implement Android PackageManager through the existing native
+bridge only after package-visibility policy is documented.
+
 ## Parallel development sprint checkpoint — 2026-12-11
 
 Feature completion/native build update:

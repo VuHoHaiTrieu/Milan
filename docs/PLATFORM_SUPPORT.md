@@ -9,6 +9,11 @@ Mọi mức dưới đây là mục tiêu/khả năng dự kiến, chưa xác mi
 | iOS | App sandbox và file picker | Rất hạn chế | Không cam kết cleaner toàn hệ thống |
 Không root/jailbreak, không lạm dụng Accessibility/ADB, không bypass store policy. Mobile có thể dùng Tauri UI nhưng cần adapter native Kotlin/Swift hoặc app riêng nếu ADR chứng minh. Không hứa parity. Capability flags có reason; UI ẩn/vô hiệu hóa thao tác không hỗ trợ. Remote pairing cần threat model, authentication, revocation, encryption và consent từng thiết bị; không mở command server mặc định.
 
+Application Center coverage: Windows supports bounded read-only uninstall
+metadata enumeration from HKLM 32/64-bit and HKCU. Android uses PackageManager
+under normal package-visibility restrictions and is explicitly partial; Milan
+does not request `QUERY_ALL_PACKAGES`. Runtime device acceptance is still a
+separate gate.
 
 ## Browser
 GitHub Pages hỗ trợ đọc tài liệu trên thiết bị có browser; không đồng nghĩa hỗ trợ quét/dọn thiết bị. Installer và capability theo từng OS được công bố riêng.
