@@ -1317,3 +1317,15 @@ M03 artifacts (not committed):
 - Windows executable: `D:\MilanTools\cargo-target\release\milan.exe` — 5,171,200 bytes — SHA-256 `AA54248B6954A89DA8336DDA3C90155C916541CFFED207667827D0AE329C5A1E`.
 - Windows NSIS: `D:\MilanTools\cargo-target\release\bundle\nsis\Milan_0.2.0_x64-setup.exe` — 1,683,375 bytes — SHA-256 `27D477FAF35EF1AA48DED9A8B2D69AF48E4B52729F7A92B9C9002D22D538B500`.
 - Windows MSI: `D:\MilanTools\cargo-target\release\bundle\msi\Milan_0.2.0_x64_en-US.msi` — 2,453,504 bytes — SHA-256 `D7A6F7E276357285EFD127BA0C1EE54F1AF5C5838907D1734699ACADCEFFB8A8`.
+## Autonomous A02-A05 unified intelligence checkpoint — 2026-12-13
+
+Implemented the next read-only integration slice on branch `feat/android-foundation`:
+
+- `HealthAssessment` now exposes an explicit `HealthStatus` and typed, deterministic `Recommendation` records with evidence, coverage and platform provenance. Missing metrics remain `InsufficientData` or an explicit partial-coverage state; no health score is fabricated.
+- `DiagnosticReport` now contains bounded battery, resource, network, application, process and storage summaries plus the typed recommendations. It does not export process lists, command lines, paths, packet data or private application data.
+- Storage totals are returned as unavailable when any reported volume is incomplete, avoiding misleading partial totals. Network rates reuse the existing local counter-delta resource sample.
+- No permission, mutation, shell, telemetry, network upload or dependency was added.
+
+Verification for this checkpoint: Rust formatting/check/clippy/tests PASS (33 library tests; Windows confinement 7 PASS / 1 ignored), Android ARM64 check/clippy PASS, frontend lint PASS, 23 frontend tests PASS, production build PASS, `npm audit --audit-level=high` PASS with 0 vulnerabilities, and `git diff --check` PASS. Runtime/device, interactive UI and GitHub Actions acceptance remain unverified.
+
+Known limitation: the report is an explicit read-only diagnostic collection and may sample several local adapters sequentially; it is not a background poller or a guarantee of complete platform inventory. The next safe slice is Overview progressive disclosure/navigation using these contracts, followed by capability/readiness review.

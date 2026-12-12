@@ -68,10 +68,16 @@ export function getBatteryReport(): Promise<BatteryReport> { return invoke<Batte
 export type CapabilityStatus = "supported" | "partiallySupported" | "permissionRequired" | "unsupported" | "unavailable" | "error";
 export interface PlatformCapability { id: string; status: CapabilityStatus; evidence: string; reason: string | null; }
 export interface HealthFinding { id: string; severity: string; evidence: string; explanation: string; suggestedAction: string | null; }
+export type HealthStatus = "healthy" | "attentionRequired" | "warning" | "critical" | "unknown" | "insufficientData";
+export interface Recommendation { id: string; category: string; severity: string; title: string; evidence: string; explanation: string; suggestedAction: string | null; platform: string; coveragePercent: Metric<number>; generatedAtMs: number; }
 export interface ProcessSummary { observedCount: number; accessibleCount: number; returnedCount: number; truncated: boolean; coveragePercent: Metric<number>; capability: PlatformCapability; }
 export interface ResourceSummary { collectedAtMs: number; historyCount: number; capabilities: PlatformCapability[]; recommendations: string[]; }
-export interface HealthAssessment { schemaVersion: number; collectedAtMs: number; coveragePercent: number; findings: HealthFinding[]; recommendations: string[]; processSummary: ProcessSummary | null; resourceSummary: ResourceSummary | null; }
-export interface DiagnosticReport { schemaVersion: number; generatedAtMs: number; snapshot: DeviceSnapshot; capabilities: PlatformCapability[]; health: HealthAssessment; }
+export interface BatterySummary { collectedAtMs: number; present: Metric<boolean>; levelPercent: Metric<number>; chargingSource: Metric<string>; healthStatus: Metric<string>; capability: PlatformCapability; }
+export interface NetworkSummary { collectedAtMs: number; interfaceCount: number; receiveBytesPerSecond: Metric<number>; transmitBytesPerSecond: Metric<number>; capability: PlatformCapability; }
+export interface ApplicationSummary { collectedAtMs: number; observedCount: number; returnedCount: number; inaccessibleCount: number; truncated: boolean; capability: PlatformCapability; }
+export interface StorageSummary { collectedAtMs: number; volumeCount: number; totalBytes: Metric<number>; availableBytes: Metric<number>; capability: PlatformCapability; }
+export interface HealthAssessment { schemaVersion: number; collectedAtMs: number; status: HealthStatus; coveragePercent: number; findings: HealthFinding[]; recommendations: string[]; typedRecommendations: Recommendation[]; processSummary: ProcessSummary | null; resourceSummary: ResourceSummary | null; }
+export interface DiagnosticReport { schemaVersion: number; generatedAtMs: number; snapshot: DeviceSnapshot; capabilities: PlatformCapability[]; health: HealthAssessment; batterySummary: BatterySummary; resourceSummary: ResourceSummary; networkSummary: NetworkSummary; applicationSummary: ApplicationSummary; processSummary: ProcessSummary | null; storageSummary: StorageSummary; recommendations: Recommendation[]; }
 export function getDeviceCapabilities(): Promise<PlatformCapability[]> { return invoke<PlatformCapability[]>("get_device_capabilities"); }
 export function getHealthAssessment(): Promise<HealthAssessment> { return invoke<HealthAssessment>("get_health_assessment"); }
 export function getDiagnosticReport(): Promise<DiagnosticReport> { return invoke<DiagnosticReport>("get_diagnostic_report"); }

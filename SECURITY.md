@@ -83,3 +83,7 @@ Recovery simulation evidence:
 Process Explorer is read-only and bounded to 200 returned processes. It reads only PID, process name, creation-time identity evidence when the platform reports it, normalized CPU and memory size. Milan does not read command lines, environment variables, process memory, parent trees, thread details, credentials or private application data. Access-denied counts are unavailable unless the platform provides a trustworthy denominator; the UI does not convert that uncertainty into zero or full coverage.
 
 PID values are not stable identities. The report uses `pid + start time` when available and does not calculate deltas between process samples. Android system-wide process enumeration is explicitly unsupported under the normal sandbox. No kill, suspend, restart, priority, affinity, shell, root, ADB, Accessibility or hidden-API operation is exposed.
+
+## Unified diagnostic report boundary — 2026-12-13
+
+The unified diagnostic report is an explicit, local, read-only collection of bounded summaries. It preserves unavailable and partial capability states, refuses incomplete storage aggregates, and carries recommendation evidence and coverage rather than inferred scores. The report does not add process lists, command lines, filesystem paths, packet capture, private application data, telemetry or upload. This contract is not runtime acceptance evidence and does not authorize any mutation.

@@ -1,6 +1,7 @@
 use crate::domain::{
-    CapabilityStatus, DeviceSnapshot, HealthAssessment, HealthFinding, Metric, PlatformCapability,
-    ProcessReport, ProcessSummary, ResourceReport, ResourceSummary,
+    CapabilityStatus, DeviceSnapshot, HealthAssessment, HealthFinding, HealthStatus, Metric,
+    PlatformCapability, ProcessReport, ProcessSummary, Recommendation, ResourceReport,
+    ResourceSummary,
 };
 
 fn metric_capability<T>(id: &str, metric: &Metric<T>, evidence: &str) -> PlatformCapability {
@@ -181,14 +182,50 @@ pub fn assess_with_intelligence(
                 .flat_map(|report| report.recommendations.iter().cloned()),
         )
         .collect();
+    let typed_recommendations = findings
+        .iter()
+        .map(|finding| Recommendation {
+            id: format!("health-{}", finding.id),
+            category: "device-health".into(),
+            severity: finding.severity.clone(),
+            title: finding.explanation.clone(),
+            evidence: finding.evidence.clone(),
+            explanation: finding.explanation.clone(),
+            suggested_action: finding.suggested_action.clone(),
+            platform: snapshot
+                .operating_system
+                .name
+                .value
+                .clone()
+                .unwrap_or_else(|| "unknown".into()),
+            coverage_percent: Metric::available(coverage_percent),
+            generated_at_ms: snapshot.collected_at_ms,
+        })
+        .collect();
+    let status = if available_metrics.iter().filter(|value| **value).count() == 0 {
+        HealthStatus::InsufficientData
+    } else if findings
+        .iter()
+        .any(|finding| finding.severity == "critical")
+    {
+        HealthStatus::Critical
+    } else if findings.iter().any(|finding| finding.severity == "warning") {
+        HealthStatus::Warning
+    } else if coverage_percent < 100 {
+        HealthStatus::AttentionRequired
+    } else {
+        HealthStatus::Healthy
+    };
     let process_summary = process.map(to_process_summary);
     let resource_summary = resources.map(to_resource_summary);
     HealthAssessment {
         schema_version: 1,
         collected_at_ms: snapshot.collected_at_ms,
+        status,
         coverage_percent,
         findings,
         recommendations,
+        typed_recommendations,
         process_summary,
         resource_summary,
     }

@@ -1,9 +1,10 @@
 use crate::{
     applications,
     domain::{
-        ApplicationReport, BatteryReport, DeviceSnapshot, DiagnosticReport, HealthAssessment,
-        NetworkReport, PlatformCapability, ProcessReport, ResourceReport, ScanJob, ScanRequest,
-        ScanScope,
+        ApplicationReport, ApplicationSummary, BatteryReport, BatterySummary, CapabilityStatus,
+        DeviceSnapshot, DiagnosticReport, HealthAssessment, Metric, MetricStatus, NetworkReport,
+        NetworkSummary, PlatformCapability, ProcessReport, ResourceReport, ResourceSummary,
+        ScanJob, ScanRequest, ScanScope, StorageSummary,
     },
     health, platform, policy, storage,
 };
@@ -63,16 +64,172 @@ pub async fn get_diagnostic_report(app: tauri::AppHandle) -> Result<DiagnosticRe
             .map_err(|error| error.to_string())?;
         let process = platform::collect_process_report().map_err(|error| error.to_string())?;
         let resources = crate::resources::collect(Some(&app)).map_err(|error| error.to_string())?;
+        let battery = crate::battery::report(Some(&app)).map_err(|error| error.to_string())?;
+        let network = platform::collect_network_report().map_err(|error| error.to_string())?;
+        let applications = applications::collect_application_report(Some(app.clone()))
+            .map_err(|error| error.to_string())?;
+        let health = health::assess_with_intelligence(&snapshot, Some(&process), Some(&resources));
+        let mut capabilities = health::capabilities(&snapshot);
+        capabilities.extend(battery.capabilities.clone());
+        capabilities.extend(resources.capabilities.clone());
+        capabilities.push(capability_for_status(
+            "network",
+            &network.status,
+            "Local interface counters are read-only",
+        ));
+        capabilities.push(capability_for_status(
+            "applications",
+            &applications.status,
+            "Application metadata is bounded and read-only",
+        ));
         Ok(DiagnosticReport {
             schema_version: 1,
             generated_at_ms: snapshot.collected_at_ms,
-            capabilities: health::capabilities(&snapshot),
-            health: health::assess_with_intelligence(&snapshot, Some(&process), Some(&resources)),
-            snapshot,
+            capabilities,
+            health: health.clone(),
+            snapshot: snapshot.clone(),
+            battery_summary: battery_summary(&battery),
+            resource_summary: resource_summary(&resources),
+            network_summary: network_summary(&network, &resources),
+            application_summary: application_summary(&applications),
+            process_summary: health.process_summary.clone(),
+            storage_summary: storage_summary(&snapshot),
+            recommendations: health.typed_recommendations.clone(),
         })
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?
+}
+
+fn capability_for_status(id: &str, status: &MetricStatus, evidence: &str) -> PlatformCapability {
+    let mapped = match status {
+        MetricStatus::Available => CapabilityStatus::Supported,
+        MetricStatus::PartiallySupported => CapabilityStatus::PartiallySupported,
+        MetricStatus::Unsupported => CapabilityStatus::Unsupported,
+        MetricStatus::Error => CapabilityStatus::Error,
+        MetricStatus::Unavailable => CapabilityStatus::Unavailable,
+    };
+    PlatformCapability {
+        id: id.into(),
+        status: mapped,
+        evidence: evidence.into(),
+        reason: None,
+    }
+}
+
+fn battery_summary(report: &BatteryReport) -> BatterySummary {
+    BatterySummary {
+        collected_at_ms: report.collected_at_ms,
+        present: report.battery.present.clone(),
+        level_percent: report.battery.level_percent.clone(),
+        charging_source: report.battery.charging_source.clone(),
+        health_status: report.battery.health_status.clone(),
+        capability: report
+            .capabilities
+            .iter()
+            .find(|item| item.id == "battery")
+            .cloned()
+            .unwrap_or_else(|| {
+                capability_for_status(
+                    "battery",
+                    &report.battery.present.status,
+                    "Battery capability evidence",
+                )
+            }),
+    }
+}
+
+fn resource_summary(report: &ResourceReport) -> ResourceSummary {
+    ResourceSummary {
+        collected_at_ms: report.collected_at_ms,
+        history_count: report.history.len() as u32,
+        capabilities: report.capabilities.clone(),
+        recommendations: report.recommendations.clone(),
+    }
+}
+
+fn network_summary(report: &NetworkReport, resources: &ResourceReport) -> NetworkSummary {
+    NetworkSummary {
+        collected_at_ms: report.collected_at_ms,
+        interface_count: report.interfaces.len() as u32,
+        receive_bytes_per_second: resources.sample.network_receive_bytes_per_second.clone(),
+        transmit_bytes_per_second: resources.sample.network_transmit_bytes_per_second.clone(),
+        capability: capability_for_status(
+            "network",
+            &report.status,
+            "Network rates are derived from local counter deltas",
+        ),
+    }
+}
+
+fn application_summary(report: &ApplicationReport) -> ApplicationSummary {
+    ApplicationSummary {
+        collected_at_ms: report.collected_at_ms,
+        observed_count: report.observed_count,
+        returned_count: report.returned_count,
+        inaccessible_count: report.inaccessible_count,
+        truncated: report.truncated,
+        capability: capability_for_status(
+            "applications",
+            &report.status,
+            "Bounded read-only application metadata",
+        ),
+    }
+}
+
+fn storage_summary(snapshot: &DeviceSnapshot) -> StorageSummary {
+    let total_bytes = aggregate_metric(
+        snapshot.storage.iter().map(|volume| &volume.total_bytes),
+        "storage total is incomplete",
+    );
+    let available_bytes = aggregate_metric(
+        snapshot
+            .storage
+            .iter()
+            .map(|volume| &volume.available_bytes),
+        "storage availability is incomplete",
+    );
+    StorageSummary {
+        collected_at_ms: snapshot.collected_at_ms,
+        volume_count: snapshot.storage.len() as u32,
+        total_bytes,
+        available_bytes,
+        capability: if snapshot.storage.is_empty() {
+            PlatformCapability {
+                id: "storage".into(),
+                status: CapabilityStatus::Unavailable,
+                evidence: "No storage volume was reported".into(),
+                reason: Some("no_storage_volume".into()),
+            }
+        } else {
+            PlatformCapability {
+                id: "storage".into(),
+                status: CapabilityStatus::Supported,
+                evidence: format!("{} storage volume(s) reported", snapshot.storage.len()),
+                reason: None,
+            }
+        },
+    }
+}
+
+fn aggregate_metric<'a, I>(metrics: I, reason: &str) -> Metric<u64>
+where
+    I: Iterator<Item = &'a Metric<u64>>,
+{
+    let mut total = 0u64;
+    let mut count = 0usize;
+    for metric in metrics {
+        let Some(value) = metric.value else {
+            return Metric::unavailable(reason);
+        };
+        total = total.saturating_add(value);
+        count += 1;
+    }
+    if count == 0 {
+        Metric::unavailable(reason)
+    } else {
+        Metric::available(total)
+    }
 }
 
 #[tauri::command]
@@ -219,4 +376,31 @@ pub fn validate_cleanup_approval(request: policy::ApprovalRequest) -> policy::Ap
 #[tauri::command]
 pub fn get_cleanup_audit_events() -> Vec<policy::AuditEvent> {
     policy::audit_events()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incomplete_storage_is_not_reported_as_zero_or_partial_total() {
+        let metrics = [Metric::available(10_u64), Metric::unavailable("permission")];
+        let result = aggregate_metric(metrics.iter(), "incomplete");
+        assert!(result.value.is_none());
+        assert!(matches!(result.status, MetricStatus::Unavailable));
+        assert_eq!(result.reason.as_deref(), Some("incomplete"));
+    }
+
+    #[test]
+    fn capability_mapping_preserves_partial_and_error_states() {
+        let partial =
+            capability_for_status("network", &MetricStatus::PartiallySupported, "bounded");
+        assert!(matches!(
+            partial.status,
+            CapabilityStatus::PartiallySupported
+        ));
+
+        let error = capability_for_status("network", &MetricStatus::Error, "adapter error");
+        assert!(matches!(error.status, CapabilityStatus::Error));
+    }
 }

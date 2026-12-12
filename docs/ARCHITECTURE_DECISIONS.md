@@ -32,3 +32,7 @@ The accelerated track adds a dependency-free Rust policy boundary and typed Taur
 ### Remediation implementation note — 2026-12-10
 
 The earlier review is retained as baseline evidence. The working tree now implements explicit resource quotas, streaming bounded top-N, per-job cancellation, structured relative-path issues, typed picker outcomes and observable progress. Windows uses local-drive, no-reparse handles with ancestor pinning, root identity revalidation and restrictive sharing; this is not a filesystem snapshot or proof against every TOCTOU/privileged attack. Android uses a metadata-only provider seam tested on the JVM; real persisted-grant/picker/provider integration remains unverified. `EXTRA_LOCAL_ONLY` is a picker request, not a guarantee that third-party providers never use the network. No framework, permission expansion, phase gate or approved architecture is changed. Exact limits, test failures and remaining acceptance requirements are in the latest PROJECT_STATUS remediation section; no new ADR approval is implied.
+
+### Unified intelligence implementation note — 2026-12-13
+
+The typed `HealthAssessment` and `DiagnosticReport` contracts aggregate existing local adapters into bounded summaries and deterministic recommendations. Unavailable metrics remain explicit, incomplete storage is not summed, and sensitive process/application detail is excluded. This is an implementation note, not a new approved ADR: it adds no permission, persistence, dependency, mutation executor or runtime-parity claim.

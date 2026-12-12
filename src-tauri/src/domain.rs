@@ -185,12 +185,41 @@ pub struct HealthFinding {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub enum HealthStatus {
+    Healthy,
+    AttentionRequired,
+    Warning,
+    Critical,
+    #[allow(dead_code)]
+    Unknown,
+    InsufficientData,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recommendation {
+    pub id: String,
+    pub category: String,
+    pub severity: String,
+    pub title: String,
+    pub evidence: String,
+    pub explanation: String,
+    pub suggested_action: Option<String>,
+    pub platform: String,
+    pub coverage_percent: Metric<u8>,
+    pub generated_at_ms: u128,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HealthAssessment {
     pub schema_version: u16,
     pub collected_at_ms: u128,
+    pub status: HealthStatus,
     pub coverage_percent: u8,
     pub findings: Vec<HealthFinding>,
     pub recommendations: Vec<String>,
+    pub typed_recommendations: Vec<Recommendation>,
     pub process_summary: Option<ProcessSummary>,
     pub resource_summary: Option<ResourceSummary>,
 }
@@ -203,6 +232,55 @@ pub struct DiagnosticReport {
     pub snapshot: DeviceSnapshot,
     pub capabilities: Vec<PlatformCapability>,
     pub health: HealthAssessment,
+    pub battery_summary: BatterySummary,
+    pub resource_summary: ResourceSummary,
+    pub network_summary: NetworkSummary,
+    pub application_summary: ApplicationSummary,
+    pub process_summary: Option<ProcessSummary>,
+    pub storage_summary: StorageSummary,
+    pub recommendations: Vec<Recommendation>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatterySummary {
+    pub collected_at_ms: u128,
+    pub present: Metric<bool>,
+    pub level_percent: Metric<f32>,
+    pub charging_source: Metric<String>,
+    pub health_status: Metric<String>,
+    pub capability: PlatformCapability,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkSummary {
+    pub collected_at_ms: u128,
+    pub interface_count: u32,
+    pub receive_bytes_per_second: Metric<f64>,
+    pub transmit_bytes_per_second: Metric<f64>,
+    pub capability: PlatformCapability,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationSummary {
+    pub collected_at_ms: u128,
+    pub observed_count: u32,
+    pub returned_count: u32,
+    pub inaccessible_count: u32,
+    pub truncated: bool,
+    pub capability: PlatformCapability,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageSummary {
+    pub collected_at_ms: u128,
+    pub volume_count: u32,
+    pub total_bytes: Metric<u64>,
+    pub available_bytes: Metric<u64>,
+    pub capability: PlatformCapability,
 }
 
 #[derive(Debug, Clone, Serialize)]

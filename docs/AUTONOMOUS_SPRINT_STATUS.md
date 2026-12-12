@@ -1,0 +1,39 @@
+# Milan Autonomous Engineering Ledger
+
+- Session objective: Continue read-only autonomous product advancement from M04.
+- Starting commit: `e3da7b6`.
+- Current source checkpoint: `1e39ea2` (pre-checkpoint working tree contains A02-A05 implementation).
+- Current documentation checkpoint: `e3da7b6` (ledger and status note pending checkpoint commit).
+- Branch: `feat/android-foundation`.
+- Working tree at ledger creation: clean.
+- Push status: source and documentation pushed.
+
+## Completed in this session
+
+- A01 recovery audit: reviewed AGENTS, roadmap, architecture, security, platform support, CI, source and tests.
+- Confirmed M01-M04 are implementation-complete only; runtime/device acceptance remains open.
+- A02-A05 implementation: typed health status, typed recommendations and bounded unified diagnostic summaries for battery/resource/network/application/process/storage.
+- Verification: Rust, Android static checks, frontend checks/build and dependency audit pass; runtime acceptance remains open.
+
+## Active queue
+
+1. A06: improve Overview progressive disclosure and direct navigation using the unified report.
+2. H01/H02: platform capability and runtime-readiness review; no unsupported parity claims.
+3. Stable checkpoint verification, docs, native artifacts only when source changes require them.
+
+## Deferred or blocked
+
+- GitHub Actions: latest inspection still showed run #21 for `16cc9ed` in progress and no visible run for M04; investigate without empty commits or check bypass.
+- Runtime/visual acceptance on Windows and Android: requires user/device or emulator observation; never claim from static checks.
+- B-wave filesystem mutation/recovery execution: locked by unattended-session security boundaries; only pure contracts/simulations are permitted.
+- E/F external AI/automation: not started; no network or external AI API.
+
+## Security invariants
+
+- Production behavior remains read-only.
+- No process kill/suspend/restart/priority/affinity, shell, registry write, delete, move, quarantine, restore, root, ADB, Accessibility, hidden API, broad storage permission, telemetry or upload.
+- Do not commit artifacts, keystores, secrets or caches.
+
+## Next exact action
+
+Review the Overview surface and wire only progressive disclosure/navigation to the unified read-only report; then re-run the stable checkpoint and inspect CI without empty trigger commits.
