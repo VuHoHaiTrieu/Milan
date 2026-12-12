@@ -2,9 +2,9 @@
 
 ## M03 live resource intelligence checkpoint — 2026-12-13
 
-M02 checkpoint `16cc9ed` was pushed to `feat/android-foundation`; GitHub
-Actions CI run `21` is still in progress for that exact SHA. M03 changes are
-currently uncommitted and have not been pushed. The implementation adds typed
+M02 checkpoint `16cc9ed` was pushed to `feat/android-foundation`; M03
+checkpoint `ae58b57` is also pushed to that branch. GitHub Actions was
+triggered for the M03 SHA. The implementation adds typed
 `ResourceReport` IPC and one bounded, read-only sampling source for CPU, RAM,
 GPU usage when available, disk I/O and network throughput. Throughput is
 derived from cumulative counter deltas and actual elapsed timestamps; first
@@ -16,12 +16,13 @@ cleanup, duplicate/in-flight protection and ordered response handling.
 Recommendations require three consecutive high-CPU samples; one high sample
 does not create a sustained-pressure finding.
 
-M03 verification so far: Rust fmt/check/clippy/test PASS (29 library tests;
+M03 verification: Rust fmt/check/clippy/test PASS (29 library tests;
 Windows confinement 7 passed/1 ignored), Android ARM64 cargo check/clippy PASS,
 frontend lint/build PASS (17 tests across 6 files), npm audit reports 0
-vulnerabilities, and `git diff --check` PASS. Runtime/visual acceptance is
-NOT RUN. Native M03 artifacts are not yet rebuilt; the M02 artifacts must not
-be used as M03 evidence.
+vulnerabilities, and `git diff --check` PASS. Android ARM64 native build
+completed from `ae58b57`; `apksigner verify` (v2/v3) and `zipalign` PASS.
+Windows release build completed with NSIS and MSI bundles. Runtime/visual
+acceptance is NOT RUN; these artifacts are build/signing evidence only.
 
 M02 test APK closure: existing debug keystore
 `D:\MilanTools\android\user-home\debug.keystore` was used only for a test
@@ -1295,3 +1296,10 @@ A src/features/disk-analyzer/poll.ts
 4. Chọn thiết bị/emulator sẵn có hoặc phê duyệt CI runtime riêng; kiểm thử bản APK mới, persisted READ permission/revoke/picker, provider thật, performance và accessibility.
 
 Sau các bước này mới đề nghị ACCEPTED. Phase 3 vẫn chỉ là kế hoạch trong review trước; không triển khai, không đóng Phase 2.
+M03 artifacts (not committed):
+- Android unsigned: `D:\MilanTools\artifacts\working-tree-m03-ae58b57\milan-arm64-release-unsigned.apk` — 9,522,341 bytes — SHA-256 `C4539507DBAD2AAA9CDB1FDDFE73017F42EA624451E77EE98A8F7FBA9098D6E6`.
+- Android test-signed: `D:\MilanTools\artifacts\working-tree-m03-ae58b57\milan-arm64-test-signed.apk` — 9,584,016 bytes — SHA-256 `202F07B4767FEA36B9956ADB27742051FDEEDCAB1E613D686686385F7C36F601`.
+  Package `com.vuhohaitrieu.milan`, version `0.2.0`, ABI `arm64-v8a`; Android Debug certificate only, not a production release.
+- Windows executable: `D:\MilanTools\cargo-target\release\milan.exe` — 5,171,200 bytes — SHA-256 `AA54248B6954A89DA8336DDA3C90155C916541CFFED207667827D0AE329C5A1E`.
+- Windows NSIS: `D:\MilanTools\cargo-target\release\bundle\nsis\Milan_0.2.0_x64-setup.exe` — 1,683,375 bytes — SHA-256 `27D477FAF35EF1AA48DED9A8B2D69AF48E4B52729F7A92B9C9002D22D538B500`.
+- Windows MSI: `D:\MilanTools\cargo-target\release\bundle\msi\Milan_0.2.0_x64_en-US.msi` — 2,453,504 bytes — SHA-256 `D7A6F7E276357285EFD127BA0C1EE54F1AF5C5838907D1734699ACADCEFFB8A8`.
