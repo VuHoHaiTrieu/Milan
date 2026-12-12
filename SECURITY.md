@@ -77,3 +77,9 @@ Recovery simulation evidence:
   mutating filesystem paths.
 - The simulation is not an executor, does not prove atomic filesystem moves,
   and does not authorize production cleanup or restore.
+
+## M04 process intelligence security boundary — 2026-12-13
+
+Process Explorer is read-only and bounded to 200 returned processes. It reads only PID, process name, creation-time identity evidence when the platform reports it, normalized CPU and memory size. Milan does not read command lines, environment variables, process memory, parent trees, thread details, credentials or private application data. Access-denied counts are unavailable unless the platform provides a trustworthy denominator; the UI does not convert that uncertainty into zero or full coverage.
+
+PID values are not stable identities. The report uses `pid + start time` when available and does not calculate deltas between process samples. Android system-wide process enumeration is explicitly unsupported under the normal sandbox. No kill, suspend, restart, priority, affinity, shell, root, ADB, Accessibility or hidden-API operation is exposed.

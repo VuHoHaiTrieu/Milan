@@ -15,5 +15,13 @@ under normal package-visibility restrictions and is explicitly partial; Milan
 does not request `QUERY_ALL_PACKAGES`. Runtime device acceptance is still a
 separate gate.
 
+Process Explorer coverage: Windows supports bounded read-only process metadata
+enumeration through sysinfo, with PID/start-time identity evidence, normalized
+CPU and memory when reported. Windows does not expose a trustworthy total
+process universe for coverage, so inaccessible count and percentage coverage
+remain unavailable. Android system-wide process enumeration is Unsupported;
+installed applications are not treated as running processes. Runtime device
+acceptance is still a separate gate.
+
 ## Browser
 GitHub Pages hỗ trợ đọc tài liệu trên thiết bị có browser; không đồng nghĩa hỗ trợ quét/dọn thiết bị. Installer và capability theo từng OS được công bố riêng.

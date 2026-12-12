@@ -191,6 +191,8 @@ pub struct HealthAssessment {
     pub coverage_percent: u8,
     pub findings: Vec<HealthFinding>,
     pub recommendations: Vec<String>,
+    pub process_summary: Option<ProcessSummary>,
+    pub resource_summary: Option<ResourceSummary>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -206,8 +208,10 @@ pub struct DiagnosticReport {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessInfo {
+    pub identity: String,
     pub pid: u32,
     pub name: Metric<String>,
+    pub start_time_seconds: Metric<u64>,
     pub cpu_usage_percent: Metric<f32>,
     pub memory_bytes: Metric<u64>,
 }
@@ -219,7 +223,34 @@ pub struct ProcessReport {
     pub status: MetricStatus,
     pub processes: Vec<ProcessInfo>,
     pub total_count: u32,
+    pub observed_count: u32,
+    pub accessible_count: u32,
+    pub returned_count: u32,
+    pub inaccessible_count: Metric<u32>,
+    pub truncated: bool,
+    pub coverage_percent: Metric<u8>,
+    pub capabilities: Vec<PlatformCapability>,
     pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessSummary {
+    pub observed_count: u32,
+    pub accessible_count: u32,
+    pub returned_count: u32,
+    pub truncated: bool,
+    pub coverage_percent: Metric<u8>,
+    pub capability: PlatformCapability,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceSummary {
+    pub collected_at_ms: u128,
+    pub history_count: u32,
+    pub capabilities: Vec<PlatformCapability>,
+    pub recommendations: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

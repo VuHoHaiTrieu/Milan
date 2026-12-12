@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## M04 Process Explorer implementation checkpoint — 2026-12-13
+
+M04 implementation is in the working tree and has not been committed or pushed yet. ProcessReport now returns bounded read-only process metadata with PID, process name, start-time identity evidence, normalized CPU, memory, observed/accessibility/returned counts, truncation, unavailable inaccessible-count and capability evidence. Windows uses two sysinfo refreshes separated by 100 ms; CPU is normalized by logical CPU count and invalid values remain unavailable. PID is not treated as a stable identity: the UI key includes the reported process start time when available, and no CPU delta is calculated across process instances. Android reports system-wide process enumeration as Unsupported; no root, ADB, Accessibility, hidden API or broad permission is used.
+
+Process Explorer frontend is integrated below the Resources view with search, name/CPU/memory/PID sorting, bounded-result indicator, details panel, manual refresh, pause, visibility-aware polling, stale-response protection, loading/error/empty/unsupported states and no process mutation controls. Device Health and DiagnosticReport now include bounded process and ResourceReport summaries rather than full process lists or sensitive metadata.
+
+M03 closure review added frontend polling helper tests. Current verification: Rust fmt/check/clippy/test PASS with 31 library tests and Windows confinement 7 passed/1 ignored; Android ARM64 check/clippy PASS; frontend lint/build PASS with 23 tests across 8 files; npm audit reports 0 vulnerabilities; git diff check PASS. Runtime/visual/device acceptance remains NOT RUN. GPU usage remains unavailable on the current Windows DXGI adapter query; disk I/O is reported only when real disk counters and deltas are available.
+
+Remaining before M04 checkpoint: run native Windows/Android builds from the final M04 commit, verify artifacts, inspect CI for the new push, and record final hashes. M01–M03 remain implementation/automated-verification evidence only; Phase 3 is NOT ACCEPTED and Phase 4 remains SAFE FOUNDATION — PARTIAL.
+
 ## M03 live resource intelligence checkpoint — 2026-12-13
 
 M02 checkpoint `16cc9ed` was pushed to `feat/android-foundation`; M03

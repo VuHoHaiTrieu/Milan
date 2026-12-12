@@ -1,5 +1,6 @@
 use crate::domain::{
     CapabilityStatus, DeviceSnapshot, HealthAssessment, HealthFinding, Metric, PlatformCapability,
+    ProcessReport, ProcessSummary, ResourceReport, ResourceSummary,
 };
 
 fn metric_capability<T>(id: &str, metric: &Metric<T>, evidence: &str) -> PlatformCapability {
@@ -25,7 +26,7 @@ fn metric_capability<T>(id: &str, metric: &Metric<T>, evidence: &str) -> Platfor
 }
 
 pub fn capabilities(snapshot: &DeviceSnapshot) -> Vec<PlatformCapability> {
-    vec![
+    let mut capabilities = vec![
         metric_capability(
             "os",
             &snapshot.operating_system.name,
@@ -74,7 +75,26 @@ pub fn capabilities(snapshot: &DeviceSnapshot) -> Vec<PlatformCapability> {
             "Battery level metric",
         ),
         application_capability(),
-    ]
+    ];
+    capabilities.push(process_capability());
+    capabilities
+}
+
+fn process_capability() -> PlatformCapability {
+    #[cfg(target_os = "android")]
+    return PlatformCapability {
+        id: "process-explorer".into(),
+        status: CapabilityStatus::Unsupported,
+        evidence: "Android does not expose a complete system process list to this app".into(),
+        reason: Some("system-wide_process_enumeration_unavailable_on_android".into()),
+    };
+    #[cfg(not(target_os = "android"))]
+    PlatformCapability {
+        id: "process-explorer".into(),
+        status: CapabilityStatus::Supported,
+        evidence: "Read-only bounded process metadata enumeration".into(),
+        reason: None,
+    }
 }
 
 fn application_capability() -> PlatformCapability {
@@ -101,7 +121,11 @@ fn application_capability() -> PlatformCapability {
     }
 }
 
-pub fn assess(snapshot: &DeviceSnapshot) -> HealthAssessment {
+pub fn assess_with_intelligence(
+    snapshot: &DeviceSnapshot,
+    process: Option<&ProcessReport>,
+    resources: Option<&ResourceReport>,
+) -> HealthAssessment {
     let mut findings = Vec::new();
     if let Some(usage) = snapshot.cpu.usage_percent.value
         && usage >= 90.0
@@ -151,13 +175,51 @@ pub fn assess(snapshot: &DeviceSnapshot) -> HealthAssessment {
     let recommendations = findings
         .iter()
         .filter_map(|finding| finding.suggested_action.clone())
+        .chain(
+            resources
+                .into_iter()
+                .flat_map(|report| report.recommendations.iter().cloned()),
+        )
         .collect();
+    let process_summary = process.map(to_process_summary);
+    let resource_summary = resources.map(to_resource_summary);
     HealthAssessment {
         schema_version: 1,
         collected_at_ms: snapshot.collected_at_ms,
         coverage_percent,
         findings,
         recommendations,
+        process_summary,
+        resource_summary,
+    }
+}
+
+fn to_process_summary(report: &ProcessReport) -> ProcessSummary {
+    ProcessSummary {
+        observed_count: report.observed_count,
+        accessible_count: report.accessible_count,
+        returned_count: report.returned_count,
+        truncated: report.truncated,
+        coverage_percent: report.coverage_percent.clone(),
+        capability: report
+            .capabilities
+            .first()
+            .cloned()
+            .unwrap_or(PlatformCapability {
+                id: "process-explorer".into(),
+                status: CapabilityStatus::Unavailable,
+                evidence: "No process capability evidence was returned".into(),
+                reason: Some("missing_process_capability_evidence".into()),
+            }),
+    }
+}
+
+fn to_resource_summary(report: &ResourceReport) -> ResourceSummary {
+    ResourceSummary {
+        collected_at_ms: report.collected_at_ms,
+        history_count: report.history.len() as u32,
+        capabilities: report.capabilities.clone(),
+        recommendations: report.recommendations.clone(),
     }
 }
 

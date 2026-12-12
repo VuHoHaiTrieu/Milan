@@ -68,13 +68,15 @@ export function getBatteryReport(): Promise<BatteryReport> { return invoke<Batte
 export type CapabilityStatus = "supported" | "partiallySupported" | "permissionRequired" | "unsupported" | "unavailable" | "error";
 export interface PlatformCapability { id: string; status: CapabilityStatus; evidence: string; reason: string | null; }
 export interface HealthFinding { id: string; severity: string; evidence: string; explanation: string; suggestedAction: string | null; }
-export interface HealthAssessment { schemaVersion: number; collectedAtMs: number; coveragePercent: number; findings: HealthFinding[]; recommendations: string[]; }
+export interface ProcessSummary { observedCount: number; accessibleCount: number; returnedCount: number; truncated: boolean; coveragePercent: Metric<number>; capability: PlatformCapability; }
+export interface ResourceSummary { collectedAtMs: number; historyCount: number; capabilities: PlatformCapability[]; recommendations: string[]; }
+export interface HealthAssessment { schemaVersion: number; collectedAtMs: number; coveragePercent: number; findings: HealthFinding[]; recommendations: string[]; processSummary: ProcessSummary | null; resourceSummary: ResourceSummary | null; }
 export interface DiagnosticReport { schemaVersion: number; generatedAtMs: number; snapshot: DeviceSnapshot; capabilities: PlatformCapability[]; health: HealthAssessment; }
 export function getDeviceCapabilities(): Promise<PlatformCapability[]> { return invoke<PlatformCapability[]>("get_device_capabilities"); }
 export function getHealthAssessment(): Promise<HealthAssessment> { return invoke<HealthAssessment>("get_health_assessment"); }
 export function getDiagnosticReport(): Promise<DiagnosticReport> { return invoke<DiagnosticReport>("get_diagnostic_report"); }
-export interface ProcessInfo { pid: number; name: Metric<string>; cpuUsagePercent: Metric<number>; memoryBytes: Metric<number>; }
-export interface ProcessReport { collectedAtMs: number; status: MetricStatus; processes: ProcessInfo[]; totalCount: number; reason: string | null; }
+export interface ProcessInfo { identity: string; pid: number; name: Metric<string>; startTimeSeconds: Metric<number>; cpuUsagePercent: Metric<number>; memoryBytes: Metric<number>; }
+export interface ProcessReport { collectedAtMs: number; status: MetricStatus; processes: ProcessInfo[]; totalCount: number; observedCount: number; accessibleCount: number; returnedCount: number; inaccessibleCount: Metric<number>; truncated: boolean; coveragePercent: Metric<number>; capabilities: PlatformCapability[]; reason: string | null; }
 export interface NetworkInterfaceInfo { name: string; receivedBytes: Metric<number>; transmittedBytes: Metric<number>; }
 export interface NetworkReport { collectedAtMs: number; status: MetricStatus; interfaces: NetworkInterfaceInfo[]; reason: string | null; }
 export function getProcessReport(): Promise<ProcessReport> { return invoke<ProcessReport>("get_process_report"); }

@@ -44,7 +44,13 @@ pub async fn get_health_assessment(app: tauri::AppHandle) -> Result<HealthAssess
     tauri::async_runtime::spawn_blocking(move || {
         let snapshot = platform::collect_system_snapshot_with_app(Some(&app))
             .map_err(|error| error.to_string())?;
-        Ok(health::assess(&snapshot))
+        let process = platform::collect_process_report().map_err(|error| error.to_string())?;
+        let resources = crate::resources::collect(Some(&app)).map_err(|error| error.to_string())?;
+        Ok(health::assess_with_intelligence(
+            &snapshot,
+            Some(&process),
+            Some(&resources),
+        ))
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?
@@ -55,11 +61,13 @@ pub async fn get_diagnostic_report(app: tauri::AppHandle) -> Result<DiagnosticRe
     tauri::async_runtime::spawn_blocking(move || {
         let snapshot = platform::collect_system_snapshot_with_app(Some(&app))
             .map_err(|error| error.to_string())?;
+        let process = platform::collect_process_report().map_err(|error| error.to_string())?;
+        let resources = crate::resources::collect(Some(&app)).map_err(|error| error.to_string())?;
         Ok(DiagnosticReport {
             schema_version: 1,
             generated_at_ms: snapshot.collected_at_ms,
             capabilities: health::capabilities(&snapshot),
-            health: health::assess(&snapshot),
+            health: health::assess_with_intelligence(&snapshot, Some(&process), Some(&resources)),
             snapshot,
         })
     })

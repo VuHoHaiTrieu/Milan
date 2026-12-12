@@ -12,8 +12,9 @@ use crate::domain::ProcessInfo;
 #[cfg(target_os = "android")]
 use crate::domain::{ApplicationInfo, ApplicationReport};
 use crate::domain::{
-    BatteryInfo, CpuInfo, DeviceInfo, DeviceSnapshot, GpuInfo, MemoryInfo, Metric, MetricStatus,
-    NetworkInterfaceInfo, NetworkReport, OperatingSystemInfo, ProcessReport, StorageVolume,
+    BatteryInfo, CapabilityStatus, CpuInfo, DeviceInfo, DeviceSnapshot, GpuInfo, MemoryInfo,
+    Metric, MetricStatus, NetworkInterfaceInfo, NetworkReport, OperatingSystemInfo,
+    PlatformCapability, ProcessReport, StorageVolume,
 };
 
 #[derive(Debug)]
@@ -28,6 +29,18 @@ pub fn collect_process_report() -> Result<ProcessReport, PlatformError> {
         status: MetricStatus::Unsupported,
         processes: Vec::new(),
         total_count: 0,
+        observed_count: 0,
+        accessible_count: 0,
+        returned_count: 0,
+        inaccessible_count: Metric::unavailable(
+            "Android does not expose inaccessible process counts",
+        ),
+        truncated: false,
+        coverage_percent: Metric::unavailable("Android process coverage is not measurable"),
+        capabilities: vec![process_capability(
+            false,
+            "Android does not expose a complete system process list to this app",
+        )],
         reason: Some("Android does not expose a complete system process list to this app".into()),
     });
     #[cfg(not(target_os = "android"))]
@@ -36,25 +49,100 @@ pub fn collect_process_report() -> Result<ProcessReport, PlatformError> {
             RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::everything()),
         );
         system.refresh_processes(ProcessesToUpdate::All, true);
+        thread::sleep(Duration::from_millis(100));
+        system.refresh_processes(ProcessesToUpdate::All, true);
+        let logical_threads = system.cpus().len().max(1) as f32;
         let mut processes: Vec<ProcessInfo> = system
             .processes()
             .values()
-            .map(|process| ProcessInfo {
-                pid: process.pid().as_u32(),
-                name: Metric::available(process.name().to_string_lossy().into_owned()),
-                cpu_usage_percent: Metric::available(process.cpu_usage()),
-                memory_bytes: Metric::available(process.memory()),
+            .map(|process| {
+                let pid = process.pid().as_u32();
+                let start_time_seconds = process.start_time();
+                let start_time = if start_time_seconds > 0 {
+                    Metric::available(start_time_seconds)
+                } else {
+                    Metric::unavailable("process creation time is unavailable")
+                };
+                let identity = match start_time.value {
+                    Some(start) => format!("pid:{pid}:start:{start}"),
+                    None => format!("pid:{pid}:unverified"),
+                };
+                let name = process.name().to_string_lossy().trim().to_string();
+                ProcessInfo {
+                    identity,
+                    pid,
+                    name: if name.is_empty() {
+                        Metric::unavailable("process name is unavailable")
+                    } else {
+                        Metric::available(name)
+                    },
+                    start_time_seconds: start_time,
+                    cpu_usage_percent: normalize_process_cpu(process.cpu_usage(), logical_threads),
+                    memory_bytes: Metric::available(process.memory()),
+                }
             })
             .collect();
-        processes.sort_by_key(|process| std::cmp::Reverse(process.memory_bytes.value));
+        let observed_count = processes.len() as u32;
+        processes.sort_by(|left, right| {
+            right
+                .memory_bytes
+                .value
+                .cmp(&left.memory_bytes.value)
+                .then_with(|| left.identity.cmp(&right.identity))
+        });
         processes.truncate(200);
+        let returned_count = processes.len() as u32;
         Ok(ProcessReport {
             collected_at_ms: now_ms()?,
             status: MetricStatus::Available,
             total_count: system.processes().len() as u32,
             processes,
+            observed_count,
+            accessible_count: observed_count,
+            returned_count,
+            inaccessible_count: Metric::unavailable(
+                "platform enumeration does not expose a reliable inaccessible count",
+            ),
+            truncated: observed_count > returned_count,
+            coverage_percent: Metric::unavailable(
+                "platform does not expose the total process universe",
+            ),
+            capabilities: vec![process_capability(
+                true,
+                "Windows process metadata is read-only; command lines and memory contents are not read",
+            )],
             reason: None,
         })
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn normalize_process_cpu(raw: f32, logical_threads: f32) -> Metric<f32> {
+    if !raw.is_finite() || raw < 0.0 || !logical_threads.is_finite() || logical_threads <= 0.0 {
+        return Metric::unavailable("process CPU sample is invalid");
+    }
+    let normalized = raw / logical_threads;
+    if !normalized.is_finite() || normalized < 0.0 {
+        Metric::unavailable("process CPU normalization failed")
+    } else {
+        Metric::available(normalized)
+    }
+}
+
+fn process_capability(supported: bool, evidence: &str) -> PlatformCapability {
+    PlatformCapability {
+        id: "process-explorer".into(),
+        status: if supported {
+            CapabilityStatus::Supported
+        } else {
+            CapabilityStatus::Unsupported
+        },
+        evidence: evidence.into(),
+        reason: if supported {
+            None
+        } else {
+            Some("system-wide_process_enumeration_unavailable_on_android".into())
+        },
     }
 }
 
@@ -937,10 +1025,34 @@ fn metric_string(value: Option<String>) -> Metric<String> {
         .unwrap_or_else(|| Metric::unavailable("value is unavailable"))
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, not(target_os = "android")))]
 mod tests {
+    use super::normalize_process_cpu;
+    use crate::domain::MetricStatus;
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn process_cpu_is_normalized_to_total_system_capacity() {
+        assert_eq!(normalize_process_cpu(400.0, 4.0).value, Some(100.0));
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn invalid_process_cpu_stays_unavailable() {
+        assert!(matches!(
+            normalize_process_cpu(f32::NAN, 4.0).status,
+            MetricStatus::Unavailable
+        ));
+        assert!(matches!(
+            normalize_process_cpu(10.0, 0.0).status,
+            MetricStatus::Unavailable
+        ));
+    }
+
+    #[cfg(windows)]
     use super::collect_system_snapshot;
 
+    #[cfg(windows)]
     #[test]
     fn collects_a_real_snapshot_without_mutation() {
         let snapshot = collect_system_snapshot().expect("system snapshot should be readable");
