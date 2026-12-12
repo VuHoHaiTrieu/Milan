@@ -3,8 +3,9 @@
 ## M03 live resource intelligence checkpoint — 2026-12-13
 
 M02 checkpoint `16cc9ed` was pushed to `feat/android-foundation`; M03
-checkpoint `ae58b57` is also pushed to that branch. GitHub Actions was
-triggered for the M03 SHA. The implementation adds typed
+checkpoint `ae58b57` is also pushed to that branch. At the last inspection,
+the Actions page still showed only run `21` for `16cc9ed` in progress; no
+M03 run was visible yet. The implementation adds typed
 `ResourceReport` IPC and one bounded, read-only sampling source for CPU, RAM,
 GPU usage when available, disk I/O and network throughput. Throughput is
 derived from cumulative counter deltas and actual elapsed timestamps; first
