@@ -1578,3 +1578,16 @@ Verification: frontend lint, `npm test -- --run` (40 tests across 12 files), pro
 The Phase 3 preview validator now shares the same fail-closed path semantics as the transaction and restore validators. Candidate preview requests reject drive-qualified paths, dot/dot-dot components, empty components, NUL/control characters and oversized paths. Added regression coverage for all newly rejected path forms.
 
 Verification: Rust fmt, clippy with `-D warnings`, and 45 Rust library tests PASS. No cleanup, quarantine, restore or other filesystem mutation executor was added; runtime/device acceptance remains NOT RUN.
+## Master Product Completion V3 - Q42 current candidate artifact refresh - 2026-12-13
+
+Rebuilt candidate artifacts from source `46570fa` through the D-drive development environment. Outputs are outside Git at `D:\MilanTools\artifacts\working-tree-46570fa\`.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Windows EXE | 5,276,160 bytes | `28F857577E9961A4FBA69E98B5C8C6B871F3F24EEDD2C2D69BC2FBBCE2D62BDF` |
+| Windows MSI | 2,502,656 bytes | `1D03005DD93EE2298FFA02D9D1F5EBB76016A4178B1A6CA03249D13710437D30` |
+| Windows NSIS | 1,719,953 bytes | `2ADB43D369EA77E79855D8F3ED497312A932C0ABB1C2E2A6C56F3FC63033666D` |
+| Android ARM64 unsigned APK | 9,625,317 bytes | `3E7C753161EFFA94EEA262810CBD940137A1719E249EDCE51B3D7E434335C4D7` |
+| Android ARM64 Android-Debug test-signed APK | 9,686,416 bytes | `F48BC8F1B7E10327A5B6B18CA8F5549FAD65E0B8380B2B0F25F0FB0F5E0E7540` |
+
+`apksigner` verified v2/v3 with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
