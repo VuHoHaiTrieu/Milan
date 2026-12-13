@@ -1333,3 +1333,9 @@ Known limitation: the report is an explicit read-only diagnostic collection and 
 Checkpoint `0066a75` is pushed. Native build provenance (not committed): Windows executable copied to `D:\MilanTools\artifacts\working-tree-a02-a05-0066a75\milan.exe`, 5,220,352 bytes, SHA-256 `B9657A8246A392F0BFFACF104A4903DF135916554C93CD3281E15207448FF48F`; NSIS installer, 1,656,747 bytes, SHA-256 `E7B45AC9B0B77892445B0DB74E68B1DC962EEE9C9DD330FFAF3C5E0226F005DF`. MSI bundling was not successful: WiX `light.exe` returned `LGHT0001` filename/path syntax error in the Unicode Windows user environment. No runtime launch or installer validation was performed.
 
 GitHub Actions inspection on 2026-12-13 showed 21 workflow runs: run #21 remains in progress for old commit `16cc9ed`; no run for `0066a75` or `9a971e2` was visible. Older runs #18-#20 completed successfully but are not evidence for this checkpoint. No empty trigger commit or check bypass was used.
+
+## Autonomous A04 recommendation contract refinement — 2026-12-13
+
+The recommendation contract now includes `capabilityRequirements` and `safetyClassification`. Health recommendations require the read-only `system.snapshot` capability and are explicitly classified as `readOnlyGuidance`; no recommendation executes automatically. String recommendations are sorted and deduplicated, and typed recommendations use stable ID ordering. Added regression coverage for deterministic normalization.
+
+Verification: Rust `cargo fmt --check`, `cargo check --locked`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked` PASS with 34 library tests; Windows confinement 7 PASS / 1 ignored. Frontend lint, 23 tests, build and `git diff --check` PASS. This is implementation/automated verification only; runtime, visual and device acceptance remain NOT RUN.

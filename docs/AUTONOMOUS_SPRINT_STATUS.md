@@ -15,12 +15,13 @@
 - A02-A05 implementation: typed health status, typed recommendations and bounded unified diagnostic summaries for battery/resource/network/application/process/storage.
 - Verification: Rust, Android static checks, frontend checks/build and dependency audit pass; runtime acceptance remains open.
 - Native Windows release compile PASS; EXE and NSIS provenance copied outside the repository. MSI bundling remains blocked by WiX path error `LGHT0001` in the Unicode user environment.
+- A04 refinement: recommendations now carry read-only capability requirements and safety classification; recommendation strings are deterministic and deduplicated.
 
 ## Active queue
 
 1. A06: improve Overview progressive disclosure and direct navigation using the unified report.
 2. H01/H02: platform capability and runtime-readiness review; no unsupported parity claims.
-3. Stable checkpoint verification, docs, native artifacts only when source changes require them.
+3. Re-run stable checkpoint verification after the A04 refinement; native rebuild only if the checkpoint is selected for artifact provenance.
 
 ## Deferred or blocked
 

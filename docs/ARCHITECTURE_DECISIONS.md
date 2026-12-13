@@ -36,3 +36,5 @@ The earlier review is retained as baseline evidence. The working tree now implem
 ### Unified intelligence implementation note — 2026-12-13
 
 The typed `HealthAssessment` and `DiagnosticReport` contracts aggregate existing local adapters into bounded summaries and deterministic recommendations. Unavailable metrics remain explicit, incomplete storage is not summed, and sensitive process/application detail is excluded. This is an implementation note, not a new approved ADR: it adds no permission, persistence, dependency, mutation executor or runtime-parity claim.
+
+Recommendation refinement in the same implementation boundary adds explicit capability requirements and a safety classification. The selected contract keeps recommendations read-only guidance, stable-order and deduplicated; it does not add an action executor or change the approval model.

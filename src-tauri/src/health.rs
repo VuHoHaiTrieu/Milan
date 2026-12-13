@@ -173,16 +173,18 @@ pub fn assess_with_intelligence(
     ];
     let coverage_percent = ((available_metrics.iter().filter(|value| **value).count() * 100)
         / available_metrics.len()) as u8;
-    let recommendations = findings
-        .iter()
-        .filter_map(|finding| finding.suggested_action.clone())
-        .chain(
-            resources
-                .into_iter()
-                .flat_map(|report| report.recommendations.iter().cloned()),
-        )
-        .collect();
-    let typed_recommendations = findings
+    let recommendations = normalize_recommendations(
+        findings
+            .iter()
+            .filter_map(|finding| finding.suggested_action.clone())
+            .chain(
+                resources
+                    .into_iter()
+                    .flat_map(|report| report.recommendations.iter().cloned()),
+            )
+            .collect(),
+    );
+    let mut typed_recommendations: Vec<Recommendation> = findings
         .iter()
         .map(|finding| Recommendation {
             id: format!("health-{}", finding.id),
@@ -198,10 +200,13 @@ pub fn assess_with_intelligence(
                 .value
                 .clone()
                 .unwrap_or_else(|| "unknown".into()),
+            capability_requirements: vec!["system.snapshot".into()],
+            safety_classification: "readOnlyGuidance".into(),
             coverage_percent: Metric::available(coverage_percent),
             generated_at_ms: snapshot.collected_at_ms,
         })
         .collect();
+    typed_recommendations.sort_by(|left, right| left.id.cmp(&right.id));
     let status = if available_metrics.iter().filter(|value| **value).count() == 0 {
         HealthStatus::InsufficientData
     } else if findings
@@ -229,6 +234,12 @@ pub fn assess_with_intelligence(
         process_summary,
         resource_summary,
     }
+}
+
+fn normalize_recommendations(mut recommendations: Vec<String>) -> Vec<String> {
+    recommendations.sort();
+    recommendations.dedup();
+    recommendations
 }
 
 fn to_process_summary(report: &ProcessReport) -> ProcessSummary {
@@ -270,5 +281,13 @@ mod tests {
             metric_capability("x", &metric, "test").status,
             CapabilityStatus::Unavailable
         ));
+    }
+
+    #[test]
+    fn recommendations_are_sorted_and_deduplicated() {
+        assert_eq!(
+            normalize_recommendations(vec!["z".into(), "a".into(), "z".into()]),
+            vec!["a", "z"]
+        );
     }
 }

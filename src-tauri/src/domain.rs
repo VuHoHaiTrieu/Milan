@@ -206,6 +206,8 @@ pub struct Recommendation {
     pub explanation: String,
     pub suggested_action: Option<String>,
     pub platform: String,
+    pub capability_requirements: Vec<String>,
+    pub safety_classification: String,
     pub coverage_percent: Metric<u8>,
     pub generated_at_ms: u128,
 }

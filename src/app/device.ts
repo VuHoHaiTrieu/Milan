@@ -69,7 +69,7 @@ export type CapabilityStatus = "supported" | "partiallySupported" | "permissionR
 export interface PlatformCapability { id: string; status: CapabilityStatus; evidence: string; reason: string | null; }
 export interface HealthFinding { id: string; severity: string; evidence: string; explanation: string; suggestedAction: string | null; }
 export type HealthStatus = "healthy" | "attentionRequired" | "warning" | "critical" | "unknown" | "insufficientData";
-export interface Recommendation { id: string; category: string; severity: string; title: string; evidence: string; explanation: string; suggestedAction: string | null; platform: string; coveragePercent: Metric<number>; generatedAtMs: number; }
+export interface Recommendation { id: string; category: string; severity: string; title: string; evidence: string; explanation: string; suggestedAction: string | null; platform: string; capabilityRequirements: string[]; safetyClassification: string; coveragePercent: Metric<number>; generatedAtMs: number; }
 export interface ProcessSummary { observedCount: number; accessibleCount: number; returnedCount: number; truncated: boolean; coveragePercent: Metric<number>; capability: PlatformCapability; }
 export interface ResourceSummary { collectedAtMs: number; historyCount: number; capabilities: PlatformCapability[]; recommendations: string[]; }
 export interface BatterySummary { collectedAtMs: number; present: Metric<boolean>; levelPercent: Metric<number>; chargingSource: Metric<string>; healthStatus: Metric<string>; capability: PlatformCapability; }

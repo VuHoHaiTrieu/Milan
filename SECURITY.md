@@ -87,3 +87,5 @@ PID values are not stable identities. The report uses `pid + start time` when av
 ## Unified diagnostic report boundary — 2026-12-13
 
 The unified diagnostic report is an explicit, local, read-only collection of bounded summaries. It preserves unavailable and partial capability states, refuses incomplete storage aggregates, and carries recommendation evidence and coverage rather than inferred scores. The report does not add process lists, command lines, filesystem paths, packet capture, private application data, telemetry or upload. This contract is not runtime acceptance evidence and does not authorize any mutation.
+
+Recommendations are descriptive only. Each typed recommendation records its read-only capability requirement and safety classification; the UI/backend expose no automatic execution path. Recommendation ordering and deduplication are deterministic so repeated evidence does not create extra actions or imply higher confidence.
