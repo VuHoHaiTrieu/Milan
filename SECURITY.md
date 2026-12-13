@@ -108,3 +108,7 @@ Settings may clear only Milan's app-owned aggregate snapshot history after an
 explicit two-step confirmation. The command atomically replaces the known
 app-owned JSON file with an empty validated history; it does not enumerate,
 delete or modify user files, scan roots, cleanup candidates or quarantine data.
+History clearing is exposed through a typed action request and exact backend
+allowlist (`history.clear_app_owned` plus a fixed confirmation token). The UI
+confirmation is therefore not the sole enforcement boundary; malformed or
+unknown IPC requests fail closed before storage access.

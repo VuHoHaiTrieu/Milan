@@ -127,7 +127,7 @@ export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<
 export interface StorageSnapshot { schemaVersion: number; snapshotId: string; createdAtMs: number; scopeId: string; filesProcessed: number; directoriesProcessed: number; bytesKnown: number; partial: boolean; categories: CategorySummary[]; }
 export function saveStorageSnapshot(jobId: string): Promise<StorageSnapshot> { return invoke<StorageSnapshot>("save_storage_snapshot", { jobId }); }
 export function getStorageSnapshotHistory(): Promise<StorageSnapshot[]> { return invoke<StorageSnapshot[]>("get_storage_snapshot_history"); }
-export function clearStorageSnapshotHistory(): Promise<void> { return invoke("clear_storage_snapshot_history"); }
+export function clearStorageSnapshotHistory(): Promise<void> { return invoke("clear_storage_snapshot_history", { request: { actionId: "history.clear_app_owned", confirmation: "milan-app-owned-history-v1" } }); }
 export function cancelStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("cancel_storage_scan", { jobId }); }
 
 export interface CleanupRule { stableId: string; platform: string; description: string; provenance: string; risk: string; enabled: boolean; }

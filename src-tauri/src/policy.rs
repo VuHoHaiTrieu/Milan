@@ -13,6 +13,8 @@ use std::{
 };
 
 pub const POLICY_VERSION: &str = "p3-policy-1";
+pub const APP_HISTORY_CLEAR_ACTION: &str = "history.clear_app_owned";
+pub const APP_HISTORY_CLEAR_CONFIRMATION: &str = "milan-app-owned-history-v1";
 const PREVIEW_TTL_SECS: u64 = 300;
 const MAX_CANDIDATES: usize = 100;
 const MAX_AUDIT_EVENTS: usize = 256;
@@ -232,6 +234,10 @@ pub fn catalog() -> Vec<RuleDefinition> {
         enabled: false,
     })
     .collect()
+}
+
+pub fn validate_app_history_clear(action_id: &str, confirmation: &str) -> bool {
+    action_id == APP_HISTORY_CLEAR_ACTION && confirmation == APP_HISTORY_CLEAR_CONFIRMATION
 }
 
 pub fn discover(job_id: &str) -> Result<CandidateDiscovery, String> {
@@ -463,6 +469,19 @@ mod tests {
     #[test]
     fn catalog_defaults_to_deny() {
         assert!(!catalog()[0].enabled);
+    }
+
+    #[test]
+    fn app_history_clear_requires_exact_typed_authorization() {
+        assert!(validate_app_history_clear(
+            APP_HISTORY_CLEAR_ACTION,
+            APP_HISTORY_CLEAR_CONFIRMATION
+        ));
+        assert!(!validate_app_history_clear(APP_HISTORY_CLEAR_ACTION, ""));
+        assert!(!validate_app_history_clear(
+            "history.clear_all",
+            APP_HISTORY_CLEAR_CONFIRMATION
+        ));
     }
     #[test]
     fn unauthorized_candidate_is_denied() {

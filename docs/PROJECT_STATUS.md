@@ -1650,3 +1650,8 @@ Rebuilt candidate artifacts from exact source checkpoint `790cbb5`; outputs are 
 CI run #81 failed only in the Settings frontend test because it still expected the pre-history-control wording `no delete, move, shell`. The test now asserts the intended `no user-file delete, move, shell` boundary and the explicit app-owned history control. This preserves the product safety distinction rather than weakening the implementation.
 
 Verification: `npm run lint`, `npm test` (40 tests across 12 files), production build and `git diff --check` PASS. The prior native source run #79 passed; the test-only correction does not change native artifacts.
+## Master Product Completion V3 - Q50 history-clear backend authorization - 2026-12-13
+
+Hardened the R08 history-control mutation boundary: the clear command now accepts a deny-unknown-fields typed request and calls the policy allowlist before storage access. Only the exact `history.clear_app_owned` action and fixed confirmation token are accepted; the UI confirmation is not the sole enforcement boundary. Added policy regression coverage.
+
+Verification: Rust fmt, clippy with `-D warnings`, 48 library tests, frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS. Runtime/device acceptance remains NOT RUN.

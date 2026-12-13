@@ -367,8 +367,21 @@ pub fn get_storage_snapshot_history(
 }
 
 #[tauri::command]
-pub fn clear_storage_snapshot_history(app: tauri::AppHandle) -> Result<(), String> {
+pub fn clear_storage_snapshot_history(
+    app: tauri::AppHandle,
+    request: ClearStorageSnapshotHistoryRequest,
+) -> Result<(), String> {
+    if !policy::validate_app_history_clear(&request.action_id, &request.confirmation) {
+        return Err("explicit_confirmation_required".into());
+    }
     storage::clear_snapshot_history(&app)
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClearStorageSnapshotHistoryRequest {
+    pub action_id: String,
+    pub confirmation: String,
 }
 
 #[tauri::command]
