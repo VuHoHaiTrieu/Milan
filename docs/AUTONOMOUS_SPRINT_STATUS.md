@@ -76,3 +76,9 @@ Verification: frontend lint, 30 tests across 10 files, production build (32 modu
 Added pure validation for `CleanupPlan` schema, identity, expiry, duplicate targets and unsafe relative paths. Restore validation now rejects unsupported/empty/duplicate manifest items before any future executor could use them. Added regression tests; no filesystem mutation or production execution path was introduced.
 
 Verification: Rust format and 40 library tests PASS. Run #41 for `d66f562` was cancelled by the newer push (expected concurrency behavior); run #42 for `09df4ab` was in progress at the last poll.
+
+## V3 Q12 local preferences and privacy UX — 2026-12-13
+
+Language and theme preferences now persist only in browser/app local storage through a versioned, fail-closed parser. Invalid JSON, unsupported values and unavailable storage fall back to safe defaults; diagnostics remain usable. No telemetry, account, upload or external persistence was added.
+
+Verification: frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS.
