@@ -97,6 +97,12 @@ Persisted storage snapshot history now validates the bounded retention count, sc
 
 Follow-up hardening: `StorageSnapshot` rejects unknown serialized fields and history rejects duplicate snapshot IDs. Rust fmt, clippy `-D warnings` and 42 library tests remain PASS.
 
+## V3 Q15 mobile navigation layout — 2026-12-13
+
+Fixed the six-item mobile bottom navigation layout: it now remains a single horizontally scrollable row with fixed touch targets and safe-area padding instead of forcing six controls into a four-column grid. All navigation destinations remain available; visual/device screenshot acceptance is still NOT RUN.
+
+Verification: frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS.
+
 Verification: Rust fmt, clippy `-D warnings`, and 42 library tests PASS.
 
 ## V3 Q16 assistant error-state hardening — 2026-12-13

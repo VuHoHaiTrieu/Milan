@@ -204,8 +204,8 @@ h2 { color: var(--text); }
   .resource-meter { margin-bottom: 32px; }
   .storage-column { margin-top: 30px; }
   .content-footer { margin-top: 50px; }
-  .mobile-nav { position: fixed; z-index: 10; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, 1fr); min-height: 62px; padding-bottom: env(safe-area-inset-bottom); background: var(--surface); }
-  .mobile-nav button { display: flex; justify-content: center; align-items: center; gap: 8px; background: transparent; color: var(--muted); }
+  .mobile-nav { position: fixed; z-index: 10; right: 0; bottom: 0; left: 0; display: flex; min-height: 62px; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: env(safe-area-inset-bottom); background: var(--surface); }
+  .mobile-nav button { display: inline-flex; flex: 0 0 86px; justify-content: center; align-items: center; gap: 8px; min-height: 62px; background: transparent; color: var(--muted); }
   .mobile-nav button.active { color: var(--forest); }
   .app-shell[data-theme="dark"] .mobile-nav button.active { color: var(--lime); }
   .scan-controls { grid-template-columns: 1fr; }

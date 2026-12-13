@@ -1400,6 +1400,12 @@ Storage snapshot history now validates schema, bounded retention and snapshot/sc
 
 Follow-up hardening rejects unknown snapshot fields and duplicate snapshot IDs; no automatic repair or deletion is attempted.
 
+## Master Product Completion V3 — Q15 mobile navigation — 2026-12-13
+
+Mobile bottom navigation now uses a horizontally scrollable row with fixed 86px controls and safe-area padding, preserving all six working destinations at narrow widths without a wrapped/overlapping two-row layout.
+
+Checks: `npm run lint`, `npm test -- --run` (32 tests across 11 files), `npm run build` (33 modules), and `git diff --check` PASS. Screenshot/native visual acceptance remains NOT RUN.
+
 Checks: Rust fmt, clippy `-D warnings`, and 42 library tests PASS. Runtime/device acceptance remains NOT RUN.
 
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.
