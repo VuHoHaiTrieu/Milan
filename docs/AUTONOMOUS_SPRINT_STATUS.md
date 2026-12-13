@@ -6,6 +6,7 @@
 - Q91 exact-source Windows artifacts: source `d657bb1` produced EXE/MSI/NSIS successfully through the D-drive environment; hashes and the outside-Git artifact directory are recorded in `PROJECT_STATUS.md`. No installer execution or release publication.
 - Q92 exact-source Android artifacts: source `d657bb1` produced unsigned and existing-debug-keystore-signed ARM64 APKs; `apksigner` v2/v3 and `zipalign` verification passed. No installation, device launch or production signing.
 - Q93 CI investigation: run `49091550732` passed Windows and Android Rust/toolchain steps but failed only at the Android ARM64 APK build; local D-drive build passed, so no reproducible source defect is established and no CI PASS is claimed for that docs-only run.
+- Q94 CI retry: run `49092256016` reproduced the Android-only APK build failure with Windows and Android Rust checks passing. Local build remains PASS; no workflow/security workaround was applied.
 
 - Q69 capability localization — 2026-12-13: Overview capability rows now localize common capability IDs and all typed capability statuses in VI/EN while preserving backend evidence and status semantics. Added regression coverage for localized status mapping. Frontend lint, 42 tests across 12 files, production build and `git diff --check` PASS; no IPC, permission or mutation change.
 

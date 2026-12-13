@@ -1969,3 +1969,7 @@ Source `d657bb1` completed `npm.cmd run tauri android build -- --target aarch64 
 ## Q93 CI Android build failure investigation — 2026-12-13
 
 Run `49091550732` for docs-only source `9384903` completed all Windows checks successfully. In `android-static`, toolchain diagnostics, dependency installation, frontend installation and Android Rust check passed; only `Android ARM64 release APK build` failed with exit code 1. The same build command passed locally through the authorized D-drive environment for the same source family, so no reproducible source defect is established. The run is not counted as a CI PASS; the prior exact-code run `49089585118` remains the valid static PASS for source `f9541ee`.
+
+## Q94 CI Android APK failure reproduced — 2026-12-13
+
+Follow-up run `49092256016` for source `8e81dab` reproduced the same CI shape: Windows checks passed, Android toolchain/dependency installation and Android Rust check passed, while only `Android ARM64 release APK build` failed. The local D-drive build from the same source family produced and verified the ARM64 APK, so the evidence currently points to a CI-host/build-environment issue rather than a confirmed source regression. No workflow workaround or security relaxation was introduced; the valid exact-code static PASS remains run `49089585118` for `f9541ee`.
