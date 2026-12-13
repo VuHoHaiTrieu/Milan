@@ -16,7 +16,8 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 ## Cross-cutting evidence
 
-- Latest pushed source before this documentation checkpoint: `4b6ce5b` on `feat/android-foundation`; the current UI/runtime checkpoint is `24d9f2a`.
+- Latest pushed source before this documentation checkpoint: `ef11d9a` on `feat/android-foundation`; the current UI/runtime checkpoint is `24d9f2a` plus Q99 CI verification.
+- Q99 exact-source CI: GitHub Actions run `49100452313` (`#145`) for `ef11d9a03113d1b0d50b9db41c0d3a39de386385` completed successfully across Windows and Android static jobs. This is static/CI evidence; Android device, installer, accessibility and production-signing gates remain open.
 - Q97 current verification supersedes the older frontend count below: frontend lint, 51 tests across 14 files, production build and `git diff --check` pass. Actual Tauri captures show live Overview data and the desktop routes for Resources, Storage, Applications, Battery, Optimization and Settings; full visual/accessibility/device acceptance remains open.
 - Q98 artifact checkpoint: source `24d9f2a` built Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-signed APKs under `D:\MilanTools\artifacts\working-tree-24d9f2a\`; hashes are recorded in `PROJECT_STATUS.md`. APK v2/v3 signature and zipalign checks pass; production EXE smoke launch is responsive. No installation, device launch, production signing or release publication.
 - Q96 current verification supersedes the older count below: frontend lint, 48 tests across 13 files, production build and `git diff --check` pass; Rust fmt/clippy/tests and Windows confinement pass. Runtime trace completed the native snapshot in 583 ms; visual/accessibility acceptance remains open.

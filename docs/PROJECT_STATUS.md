@@ -2009,3 +2009,9 @@ Source `24d9f2a` was rebuilt through the authorized D-drive environment. Windows
 | `milan-arm64-release-debug-signed.apk` | 9,710,992 | `DBFFF33B37BF0A626520AEC18C99EA44FC5CC96FFD13BCF73D51CB775171EC09A` |
 
 `apksigner verify --verbose` passed v2/v3 and `zipalign -c -v 4` passed. The APK uses the existing local Android Debug certificate, not production signing. Production `milan.exe` started responsively with title `Milan` and was stopped without installation. Full local checks for this checkpoint: frontend lint, 51 tests/14 files, build; Rust fmt/check/clippy/tests (50 library, confinement 7 passed/1 ignored), isolated confinement junction pass, launcher regression pass, SAF 11 tests, npm audit 0 vulnerabilities, Android ARM64 cargo check pass. No APK/device runtime, SAF interaction, accessibility certification, installer lifecycle, production signing or release publication is claimed.
+
+## Q99 Exact-source CI and runtime evidence closure — 2026-12-13
+
+GitHub Actions run `49100452313` (`#145`) for exact SHA `ef11d9a03113d1b0d50b9db41c0d3a39de386385` completed with `success` across the Windows `checks` and Android `android-static` jobs. This confirms the pushed feature-branch tree; it does not establish Android device, installer, accessibility or production-signing acceptance.
+
+The production executable was also observed for a Battery screen capture at `D:\MilanTools\artifacts\runtime-v3-battery-production.png`. Runtime captures remain visual observation evidence only. No Milan process or port 1420 remained after capture. The branch is pushed at `ef11d9a`; no merge to `main`, release, installer execution, APK installation or mutation/shell/process-control capability was enabled.
