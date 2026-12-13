@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import mark from "./assets/atlas-core.svg";
-import { clearStorageSnapshotHistory, createCleanupPreview, discoverCleanupCandidates, getCleanupAuditEvents, getCleanupRuleCatalog, getSystemSnapshot, validateCleanupApproval, type CandidateDiscovery, type CleanupCandidate, type CleanupPreview, type CleanupRule, type DeviceSnapshot, type Metric, type ScanJob } from "./app/device";
+import { clearStorageSnapshotHistory, createCleanupPreview, discoverCleanupCandidates, getCleanupAuditEvents, getCleanupRuleCatalog, getSystemSnapshotWithTimeout, validateCleanupApproval, type CandidateDiscovery, type CleanupCandidate, type CleanupPreview, type CleanupRule, type DeviceSnapshot, type Metric, type ScanJob } from "./app/device";
 import StorageAnalyzer from "./features/disk-analyzer/StorageAnalyzer";
 import ApplicationCenter from "./features/applications/ApplicationCenter";
 import BatteryCenter from "./features/battery/BatteryCenter";
@@ -47,7 +47,7 @@ function App() {
   const overviewAlive = useRef(true);
   const t: Texts = copy[language];
   const android = /Android/i.test(navigator.userAgent);
-  const refresh = useCallback(async () => { if (overviewInFlight.current || !overviewAlive.current) return; overviewInFlight.current = true; const requestSequence = ++overviewSequence.current; setLoading(true); setError(null); try { const next = await getSystemSnapshot(); if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setSnapshot(next); } catch { if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setError(t.error); } finally { overviewInFlight.current = false; if (overviewAlive.current) setLoading(false); } }, [t.error]);
+  const refresh = useCallback(async () => { if (overviewInFlight.current || !overviewAlive.current) return; overviewInFlight.current = true; const requestSequence = ++overviewSequence.current; setLoading(true); setError(null); try { const next = await getSystemSnapshotWithTimeout(); if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setSnapshot(next); } catch { if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setError(t.error); } finally { overviewInFlight.current = false; if (overviewAlive.current) setLoading(false); } }, [t.error]);
   const clearHistory = useCallback(async () => { try { await clearStorageSnapshotHistory(); return true; } catch { return false; } }, []);
   useEffect(() => { savePreferences(preferences); }, [preferences]);
   useEffect(() => () => { overviewAlive.current = false; overviewSequence.current += 1; }, []);
@@ -55,7 +55,10 @@ function App() {
     if (!shouldPollOverview(view)) return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
-    return () => { window.clearInterval(timer); overviewSequence.current += 1; };
+    // Do not invalidate an in-flight request during StrictMode effect replay or
+    // a view switch. The response is still useful snapshot state; unmount is
+    // guarded separately by overviewAlive.
+    return () => { window.clearInterval(timer); };
   }, [refresh, view]);
   const stale = snapshot !== null && Date.now() - snapshot.collectedAtMs > 15000;
   return <main className="app-shell" data-theme={theme}>

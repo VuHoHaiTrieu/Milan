@@ -1,6 +1,6 @@
 use std::{
     fmt, thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[cfg(not(target_os = "android"))]
@@ -201,6 +201,8 @@ pub fn collect_system_snapshot() -> Result<DeviceSnapshot, PlatformError> {
 pub fn collect_system_snapshot_with_app(
     app: Option<&tauri::AppHandle>,
 ) -> Result<DeviceSnapshot, PlatformError> {
+    let started = Instant::now();
+    snapshot_trace("start", started);
     let mut system = System::new_with_specifics(
         RefreshKind::nothing()
             .with_cpu(CpuRefreshKind::everything())
@@ -210,6 +212,7 @@ pub fn collect_system_snapshot_with_app(
     thread::sleep(Duration::from_millis(120));
     system.refresh_cpu_all();
     system.refresh_memory();
+    snapshot_trace("cpu-memory", started);
 
     let operating_system = OperatingSystemInfo {
         name: metric_string(System::name()),
@@ -250,6 +253,14 @@ pub fn collect_system_snapshot_with_app(
             available_bytes: Metric::available(disk.available_space()),
         })
         .collect();
+    snapshot_trace("storage", started);
+
+    let gpu = collect_gpu_info();
+    snapshot_trace("gpu", started);
+    let device = collect_device_info(app);
+    snapshot_trace("device", started);
+    let battery = collect_battery_info(app);
+    snapshot_trace("battery", started);
 
     Ok(DeviceSnapshot {
         schema_version: 1,
@@ -260,11 +271,20 @@ pub fn collect_system_snapshot_with_app(
         operating_system,
         cpu,
         memory,
-        gpu: collect_gpu_info(),
+        gpu,
         storage,
-        device: collect_device_info(app),
-        battery: collect_battery_info(app),
+        device,
+        battery,
     })
+}
+
+fn snapshot_trace(stage: &str, started: Instant) {
+    if std::env::var_os("MILAN_RUNTIME_TRACE").is_some() {
+        eprintln!(
+            "[milan.runtime] snapshot stage={stage} elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
+    }
 }
 
 #[cfg(target_os = "android")]

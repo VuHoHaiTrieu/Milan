@@ -26,4 +26,7 @@ describe("Milan app shell metadata", () => {
     expect(shouldAcceptOverviewResponse(2, 2, false)).toBe(false);
     expect(shouldAcceptOverviewResponse(2, 2, true)).toBe(true);
   });
+  it("accepts the active response after an effect replay keeps its sequence", () => {
+    expect(shouldAcceptOverviewResponse(1, 1, true)).toBe(true);
+  });
 });

@@ -62,6 +62,21 @@ export interface DeviceSnapshot {
 export function getSystemSnapshot(): Promise<DeviceSnapshot> {
   return invoke<DeviceSnapshot>("get_system_snapshot");
 }
+
+const DEFAULT_SNAPSHOT_TIMEOUT_MS = 8_000;
+
+export async function getSystemSnapshotWithTimeout(timeoutMs = DEFAULT_SNAPSHOT_TIMEOUT_MS): Promise<DeviceSnapshot> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const request = getSystemSnapshot();
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("snapshot_timeout")), timeoutMs);
+  });
+  try {
+    return await Promise.race([request, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 export interface BatterySample { collectedAtMs: number; present: Metric<boolean>; levelPercent: Metric<number>; chargingStatus: Metric<string>; chargingSource: Metric<string>; temperatureCelsius: Metric<number>; }
 export interface BatteryReport { schemaVersion: number; collectedAtMs: number; battery: DeviceSnapshot["battery"] & { present: Metric<boolean>; healthStatus: Metric<string>; chargeCounterUah: Metric<number> }; history: BatterySample[]; capabilities: PlatformCapability[]; recommendations: string[]; }
 export function getBatteryReport(): Promise<BatteryReport> { return invoke<BatteryReport>("get_battery_report"); }

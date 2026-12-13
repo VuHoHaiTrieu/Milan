@@ -68,8 +68,21 @@ fn get_diagnostic_report_sync(app: &tauri::AppHandle) -> Result<DiagnosticReport
 
 #[tauri::command]
 pub async fn get_system_snapshot(app: tauri::AppHandle) -> Result<DeviceSnapshot, String> {
+    let trace = std::env::var_os("MILAN_RUNTIME_TRACE").is_some();
+    let started = std::time::Instant::now();
+    if trace {
+        eprintln!("[milan.runtime] command=get_system_snapshot phase=start");
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        platform::collect_system_snapshot_with_app(Some(&app)).map_err(|error| error.to_string())
+        let result = platform::collect_system_snapshot_with_app(Some(&app))
+            .map_err(|error| error.to_string());
+        if trace {
+            eprintln!(
+                "[milan.runtime] command=get_system_snapshot phase=end elapsed_ms={}",
+                started.elapsed().as_millis()
+            );
+        }
+        result
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?
