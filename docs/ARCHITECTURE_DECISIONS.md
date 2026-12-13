@@ -38,3 +38,7 @@ The earlier review is retained as baseline evidence. The working tree now implem
 The typed `HealthAssessment` and `DiagnosticReport` contracts aggregate existing local adapters into bounded summaries and deterministic recommendations. Unavailable metrics remain explicit, incomplete storage is not summed, and sensitive process/application detail is excluded. This is an implementation note, not a new approved ADR: it adds no permission, persistence, dependency, mutation executor or runtime-parity claim.
 
 Recommendation refinement in the same implementation boundary adds explicit capability requirements and a safety classification. The selected contract keeps recommendations read-only guidance, stable-order and deduplicated; it does not add an action executor or change the approval model.
+
+### V4. Parser xác định và hành động chỉ đọc — 2026-12-13
+
+`IntentProvider` là điểm thay thế parser trong Rust. Registry định kiểu lựa chọn bộ thu cục bộ và gate của mỗi hành động. Snapshot được dùng lại trong một yêu cầu nhiều bước. UI chuyển sang các màn hình cố định khi người dùng chọn bước tiếp theo. Phạm vi quét, preview và approval tiếp tục thuộc các use case hiện có. Đây là ghi chú triển khai trong biên ADR-005. Các adapter mở ứng dụng, scheduler và model cần chấp thuận theo Phase tương ứng. Xem [nghiên cứu và tiêu chí benchmark](ASSISTANT_V4_RESEARCH.md).

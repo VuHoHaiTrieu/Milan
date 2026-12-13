@@ -2037,3 +2037,43 @@ APK inspection reports package `com.vuhohaitrieu.milan`, version `0.2.0`, versio
 Full local checks for Q100 passed: frontend lint, 54 tests across 15 files, production build, npm audit with 0 vulnerabilities, Rust fmt/check/clippy/tests (50 library tests), Windows confinement (7 passed/1 intentional ignored), launcher regression, SAF 11 tests, Android ARM64 cargo check, Windows EXE/MSI/NSIS build and Android ARM64 APK build. GitHub Actions run `49103164431` (`#147`) for exact SHA `cb51302f26eb58f7d7a5761ff1de7892ef473bed` completed `success` for Windows and Android static jobs.
 
 Acceptance blockers remain: no connected Android device, no `emulator.exe` or AVD in the D-drive SDK, no Android runtime/SAF/TalkBack evidence, and no isolated installer VM/sandbox. MSI/NSIS were not executed on the host. No production signing, merge, release, cleanup executor, shell, registry mutation, process control or real-file mutation was enabled.
+
+## V4. Milan Assistant và thực thi chỉ đọc — 2026-12-13
+
+Baseline `a0104ca`. Source `6fbc4b1d6667b2ee206173f0232f1b60c66ef281` trên `feat/android-foundation`. Trợ lý có màn hình riêng, UI VI/EN, lịch sử tối đa 12 lượt trong RAM, enum hành động, kế hoạch tối đa 6 bước, kết quả theo từng bước và liên kết màn hình. Bộ thu thực trả snapshot, pin, dung lượng, metadata ứng dụng/tiến trình, mạng, báo cáo và đánh giá tín hiệu. Một yêu cầu dùng lại snapshot. Các lệnh quét chuyển người dùng sang Lưu trữ để cấp scope. Yêu cầu dọn dẹp, khôi phục, mở ứng dụng khác, lập lịch và shell bị chặn. Deadline chờ 15 giây, worker Rust tiếp tục giữ slot cho tới lúc hoàn tất.
+
+Polling Overview, Resources và Processes ngừng khi ẩn hoặc dispose. Storage giữ kết quả hiện tại qua điều hướng và bỏ state cũ đến sau cancellation. Preview Phase 3 dùng job ID và candidate IDs để tra lại backend, kiểm rule đang bật, scope và cặp candidate–identity theo thứ tự khi xác nhận. Recovery vẫn là mô phỏng trong các test Rust. Chi tiết ở [ma trận hành động](ACTION_CAPABILITY_MATRIX.md), [chính sách](AI_ACTION_POLICY.md) và [nghiên cứu](ASSISTANT_V4_RESEARCH.md).
+
+Tauri dev trên Windows 11 chạy VI/EN. Probe ghi nhận RAM/pin 146–206 ms, khảo sát máy chậm 480–483 ms, báo cáo 614–684 ms và tín hiệu 680–686 ms tính từ thao tác đến DOM trong hai lượt. IPC backend quan sát được có RAM/pin 126–148 ms, khảo sát 418–441 ms, báo cáo 600–659 ms. Trợ lý dẫn đến quét fixture hai tệp khác nội dung nhưng cùng kích thước. Tối ưu hóa báo 0 ứng viên được policy cho phép. Thử yêu cầu dọn/xóa cho kết quả chặn. Các kích thước 360/390/412 CSS px và 1280×720/1920×1080 không tràn tài liệu tại màn Trợ lý, vùng nhập/gửi 44 px. Ảnh ở `D:\MilanTools\artifacts\milan-v4-assistant-390.png` và `milan-v4-assistant-1280.png`. Probe dev đặt giao diện tối và lưu aggregate của fixture theo luồng Storage hiện có.
+
+PASS tại source V4 gồm lint/typecheck/build, 59 frontend tests, audit 0 cảnh báo, Rust fmt/check/clippy và 53 library tests, Windows confinement 7 pass/1 ignore có ca junction chạy riêng, launcher, SAF 11 test và ARM64 cargo check/clippy. ADB không báo thiết bị và SDK D thiếu emulator/AVD. Windows host thiếu môi trường VM được phép, nên bộ cài chỉ được build và EXE được kiểm tra khi chạy riêng. Nghiệm thu native Android, install/upgrade/uninstall, accessibility đầy đủ và safety review Phase 4 còn mở.
+
+### Windows release và đo so sánh
+
+Chạy một lượt mỗi bản Q100 và V4 bằng EXE đóng gói, với profile WebView tạm riêng và phép đo thực hiện trên cùng máy. Mốc Overview là thời điểm phần nhận diện thiết bị hiển thị. Mỗi cửa sổ lấy mẫu CPU/RAM cách nhau 12 giây. Working set WebView là tổng của 6 process con và có thể tính trùng trang dùng chung.
+
+| Phép đo | Q100 `cb51302` | V4 `6fbc4b1` |
+| --- | ---: | ---: |
+| WebView xuất hiện sau launch | 813 ms | 621 ms |
+| Overview có dữ liệu sau launch | 1.420 ms | 1.219 ms |
+| Overview cuối mẫu, Milan / WebView | 34,9 / 362 MiB | 37,6 / 357,3 MiB |
+| Resources cuối mẫu, Milan / WebView | 37,8 / 393,4 MiB | 38,1 / 384,2 MiB |
+| CPU tăng trong mẫu Resources, Milan / WebView | 0,578 / 0,453 s | 0,297 / 0,266 s |
+
+Hai EXE phản hồi và đóng cửa sổ được. Bản V4 trả kết quả Trợ lý qua IPC từ tài nguyên đóng gói, chuyển theme system/dark/light và Tab từ tiêu đề vào ô nhập. Tương phản chữ chính với nền ở system/dark là 16,33:1 và light là 14,37:1 theo màu tính được trên WebView. Ca hủy quét riêng trả `cancelled`, vẫn còn đủ 4.096 tệp fixture và một mẫu nội dung kiểm tra giữ nguyên. Dữ liệu đo chưa bao gồm soak test, pin Android, TalkBack hoặc installer lifecycle.
+
+### Artifacts và CI
+
+Artifacts của `6fbc4b1` nằm tại `D:\MilanTools\artifacts\working-tree-6fbc4b1\`.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5.327.360 | `9179D242FE7A0088C77B3EE464EB6FAFBD7C424C4E8F15F3FE791368DD1CE7B8` |
+| `Milan_0.2.0_x64_en-US.msi` | 2.527.232 | `1D61CF53DF1CB37D0247F478C442A4D3C4CBF071F274F428EE9AF815989BE150` |
+| `Milan_0.2.0_x64-setup.exe` | 1.744.937 | `05911EDFC39C082BEEF599BF84F63C6FC4DD7236AED54DE4E1C18B315453DEF1` |
+| `milan-arm64-release-unsigned.apk` | 9.676.269 | `9827D9D4BFC12C677FDCCD53C63803494023726AC00F7AA4711436C07617E836` |
+| `milan-arm64-release-debug-signed.apk` | 9.739.664 | `B91E81786BF378514BFF35B211BB1F101207D84123565AAE24C78E70F8A00873` |
+
+Windows Authenticode báo `NotSigned`. APK package `com.vuhohaitrieu.milan`, ABI `arm64-v8a`, version `0.2.0`/2000. `apksigner` v2/v3 và `zipalign -c 4` PASS bằng chứng chỉ Android Debug đã có, digest chứng chỉ SHA-256 `9615ac2a80c02136ba5249884c949986525819735df766ed495326f13adc51af`.
+
+[CI #149](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49107534989) hoàn tất `success` cho SHA `6fbc4b1d6667b2ee206173f0232f1b60c66ef281`. Job Windows `checks` và Android `android-static` đều `success`.

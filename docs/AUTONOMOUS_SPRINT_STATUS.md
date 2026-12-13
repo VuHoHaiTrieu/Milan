@@ -1,5 +1,18 @@
 # Milan Autonomous Engineering Ledger
 
+## Master Directive V4 — 2026-12-13
+
+Baseline `a0104ca`. Source checkpoint `6fbc4b1` trên `feat/android-foundation`.
+
+| Phụ thuộc | Đã thực hiện | Phần còn lại |
+| --- | --- | --- |
+| Q01–Q02 | Đối chiếu mã nguồn và cổng Phase. Sửa timer có thể tự lập lịch sau cleanup và bỏ cập nhật scan đến sai thứ tự. | Long-run trên thiết bị và vòng đời bộ cài trong VM. |
+| Q03–Q09 | Trợ lý riêng, parser VI/EN, registry, bộ thu chỉ đọc, điều hướng, kế hoạch 6 bước và kiểm tra preview/approval. | Thêm alias và coverage, thực thi yêu cầu cần quyền, trạng thái tiến độ theo bước dài và action audit bền vững. |
+| Q10–Q14 | Dùng adapter đọc hiện có. Luồng quét qua UI chọn scope, ứng viên metadata và đánh giá tín hiệu theo yêu cầu. | Adapter ghi và phục hồi bị gate. Xác minh nội dung cần chính sách đọc nội dung. Lịch định kỳ cần approval Phase 7. |
+| Q15–Q18 | Nghiên cứu provider, UI Atlas Core, đo năm viewport trên WebView Windows, kiểm tra focus và control height. | Benchmark model, Android safe areas và TalkBack, responsive review cho các màn hình cũ. |
+| Q19–Q21 | Kiểm tra schema, source provenance, chống replay, timeout và caps. Fixture cùng kích thước và khác nội dung, probe Windows trên IPC thật. | Review độc lập, app launch target resolver, soak test và xác minh hủy trong môi trường Android. |
+| Q22–Q25 | Windows EXE/MSI/NSIS và APK ARM64 đúng source `6fbc4b1`, 59 frontend/53 Rust tests, CI `49107534989` PASS. Handoff trong [nghiên cứu V4](ASSISTANT_V4_RESEARCH.md) và [ma trận hành động](ACTION_CAPABILITY_MATRIX.md). | Android runtime/SAF, Windows installer VM, independent review và approval theo từng action có hiệu lực. |
+
 - Q100 Product Quality & Native Acceptance: source `cb51302` hardens shared async IPC/polling lifecycles across all read-only modules. Real Tauri trace measured 371 ms first Overview snapshot and 123–125 ms subsequent samples; production cold window was 473 ms. Frontend 54 tests/15 files, Rust/security/SAF/Android-static checks and exact Windows/Android artifact builds passed. GitHub Actions run `49103164431` (`#147`) for the exact SHA completed `success`. Android device/emulator and isolated installer lifecycle remain blocked by missing approved runtime environments.
 
 - Q99 exact-source CI closure: GitHub Actions run `49100452313` (`#145`) for SHA `ef11d9a03113d1b0d50b9db41c0d3a39de386385` completed `success` across Windows and Android static jobs. A production Battery capture was added under `D:\MilanTools\artifacts\runtime-v3-battery-production.png`; visual/accessibility/device acceptance remains open.

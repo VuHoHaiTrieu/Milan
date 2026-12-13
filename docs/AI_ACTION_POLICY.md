@@ -15,3 +15,11 @@ Schema action_id + typed params, reject unknown fields/actions, giới hạn kí
 
 ## Website boundary
 Không expose Action Registry, IPC hoặc local AI endpoint ra GitHub Pages. Website không có chức năng thực thi lệnh thiết bị.
+
+## Milan Assistant V4
+
+`ask_device_assistant` nhận `query` và `language` VI/EN. Rust giới hạn query 512 byte và kế hoạch 6 bước. Parser nhận diện theo cụm và đưa yêu cầu mơ hồ về trạng thái cần làm rõ. Registry đánh giá quyền đọc, khả năng nền tảng và yêu cầu chọn phạm vi trước khi gọi bộ thu. Trợ lý không nhận đường dẫn, câu lệnh hay ID quyền từ provider.
+
+Lịch sử lưu trong RAM của phiên và giới hạn 12 lượt. Deadline UI 15 giây chỉ dừng chờ kết quả. Backend giữ một worker đến lúc collector kết thúc. Người dùng hủy công việc quét qua Storage Analyzer. Trạng thái của từng bước được trả theo kết quả quan sát, bao gồm dữ liệu một phần, thiếu quyền chọn phạm vi và bị chặn.
+
+Đọc [ma trận hành động](ACTION_CAPABILITY_MATRIX.md) để đối chiếu quyền, nền tảng và kiểm thử.

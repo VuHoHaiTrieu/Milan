@@ -112,3 +112,9 @@ History clearing is exposed through a typed action request and exact backend
 allowlist (`history.clear_app_owned` plus a fixed confirmation token). The UI
 confirmation is therefore not the sole enforcement boundary; malformed or
 unknown IPC requests fail closed before storage access.
+
+## Milan Assistant V4 — 2026-12-13
+
+- IPC của Trợ lý chỉ nhận query và ngôn ngữ. Chuỗi metadata trả về đi vào phần bằng chứng sau khi quyết định hành động. Các trường target/action tự thêm bị schema từ chối. Một worker đồng thời và sáu bước tối đa cho mỗi request giới hạn chi phí. Trace tùy chọn chỉ ghi thời lượng.
+- Preview resolve candidate ID dựa trên job có sẵn trong Rust rồi đối chiếu rule được bật và scope. Approval kiểm tra thứ tự chính xác của cặp candidate–identity, session, thời hạn và replay. Audit từ chối bỏ qua selector chưa xác minh. Catalog hiện tắt tất cả rule. `mutationEnabled` luôn là `false`.
+- Quyền native cũ tiếp tục áp dụng. Trợ lý hỗ trợ chuyển người dùng tới UI cấp scope, báo cáo và đánh giá tín hiệu theo yêu cầu. Xem [ma trận hành động](docs/ACTION_CAPABILITY_MATRIX.md) cho các gate còn mở.

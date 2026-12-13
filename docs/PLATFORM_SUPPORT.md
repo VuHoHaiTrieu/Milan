@@ -25,3 +25,7 @@ acceptance is still a separate gate.
 
 ## Browser
 GitHub Pages hỗ trợ đọc tài liệu trên thiết bị có browser; không đồng nghĩa hỗ trợ quét/dọn thiết bị. Installer và capability theo từng OS được công bố riêng.
+
+## Trợ lý V4
+
+Windows và Android chia sẻ parser VI/EN, registry và UI. Windows đã chạy luồng hỏi–đọc dữ liệu và quét fixture qua Tauri. Android dùng collector JNI và cơ chế SAF hiện có với gate runtime riêng. Đọc [ma trận hành động](ACTION_CAPABILITY_MATRIX.md) để xem mức hỗ trợ và yêu cầu xác nhận theo từng thao tác.
