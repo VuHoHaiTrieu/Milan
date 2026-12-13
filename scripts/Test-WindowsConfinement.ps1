@@ -1,5 +1,7 @@
 # Native Windows fixture checks only. No elevation; no user files or cleanup.
 $ErrorActionPreference = 'Stop'
+$milanRepo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$env:CARGO_MANIFEST_DIR = Join-Path $milanRepo 'src-tauri'
 . "$PSScriptRoot\Use-MilanDevEnvironment.ps1"
 $fixtureRoot = if ($env:MILAN_FIXTURE_ROOT) { $env:MILAN_FIXTURE_ROOT } else { $env:TEMP }
 if (-not (Test-Path -LiteralPath $fixtureRoot -PathType Container)) { throw "Fixture root does not exist: $fixtureRoot" }

@@ -1,6 +1,7 @@
 # Lightweight JVM fixture tests; NOT Android instrumentation or APK validation.
 param([switch]$CompileActivity)
 $ErrorActionPreference = 'Stop'
+$milanRepo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . "$PSScriptRoot\Use-MilanDevEnvironment.ps1"
 function Get-CachedJar([string]$group, [string]$artifact, [string]$version) {
     $base = Join-Path $env:GRADLE_USER_HOME "caches\modules-2\files-2.1\$group\$artifact\$version"
