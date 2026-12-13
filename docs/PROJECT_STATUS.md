@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Q52 Process Explorer localization and keyboard refinement — 2026-12-13
+
+Process Explorer’s Vietnamese labels were corrected to valid UTF-8 text. Coverage and sorting labels now use the selected language instead of a hard-coded English suffix. The selected-process details panel now exposes dialog semantics and closes with Escape as well as its visible button; the existing read-only behavior and polling boundary are unchanged.
+
+Verification: `npm run lint`, `npm test -- --run` (40 tests across 12 files), `npm run build`, and `git diff --check` PASS. This is a frontend quality improvement; native runtime, visual, and device acceptance remain NOT RUN.
+
 ## Q51 exact-source native artifact checkpoint — 2026-12-13
 
 Source checkpoint `1475a6d` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.

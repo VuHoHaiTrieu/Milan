@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q52 localization/accessibility refinement: Process Explorer Vietnamese labels were corrected from mojibake, coverage and sorting labels now follow the selected language, and the details panel is a semantic dialog that closes on Escape. Frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS.
+
 - Latest checkpoint: `1475a6d` pushed to `feat/android-foundation`; Q51 exact-source native artifacts rebuilt and verified.
 - Q51 artifact refresh: source `1475a6d` produced Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-test-signed APKs. `apksigner` v2/v3 and `zipalign` verification PASS; no installer/APK was executed. Runtime/device acceptance and production signing remain NOT RUN.
 - Q51 artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-1475a6d\` — EXE 5,282,816 bytes SHA-256 `67B49EE9CDA6A9ECFAC8FB3D8258B10D2772D7A28EC743B5CB5CB027D14271DE`; MSI 2,502,656 bytes SHA-256 `4F0E9D6D8F216383CC72148924C4DAC039043E34D871B2669691DE4FF3DECDBD`; NSIS 1,723,102 bytes SHA-256 `C164F3FF3B4FDC57271A151B629BACAC427BE493F6C4DC2862B6B17D45966CCB`; unsigned ARM64 APK 9,633,069 bytes SHA-256 `42A473DBAA1184208F42FA48DAD87F4EFEDB9270177CEAC6BBEC384EA1EC33CD`; Android Debug test-signed APK 9,694,608 bytes SHA-256 `6A3765952F258ACF90A3121D78810F5767813D231C449AFB73AB77119F786393`. Debug certificate identity: `C=US, O=Android, CN=Android Debug`; v2/v3 PASS; zipalign PASS.
