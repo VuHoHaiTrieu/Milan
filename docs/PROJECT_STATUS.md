@@ -1468,6 +1468,12 @@ After Q28, source `3297d86` was rebuilt through the D-drive environment. Artifac
 
 `apksigner` verified v2/v3 and `zipalign` verification succeeded. This is packaging evidence only; production signing, runtime, visual, install/upgrade/uninstall and device acceptance remain NOT RUN.
 
+## Master Product Completion V3 - Q30 diagnostic read error visibility - 2026-12-13
+
+OverviewHealthPanel now surfaces diagnostic-report IPC failures through a localized accessible alert instead of silently retaining an indefinite loading state. Native exception details are not exposed, and successful report/assistant behavior is unchanged. Added a bilingual regression test.
+
+Verification: `npm run lint`, `npm test -- --run` (35 tests across 11 files), `npm run build`, and `git diff --check` PASS. Runtime/visual acceptance remains NOT RUN.
+
 ## Master Product Completion V3 - Q28 overview polling lifecycle - 2026-12-13
 
 The app shell now polls the real system snapshot only while the Overview view is visible. Leaving Overview clears the timer; returning triggers an immediate refresh and resumes the five-second interval. Added regression coverage for every navigation destination, reducing redundant native IPC while preserving current-data behavior on Overview.
