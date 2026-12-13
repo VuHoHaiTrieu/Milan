@@ -33,3 +33,7 @@ Tự động hóa trong phiên đánh giá điều kiện typed trên dữ liệ
 ## V6. Xem trước điều hướng native
 
 Parser chỉ đề xuất ứng dụng hoặc trang OS đã định kiểu. Đích mơ hồ cần hỏi lại. Rust kiểm tra metadata đích trong quyền hệ điều hành hiện có. Preview OS yêu cầu gate Phase 6 riêng, bộ xác nhận app-owned chỉ xử lý các thay đổi của Milan. Không có route từ đề xuất ngôn ngữ tới dispatch native. Lịch sử ghi rõ yêu cầu bị chặn, cần xem lại hoặc có kết quả một phần. [Hồ sơ V6](ASSISTANT_V6_ACCEPTANCE.md)
+
+## V8. Provider lập kế hoạch và công cụ chỉ đọc
+
+Provider cục bộ thử nghiệm nhận schema và tập tool đã lọc theo nền tảng. Rust đối chiếu enum, phạm vi quan sát theo phiên, hạng, trạng thái thực thi, ngân sách và số lần gọi trước khi dùng collector. Handoff Lưu trữ vẫn đòi người dùng chọn thư mục và cấp quyền đọc nội dung riêng. Provider không được cấp token, đường dẫn, ID tiến trình hay quyền xác nhận. Các yêu cầu thay đổi app-owned đi qua preview và xác nhận độc lập. [Biên V8](V8_AGENT_ACCEPTANCE.md)

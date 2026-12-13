@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V8 — 2026-12-14
+
+Source `0274d76` từ `d394047`. Vòng lập kế hoạch Rust và adapter WinHTTP có endpoint loopback, opt-in theo phiên, giới hạn lượt và kiểm schema độc lập. Windows EXE đã chạy nhiều bước, đối chiếu tiến trình theo hạng và clear context. WinHTTP được kiểm trên fixture với bộ thu thật, qua chặn shell và redirect. Duyệt tải Qwen2.5 và llama.cpp vào D vẫn mở. Chủ dự án chọn phương án chỉ định VM Calculator và vòng đời MSI/NSIS. ADB chưa có thiết bị. [Hồ sơ V8](V8_AGENT_ACCEPTANCE.md)
+
 ## Master Directive V7 — 2026-12-14
 
 Baseline `86c7890`, mã nguồn `6955837`. [Hồ sơ và điều kiện nghiệm thu V7](V7_ACCEPTANCE.md)

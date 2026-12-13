@@ -139,3 +139,10 @@ unknown IPC requests fail closed before storage access.
 - Android đưa fingerprint SHA-256 tập chứng chỉ hiện tại vào định danh đích preview, cùng package, activity và thời điểm cài. Danh tính nhà phát hành và nghiệm thu từng đích vẫn là gate riêng. Windows Settings cần bằng chứng handler đúng package. Các adapter dispatch tiếp tục nằm ngoài danh sách lệnh IPC production.
 - Nhắc khi mở app chỉ lưu lựa chọn kiểm tra hoặc báo cáo. Cần xác nhận trong phiên mới và giới hạn một yêu cầu đồng thời trong luồng nhắc. Các quyền tạm và bản báo cáo của lần kiểm tra không lưu qua restart.
 - OSV so 422 gói Rust đã khóa, phát hiện cảnh báo ngừng bảo trì `RUSTSEC-2026-0543` cho `chrono 0.4.45` không được bật trong dependency graph hiện hành. `npm audit` báo 0. [Bằng chứng V7 và các gate](docs/V7_ACCEPTANCE.md)
+
+## Milan V8 — 2026-12-14
+
+- Provider cục bộ là nguồn đề xuất. Rust xác minh schema, enum, capability, hạng kết quả, ngân sách và trạng thái trước khi dùng collector. Provider không có IPC hay token phê duyệt hành động.
+- Adapter Windows có endpoint IPv4 loopback cố định, tắt proxy, redirect, cookie và xác thực tự động. Khóa runtime nằm trong môi trường tiến trình và không trả về WebView. Chế độ model tắt mặc định và cần tùy chọn trong phiên.
+- Prompt chỉ chứa câu hỏi, danh mục công cụ và quan sát rút gọn. Tên tệp, tên tiến trình, đường dẫn, PID và nội dung dữ liệu không đi vào quan sát của provider. Context giới hạn trong RAM, hết hạn sau 120 giây và đối chiếu lại PID/thời điểm mở tiến trình. Xóa cuộc trò chuyện thu hồi preview app-owned chưa dùng cùng cửa sổ.
+- Điều hướng OS, cleanup, restore và đọc nội dung file tiếp tục dùng các gate V7. [Thiết kế và nghiệm thu V8](docs/V8_AGENT_ACCEPTANCE.md)

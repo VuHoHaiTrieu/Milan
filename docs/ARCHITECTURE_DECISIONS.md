@@ -56,3 +56,7 @@ Rust resolve đích theo enum trước khi tạo preview. Windows dùng package/
 ### V7. Xác minh nội dung trong scope scan Windows
 
 Triển khai V7 mở rộng ranh giới chỉ đọc của ADR-012. Sau job metadata, Rust giữ ứng viên theo scope và xin phép đọc qua hộp thoại native riêng. Worker dùng handle đã đối chiếu identity, giới hạn lượt đọc và giữ nhóm đã xác minh trong bộ nhớ phiên. Kế hoạch hết hạn khi scope hết hạn. Luồng này dùng chung bộ so byte với fixture. Phase 4 tiếp tục cần review độc lập và Android tiếp tục dùng adapter metadata theo ADR-013. [Hồ sơ nghiệm thu V7](V7_ACCEPTANCE.md)
+
+### V8. Provider lập kế hoạch local tùy chọn cho công cụ chỉ đọc
+
+V8 đưa đề xuất tool có schema, giới hạn lượt và quan sát rút gọn vào Rust. Adapter Windows dùng WinHTTP trên loopback, mặc định tắt và độc lập khỏi runtime ngoài ứng dụng. Chọn lại công cụ dựa trên quan sát từ collector. Phê duyệt hiện tại tiếp tục xử lý hiệu lực app-owned. Đánh giá model, runtime Android và phân phối runtime là các gate riêng. [Thiết kế và lựa chọn runtime](V8_AGENT_ACCEPTANCE.md)
