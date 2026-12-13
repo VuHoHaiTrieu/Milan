@@ -1632,3 +1632,16 @@ Rebuilt candidate artifacts from exact source checkpoint `e6e0c1e`; outputs are 
 Completed the R08 history-control gap. Settings now offers an explicit two-step clear action in the local-history section. The typed command writes an empty validated snapshot history through the existing atomic app-owned file replacement path; it does not delete user files or cleanup candidates. Native failures are surfaced as a localized alert and no native error detail is exposed.
 
 Verification: Rust fmt, clippy with `-D warnings`, and 47 library tests PASS; frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS. Runtime/device acceptance remains NOT RUN.
+## Master Product Completion V3 - Q48 exact-source history-control artifacts - 2026-12-13
+
+Rebuilt candidate artifacts from exact source checkpoint `790cbb5`; outputs are outside Git at `D:\MilanTools\artifacts\working-tree-790cbb5\`.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Windows EXE | 5,279,744 bytes | `B628F0DBF81F28D50BEC235CFBAEB75212C2EC732D5611191A90144D6FF14155` |
+| Windows MSI | 2,502,656 bytes | `5B1969661135374E1C11F082EED868F5ACC8473A4CAA3ABBE5D944460057D155` |
+| Windows NSIS | 1,721,794 bytes | `2FB1284E240AE2678B8903ADEA4D152776254B8BBD60CE9DDAD402A81B71691A` |
+| Android ARM64 unsigned APK | 9,629,557 bytes | `71C5952E08A11B6DE374588F65888B4C0F1ECEC0CD39F8BEA2684E161A562D8C` |
+| Android ARM64 Android-Debug test-signed APK | 9,690,512 bytes | `DE31F29F45660D9FC573BC2AFA290248C8A8A446654AB6C01F18FCDE5DD4EF02` |
+
+`apksigner` verified v2/v3 with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
