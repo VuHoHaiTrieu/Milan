@@ -14,9 +14,9 @@ const copy = {
     picking: "Đang chờ chọn thư mục", pickerCancelled: "Đã hủy chọn thư mục", error: "Không thể thực hiện yêu cầu. Hãy thử chọn lại thư mục.",
     partial: "Kết quả một phần — không đại diện toàn bộ thư mục", empty: "Không có tệp trong phạm vi đã quét", noResults: "Chưa có tệp nào được ghi nhận; không kết luận thư mục rỗng.",
     files: "Số tệp", dirs: "Số thư mục", bytes: "Tổng kích thước logic đã biết", unknown: "Không rõ kích thước", errors: "Cảnh báo / lỗi", skipped: "Mục không truy cập được",
-    hint: "Chỉ đọc metadata trong phạm vi bạn cấp quyền; không đọc nội dung, sửa hay xóa tệp.",
-    sizes: "Kích thước logic khác dung lượng vật lý và không phải dung lượng có thể thu hồi. Hard link có thể được đếm nhiều lần; sparse/compressed files có dung lượng vật lý khác. Kích thước không rõ không được tính như 0.", duplicateTitle: "Candidate trùng metadata", duplicateHint: "Các mục dưới đây chỉ có cùng kích thước logic; nội dung chưa được đọc hoặc hash nên chưa xác nhận là bản sao.", duplicateTruncated: "Báo cáo candidate bị giới hạn tài nguyên; không phải mọi nhóm đều được quan sát.",
-    top: "Các tệp lớn nhất đã quan sát (tối đa 20)", denied: "Quyền truy cập không còn hợp lệ hoặc mục bị khóa.", quota: "Đã chạm giới hạn tài nguyên; một số mục chưa được quét.", search: "Tìm trong kết quả", extension: "Bộ lọc phần mở rộng", allCategories: "Mọi category", minBytes: "Byte tối thiểu", maxBytes: "Byte tối đa", sortField: "Trường sắp xếp", sortSize: "Kích thước", sortName: "Tên", sortModified: "Ngày sửa", toggleSort: "Đổi chiều sắp xếp", pagination: "Phân trang", insights: "Storage Insights",
+    hint: "Milan chỉ xem thông tin như tên và kích thước tệp trong thư mục bạn chọn.",
+    sizes: "Kích thước tệp có thể khác dung lượng chiếm trên ổ. Nhiều tên cùng trỏ tới một tệp có thể được đếm nhiều lần. Tệp chưa rõ kích thước được ghi riêng.", duplicateTitle: "Tệp có thể trùng", duplicateHint: "Các tệp này có cùng kích thước. Cần so sánh nội dung để xác nhận bản sao.", duplicateTruncated: "Đã đạt giới hạn số nhóm có thể hiển thị.",
+    top: "Các tệp lớn nhất đã quan sát (tối đa 20)", denied: "Quyền truy cập không còn hợp lệ hoặc mục bị khóa.", quota: "Đã chạm giới hạn tài nguyên; một số mục chưa được quét.", search: "Tìm trong kết quả", extension: "Bộ lọc phần mở rộng", allCategories: "Mọi loại tệp", minBytes: "Byte tối thiểu", maxBytes: "Byte tối đa", sortField: "Trường sắp xếp", sortSize: "Kích thước", sortName: "Tên", sortModified: "Ngày sửa", toggleSort: "Đổi chiều sắp xếp", pagination: "Phân trang", insights: "Tổng hợp kết quả",
     provider: "Không đọc được metadata từ nhà cung cấp.", invalid: "Metadata hoặc phạm vi không hợp lệ; mục đã được bỏ qua.",
   },
   en: {
@@ -25,8 +25,8 @@ const copy = {
     picking: "Waiting for folder selection", pickerCancelled: "Folder selection cancelled", error: "Request failed. Try selecting the folder again.",
     partial: "Partial results — not a complete folder inventory", empty: "No files in the scanned scope", noResults: "No files recorded yet; this does not mean the folder is empty.",
     files: "Files", dirs: "Directories", bytes: "Known logical bytes", unknown: "Unknown size", errors: "Warnings / errors", skipped: "Inaccessible entries",
-    hint: "Reads metadata only within your granted scope; never reads file contents, changes or deletes files.",
-    sizes: "Logical size is not physical disk usage or reclaimable space. Hard links may be counted more than once; sparse/compressed files have different physical sizes. Unknown sizes are not counted as zero.", duplicateTitle: "Metadata duplicate candidates", duplicateHint: "These entries share only the same logical size; content was not read or hashed, so duplicates are not confirmed.", duplicateTruncated: "Candidate reporting reached its resource limit; some groups may not be observed.",
+    hint: "Milan reads information such as file names and sizes in the folder you select.",
+    sizes: "File size can differ from disk space used. Multiple names for the same file may be counted separately. Files with unknown sizes are listed separately.", duplicateTitle: "Possible duplicates", duplicateHint: "These files share a size. Confirming a duplicate requires comparing the contents.", duplicateTruncated: "The report reached its group limit.",
     top: "Largest files observed (up to 20)", denied: "Access is no longer granted or the entry is locked.", quota: "Resource limit reached; some entries were not scanned.", search: "Search observed results", extension: "Extension filter", allCategories: "All categories", minBytes: "Minimum bytes", maxBytes: "Maximum bytes", sortField: "Sort field", sortSize: "Size", sortName: "Name", sortModified: "Modified", toggleSort: "Toggle sort direction", pagination: "Pagination", insights: "Storage Insights",
     provider: "Could not read metadata from the provider.", invalid: "Invalid metadata or scope; the entry was skipped.",
   },
@@ -66,6 +66,24 @@ function bytes(value: number, language: Language): string {
   const power = value > 0 ? Math.min(4, Math.floor(Math.log(value) / Math.log(1024))) : 0;
   return `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(value / 1024 ** power)} ${units[power]}`;
 }
+const categoryLabels: Record<string, readonly [string, string]> = {
+  images: ["Ảnh", "Images"], videos: ["Video", "Videos"], audio: ["Âm thanh", "Audio"],
+  documents: ["Tài liệu", "Documents"], archives: ["Tệp nén", "Archives"],
+  installers: ["Bộ cài", "Installers"], apk: ["Gói Android", "Android packages"],
+  source: ["Mã nguồn", "Source code"], temporary: ["Đuôi tệp tạm", "Temporary file extensions"],
+  logs: ["Nhật ký", "Logs"], other: ["Khác", "Other"],
+};
+const ageLabels: Record<string, readonly [string, string]> = {
+  "0-7d": ["0–7 ngày", "0–7 days"], "8-30d": ["8–30 ngày", "8–30 days"],
+  "31-90d": ["31–90 ngày", "31–90 days"], "91-365d": ["91–365 ngày", "91–365 days"],
+  "365d+": ["Hơn 365 ngày", "Over 365 days"],
+};
+
+function storageLabel(labels: typeof categoryLabels, value: string, language: Language): string {
+  if (Object.prototype.hasOwnProperty.call(labels, value)) return labels[value][language === "vi" ? 0 : 1];
+  return language === "vi" ? "Chưa xác định" : "Unknown";
+}
+
 export function ScanResultView({ job, language, snapshots = [] }: { job: ScanJob; language: Language; snapshots?: StorageSnapshot[] }) {
   const t = copy[language];
   const count = (value: number) => new Intl.NumberFormat(language).format(value);
@@ -105,9 +123,14 @@ export function ScanResultView({ job, language, snapshots = [] }: { job: ScanJob
     {job.error && <p role="alert">{errorText(job.error, language)}</p>}
     {job.result?.partial && <p className="notice">{t.partial}</p>}
     {job.result && <>
-      {(job.result.categories?.length || job.result.ages?.length) ? <div className="analysis-breakdown"><div><h3>{language === "vi" ? "Phân loại metadata" : "Metadata categories"}</h3><ul>{(job.result.categories ?? []).sort((a, b) => b.logicalBytes - a.logicalBytes).map(item => <li key={item.category}><span>{item.category}</span><strong>{count(item.fileCount)} · {bytes(item.logicalBytes, language)}</strong></li>)}</ul></div><div><h3>{language === "vi" ? "Độ tuổi file" : "File age"}</h3><ul>{(job.result.ages ?? []).map(item => <li key={item.bucket}><span>{item.bucket}</span><strong>{count(item.fileCount)} · {bytes(item.logicalBytes, language)}</strong></li>)}</ul></div></div> : null}
+      {(job.result.categories?.length || job.result.ages?.length) ? <div className="analysis-breakdown">
+        <div><h3>{language === "vi" ? "Loại tệp" : "File type"}</h3><ul>{[...(job.result.categories ?? [])].sort((a, b) => b.logicalBytes - a.logicalBytes).map(item =>
+          <li key={item.category}><span>{storageLabel(categoryLabels, item.category, language)}</span><strong>{count(item.fileCount)} · {bytes(item.logicalBytes, language)}</strong></li>)}</ul></div>
+        <div><h3>{language === "vi" ? "Thời gian từ lần sửa cuối" : "Time since last edit"}</h3><ul>{(job.result.ages ?? []).map(item =>
+          <li key={item.bucket}><span>{storageLabel(ageLabels, item.bucket, language)}</span><strong>{count(item.fileCount)} · {bytes(item.logicalBytes, language)}</strong></li>)}</ul></div>
+      </div> : null}
       {(job.result.duplicateCandidates?.length || job.result.duplicateCandidatesTruncated) ? <section className="duplicate-candidates" aria-labelledby="duplicate-candidates-title"><h3 id="duplicate-candidates-title">{t.duplicateTitle}</h3><p className="muted">{t.duplicateHint}</p>{job.result.duplicateCandidates?.map(group => <article key={`${group.logicalSizeBytes}-${group.entries[0]?.relativePath ?? "group"}`}><strong>{bytes(group.logicalSizeBytes, language)} · {count(group.entries.length)} {language === "vi" ? "mục" : "entries"}</strong><ul>{group.entries.slice(0, 10).map(entry => <li key={entry.relativePath}>{entry.relativePath}</li>)}</ul>{group.entries.length > 10 && <small>+{count(group.entries.length - 10)} {language === "vi" ? "mục khác" : "more"}</small>}</article>)}{job.result.duplicateCandidatesTruncated && <p className="notice">{t.duplicateTruncated}</p>}</section> : null}
-      <div className="result-toolbar explorer-filters"><h3>{t.top}</h3><input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={t.search} aria-label={t.search} /><input value={extension} onChange={event => { setExtension(event.target.value); setPage(0); }} placeholder=".ext" aria-label={t.extension} /><select value={category} onChange={event => { setCategory(event.target.value); setPage(0); }} aria-label={language === "vi" ? "Phân loại" : "Category filter"}><option value="">{t.allCategories}</option>{availableCategories.map(value => <option key={value} value={value}>{value}</option>)}</select><input type="number" min="0" value={minSize} onChange={event => { setMinSize(event.target.value); setPage(0); }} placeholder={t.minBytes} aria-label={t.minBytes} /><input type="number" min="0" value={maxSize} onChange={event => { setMaxSize(event.target.value); setPage(0); }} placeholder={t.maxBytes} aria-label={t.maxBytes} /><select value={sort} onChange={event => setSort(event.target.value as typeof sort)} aria-label={t.sortField}><option value="size">{t.sortSize}</option><option value="name">{t.sortName}</option><option value="modified">{t.sortModified}</option></select><button type="button" onClick={() => setDescending(current => !current)} aria-label={t.toggleSort}>{descending ? "↓" : "↑"}</button></div>
+      <div className="result-toolbar explorer-filters"><h3>{t.top}</h3><input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={t.search} aria-label={t.search} /><input value={extension} onChange={event => { setExtension(event.target.value); setPage(0); }} placeholder=".ext" aria-label={t.extension} /><select value={category} onChange={event => { setCategory(event.target.value); setPage(0); }} aria-label={language === "vi" ? "Phân loại" : "Category filter"}><option value="">{t.allCategories}</option>{availableCategories.map(value => <option key={value} value={value}>{storageLabel(categoryLabels, value, language)}</option>)}</select><input type="number" min="0" value={minSize} onChange={event => { setMinSize(event.target.value); setPage(0); }} placeholder={t.minBytes} aria-label={t.minBytes} /><input type="number" min="0" value={maxSize} onChange={event => { setMaxSize(event.target.value); setPage(0); }} placeholder={t.maxBytes} aria-label={t.maxBytes} /><select value={sort} onChange={event => setSort(event.target.value as typeof sort)} aria-label={t.sortField}><option value="size">{t.sortSize}</option><option value="name">{t.sortName}</option><option value="modified">{t.sortModified}</option></select><button type="button" onClick={() => setDescending(current => !current)} aria-label={t.toggleSort}>{descending ? "↓" : "↑"}</button></div>
       <StorageTreemap entries={visible} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} title={language === "vi" ? "Bản đồ lưu trữ" : "Storage map"} ariaLabel={language === "vi" ? "Bản đồ theo tỷ lệ kích thước logic quan sát được" : "Treemap proportional to observed logical file sizes"} />
       <RankedFileList entries={visible} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} formatSize={value => value === null ? t.unknown : bytes(value, language)} title={language === "vi" ? "Các tệp lớn nhất đã quan sát" : "Largest observed files"} />
       {snapshots.length > 0 && <div className="snapshot-history"><h3>{language === "vi" ? "Lịch sử snapshot aggregate" : "Aggregate snapshot history"}</h3><p className="muted">{language === "vi" ? "Chỉ lưu aggregate cục bộ; không lưu nội dung file hoặc danh sách đường dẫn." : "Local aggregates only; file contents and path lists are not stored."}</p><ul>{snapshots.slice(-5).reverse().map(snapshot => <li key={snapshot.snapshotId}><span>{new Date(Number(snapshot.createdAtMs)).toLocaleString(language)}</span><strong>{bytes(snapshot.bytesKnown, language)} · {snapshot.filesProcessed} files</strong></li>)}</ul></div>}
@@ -125,13 +148,29 @@ function StorageInsights({ job, language }: { job: ScanJob; language: Language }
   if (!result) return null;
   const topCategory = [...(result.categories ?? [])].sort((a, b) => b.logicalBytes - a.logicalBytes)[0];
   const topAge = [...(result.ages ?? [])].sort((a, b) => b.logicalBytes - a.logicalBytes)[0];
+  const vi = language === "vi";
+  const details = (label: string, files: number, size: number) =>
+    `${label} · ${new Intl.NumberFormat(language).format(files)} ${vi ? "tệp" : "files"} · ${bytes(size, language)}`;
   const insights = [
-    { id: "coverage", severity: result.partial ? "warning" : "info", evidence: result.partial ? (language === "vi" ? "Kết quả chỉ bao phủ một phần scope." : "The result covers only part of the scope.") : (language === "vi" ? "Toàn bộ scope đã được xử lý theo trạng thái scan." : "The scan completed for the reported scope."), action: language === "vi" ? "Xem các mục bị hạn chế và chạy lại khi quyền truy cập thay đổi." : "Review restricted entries and rescan when access changes." },
-    { id: "unknown-metadata", severity: job.progress.unknownSizeEntries > 0 ? "warning" : "info", evidence: `${job.progress.unknownSizeEntries} ${language === "vi" ? "mục chưa biết kích thước" : "entries have unknown size"}.`, action: language === "vi" ? "Không suy diễn unknown thành 0 hoặc rác." : "Do not treat unknown values as zero or junk." },
-    { id: "dominant-category", severity: topCategory ? "info" : "unavailable", evidence: topCategory ? `${topCategory.category}: ${topCategory.fileCount} files, ${bytes(topCategory.logicalBytes, language)}.` : (language === "vi" ? "Chưa có phân loại metadata." : "No metadata category is available."), action: language === "vi" ? "Dùng làm thông tin tham khảo; không tự động dọn dẹp." : "Use as context only; no automatic cleanup is inferred." },
-    { id: "age-review", severity: topAge?.bucket === "365d+" ? "warning" : "info", evidence: topAge ? `${topAge.bucket}: ${topAge.fileCount} files, ${bytes(topAge.logicalBytes, language)}.` : (language === "vi" ? "Chưa có dữ liệu tuổi file." : "No file-age data is available."), action: language === "vi" ? "File cũ chỉ cần review thủ công theo ngữ cảnh." : "Old files require manual contextual review." },
+    { id: "coverage", title: vi ? "Phạm vi đã quét" : "Scan coverage", severity: result.partial ? "warning" : "info",
+      evidence: result.partial ? (vi ? "Đã đọc một phần thư mục." : "Read part of the folder.")
+        : (vi ? "Đã đọc thông tin tệp trong thư mục đã chọn." : "Read file information in the selected folder."),
+      action: result.partial ? (vi ? "Xem các mục bị hạn chế rồi thử lại khi có quyền." : "Review restricted entries and rescan when access changes.") : null },
+    { id: "sizes", title: vi ? "Kích thước chưa rõ" : "Unknown sizes", severity: job.progress.unknownSizeEntries > 0 ? "warning" : "info",
+      evidence: `${new Intl.NumberFormat(language).format(job.progress.unknownSizeEntries)} ${vi ? "mục" : "entries"}`, action: null },
+    { id: "type", title: vi ? "Loại tệp có tổng kích thước lớn nhất" : "Largest file type by total size", severity: topCategory ? "info" : "unavailable",
+      evidence: topCategory ? details(storageLabel(categoryLabels, topCategory.category, language), topCategory.fileCount, topCategory.logicalBytes)
+        : (vi ? "Chưa xác định được loại tệp." : "File type information is unavailable."), action: null },
+    { id: "age", title: vi ? "Nhóm theo thời gian sửa" : "Time since last edit", severity: topAge?.bucket === "365d+" ? "warning" : "info",
+      evidence: topAge ? details(storageLabel(ageLabels, topAge.bucket, language), topAge.fileCount, topAge.logicalBytes)
+        : (vi ? "Chưa có ngày sửa tệp." : "File modification dates are unavailable."), action: null },
   ];
-  return <section className="storage-insights" aria-labelledby="storage-insights-title"><h3 id="storage-insights-title">{copy[language].insights}</h3><p className="muted">{language === "vi" ? "Insight có bằng chứng từ metadata scan; không phải kết luận file rác." : "Evidence-backed metadata insights; not a junk classification."}</p><div className="insight-grid">{insights.map(insight => <article className={`insight-card ${insight.severity}`} key={insight.id}><strong>{insight.id}</strong><p>{insight.evidence}</p><small>{insight.action}</small></article>)}</div></section>;
+  return <section className="storage-insights" aria-labelledby="storage-insights-title">
+    <h3 id="storage-insights-title">{copy[language].insights}</h3>
+    <div className="insight-grid">{insights.map(insight => <article className={`insight-card ${insight.severity}`} key={insight.id}>
+      <strong>{insight.title}</strong><p>{insight.evidence}</p>{insight.action && <small>{insight.action}</small>}
+    </article>)}</div>
+  </section>;
 }
 
 export function isCurrentScanUpdate(current: ScanJob, next: ScanJob): boolean {
@@ -250,7 +289,7 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
   };
   const disabled = busy || picking || !terminal;
   return <section className="panel analyzer" aria-labelledby="analyzer-title" aria-busy={busy || picking}>
-    <div className="panel-heading"><h2 id="analyzer-title">{t.title}</h2><span aria-hidden="true">RO</span></div>
+    <div className="panel-heading"><h2 id="analyzer-title">{t.title}</h2></div>
     <p className="muted">{t.hint}</p><p className="muted">{t.sizes}</p>
     <div className="scan-controls">
       <output className="selected-scope" aria-label={t.path}>{scope?.displayName ?? t.idle}</output>

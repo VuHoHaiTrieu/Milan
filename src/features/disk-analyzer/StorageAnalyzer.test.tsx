@@ -40,7 +40,9 @@ describe("scan result states (render tests, not native runtime)", () => {
     job.result!.categories = [{ category: "documents", fileCount: 1, logicalBytes: 2048 }];
     job.result!.ages = [{ bucket: "365d+", fileCount: 1, logicalBytes: 2048 }];
     const html = renderToStaticMarkup(<ScanResultView job={job} language="en" />);
-    expect(html).toContain("documents"); expect(html).toContain("365d+"); expect(html).toContain("docs");
+    expect(html).toContain("Documents"); expect(html).toContain("Over 365 days"); expect(html).toContain("docs");
+    expect(html).not.toContain("365d+");
+    expect(html).not.toContain(">dominant-category<");
     expect(html).not.toContain("report contents");
   });
   it("labels same-size groups as unverified metadata candidates", () => {
@@ -50,8 +52,8 @@ describe("scan result states (render tests, not native runtime)", () => {
       { relativePath: "two.bin", sizeBytes: 2048, isDirectory: false },
     ] }];
     const html = renderToStaticMarkup(<ScanResultView job={job} language="en" />);
-    expect(html).toContain("Metadata duplicate candidates");
-    expect(html).toContain("content was not read or hashed");
+    expect(html).toContain("Possible duplicates");
+    expect(html).toContain("Confirming a duplicate requires comparing the contents.");
     expect(html).toContain("one.bin");
   });
 });

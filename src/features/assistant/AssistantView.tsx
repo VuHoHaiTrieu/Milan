@@ -32,7 +32,7 @@ const copy = {
     declined: "Đã bỏ qua thay đổi.", approvalUnavailable: "Không thể áp dụng. Hãy gửi lại yêu cầu để nhận xác nhận mới.",
     approvalLabel: "Xác nhận riêng cho thao tác này",
     scope: "Phạm vi: chỉ Milan. Rủi ro thấp, có thể đổi lại trong ứng dụng.",
-    destinations: { overview: "Mở tổng quan", resources: "Mở tài nguyên", battery: "Mở pin", storage: "Mở lưu trữ", applications: "Mở ứng dụng", optimization: "Mở tối ưu hóa" },
+    destinations: { overview: "Mở tổng quan", resources: "Mở tài nguyên", battery: "Mở pin", storage: "Mở lưu trữ", applications: "Xem danh sách ứng dụng", optimization: "Mở tối ưu hóa" },
   },
   en: {
     title: "Milan Assistant",
@@ -56,7 +56,7 @@ const copy = {
     declined: "Change skipped.", approvalUnavailable: "This change could not be applied. Send the request again for a new confirmation.",
     approvalLabel: "Confirmation for this action",
     scope: "Scope: Milan only. Low risk and reversible in the app.",
-    destinations: { overview: "Open overview", resources: "Open resources", battery: "Open battery", storage: "Open storage", applications: "Open applications", optimization: "Open optimization" },
+    destinations: { overview: "Open overview", resources: "Open resources", battery: "Open battery", storage: "Open storage", applications: "View the app list", optimization: "Open optimization" },
   },
 } satisfies Record<Language, {
   title: string; subtitle: string; prompt: string; placeholder: string; send: string; pending: string;
