@@ -89,3 +89,9 @@ PID values are not stable identities. The report uses `pid + start time` when av
 The unified diagnostic report is an explicit, local, read-only collection of bounded summaries. It preserves unavailable and partial capability states, refuses incomplete storage aggregates, and carries recommendation evidence and coverage rather than inferred scores. The report does not add process lists, command lines, filesystem paths, packet capture, private application data, telemetry or upload. This contract is not runtime acceptance evidence and does not authorize any mutation.
 
 Recommendations are descriptive only. Each typed recommendation records its read-only capability requirement and safety classification; the UI/backend expose no automatic execution path. Recommendation ordering and deduplication are deterministic so repeated evidence does not create extra actions or imply higher confidence.
+
+## Deterministic automation and local history boundary — 2026-12-13
+
+Automation evaluations are typed, versioned and evidence-backed descriptions only. They do not execute commands, schedule work, grant permissions, or create a background service. Missing metrics and unsupported/permission-gated capabilities remain explicit statuses rather than being treated as healthy or actionable.
+
+Storage snapshot history is app-owned aggregate metadata with a fixed retention limit. Reads reject unknown schema fields, unsupported schema versions, malformed identities and duplicate snapshot IDs; corruption is surfaced as an error and is not silently repaired, deleted or reinterpreted. Snapshots contain no file contents or path lists.
