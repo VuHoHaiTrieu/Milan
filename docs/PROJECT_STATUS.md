@@ -1412,7 +1412,30 @@ Fixed standalone native verification scripts to initialize their repository root
 
 Assistant Q09 follow-up: unsupported language values are rejected and diagnostic evidence older than 15 seconds is reported as stale. Rust fmt/clippy and 43 library tests PASS; the assistant does not represent stale evidence as current.
 
-Checks: Rust fmt, clippy `-D warnings`, and 42 library tests PASS. Runtime/device acceptance remains NOT RUN.
+## Master Product Completion V3 — Q22 Windows candidate artifacts — 2026-12-13
+
+Source `10255ba` was built through the D-drive development environment with `npm.cmd run tauri build -- --bundles msi,nsis`. Tauri produced all requested Windows bundles successfully. Artifacts were copied outside Git to `D:\MilanTools\artifacts\working-tree-10255ba\`; no installer was executed, published or installed.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| EXE | 5,274,112 bytes | `1B512E780649A75D353D3C357A103D5B34CEDF486DE8EAE6711CA9BEB0D32EE2` |
+| MSI | 2,498,560 bytes | `EBFD7C7E774ED5C548F89B3E81EB96DC01D084C6448C32EA9A35251C2FFD8CB9` |
+| NSIS | 1,718,034 bytes | `4DAC6949D7E67BBFD264064217BC008D33022988D9FAC077D0B4187C5270C9A8` |
+
+Runtime launch, installer lifecycle, visual inspection and Windows user acceptance remain NOT RUN.
+
+## Master Product Completion V3 — Q23 Android ARM64 candidate artifact — 2026-12-13
+
+Source `10255ba` completed `npm.cmd run tauri android build -- --target aarch64 --split-per-abi --apk --ci`. The unsigned ARM64 APK was copied outside Git to `D:\MilanTools\artifacts\working-tree-10255ba\`; no APK installation or launch was performed.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Unsigned ARM64 APK | 9,623,101 bytes | `56BFAB7D236703F098BA9D4D3921154D21EA521152C4499AC467CE29A4973FC6` |
+| Test-signed ARM64 APK | 9,686,416 bytes | `0F3B62640F0DC08C8DE3CFDF60FE6F2678E6EAEED5A889B1217A5A91D11889F0` |
+
+The test-signed copy uses the local Android Debug certificate only. `apksigner` verified v2/v3 and `zipalign` verification succeeded. This is packaging evidence, not production signing or device/runtime acceptance; permissions, visual, upgrade and store acceptance remain NOT RUN.
+
+Checks: Rust fmt, clippy `-D warnings`, and 43 library tests PASS. Runtime/device acceptance remains NOT RUN.
 
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.
 

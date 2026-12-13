@@ -109,7 +109,27 @@ Standalone `Test-WindowsConfinement.ps1` and `Test-SafCore.ps1` had harness defe
 
 Q09 assistant verification follow-up: unknown language is rejected, and diagnostic evidence older than 15 seconds is explicitly marked stale in the response. Rust fmt/clippy and 43 library tests PASS; no stale data is presented as live.
 
-Verification: Rust fmt, clippy `-D warnings`, and 42 library tests PASS.
+## V3 Q22 Windows candidate artifact checkpoint — 2026-12-13
+
+Built source `10255ba` through `D:\MilanTools\scripts\Enter-MilanDev.ps1` with `npm.cmd run tauri build -- --bundles msi,nsis`. EXE, MSI and NSIS all completed successfully; no installer was executed or published. Provenance is outside Git at `D:\MilanTools\artifacts\working-tree-10255ba\`.
+
+- EXE: 5,274,112 bytes, SHA-256 `1B512E780649A75D353D3C357A103D5B34CEDF486DE8EAE6711CA9BEB0D32EE2`.
+- MSI: 2,498,560 bytes, SHA-256 `EBFD7C7E774ED5C548F89B3E81EB96DC01D084C6448C32EA9A35251C2FFD8CB9`.
+- NSIS: 1,718,034 bytes, SHA-256 `4DAC6949D7E67BBFD264064217BC008D33022988D9FAC077D0B4187C5270C9A8`.
+
+These are build/signing/package evidence only; runtime launch, install/upgrade/uninstall and visual acceptance remain NOT RUN.
+
+## V3 Q23 Android ARM64 candidate artifact checkpoint — 2026-12-13
+
+Built source `10255ba` with `npm.cmd run tauri android build -- --target aarch64 --split-per-abi --apk --ci`. The unsigned ARM64 APK completed successfully and was copied outside Git to `D:\MilanTools\artifacts\working-tree-10255ba\`.
+
+- Unsigned APK: 9,623,101 bytes, SHA-256 `56BFAB7D236703F098BA9D4D3921154D21EA521152C4499AC467CE29A4973FC6`.
+- Test-signed APK: 9,686,416 bytes, SHA-256 `0F3B62640F0DC08C8DE3CFDF60FE6F2678E6EAEED5A889B1217A5A91D11889F0`.
+- Test signing used the local Android Debug certificate only; `apksigner` verified v2/v3 and `zipalign` verification succeeded.
+
+No APK was installed or launched on a device/emulator; Android runtime, permissions, visual and store-signing acceptance remain NOT RUN.
+
+Verification: Rust fmt, clippy `-D warnings`, and 43 library tests PASS.
 
 ## V3 Q16 assistant error-state hardening — 2026-12-13
 
