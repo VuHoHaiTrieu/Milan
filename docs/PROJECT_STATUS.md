@@ -1500,6 +1500,12 @@ The shared BatteryIndicator no longer renders unavailable battery level as a 0%-
 
 Verification: `npm run lint`, `npm test -- --run` (37 tests across 11 files), `npm run build`, and `git diff --check` PASS. Runtime/visual acceptance remains NOT RUN.
 
+## Master Product Completion V3 - Q34 diagnostic retry lifecycle - 2026-12-13
+
+Overview diagnostic read failures now provide an explicit localized retry button. Retry is user-triggered and bounded to one new request per activation; successful data clears the error, and the existing unmount guard prevents stale responses from updating the panel.
+
+Verification: `npm run lint`, `npm test -- --run` (37 tests across 11 files), `npm run build`, and `git diff --check` PASS. Runtime/visual acceptance remains NOT RUN.
+
 ## Master Product Completion V3 - Q28 overview polling lifecycle - 2026-12-13
 
 The app shell now polls the real system snapshot only while the Overview view is visible. Leaving Overview clears the timer; returning triggers an immediate refresh and resumes the five-second interval. Added regression coverage for every navigation destination, reducing redundant native IPC while preserving current-data behavior on Overview.

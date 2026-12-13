@@ -33,6 +33,7 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
   const [assistantLoading, setAssistantLoading] = useState(false);
   const [assistantError, setAssistantError] = useState(false);
   const [diagnosticError, setDiagnosticError] = useState(false);
+  const [diagnosticAttempt, setDiagnosticAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -40,9 +41,10 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
       if (!alive) return;
       setReport(next);
       setCapabilities(next.capabilities);
+      setDiagnosticError(false);
     }).catch(() => { if (alive) setDiagnosticError(true); });
     return () => { alive = false; };
-  }, []);
+  }, [diagnosticAttempt]);
 
   const health = report?.health;
   const vi = language === "vi";
@@ -63,7 +65,7 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
   }
   return <section className="panel health-panel" aria-labelledby="health-title">
     <div className="panel-heading"><h2 id="health-title">{labels.health}</h2><span>{health ? `${healthStatus(health.status, language)} · ${labels.coverage}: ${health.coveragePercent}%` : "—"}</span></div>
-    {diagnosticError && <p className="notice error" role="alert">{diagnosticReadErrorMessage(language)}</p>}
+    {diagnosticError && <p className="notice error" role="alert">{diagnosticReadErrorMessage(language)} <button type="button" onClick={() => { setDiagnosticError(false); setDiagnosticAttempt(value => value + 1); }}>{language === "vi" ? "Thử lại" : "Retry"}</button></p>}
     {report && <p className={stale ? "muted stale" : "muted"}>{stale ? (vi ? "Dữ liệu chẩn đoán đã cũ" : "Diagnostic data is stale") : (vi ? "Dữ liệu chẩn đoán hiện tại" : "Current diagnostic data")} · {new Date(Number(report.generatedAtMs)).toLocaleTimeString(language)}</p>}
     {health?.findings.length ? <ul className="audit-list">{health.findings.map(finding => <li key={finding.id}><strong>{finding.severity}</strong><span>{finding.explanation} {finding.evidence}</span></li>)}</ul> : <p className="muted">{labels.noFindings}</p>}
     {health?.typedRecommendations.length ? <details><summary>{vi ? "Khuyến nghị theo bằng chứng" : "Evidence-based recommendations"}</summary><ul className="audit-list">{health.typedRecommendations.map(item => <li key={item.id}><strong>{item.severity}</strong><span>{item.title}: {item.evidence}</span></li>)}</ul></details> : null}
