@@ -1828,3 +1828,7 @@ Verification: frontend lint, 40 tests across 12 files, production build; Rust fm
 Overview now exposes an expandable read-only diagnostic report with schema version, generation timestamp, health coverage, CPU/RAM/storage/battery/network/application/process observations, and capability/limitation evidence. No export, upload, filesystem permission or mutation was added.
 
 Verification: frontend lint, 41 tests across 12 files, production build and `git diff --check` PASS. Native Rust checks were unchanged from Q66 and remain PASS. Runtime, device, visual, installer lifecycle and production-signing acceptance remain NOT RUN.
+
+## Q68 post-Q67 Windows startup smoke — 2026-12-13
+
+Fresh `npm run milan` resolved `D:\MilanTools` without manual `MILAN_TOOLS_ROOT`, started Vite on `http://localhost:1420`, compiled and launched the real `D:\MilanTools\cargo-target\debug\milan.exe`. The smoke was stopped with Ctrl-C; no Milan process or port 1420 remained. This verifies startup/lifecycle only; visual and device acceptance remain NOT RUN.
