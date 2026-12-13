@@ -1339,3 +1339,9 @@ GitHub Actions inspection on 2026-12-13 showed 21 workflow runs: run #21 remains
 The recommendation contract now includes `capabilityRequirements` and `safetyClassification`. Health recommendations require the read-only `system.snapshot` capability and are explicitly classified as `readOnlyGuidance`; no recommendation executes automatically. String recommendations are sorted and deduplicated, and typed recommendations use stable ID ordering. Added regression coverage for deterministic normalization.
 
 Verification: Rust `cargo fmt --check`, `cargo check --locked`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked` PASS with 34 library tests; Windows confinement 7 PASS / 1 ignored. Frontend lint, 23 tests, build and `git diff --check` PASS. This is implementation/automated verification only; runtime, visual and device acceptance remain NOT RUN.
+
+## Autonomous A06 Overview integration — 2026-12-13
+
+Extracted the Overview health section into `src/features/overview/OverviewHealthPanel.tsx`. Overview now presents status and coverage, findings, evidence-based recommendations, bounded device summaries behind progressive disclosure, and direct navigation to Resources, Storage, Applications and Battery. The component uses one diagnostic report request per mount and ignores late responses after unmount. Added presentation tests for explicit insufficient-data, warning and critical states.
+
+Verification: frontend lint PASS, 25 tests across 9 files PASS, production build PASS (31 modules), Rust check/clippy/tests PASS (34 library tests; Windows confinement 7 PASS / 1 ignored), Android ARM64 check/clippy PASS, `npm audit --audit-level=high` PASS, and diff check PASS. One initial full Rust run had a transient Windows OS error 32 in the confinement fixture; the focused rerun and subsequent full suite both passed. Native runtime/visual acceptance remains NOT RUN.

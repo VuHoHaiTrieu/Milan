@@ -16,13 +16,13 @@
 - Verification: Rust, Android static checks, frontend checks/build and dependency audit pass; runtime acceptance remains open.
 - Native Windows release compile PASS; EXE and NSIS provenance copied outside the repository. MSI bundling remains blocked by WiX path error `LGHT0001` in the Unicode user environment.
 - A04 refinement: recommendations now carry read-only capability requirements and safety classification; recommendation strings are deterministic and deduplicated.
-- The next eligible UI task remains A06 Overview progressive disclosure/direct navigation; it is not marked complete because `App.tsx` still needs a focused component extraction before safe integration.
+- A06 implementation is complete at source level: Overview uses `OverviewHealthPanel` for progressive disclosure and direct navigation; runtime/visual acceptance is still open.
 
 ## Active queue
 
-1. A06: improve Overview progressive disclosure and direct navigation using the unified report.
-2. H01/H02: platform capability and runtime-readiness review; no unsupported parity claims.
-3. Re-run stable checkpoint verification after the A04 refinement; native rebuild only if the checkpoint is selected for artifact provenance.
+1. H01/H02: platform capability and runtime-readiness review; no unsupported parity claims.
+2. M05 safe transaction foundation audit and pure recovery/validation coverage.
+3. Stable checkpoint verification and artifact decision; no native runtime claim without observation.
 
 ## Deferred or blocked
 
@@ -40,4 +40,4 @@
 
 ## Next exact action
 
-Extract the Overview health/summary panel into a focused component, wire progressive disclosure and direct navigation to the unified read-only report, then run the stable checkpoint. Do not rewrite the monolithic `App.tsx` wholesale.
+Audit M05 transaction/recovery contracts for missing pure validation cases, then implement the smallest safe regression coverage before the next checkpoint.
