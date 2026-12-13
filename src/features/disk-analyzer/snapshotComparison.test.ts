@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compareStorageSnapshots } from "./snapshotComparison";
+import { snapshotComparisonMessage } from "./StorageAnalyzer";
 import type { StorageSnapshot } from "../../app/device";
 
 const snapshot = (overrides: Partial<StorageSnapshot> = {}): StorageSnapshot => ({
@@ -36,5 +37,12 @@ describe("storage snapshot comparison", () => {
     ["nonPositiveInterval", {}, { createdAtMs: 1_000 }],
   ] as const)("rejects %s comparisons", (reason, previous, current) => {
     expect(compareStorageSnapshots(snapshot(previous), snapshot({ snapshotId: "snapshot-2", ...current }))).toEqual({ comparable: false, reason });
+  });
+
+  it("explains fail-closed comparison states in both languages", () => {
+    const result = compareStorageSnapshots(snapshot(), snapshot({ partial: true }));
+    expect(snapshotComparisonMessage(result, "vi")).toContain("chưa hoàn chỉnh");
+    expect(snapshotComparisonMessage(result, "en")).toContain("incomplete");
+    expect(snapshotComparisonMessage(compareStorageSnapshots(null, null), "en")).toContain("At least two");
   });
 });

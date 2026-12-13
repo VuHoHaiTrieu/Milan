@@ -5,6 +5,7 @@ import { cancelStorageScan, getStorageScan, getStorageSnapshotHistory, pollAndro
 import { poll } from "./poll";
 import { RankedFileList, StorageTreemap } from "../../components/visualization";
 import { compareStorageSnapshots } from "./snapshotComparison";
+import type { SnapshotComparison } from "./snapshotComparison";
 
 const copy = {
   vi: {
@@ -34,6 +35,14 @@ type Language = keyof typeof copy;
 export function snapshotPersistenceMessage(kind: "read" | "save", language: Language): string {
   if (kind === "read") return language === "vi" ? "Không thể đọc lịch sử snapshot cục bộ; dữ liệu mới chưa được so sánh." : "Local snapshot history could not be read; new data will not be compared.";
   return language === "vi" ? "Không thể lưu snapshot cục bộ; kết quả scan vẫn chỉ có trong phiên hiện tại." : "Local snapshot could not be saved; scan results remain available only in this session.";
+}
+export function snapshotComparisonMessage(comparison: SnapshotComparison, language: Language): string | null {
+  if (comparison.comparable) return null;
+  const messages = {
+    vi: { missing: "Cần ít nhất hai snapshot hoàn chỉnh cùng scope để so sánh.", scopeMismatch: "Hai snapshot thuộc các scope khác nhau.", schemaMismatch: "Schema snapshot khác nhau; chưa thể so sánh an toàn.", incomplete: "Một snapshot chưa hoàn chỉnh; không suy diễn xu hướng.", invalidTime: "Thời điểm snapshot không hợp lệ.", nonPositiveInterval: "Khoảng thời gian giữa hai snapshot không dương." },
+    en: { missing: "At least two complete snapshots from the same scope are required.", scopeMismatch: "The snapshots belong to different scopes.", schemaMismatch: "The snapshot schemas differ; comparison is unsafe.", incomplete: "A snapshot is incomplete; no trend is inferred.", invalidTime: "The snapshot timestamp is invalid.", nonPositiveInterval: "The interval between snapshots is not positive." },
+  } as const;
+  return messages[language][comparison.reason];
 }
 export const isTerminal = (status: ScanStatus) => ["completed", "cancelled", "failed"].includes(status);
 export function isEmptyComplete(job: ScanJob): boolean {
@@ -98,6 +107,7 @@ export function ScanResultView({ job, language, snapshots = [] }: { job: ScanJob
       <RankedFileList entries={visible} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} formatSize={value => value === null ? t.unknown : bytes(value, language)} title={language === "vi" ? "Các tệp lớn nhất đã quan sát" : "Largest observed files"} />
       {snapshots.length > 0 && <div className="snapshot-history"><h3>{language === "vi" ? "Lịch sử snapshot aggregate" : "Aggregate snapshot history"}</h3><p className="muted">{language === "vi" ? "Chỉ lưu aggregate cục bộ; không lưu nội dung file hoặc danh sách đường dẫn." : "Local aggregates only; file contents and path lists are not stored."}</p><ul>{snapshots.slice(-5).reverse().map(snapshot => <li key={snapshot.snapshotId}><span>{new Date(Number(snapshot.createdAtMs)).toLocaleString(language)}</span><strong>{bytes(snapshot.bytesKnown, language)} · {snapshot.filesProcessed} files</strong></li>)}</ul></div>}
       {comparison.comparable && <p className="muted" role="status">{language === "vi" ? "Thay đổi metadata từ snapshot trước" : "Metadata change since previous snapshot"}: {comparison.bytesDelta >= 0 ? "+" : ""}{bytes(comparison.bytesDelta, language)} · {comparison.filesDelta >= 0 ? "+" : ""}{comparison.filesDelta} files</p>}
+      {!comparison.comparable && snapshots.length > 0 && <p className="muted" role="status">{snapshotComparisonMessage(comparison, language)}</p>}
       <div className="pagination" aria-label={t.pagination}><span>{count(observed.length)} {language === "vi" ? "mục phù hợp" : "matching entries"}</span><button type="button" disabled={safePage === 0} onClick={() => setPage(value => Math.max(0, value - 1))} aria-label={language === "vi" ? "Trang trước" : "Previous page"}>←</button><span>{safePage + 1}/{totalPages}</span><button type="button" disabled={safePage >= totalPages - 1} onClick={() => setPage(value => Math.min(totalPages - 1, value + 1))} aria-label={language === "vi" ? "Trang sau" : "Next page"}>→</button></div>
       {job.result.largestDirectories.length > 0 && <div className="folder-breakdown"><h3>{language === "vi" ? "Thư mục lớn nhất đã quan sát" : "Largest observed folders"}</h3><ul>{job.result.largestDirectories.map(folder => <li key={folder.relativePath}><span>{folder.relativePath}</span><strong>{folder.sizeBytes === null ? t.unknown : bytes(folder.sizeBytes, language)}</strong></li>)}</ul></div>}
       {job.result.errors.length > 0 && <details><summary>{t.errors} ({count(job.result.errors.length)}; {language === "vi" ? "giữ tối đa 100" : "up to 100 retained"})</summary><ul>{job.result.errors.map((e, i) => <li key={i}>{e.relativePath && <span dir="auto">{e.relativePath} · </span>}{errorText(e.code, language)}</li>)}</ul></details>}

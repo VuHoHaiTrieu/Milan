@@ -1892,3 +1892,9 @@ On source `39a3ed4`, the D-drive environment passed `cargo fmt --check`, `cargo 
 Android battery level normalization now rejects invalid broadcast values (negative level, non-positive scale, or level greater than scale) as unavailable instead of exposing a percentage outside the valid range. Added regression coverage for valid and invalid inputs. No battery value is fabricated and no permission or bridge behavior changed.
 
 Verification: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, and the focused battery validation test PASS. Full native and Android runtime acceptance remain separate gates.
+
+## Q81 Snapshot comparison evidence UX — 2026-12-13
+
+Storage Analyzer now explains typed fail-closed snapshot comparison states in Vietnamese and English, including missing history, scope/schema mismatch, incomplete snapshots and invalid time ordering. It distinguishes “not enough valid evidence” from a measured metadata delta; no snapshot data schema or persistence behavior changed.
+
+Verification: `npm run lint`, `npm test -- --run` (44 tests across 12 files), `npm run build` and `git diff --check` PASS. Native runtime and visual acceptance remain NOT RUN.
