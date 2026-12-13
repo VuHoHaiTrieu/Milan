@@ -5,6 +5,11 @@
 - CI run `49059694549` for `76c7801` was `in_progress` at the last API poll; no result is inferred.
 - Q25 verification: Rust fmt, check, clippy with `-D warnings` and 44 library tests PASS. A Windows-only isolated fixture verifies replacement of an existing app-owned history file. Windows uses `MoveFileExW` replacement semantics; non-Windows retains rename semantics.
 - Q26 regression gate: `npm audit --audit-level=moderate` reports 0 vulnerabilities; launcher regression PASS; SAF JVM fixture 11/11 PASS; Windows confinement 7 PASS / 1 ignored fixture-dependent. Synthetic fixtures remain outside Git under `D:\MilanTools\temp`.
+- Q27 current native artifacts: source `4e3f72b` built Windows EXE/MSI/NSIS and Android ARM64 unsigned APK. Android Debug test-signing verified v2/v3 and zipalign; no installer/APK was executed.
+
+Windows artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-4e3f72b\` — EXE 5,274,624 bytes SHA-256 `B8500598863E766A10DA49EC8D3CE7F5BE2FBC68CD15344DBFC431113B301F16`; MSI 2,498,560 bytes SHA-256 `BCAD710C5BBA4C95A195B4436794B535EF9024141DCAC156AFE2144987EF328B`; NSIS 1,719,019 bytes SHA-256 `E236872A044221BA9DB9810244B155F497BD8236E372E00D45E331FE1B55EEE8`.
+
+Android artifact provenance in the same directory: unsigned ARM64 APK 9,623,629 bytes SHA-256 `D3F2644FFF0F802669C5C9BC5D635E52F345EE6D079F1EE96F2EE3FE5D5DCAF2`; Android Debug test-signed APK 9,686,416 bytes SHA-256 `0A269E3103AD2A04D0093E16513C197AF2662A4FEB4ED35576E7012FE8DA10CE`.
 
 - Session objective: Execute Master Product Completion V3 through all eligible read-only implementation, verification and readiness work.
 - Starting commit: `e3da7b6`.

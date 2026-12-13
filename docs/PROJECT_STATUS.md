@@ -1440,6 +1440,20 @@ Verification: Rust fmt, `cargo check --locked`, clippy with `-D warnings`, and 4
 
 The current checkpoint passed `npm audit --audit-level=moderate` with 0 vulnerabilities, `scripts/Test-MilanLauncher.ps1`, `scripts/Test-SafCore.ps1` with 11/11 JVM tests, and `scripts/Test-WindowsConfinement.ps1` with 7 PASS / 1 ignored fixture-dependent. The isolated synthetic fixtures remain under `D:\MilanTools\temp`; no user data was removed or modified.
 
+## Master Product Completion V3 - Q27 current native candidate artifacts - 2026-12-13
+
+Source `4e3f72b` was rebuilt through the D-drive environment. Artifacts are outside Git at `D:\MilanTools\artifacts\working-tree-4e3f72b\`; no installer or APK was installed or launched.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Windows EXE | 5,274,624 bytes | `B8500598863E766A10DA49EC8D3CE7F5BE2FBC68CD15344DBFC431113B301F16` |
+| Windows MSI | 2,498,560 bytes | `BCAD710C5BBA4C95A195B4436794B535EF9024141DCAC156AFE2144987EF328B` |
+| Windows NSIS | 1,719,019 bytes | `E236872A044221BA9DB9810244B155F497BD8236E372E00D45E331FE1B55EEE8` |
+| Android ARM64 unsigned APK | 9,623,629 bytes | `D3F2644FFF0F802669C5C9BC5D635E52F345EE6D079F1EE96F2EE3FE5D5DCAF2` |
+| Android ARM64 Android-Debug test-signed APK | 9,686,416 bytes | `0A269E3103AD2A04D0093E16513C197AF2662A4FEB4ED35576E7012FE8DA10CE` |
+
+`apksigner` verified v2/v3 and `zipalign` verification succeeded for the test-signed copy. This is artifact evidence only; production signing, native runtime, visual, install/upgrade/uninstall and device acceptance remain NOT RUN.
+
 ## Master Product Completion V3 — Q23 Android ARM64 candidate artifact — 2026-12-13
 
 Source `10255ba` completed `npm.cmd run tauri android build -- --target aarch64 --split-per-abi --apk --ci`. The unsigned ARM64 APK was copied outside Git to `D:\MilanTools\artifacts\working-tree-10255ba\`; no APK installation or launch was performed.
