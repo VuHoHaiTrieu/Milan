@@ -1816,3 +1816,9 @@ Verification: `npm run lint`, `npm test` (40 tests across 12 files), production 
 Hardened the R08 history-control mutation boundary: the clear command now accepts a deny-unknown-fields typed request and calls the policy allowlist before storage access. Only the exact `history.clear_app_owned` action and fixed confirmation token are accepted; the UI confirmation is not the sole enforcement boundary. Added policy regression coverage.
 
 Verification: Rust fmt, clippy with `-D warnings`, 48 library tests, frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS. Runtime/device acceptance remains NOT RUN.
+
+## Q66 completion audit — 2026-12-13
+
+Capability and source audit found only `core:default` and `dialog:default`; no shell capability, remote command server, or arbitrary process execution is exposed. Filesystem writes remain limited to app-owned snapshot/history persistence, with typed policy authorization for history clearing. No code change or new permission was required.
+
+Verification: frontend lint, 40 tests across 12 files, production build; Rust fmt, clippy with `-D warnings`, and 48 library tests PASS. GitHub Actions run `49081257659` for docs checkpoint `54e9928` was `in_progress` at audit time; source checkpoint `bd65cb6` run `49080254601` PASS. Runtime, device, visual, installer lifecycle and production-signing acceptance remain NOT RUN.
