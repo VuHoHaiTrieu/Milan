@@ -1956,3 +1956,12 @@ Source `d657bb1` was rebuilt through the D-drive development environment with `n
 - `Milan_0.2.0_x64-setup.exe`: 1,729,183 bytes; SHA-256 `D106BDF96F31130095BD7657BE5223999C9A143A1FF9B93660D201B61F22A04E`.
 
 No installer was installed or executed. This is an unsigned candidate artifact checkpoint; production signing, lifecycle validation and runtime acceptance remain open.
+
+## Q92 exact-source Android ARM64 candidate artifacts — 2026-12-13
+
+Source `d657bb1` completed `npm.cmd run tauri android build -- --target aarch64 --split-per-abi --apk --ci` through the D-drive environment. The unsigned APK and a copy signed with the existing Android debug keystore are outside Git at `D:\MilanTools\artifacts\working-tree-d657bb1\`:
+
+- `milan-arm64-release-unsigned.apk`: 9,643,933 bytes; SHA-256 `FD4785EDF7059E704FB31F44C727FA9A56DB77C73BF517FB56C5767782791C66`.
+- `milan-arm64-release-debug-signed.apk`: 9,706,896 bytes; SHA-256 `AC23BFE1B3EC2E2D4A532376A40425837A503D449A4C50EE7D09464477E67894`.
+
+`apksigner verify --verbose` passed v2 and v3 verification, and `zipalign -c -v 4` passed. The debug-signed APK uses the existing Android debug certificate, not production signing. No APK was installed, launched or connected to a device; SAF, permission, visual and runtime acceptance remain open.
