@@ -2,8 +2,8 @@
 
 - Session objective: Continue read-only autonomous product advancement from M04.
 - Starting commit: `e3da7b6`.
-- Current source checkpoint: `0066a75` (pushed to `feat/android-foundation`).
-- Current documentation checkpoint: `0066a75` (artifact follow-up pending).
+- Current source checkpoint: `2c24d2c` (pushed to `feat/android-foundation`).
+- Current documentation checkpoint: `2c24d2c`.
 - Branch: `feat/android-foundation`.
 - Working tree at ledger creation: clean.
 - Push status: source and documentation pushed.
@@ -16,6 +16,7 @@
 - Verification: Rust, Android static checks, frontend checks/build and dependency audit pass; runtime acceptance remains open.
 - Native Windows release compile PASS; EXE and NSIS provenance copied outside the repository. MSI bundling remains blocked by WiX path error `LGHT0001` in the Unicode user environment.
 - A04 refinement: recommendations now carry read-only capability requirements and safety classification; recommendation strings are deterministic and deduplicated.
+- The next eligible UI task remains A06 Overview progressive disclosure/direct navigation; it is not marked complete because `App.tsx` still needs a focused component extraction before safe integration.
 
 ## Active queue
 
@@ -39,4 +40,4 @@
 
 ## Next exact action
 
-Review the Overview surface and wire only progressive disclosure/navigation to the unified read-only report; then re-run the stable checkpoint and inspect CI without empty trigger commits.
+Extract the Overview health/summary panel into a focused component, wire progressive disclosure and direct navigation to the unified read-only report, then run the stable checkpoint. Do not rewrite the monolithic `App.tsx` wholesale.
