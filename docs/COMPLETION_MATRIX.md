@@ -16,8 +16,9 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 ## Cross-cutting evidence
 
-- Latest pushed source before this documentation checkpoint: `4b6ce5b` on `feat/android-foundation`; the current UI/runtime checkpoint is `988f987` before this documentation commit.
+- Latest pushed source before this documentation checkpoint: `4b6ce5b` on `feat/android-foundation`; the current UI/runtime checkpoint is `24d9f2a`.
 - Q97 current verification supersedes the older frontend count below: frontend lint, 51 tests across 14 files, production build and `git diff --check` pass. Actual Tauri captures show live Overview data and the desktop routes for Resources, Storage, Applications, Battery, Optimization and Settings; full visual/accessibility/device acceptance remains open.
+- Q98 artifact checkpoint: source `24d9f2a` built Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-signed APKs under `D:\MilanTools\artifacts\working-tree-24d9f2a\`; hashes are recorded in `PROJECT_STATUS.md`. APK v2/v3 signature and zipalign checks pass; production EXE smoke launch is responsive. No installation, device launch, production signing or release publication.
 - Q96 current verification supersedes the older count below: frontend lint, 48 tests across 13 files, production build and `git diff --check` pass; Rust fmt/clippy/tests and Windows confinement pass. Runtime trace completed the native snapshot in 583 ms; visual/accessibility acceptance remains open.
 - Fresh Windows startup smoke after the latest UI checkpoint: Vite and the real Rust/Tauri executable started; Ctrl-C left no Milan process or port 1420.
 - Local latest frontend verification: lint, 45 tests across 12 files, production build and `git diff --check` pass, including Q77–Q86 lifecycle, evidence UX and metadata-candidate refinements. Native Rust verification at Q79/Q80/Q82/Q83/Q86: fmt, check, clippy with `-D warnings`, full 50-library test suite and Windows confinement pass; `npm audit` reports 0 vulnerabilities. Android battery runtime remains unverified.

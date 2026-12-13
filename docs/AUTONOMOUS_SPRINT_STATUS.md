@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q98 verified checkpoint: source `24d9f2a` built Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-signed APKs through `D:\MilanTools`; APK v2/v3 and zipalign passed, production EXE smoke launch was responsive. Local frontend/Rust/security/SAF/Android-static checks passed. CI verification for this exact SHA is pending; no install, device launch, production signing or release.
+
 - Q97 Runtime Recovery V3 and product design: source `988f987` fixes the remaining StrictMode lifecycle guard defect found in actual Tauri capture, adds shared design tokens/control states, responsive overflow fixes and bilingual enum presentation. Runtime trace completed snapshot collection in 427 ms initially and 129–146 ms after hot reload; captures show live Overview and all requested desktop screen routes. Frontend lint, 51 tests/14 files and build pass. Visual/accessibility/device acceptance remains open.
 
 - Q96 Runtime Recovery: source `4b6ce5b` fixes the Overview StrictMode request-sequence race, adds an 8-second IPC deadline/error-retry path and opt-in collector stage tracing. D-drive trace showed the native snapshot collector completed in 583 ms; frontend lint, 48 tests/13 files, build, Rust checks and confinement passed. No visual PASS is claimed.

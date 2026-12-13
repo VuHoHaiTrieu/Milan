@@ -1995,3 +1995,17 @@ The design-system pass added light/dark tokens, shared button/input/select/texta
 Actual Tauri runtime captures were made outside Git under `D:\MilanTools\artifacts\`: `runtime-v3-overview-desktop-fixed.png`, `runtime-v3-overview-mobile-fixed.png`, `runtime-v3-resources-desktop-fixed.png`, `runtime-v3-storage-desktop.png`, `runtime-v3-applications-desktop-2.png`, `runtime-v3-optimization-desktop.png`, and `runtime-v3-settings-desktop.png`. These are observation evidence, not a claim of full visual/accessibility acceptance; the narrow mobile capture showed the corrected timestamp/Refresh wrapping, while complete touch, keyboard and Android-device review remains open.
 
 Source checkpoint: `988f987` (`refine product controls and bilingual presentation`). Verification: frontend lint, 51 tests across 14 files, production frontend build and `git diff --check` PASS. The prior native Rust checks remain valid for the unchanged backend; a full native/Android/security/artifact checkpoint is still required after this source change. No installer, APK, mutation executor, shell, process-control or production signing path was enabled.
+
+## Q98 Verified artifact checkpoint — 2026-12-13
+
+Source `24d9f2a` was rebuilt through the authorized D-drive environment. Windows EXE/MSI/NSIS and Android ARM64 APK build completed without signing the Windows packages or installing anything. Artifacts are outside Git at `D:\MilanTools\artifacts\working-tree-24d9f2a\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,303,808 | `BA7CB5F079E8ED7DCA9E012E5831258886F38A93C6F315A1C52321FCC8D39A7A` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,519,040 | `0DAA4C2216B97981D77983527E78D38C085BF6CB1ACD956225DEB6CB63490B23` |
+| `Milan_0.2.0_x64-setup.exe` | 1,732,331 | `939D2628CD76F727D425BCC7DCF0255F31587FCC94ED941CF807FBE7E57F2FC7` |
+| `milan-arm64-release-unsigned.apk` | 9,647,541 | `030FFE84EA7A9ACB4FBD47328A740BD29A77FE45BEC8A76E8B9188E63ED55B2E6` |
+| `milan-arm64-release-debug-signed.apk` | 9,710,992 | `DBFFF33B37BF0A626520AEC18C99EA44FC5CC96FFD13BCF73D51CB775171EC09A` |
+
+`apksigner verify --verbose` passed v2/v3 and `zipalign -c -v 4` passed. The APK uses the existing local Android Debug certificate, not production signing. Production `milan.exe` started responsively with title `Milan` and was stopped without installation. Full local checks for this checkpoint: frontend lint, 51 tests/14 files, build; Rust fmt/check/clippy/tests (50 library, confinement 7 passed/1 ignored), isolated confinement junction pass, launcher regression pass, SAF 11 tests, npm audit 0 vulnerabilities, Android ARM64 cargo check pass. No APK/device runtime, SAF interaction, accessibility certification, installer lifecycle, production signing or release publication is claimed.
