@@ -1500,6 +1500,12 @@ The shared BatteryIndicator no longer renders unavailable battery level as a 0%-
 
 Verification: `npm run lint`, `npm test -- --run` (37 tests across 11 files), `npm run build`, and `git diff --check` PASS. Runtime/visual acceptance remains NOT RUN.
 
+## Master Product Completion V3 - Q35 optimization size semantics - 2026-12-13
+
+Optimization selection summaries now distinguish known logical bytes from unknown-size candidates and show the unknown count. The UI no longer silently treats unknown sizes as zero while labeling the result as a total.
+
+Verification: `npm run lint`, `npm test -- --run` (38 tests across 11 files), `npm run build`, and `git diff --check` PASS. No cleanup or mutation was executed.
+
 ## Master Product Completion V3 - Q34 diagnostic retry lifecycle - 2026-12-13
 
 Overview diagnostic read failures now provide an explicit localized retry button. Retry is user-triggered and bounded to one new request per activation; successful data clears the error, and the existing unmount guard prevents stale responses from updating the panel.
