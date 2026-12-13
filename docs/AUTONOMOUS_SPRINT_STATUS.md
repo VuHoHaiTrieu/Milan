@@ -1,6 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
 - Q88 checkpoint source: `ded3b87` (`test: cover duplicate candidates in windows fixture`) is pushed to `feat/android-foundation`; the isolated Windows fixture verifies bounded same-size metadata candidates without reading file contents or mutating files.
+- Q89 CI observation: run `49089360537` for source `c0400fd` was still `In progress` at audit time; no CI PASS is claimed.
 
 - Q69 capability localization — 2026-12-13: Overview capability rows now localize common capability IDs and all typed capability statuses in VI/EN while preserving backend evidence and status semantics. Added regression coverage for localized status mapping. Frontend lint, 42 tests across 12 files, production build and `git diff --check` PASS; no IPC, permission or mutation change.
 

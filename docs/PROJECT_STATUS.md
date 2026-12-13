@@ -1938,3 +1938,7 @@ Windows-only duplicate tracking constants and implementation are now conditional
 ## Q88 duplicate candidate Windows integration fixture — 2026-12-13
 
 The isolated Windows storage fixture now includes two equal-size files and verifies the real traversal returns one two-entry metadata candidate group with `content_hash_verified=false`, while file contents remain unchanged. Targeted `cargo test --locked storage::tests::fixture_completes_without_mutation_or_silent_timeout` PASS.
+
+## Q89 current-source CI observation — 2026-12-13
+
+Checkpoint source `c0400fd` is pushed to `feat/android-foundation`. GitHub Actions run `49089360537` was observed as `In progress`; it is not treated as a passing verification. The previously completed run `49086381319` remains valid only for its exact source `c0ffc8c`. Runtime, visual, Android device, installer lifecycle and production-signing acceptance remain open.
