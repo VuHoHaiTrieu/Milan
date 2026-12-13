@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q96 Runtime Recovery: source `4b6ce5b` fixes the Overview StrictMode request-sequence race, adds an 8-second IPC deadline/error-retry path and opt-in collector stage tracing. D-drive trace showed the native snapshot collector completed in 583 ms; frontend lint, 48 tests/13 files, build, Rust checks and confinement passed. No visual PASS is claimed.
+
 - Q88 checkpoint source: `ded3b87` (`test: cover duplicate candidates in windows fixture`) is pushed to `feat/android-foundation`; the isolated Windows fixture verifies bounded same-size metadata candidates without reading file contents or mutating files.
 - Q89 CI observation: run `49089360537` for source `c0400fd` was still `In progress` at audit time; no CI PASS is claimed.
 - Q90 exact-source CI verification: run `49089585118` for `f9541ee` completed `Success` across Windows and Android static checks, including ARM64 APK build. Local frontend/Rust regression checks also passed; runtime/device/release gates remain open.

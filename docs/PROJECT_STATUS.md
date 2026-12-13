@@ -1977,3 +1977,11 @@ Follow-up run `49092256016` for source `8e81dab` reproduced the same CI shape: W
 ## Q95 bounded Android CI retry verified — 2026-12-13
 
 Run `49092915179` for source `44d4745` completed with `Success`. Windows frontend/Rust checks passed, Android Rust check passed, and the Android ARM64 release APK build succeeded through the bounded second attempt. The retry is limited to one repeat of the same command and still returns the final failure exit code if both attempts fail; no permission, signing or artifact semantics were changed. Runtime/device and production-signing acceptance remain open.
+
+## Q96 Runtime Recovery — Overview snapshot lifecycle — 2026-12-13
+
+Runtime investigation on the D-drive Windows development environment identified two P0 failure paths. First, the native `get_system_snapshot` IPC completed in the observed dev session: opt-in `MILAN_RUNTIME_TRACE=1` reported CPU/memory, storage, GPU, device and battery stages complete in 583 ms, followed by command completion. This rules out a collector hang in that observed environment. Second, `src/main.tsx` uses React `StrictMode`; Overview effect cleanup incremented `overviewSequence` while the first request was still in flight, the replay skipped a second request because `overviewInFlight` was true, and the completed first response was then rejected as stale. This was a request-lifecycle race.
+
+The frontend had no deadline around the Tauri invoke, so a future native/IPC stall could leave loading indefinitely. Source checkpoint `4b6ce5b` removes sequence invalidation from effect cleanup while retaining unmount protection, adds an 8-second snapshot timeout/error-retry path, adds opt-in stage timing trace (disabled by default), and adds regression coverage. The timeout does not add cancellation, permissions, telemetry or mutation.
+
+Verification: frontend lint, 48 tests across 13 files, production build and `git diff --check` PASS; Rust fmt, clippy with `-D warnings`, 50 library tests and Windows confinement (7 passed, 1 intentional ignore) PASS. A production executable built with `npm.cmd run tauri build -- --no-bundle --ci --no-sign` started responsively; it was not installed or published. This is runtime/lifecycle evidence, not visual screenshot or accessibility acceptance.
