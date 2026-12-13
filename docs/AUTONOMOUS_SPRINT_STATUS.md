@@ -2,8 +2,8 @@
 
 - Session objective: Continue read-only autonomous product advancement from M04.
 - Starting commit: `e3da7b6`.
-- Current source checkpoint: `8de57ed` (pushed to `feat/android-foundation`).
-- Current documentation checkpoint: pending artifact follow-up checkpoint.
+- Current source checkpoint: pending freshness follow-up checkpoint after `8de57ed`.
+- Current documentation checkpoint: pending freshness follow-up checkpoint.
 - Branch: `feat/android-foundation`.
 - Working tree at ledger creation: clean.
 - Push status: source and documentation pushed.
