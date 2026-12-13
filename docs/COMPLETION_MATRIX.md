@@ -16,10 +16,10 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 ## Cross-cutting evidence
 
-- Latest pushed source before this documentation checkpoint: `dac7f3e` on `feat/android-foundation`; working tree must remain clean at handoff.
+- Latest pushed source before this documentation checkpoint: `71593fb` on `feat/android-foundation`; working tree is clean at this checkpoint.
 - Fresh Windows startup smoke after the latest UI checkpoint: Vite and the real Rust/Tauri executable started; Ctrl-C left no Milan process or port 1420.
 - Local latest frontend verification: lint, 42 tests across 12 files, production build and `git diff --check` pass. Native Rust verification from Q66: fmt, clippy with `-D warnings`, and 48 library tests pass.
-- GitHub Actions run `49082197216` for `dac7f3e` was observed `in_progress` with both `checks` and `android-static` in progress; no remote conclusion is claimed yet.
+- GitHub Actions run `49084129674` for source `6414166` completed successfully after the action-runtime maintenance. Windows checks and Android static checks, including the ARM64 release APK build, passed. This is CI/static evidence only; runtime, visual and device acceptance remain separate.
 - CI evidence: run `49082784808` failed only at Android ARM64 APK build (exit code 1) after Windows checks and Android Rust check passed. The identical local D-drive command produced an unsigned ARM64 APK successfully. Follow-up run `49083389708` for source `2edf459` completed successfully in 6m8s, so no reproducible source or workflow defect is established.
 - CI maintenance checkpoint `3cff092` upgrades the workflow actions to Node24-based `checkout@v5`, `setup-node@v5`, `setup-java@v5` and `setup-android@v4`, addressing the deprecation warnings without changing job permissions, tool versions or build commands.
 - Launcher regression suite `scripts/Test-MilanLauncher.ps1` PASS: fresh discovery, explicit valid root, config path with spaces, missing config fail-closed, invalid root fail-closed and repeated resolution.
@@ -29,7 +29,7 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 ## Explicit open gates
 
-1. Complete GitHub Actions verification for the latest source, then investigate any failed job from its logs.
+1. Keep CI verification current after future source changes; investigate any failed job from its logs before expanding affected functionality.
 2. Perform owner-controlled Windows visual/accessibility acceptance.
 3. Perform authorized Android emulator/device runtime and SAF/permission acceptance.
 4. Keep Phase 4 mutation disabled until Phase 3 acceptance and the independent safety review are complete.
