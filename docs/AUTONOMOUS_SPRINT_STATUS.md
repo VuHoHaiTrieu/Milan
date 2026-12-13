@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q54 Storage Analyzer localization refinement: filter inputs, sorting controls, pagination labels and Storage Insights heading now follow the selected VI/EN language; pagination controls also have localized accessible names. Frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS.
+
 - Latest checkpoint: `36ccf98` pushed to `feat/android-foundation`; Q53 exact-source native artifacts rebuilt and verified.
 - Q53 artifact refresh: source `36ccf98` produced Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-test-signed APKs. `apksigner` v2/v3 and `zipalign` verification PASS; no installer/APK was executed. Runtime/device acceptance and production signing remain NOT RUN.
 - Q53 artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-36ccf98\` — EXE 5,282,816 bytes SHA-256 `DD1D3A7909B9E6981CF903A22991FE4355B7ABD9B34C366B9815F0CD40306A78`; MSI 2,506,752 bytes SHA-256 `97BA5FC748BE301618EA81A0CC514F4D1336B460AB569F9284A23EB24B08971F`; NSIS 1,722,654 bytes SHA-256 `AD6D47514ED92F9BB53987946545FCFEB017D4E53AF9B9251538D1951535A7D7`; unsigned ARM64 APK 9,632,941 bytes SHA-256 `1ECB9915C22CACDBFF947F58798A2F4010D97C5CF919869B8E48A72E995F52BE`; Android Debug test-signed APK 9,694,608 bytes SHA-256 `19C0C61C6ED92D3BCF3CB2013B2D8AE048EA3C0D76B82A06E8239B8AE19932A6`. Debug certificate identity: `C=US, O=Android, CN=Android Debug`; v2/v3 PASS; zipalign PASS.

@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Q54 Storage Analyzer localization and accessible filters — 2026-12-13
+
+Storage Analyzer filter controls, sort options, pagination labels and the Storage Insights heading now use the selected Vietnamese or English copy. Previous/next pagination controls have localized accessible names. Scan lifecycle, scope confinement, polling, persistence and read-only policy boundaries were not changed.
+
+Verification: `npm run lint`, `npm test -- --run` (40 tests across 12 files), `npm run build`, and `git diff --check` PASS. Native runtime, visual and device acceptance remain NOT RUN.
+
 ## Q53 exact-source native artifact checkpoint — 2026-12-13
 
 Source checkpoint `36ccf98` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
