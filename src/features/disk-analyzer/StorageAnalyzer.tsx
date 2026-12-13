@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
-import { cancelStorageScan, getStorageScan, getStorageSnapshotHistory, pollAndroidScanScope, registerScanScope, requestAndroidScanScope, saveStorageSnapshot,
+import { cancelStorageScan, getStorageScan, getStorageSnapshotHistory, pollAndroidScanScope, requestAndroidScanScope, requestWindowsScanScope, saveStorageSnapshot,
   startStorageScan, type ScanJob, type ScanScope, type ScanStatus, type StorageSnapshot } from "../../app/device";
 import { poll } from "./poll";
 import { RankedFileList, StorageTreemap } from "../../components/visualization";
@@ -39,6 +38,10 @@ export function snapshotPersistenceMessage(kind: "read" | "save", language: Lang
 }
 export function snapshotComparisonMessage(comparison: SnapshotComparison, language: Language): string | null {
   if (comparison.comparable) return null;
+  if (comparison.reason === "legacyScope") {
+    return language === "vi" ? "Milan chưa thể xác nhận hai bản ghi cũ thuộc cùng thư mục."
+      : "Milan cannot verify that these older snapshots refer to the same folder.";
+  }
   const messages = {
     vi: { missing: "Cần ít nhất hai snapshot hoàn chỉnh cùng scope để so sánh.", scopeMismatch: "Hai snapshot thuộc các scope khác nhau.", schemaMismatch: "Schema snapshot khác nhau; chưa thể so sánh an toàn.", incomplete: "Một snapshot chưa hoàn chỉnh; không suy diễn xu hướng.", invalidTime: "Thời điểm snapshot không hợp lệ.", nonPositiveInterval: "Khoảng thời gian giữa hai snapshot không dương." },
     en: { missing: "At least two complete snapshots from the same scope are required.", scopeMismatch: "The snapshots belong to different scopes.", schemaMismatch: "The snapshot schemas differ; comparison is unsafe.", incomplete: "A snapshot is incomplete; no trend is inferred.", invalidTime: "The snapshot timestamp is invalid.", nonPositiveInterval: "The interval between snapshots is not positive." },
@@ -143,7 +146,7 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
 }) {
   const t = copy[language];
   const android = /Android/i.test(navigator.userAgent);
-  const [path, setPath] = useState(""); const [scope, setScope] = useState<ScanScope | null>(null);
+  const [scope, setScope] = useState<ScanScope | null>(null);
   const [job, setJob] = useState<ScanJob | null>(initialJob); const [error, setError] = useState<string | null>(null);
   const [snapshotError, setSnapshotError] = useState<"read" | "save" | null>(null);
   const [busy, setBusy] = useState(false); const [picking, setPicking] = useState(false); const [pickerCancelled, setPickerCancelled] = useState(false);
@@ -173,7 +176,7 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     let disposed = false;
     void getOrCreateSharedRequest(pickerRequest, pollAndroidScanScope).then(outcome => {
       if (disposed) return;
-      if (outcome.scope) { setScope(outcome.scope); setPath(outcome.scope.displayName); }
+      if (outcome.scope) setScope(outcome.scope);
       if (outcome.status === "pending") setPicking(true);
       if (outcome.status === "error") setError("picker_error");
     }).catch(() => { if (!disposed) setError("picker_error"); });
@@ -184,7 +187,7 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     return poll(pollAndroidScanScope, outcome => {
       if (["pending", "idle"].includes(outcome.status)) return false;
       setPicking(false);
-      if (outcome.status === "selected" && outcome.scope) { setScope(outcome.scope); setPath(outcome.scope.displayName); }
+      if (outcome.status === "selected" && outcome.scope) setScope(outcome.scope);
       else if (outcome.status === "cancelled") setPickerCancelled(true);
       else setError("picker_error");
       return true;
@@ -213,23 +216,26 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
   const chooseWindowsFolder = async () => {
     if (actionInFlight.current) return;
     actionInFlight.current = true;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setPickerCancelled(false);
     try {
-      const selected = await open({ directory: true, multiple: false, title: language === "vi" ? "Chọn thư mục để phân tích" : "Choose folder to analyze" });
-      if (typeof selected === "string" && alive.current) { setPath(selected); setScope(null); setPickerCancelled(false); }
-      else if (alive.current && selected === null) setPickerCancelled(true);
-    } catch { if (alive.current) setError("picker_error"); }
+      const selected = await requestWindowsScanScope(language);
+      if (!alive.current) return;
+      if (selected) setScope(selected);
+      else setPickerCancelled(true);
+    } catch (cause) {
+      if (alive.current) {
+        setScope(null);
+        setError(typeof cause === "string" ? cause : "picker_error");
+      }
+    }
     finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
   const start = async () => {
-    if (actionInFlight.current) return;
+    if (actionInFlight.current || !scope) return;
     actionInFlight.current = true;
     setBusy(true); setError(null);
     try {
-      const selected = scope ?? await registerScanScope(path);
-      if (!alive.current) return;
-      setScope(selected);
-      const started = await startStorageScan(selected.scopeId);
+      const started = await startStorageScan(scope.scopeId);
       if (alive.current) publishJob(started, true);
       else onJobChange?.(started);
     } catch (e) { if (alive.current) { setError(typeof e === "string" ? e : "scan_error"); setScope(null); } }
@@ -247,8 +253,9 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     <div className="panel-heading"><h2 id="analyzer-title">{t.title}</h2><span aria-hidden="true">RO</span></div>
     <p className="muted">{t.hint}</p><p className="muted">{t.sizes}</p>
     <div className="scan-controls">
-      {android ? <><span>{scope ? path : t.idle}</span><button type="button" disabled={disabled} onClick={() => void choose()}>{t.choose}</button></> : <><label htmlFor="scan-path">{t.path}</label><input id="scan-path" value={path} disabled={disabled} onChange={e => { setPath(e.target.value); setScope(null); }} /><button type="button" disabled={disabled} onClick={() => void chooseWindowsFolder()}>{t.choose}</button></>}
-      <button type="button" disabled={disabled || (android ? !scope : !path.trim())} onClick={() => void start()}>{t.start}</button>
+      <output className="selected-scope" aria-label={t.path}>{scope?.displayName ?? t.idle}</output>
+      <button type="button" disabled={disabled} onClick={() => void (android ? choose() : chooseWindowsFolder())}>{t.choose}</button>
+      <button type="button" disabled={disabled || !scope} onClick={() => void start()}>{t.start}</button>
       {!terminal && <button type="button" onClick={() => void cancel()}>{t.cancel}</button>}
     </div>
     {picking && <p role="status">{t.picking}</p>}{pickerCancelled && <p role="status">{t.pickerCancelled}</p>}

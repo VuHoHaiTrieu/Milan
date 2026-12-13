@@ -91,6 +91,8 @@ pub enum NativeAvailability {
     Resolved,
     #[cfg(not(target_os = "android"))]
     Unsupported,
+    #[cfg(windows)]
+    ProtocolOnly,
     Unavailable,
 }
 
@@ -105,6 +107,11 @@ impl NativeAvailability {
             Self::Unsupported => (StepStatus::Unsupported, l.text(
                 "Milan chưa có cách mở đích này đã được xác minh trên nền tảng hiện tại.",
                 "Milan has no verified way to open this target on this platform.",
+            )),
+            #[cfg(windows)]
+            Self::ProtocolOnly => (StepStatus::Partial, l.text(
+                "Windows báo có thể xử lý liên kết này. Milan chưa xác minh được liên kết sẽ mở đúng ứng dụng Cài đặt.",
+                "Windows can handle this link. Milan could not verify the link is routed to the Windows Settings app.",
             )),
             Self::Unavailable => (StepStatus::Unavailable, l.text(
                 "Hệ điều hành chưa xác nhận đích khả dụng. Ứng dụng hoặc trang có thể bị ẩn, bị tắt hoặc chưa được cài.",

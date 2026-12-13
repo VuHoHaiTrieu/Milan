@@ -197,8 +197,7 @@ h2 { color: var(--text); }
 .analyzer > .muted, .analyzer > .scan-controls, .analyzer > [role="alert"], .analyzer > [role="status"], .analyzer > .scan-result { margin-left: 20px; margin-right: 20px; }
 .scan-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: end; padding: 16px 0; }
 .scan-controls > * { min-width: 0; }
-.scan-controls label { grid-column: 1 / -1; color: var(--muted); font-size: .8rem; }
-.scan-controls input, .selected-scope { min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+.selected-scope { min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); overflow-wrap: anywhere; }
 .scan-controls button { min-height: 44px; padding: 0 15px; border-radius: 8px; background: var(--lime); color: var(--carbon); font-weight: 700; }
 .scan-result { color: var(--text); }
 .scan-result ol { max-height: 280px; overflow: auto; }
@@ -301,4 +300,5 @@ h2 { color: var(--text); }
   .process-toolbar { display: grid; }
   .process-actions { justify-content: flex-start; }
   .scan-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .scan-controls .selected-scope { grid-column: 1 / -1; }
 }

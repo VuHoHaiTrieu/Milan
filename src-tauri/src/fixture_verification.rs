@@ -2,7 +2,7 @@
 use crate::{scan_windows, transaction};
 use std::{
     cell::RefCell,
-    collections::hash_map::DefaultHasher,
+    collections::{BTreeMap, hash_map::DefaultHasher},
     fs::{self, File, OpenOptions},
     hash::Hasher,
     io::{self, Read, Seek, SeekFrom, Write},
@@ -347,6 +347,30 @@ fn journal_write_failure_prevents_the_move() {
 }
 
 #[test]
+fn rename_rejects_reparse_sources_without_following_the_link() {
+    let fixture = Fixture::new();
+    let other = Fixture::new();
+    let unrelated = other.file("outside-source.bin", b"outside selected scope");
+    let link = fixture.slot("link.bin");
+    let quarantine = fixture.slot("quarantine.bin");
+    std::os::windows::fs::symlink_file(&unrelated, &link)
+        .expect("use existing symlink privilege for the fixture");
+    assert!(
+        fixture
+            .rename_checked(&link, &quarantine, identity(&unrelated))
+            .is_err()
+    );
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(!quarantine.exists());
+    assert_eq!(fs::read(unrelated).unwrap(), b"outside selected scope");
+}
+
+#[test]
 #[ignore = "spawned in isolation by recovery_after_child_interruption"]
 fn crash_fixture_child() {
     assert_eq!(
@@ -476,11 +500,19 @@ enum Comparison {
     Changed,
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct FileVersion {
     id: scan_windows::Identity,
     bytes: u64,
     written: u64,
+}
+
+fn scoped_version(fixture: &Fixture, path: &Path) -> io::Result<FileVersion> {
+    if !fixture.owns(path) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let file = scan_windows::open_metadata(path).map_err(io::Error::other)?;
+    FileVersion::from_handle(&file)
 }
 
 impl FileVersion {
@@ -511,16 +543,12 @@ impl<'a> DuplicatePlan<'a> {
         if scope.identity != fixture.root_id {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        let version = |path| {
-            let handle = scan_windows::open_metadata(path).map_err(io::Error::other)?;
-            FileVersion::from_handle(&handle)
-        };
         Ok(Self {
             fixture,
             left,
             right,
-            left_version: version(left)?,
-            right_version: version(right)?,
+            left_version: scoped_version(fixture, left)?,
+            right_version: scoped_version(fixture, right)?,
         })
     }
 
@@ -541,8 +569,10 @@ impl<'a> DuplicatePlan<'a> {
         if !content_allowed {
             return Ok(Comparison::RequiresContentConsent);
         }
-        // Reserve enough for two full filters and a possible exact comparison.
-        if size > MAX_CONTENT_BYTES || size.saturating_mul(4) > budget {
+        // Reserve for optional sample hashing, two full hashes and the
+        // exact comparison, even if a stage exits early.
+        let sample = if size > CHUNK as u64 { CHUNK as u64 } else { 0 };
+        if size > MAX_CONTENT_BYTES || size.saturating_mul(4).saturating_add(2 * sample) > budget {
             return Ok(Comparison::BudgetExceeded);
         }
         if cancelled() {
@@ -564,12 +594,20 @@ impl<'a> DuplicatePlan<'a> {
             if cancelled() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
-            file.read_exact(buffer)?;
+            // Charge the full requested block even if the OS returns an I/O
+            // error after only part of it was read.
             bytes_read += buffer.len() as u64;
+            let result = file.read_exact(buffer);
             progress(bytes_read);
-            Ok(())
+            result
         };
-        match compare_bytes(&mut left, &mut right, size as usize, &mut read) {
+        match compare_bytes(
+            &mut left,
+            &mut right,
+            size as usize,
+            sample as usize,
+            &mut read,
+        ) {
             Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(Comparison::Cancelled),
             result => result,
         }
@@ -599,8 +637,12 @@ fn compare_bytes(
     left: &mut File,
     right: &mut File,
     size: usize,
+    sample: usize,
     read: &mut impl FnMut(&mut File, &mut [u8]) -> io::Result<()>,
 ) -> io::Result<Comparison> {
+    if sample > 0 && fingerprint(left, sample, read)? != fingerprint(right, sample, read)? {
+        return Ok(Comparison::Different);
+    }
     if fingerprint(left, size, read)? != fingerprint(right, size, read)? {
         return Ok(Comparison::Different);
     }
@@ -627,10 +669,127 @@ fn compare_fixture(
 ) -> io::Result<Comparison> {
     DuplicatePlan::metadata(fixture, left, right)?.verify(
         true,
-        4 * MAX_CONTENT_BYTES,
+        4 * MAX_CONTENT_BYTES + 2 * CHUNK as u64,
         cancelled,
         |_| {},
     )
+}
+
+#[derive(Debug, PartialEq, Eq, Default)]
+struct VerifiedGroups<'a> {
+    groups: Vec<Vec<&'a Path>>,
+    aliases: usize,
+    skipped: usize,
+    cancelled: bool,
+    bytes_read: u64,
+}
+
+fn verify_groups<'a>(
+    fixture: &Fixture,
+    paths: &[&'a Path],
+    content_allowed: bool,
+    budget: u64,
+    cancelled: impl Fn() -> bool,
+    mut progress: impl FnMut(u64),
+) -> io::Result<VerifiedGroups<'a>> {
+    const MAX_FILES: usize = 32;
+    let mut report = VerifiedGroups {
+        skipped: paths.len().saturating_sub(MAX_FILES),
+        ..Default::default()
+    };
+    let scope = scan_windows::pin(fixture.root()).map_err(io::Error::other)?;
+    if scope.identity != fixture.root_id || !content_allowed {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let mut sizes = BTreeMap::<_, Vec<(&Path, FileVersion)>>::new();
+    for path in paths.iter().take(MAX_FILES) {
+        if cancelled() {
+            report.cancelled = true;
+            return Ok(report);
+        }
+        let Ok(version) = scoped_version(fixture, path) else {
+            report.skipped += 1;
+            continue;
+        };
+        let entries = sizes.entry(version.bytes).or_default();
+        if entries.iter().any(|(_, known)| version.id == known.id) {
+            report.aliases += 1;
+        } else {
+            entries.push((path, version));
+        }
+    }
+    // Each group is keyed by a representative of byte-equal files with
+    // distinct identities. Size and hash remain filters only.
+    for bucket in sizes.into_values().filter(|bucket| bucket.len() >= 2) {
+        let mut classes: Vec<(FileVersion, Vec<&Path>)> = Vec::new();
+        'candidates: for (candidate, version) in bucket {
+            for (reference, group) in &mut classes {
+                let plan = DuplicatePlan {
+                    fixture,
+                    left: group[0],
+                    right: candidate,
+                    left_version: *reference,
+                    right_version: version,
+                };
+                let before = report.bytes_read;
+                match plan.verify(true, budget - before, &cancelled, |read| {
+                    report.bytes_read = before + read;
+                    progress(report.bytes_read);
+                }) {
+                    Ok(Comparison::Identical) => {
+                        group.push(candidate);
+                        continue 'candidates;
+                    }
+                    Ok(Comparison::Different) => {}
+                    Ok(Comparison::Cancelled) => {
+                        report.cancelled = true;
+                        break 'candidates;
+                    }
+                    _ => {
+                        report.skipped += 1;
+                        continue 'candidates;
+                    }
+                }
+            }
+            classes.push((version, vec![candidate]));
+        }
+        report.groups.extend(
+            classes
+                .into_iter()
+                .filter_map(|(_, files)| (files.len() > 1).then_some(files)),
+        );
+        if report.cancelled {
+            break;
+        }
+    }
+    Ok(report)
+}
+
+#[test]
+fn duplicate_groups_keep_verified_files_when_the_total_budget_is_exhausted() {
+    let fixture = Fixture::new();
+    let first = fixture.file("first", b"same");
+    let second = fixture.file("second", b"same");
+    let third = fixture.file("third", b"diff");
+    let alias = fixture.slot("alias");
+    fs::hard_link(&first, &alias).unwrap();
+    let scope = [
+        first.as_path(),
+        second.as_path(),
+        alias.as_path(),
+        third.as_path(),
+    ];
+    assert_eq!(
+        verify_groups(&fixture, &scope, false, 16, || false, |_| {})
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    let report = verify_groups(&fixture, &scope, true, 16, || false, |_| {}).unwrap();
+    assert_eq!(report.groups, [vec![first.as_path(), second.as_path()]]);
+    assert_eq!(report.aliases, 1);
+    assert_eq!(report.skipped, 1);
+    assert_eq!(report.bytes_read, 16);
 }
 
 #[test]

@@ -16,6 +16,8 @@ use ::windows::{
 const CALCULATOR: PCWSTR = w!("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
 const CALCULATOR_ID: &str = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
 const SYSTEM_SETTINGS: &str = "windows.immersivecontrolpanel_cw5n1h2txyewy";
+const SYSTEM_SETTINGS_ID: &str =
+    "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 
 struct Runtime;
 
@@ -58,18 +60,39 @@ fn checked_calculator() -> ::windows::core::Result<Option<String>> {
     Ok(Some(app.Package()?.Id()?.FullName()?.to_string_lossy()))
 }
 
-fn supported_uri(value: &str) -> ::windows::core::Result<bool> {
+fn inspect_settings_uri(
+    value: &str,
+) -> ::windows::core::Result<Result<String, NativeAvailability>> {
     let uri = Uri::CreateUri(&HSTRING::from(value))?;
     let handler = HSTRING::from(SYSTEM_SETTINGS);
-    // The query proves protocol support for this package, not availability of
-    // a particular page or device-specific feature.
-    Ok(Launcher::QueryUriSupportWithPackageFamilyNameAsync(
+    let app = AppInfo::GetFromAppUserModelId(&HSTRING::from(SYSTEM_SETTINGS_ID))?;
+    if app.AppUserModelId()? != SYSTEM_SETTINGS_ID || app.PackageFamilyName()? != SYSTEM_SETTINGS {
+        return Ok(Err(NativeAvailability::Unavailable));
+    }
+    // Protocol support does not imply that Windows implements every page.
+    if Launcher::QueryUriSupportWithPackageFamilyNameAsync(
         &uri,
         LaunchQuerySupportType::Uri,
         &handler,
     )?
     .get()?
-        == LaunchQuerySupportStatus::Available)
+        == LaunchQuerySupportStatus::Available
+    {
+        let package = app.Package()?.Id()?.FullName()?.to_string_lossy();
+        return Ok(Ok(format!("{package}|{value}")));
+    }
+    // Some Windows versions expose ms-settings as a system protocol without
+    // reporting it as a package-specific association. Report that evidence,
+    // but preserve the package requirement for dispatch.
+    Ok(Err(
+        if Launcher::QueryUriSupportAsync(&uri, LaunchQuerySupportType::Uri)?.get()?
+            == LaunchQuerySupportStatus::Available
+        {
+            NativeAvailability::ProtocolOnly
+        } else {
+            NativeAvailability::Unavailable
+        },
+    ))
 }
 
 pub(super) fn resolve(target: NativeTarget) -> Result<String, NativeAvailability> {
@@ -84,11 +107,7 @@ pub(super) fn resolve(target: NativeTarget) -> Result<String, NativeAvailability
         _ => {
             let value = settings_uri(target)?;
             let _runtime = Runtime::enter()?;
-            if supported_uri(value).unwrap_or(false) {
-                Ok(value.into())
-            } else {
-                Err(NativeAvailability::Unavailable)
-            }
+            inspect_settings_uri(value).map_err(|_| NativeAvailability::Unavailable)?
         }
     }
 }
@@ -103,6 +122,9 @@ pub(super) fn dispatch(
     target: NativeTarget,
     expected_identity: &str,
 ) -> Result<bool, NativeAvailability> {
+    if expected_identity.is_empty() {
+        return Err(NativeAvailability::Unavailable);
+    }
     if resolve(target)? != expected_identity {
         return Err(NativeAvailability::Unavailable);
     }
@@ -136,7 +158,10 @@ mod tests {
     #[test]
     fn native_dispatch_rejects_wrong_identity_and_unsupported_targets_before_launch() {
         assert_eq!(
-            dispatch(NativeTarget::App(AppTarget::Chrome), ""),
+            dispatch(
+                NativeTarget::App(AppTarget::Chrome),
+                "invalid-fixture-identity"
+            ),
             Err(NativeAvailability::Unsupported)
         );
         assert_eq!(
@@ -155,5 +180,16 @@ mod tests {
             settings_uri(NativeTarget::AppDetails),
             Err(NativeAvailability::Unsupported)
         );
+    }
+
+    #[test]
+    fn protocol_only_settings_never_dispatch_with_a_guessed_identity() {
+        let target = NativeTarget::Battery;
+        if resolve(target) == Err(NativeAvailability::ProtocolOnly) {
+            assert_eq!(
+                dispatch(target, "ms-settings:batterysaver"),
+                Err(NativeAvailability::ProtocolOnly)
+            );
+        }
     }
 }

@@ -134,7 +134,11 @@ fn insert_scope(target: ScopeTarget, display_name: String) -> Result<ScanScope, 
             return Err("scope_quota".into());
         }
     }
-    let id = format!("scope-{}", s.next_id);
+    let epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "clock_unavailable")?
+        .as_nanos();
+    let id = format!("scope-v2-{}-{epoch}-{}", std::process::id(), s.next_id);
     s.next_id += 1;
     let scope = ScanScope {
         scope_id: id.clone(),
@@ -145,18 +149,13 @@ fn insert_scope(target: ScopeTarget, display_name: String) -> Result<ScanScope, 
     s.scopes.insert(id, (scope.clone(), target, Instant::now()));
     Ok(scope)
 }
-pub fn register_scope(path: String) -> Result<ScanScope, String> {
-    #[cfg(windows)]
-    {
-        let pinned = crate::scan_windows::pin(std::path::Path::new(&path))?;
-        let display = pinned.path.display().to_string();
-        insert_scope(ScopeTarget::Windows(pinned.path, pinned.identity), display)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = path;
-        Err("unsupported_scope".into())
-    }
+#[cfg(windows)]
+pub fn register_selected_windows_scope(path: &std::path::Path) -> Result<ScanScope, String> {
+    let pinned = crate::scan_windows::pin(path)?;
+    insert_scope(
+        ScopeTarget::Windows(pinned.path, pinned.identity),
+        path.display().to_string(),
+    )
 }
 pub fn register_android_scope(uri: String) -> Result<ScanScope, String> {
     if !cfg!(target_os = "android") || !uri.starts_with("content://") || uri.len() > MAX_PATH {
@@ -301,7 +300,7 @@ pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnap
         .map_err(|_| "clock_unavailable")?
         .as_millis();
     let snapshot = StorageSnapshot {
-        schema_version: 1,
+        schema_version: 2,
         snapshot_id: format!("snapshot-{created_at_ms}-{job_id}"),
         created_at_ms,
         scope_id: result.scope.scope_id,
@@ -384,7 +383,8 @@ fn validate_snapshot_history(history: &[StorageSnapshot]) -> Result<(), String> 
     }
     let mut snapshot_ids = std::collections::HashSet::new();
     if history.iter().any(|snapshot| {
-        snapshot.schema_version != 1
+        !matches!(snapshot.schema_version, 1 | 2)
+            || (snapshot.schema_version == 2 && !snapshot.scope_id.starts_with("scope-v2-"))
             || snapshot.snapshot_id.is_empty()
             || snapshot.scope_id.is_empty()
             || !snapshot_ids.insert(&snapshot.snapshot_id)
@@ -945,6 +945,10 @@ mod tests {
     #[test]
     fn snapshot_history_rejects_unknown_schema_and_invalid_identity() {
         assert!(validate_snapshot_history(&[snapshot(1, "ok")]).is_ok());
+        let mut current = snapshot(2, "current");
+        current.scope_id = "scope-v2-123-1700000000000000000-1".into();
+        assert!(validate_snapshot_history(&[snapshot(1, "legacy"), current]).is_ok());
+        assert!(validate_snapshot_history(&[snapshot(3, "future")]).is_err());
         assert_eq!(
             validate_snapshot_history(&[snapshot(2, "future")]).unwrap_err(),
             "snapshot_schema_or_identity_error"
@@ -1022,7 +1026,8 @@ mod tests {
             serde_json::from_str::<ScanRequest>(r#"{"scopeId":"x","topN":2,"path":"outside"}"#)
                 .is_err()
         );
-        assert!(register_scope("relative".into()).is_err());
+        #[cfg(windows)]
+        assert!(register_selected_windows_scope(std::path::Path::new("relative")).is_err());
     }
     #[test]
     fn scope_expiry_is_enforced_without_opening_a_provider() {
@@ -1100,7 +1105,7 @@ mod tests {
         std::fs::create_dir_all(root.join("Unicode-越南")).unwrap();
         std::fs::write(root.join("Unicode-越南/data.txt"), b"milan").unwrap();
         std::fs::write(root.join("Unicode-越南/data-copy.txt"), b"milan").unwrap();
-        let scope = register_scope(root.to_string_lossy().into_owned()).unwrap();
+        let scope = register_selected_windows_scope(&root).unwrap();
         let job = start_scan(
             ScanRequest {
                 scope_id: scope.scope_id,

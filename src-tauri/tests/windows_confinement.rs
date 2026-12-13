@@ -4,7 +4,11 @@ pub mod scan_limits;
 #[path = "../src/scan_windows.rs"]
 mod scan_windows;
 
-fn fixture() -> std::path::PathBuf {
+fn fixture() -> (std::sync::MutexGuard<'static, ()>, std::path::PathBuf) {
+    // Other fixture tests pin the same ancestors without write sharing.
+    // Keep those handles from conflicting with this suite's rename assertions.
+    static FIXTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let guard = FIXTURE.lock().unwrap();
     let fixture_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("workspace root")
@@ -19,7 +23,7 @@ fn fixture() -> std::path::PathBuf {
             .as_nanos()
     ));
     std::fs::create_dir(&root).unwrap();
-    root
+    (guard, root)
 }
 #[test]
 fn rejects_relative_parent_and_network_namespaces() {
@@ -34,7 +38,7 @@ fn rejects_relative_parent_and_network_namespaces() {
 }
 #[test]
 fn pinned_directory_prevents_replacement_and_identity_detects_stale_scope() {
-    let root = fixture();
+    let (_fixture, root) = fixture();
     let moved = root.with_extension("moved");
     let guard = scan_windows::pin(&root).unwrap();
     let identity = guard.identity;
@@ -52,7 +56,7 @@ fn pinned_directory_prevents_replacement_and_identity_detects_stale_scope() {
 
 #[test]
 fn metadata_distinguishes_hard_link_aliases_from_separate_files() {
-    let root = fixture();
+    let (_fixture, root) = fixture();
     let original = root.join("original.bin");
     let alias = root.join("alias.bin");
     std::fs::write(&original, b"test-owned content").unwrap();
@@ -77,7 +81,7 @@ fn metadata_distinguishes_hard_link_aliases_from_separate_files() {
 #[test]
 fn unicode_long_paths_and_busy_file_fail_closed() {
     use std::os::windows::fs::OpenOptionsExt;
-    let root = fixture();
+    let (_fixture, root) = fixture();
     let mut path = root.clone();
     for _ in 0..16 {
         path.push("Unicode-越南-abcdef");
@@ -100,7 +104,7 @@ fn unicode_long_paths_and_busy_file_fail_closed() {
 }
 #[test]
 fn symbolic_link_scope_is_rejected() {
-    let root = fixture();
+    let (_fixture, root) = fixture();
     let link = root.join("link");
     let target = root.join("target");
     std::fs::create_dir(&target).unwrap();

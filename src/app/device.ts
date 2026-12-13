@@ -149,7 +149,9 @@ export interface CategorySummary { category: string; fileCount: number; logicalB
 export interface AgeSummary { bucket: string; fileCount: number; logicalBytes: number; }
 export interface MetadataDuplicateGroup { logicalSizeBytes: number; entries: ScanEntry[]; contentHashVerified: boolean; }
 export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; categories?: CategorySummary[]; ages?: AgeSummary[]; duplicateCandidates?: MetadataDuplicateGroup[]; duplicateCandidatesTruncated?: boolean; errors: Array<{ code: string; relativePath: string | null }>; partial: boolean } | null; error: string | null; }
-export function registerScanScope(path: string): Promise<ScanScope> { return invoke<ScanScope>("register_scan_scope", { path }); }
+export function requestWindowsScanScope(language: "vi" | "en"): Promise<ScanScope | null> {
+  return invoke<ScanScope | null>("request_windows_scan_scope", { request: { language } });
+}
 export function requestAndroidScanScope(): Promise<void> { return invoke<void>("request_android_scan_scope"); }
 export interface PickerOutcome { status: "idle" | "pending" | "selected" | "cancelled" | "error"; scope: ScanScope | null; }
 export function pollAndroidScanScope(): Promise<PickerOutcome> { return invoke<PickerOutcome>("poll_android_scan_scope"); }

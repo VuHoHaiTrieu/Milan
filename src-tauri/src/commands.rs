@@ -439,11 +439,58 @@ pub fn get_storage_capabilities() -> Vec<String> {
     storage::capabilities()
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PickerLanguage {
+    Vi,
+    En,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindowsPickerRequest {
+    language: PickerLanguage,
+}
+
 #[tauri::command]
-pub async fn register_scan_scope(path: String) -> Result<ScanScope, String> {
-    tauri::async_runtime::spawn_blocking(move || storage::register_scope(path))
+pub async fn request_windows_scan_scope(
+    window: tauri::WebviewWindow,
+    request: WindowsPickerRequest,
+) -> Result<Option<ScanScope>, String> {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+
+        static PICKER: Mutex<()> = Mutex::new(());
+        if window.label() != "main" {
+            return Err("picker_error".into());
+        }
+        tauri::async_runtime::spawn_blocking(move || {
+            let _dialog = PICKER.try_lock().map_err(|_| "picker_error")?;
+            let title = match request.language {
+                PickerLanguage::Vi => "Chọn thư mục để phân tích",
+                PickerLanguage::En => "Choose a folder to analyze",
+            };
+            window
+                .dialog()
+                .file()
+                .set_title(title)
+                .set_parent(&window)
+                .blocking_pick_folder()
+                .map(|selection| {
+                    let path = selection.into_path().map_err(|_| "invalid_scope")?;
+                    storage::register_selected_windows_scope(&path)
+                })
+                .transpose()
+        })
         .await
         .map_err(|_| "worker_unavailable".to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, request.language);
+        Err("unsupported_scope".into())
+    }
 }
 
 #[tauri::command]
@@ -567,6 +614,16 @@ pub fn get_cleanup_audit_events() -> Vec<policy::AuditEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_picker_ipc_accepts_only_the_ui_language() {
+        assert!(serde_json::from_str::<WindowsPickerRequest>(r#"{"language":"vi"}"#).is_ok());
+        assert!(serde_json::from_str::<WindowsPickerRequest>(r#"{"language":"fr"}"#).is_err());
+        assert!(
+            serde_json::from_str::<WindowsPickerRequest>(r#"{"language":"vi","path":"fixture"}"#)
+                .is_err()
+        );
+    }
 
     #[test]
     fn incomplete_storage_is_not_reported_as_zero_or_partial_total() {
