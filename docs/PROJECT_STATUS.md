@@ -1862,3 +1862,7 @@ Measured one `npm run build` in the current Windows/D-drive environment: 6.984 s
 ## Q74 CI Android transient failure and successful rerun — 2026-12-13
 
 GitHub Actions run `49082784808` failed at `android-static` → `Android ARM64 release APK build` with exit code 1 after Windows checks and Android Rust check had passed. The identical local D-drive command `npm run tauri android build -- --target aarch64 --split-per-abi --apk --ci` completed successfully and produced `src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk`. Follow-up run `49083389708` for source `2edf459` completed successfully in 6m8s. No reproducible source or workflow defect was established; no blind CI change was made.
+
+## Q75 CI action-runtime maintenance — 2026-12-13
+
+Upgraded `.github/workflows/ci.yml` from deprecated Node20-based action majors to `actions/checkout@v5`, `actions/setup-node@v5`, `actions/setup-java@v5` and `android-actions/setup-android@v4`. Job permissions, Node/Java/Rust/Android tool versions, timeout limits and build commands are unchanged. This addresses the deprecation warnings observed in run `49082784808`; the new checkpoint requires fresh CI verification.
