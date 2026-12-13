@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q64 Application Center keyboard refinement: its read-only application details dialog now closes on Escape, matching Process Explorer and preserving the existing explicit close control. Frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS.
+
 - Q63 CI reliability hardening: the Windows checks job now has an explicit 30-minute timeout, matching the bounded Android job and preventing indefinitely pending native checks. Workflow diff check PASS; no new permissions or external services.
 
 - Latest checkpoint: `81add3f` pushed to `feat/android-foundation`; Q62 exact-source native artifacts rebuilt and verified.

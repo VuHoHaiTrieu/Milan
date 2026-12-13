@@ -41,6 +41,12 @@ export default function ApplicationCenter({ language }: { language: Language }) 
     }
   };
   useEffect(() => { alive.current = true; void refresh(); return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    if (!selected) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSelected(null); };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [selected]);
   const applications = useMemo(() => filterAndSortApplications(report?.applications ?? [], query, sort), [report, query, sort]);
   const unavailable = vi ? "Không khả dụng" : "Unavailable";
 

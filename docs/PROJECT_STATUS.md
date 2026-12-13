@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Q64 Application Center keyboard refinement — 2026-12-13
+
+The read-only Application Center details dialog now closes on Escape as well as its visible close control, matching Process Explorer. No application mutation or platform capability was added.
+
+Verification: `npm run lint`, `npm test -- --run` (40 tests across 12 files), `npm run build`, and `git diff --check` PASS. Native runtime, visual and device acceptance remain NOT RUN.
+
 ## Q63 CI Windows timeout hardening — 2026-12-13
 
 The Windows `checks` job in `.github/workflows/ci.yml` now has `timeout-minutes: 30`, matching the bounded Android static job. This prevents an indefinitely pending native check without changing permissions or adding services.
