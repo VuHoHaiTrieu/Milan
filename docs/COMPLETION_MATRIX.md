@@ -16,9 +16,9 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 ## Cross-cutting evidence
 
-- Latest pushed source before this documentation checkpoint: `13e5911` on `feat/android-foundation`; working tree is clean at this checkpoint.
+- Latest pushed source before this documentation checkpoint: `5e1492a` on `feat/android-foundation`; working tree is clean at this checkpoint.
 - Fresh Windows startup smoke after the latest UI checkpoint: Vite and the real Rust/Tauri executable started; Ctrl-C left no Milan process or port 1420.
-- Local latest frontend verification: lint, 43 tests across 12 files, production build and `git diff --check` pass, including Q77 Resource Center and Q78 Overview lifecycle refinements. Native Rust verification at Q79/Q80: fmt, check, clippy with `-D warnings`, baseline 48-library and focused battery validation pass; Windows confinement passes in the independent fixture run. Android battery runtime remains unverified.
+- Local latest frontend verification: lint, 44 tests across 12 files, production build and `git diff --check` pass, including Q77–Q81 lifecycle and evidence UX refinements. Native Rust verification at Q79/Q80: fmt, check, clippy with `-D warnings`, baseline 48-library and focused battery validation pass; Windows confinement passes in the independent fixture run. Android battery runtime remains unverified.
 - GitHub Actions run `49084129674` for source `6414166` completed successfully after the action-runtime maintenance. Windows checks and Android static checks, including the ARM64 release APK build, passed. This is CI/static evidence only; runtime, visual and device acceptance remain separate.
 - CI evidence: run `49082784808` failed only at Android ARM64 APK build (exit code 1) after Windows checks and Android Rust check passed. The identical local D-drive command produced an unsigned ARM64 APK successfully. Follow-up run `49083389708` for source `2edf459` completed successfully in 6m8s, so no reproducible source or workflow defect is established.
 - CI maintenance checkpoint `3cff092` upgrades the workflow actions to Node24-based `checkout@v5`, `setup-node@v5`, `setup-java@v5` and `setup-android@v4`, addressing the deprecation warnings without changing job permissions, tool versions or build commands.
