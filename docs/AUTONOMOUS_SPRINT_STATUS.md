@@ -165,3 +165,4 @@ The Overview assistant now exposes IPC/evidence read failures through an accessi
 
 Verification: frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS.
 - Q38 transaction path validation hardening: cleanup plans and quarantine manifests now share fail-closed relative-path validation for drive-qualified paths, dot components, NUL/control characters, empty components and oversized paths. Rust fmt/check/clippy and 45 library tests PASS; frontend lint, 39 tests, build and diff check PASS. No executor or filesystem mutation was added.
+- Q39 assistant UX: Overview now exposes four bilingual allowlisted read-only suggested questions that populate the assistant input without auto-execution. Frontend lint, 40 tests across 12 files, production build and diff check PASS. No shell, mutation or permission path was added.

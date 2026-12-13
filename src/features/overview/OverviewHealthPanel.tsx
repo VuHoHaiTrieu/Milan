@@ -7,6 +7,12 @@ export function diagnosticReadErrorMessage(language: Language): string {
   return language === "vi" ? "Không thể đọc chẩn đoán thiết bị lúc này." : "Device diagnostics could not be read right now.";
 }
 
+export function assistantSuggestions(language: Language): string[] {
+  return language === "vi"
+    ? ["Thiết bị của tôi đang có vấn đề gì?", "RAM hiện tại thế nào?", "Ổ đĩa còn bao nhiêu dung lượng?", "Ứng dụng nào đang được quan sát?"]
+    : ["What is happening with my device?", "How is memory usage?", "How much storage is available?", "Which applications are observed?"];
+}
+
 interface OverviewHealthPanelProps {
   language: Language;
   onNavigate: (view: OverviewView) => void;
@@ -83,6 +89,9 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
     <div className="assistant-box" aria-labelledby="assistant-title">
       <h3 id="assistant-title">{vi ? "Trợ lý thiết bị chỉ-đọc" : "Read-only device assistant"}</h3>
       <form onSubmit={askAssistant}>
+        <div className="assistant-suggestions" aria-label={vi ? "Câu hỏi gợi ý" : "Suggested questions"}>
+          {assistantSuggestions(language).map(suggestion => <button type="button" key={suggestion} onClick={() => setAssistantQuery(suggestion)}>{suggestion}</button>)}
+        </div>
         <label htmlFor="assistant-query">{vi ? "Hỏi về trạng thái thiết bị" : "Ask about device status"}</label>
         <div className="inline-actions">
           <input id="assistant-query" value={assistantQuery} onChange={event => setAssistantQuery(event.target.value)} maxLength={512} placeholder={vi ? "Ví dụ: RAM hiện tại thế nào?" : "Example: How is memory usage?"} />

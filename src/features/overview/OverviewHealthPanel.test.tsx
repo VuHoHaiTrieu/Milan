@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagnosticReadErrorMessage, healthStatus } from "./OverviewHealthPanel";
+import { assistantSuggestions, diagnosticReadErrorMessage, healthStatus } from "./OverviewHealthPanel";
 
 describe("Overview health presentation", () => {
   it("keeps insufficient evidence explicit in both languages", () => {
@@ -15,5 +15,14 @@ describe("Overview health presentation", () => {
     expect(diagnosticReadErrorMessage("vi")).toContain("Không thể đọc");
     expect(diagnosticReadErrorMessage("en")).toContain("could not be read");
     expect(diagnosticReadErrorMessage("en")).not.toContain("Error:");
+  });
+
+  it("offers only allowlisted read-only questions in both languages", () => {
+    const vi = assistantSuggestions("vi");
+    const en = assistantSuggestions("en");
+    expect(vi).toHaveLength(4);
+    expect(en).toHaveLength(4);
+    expect(en.join(" ")).toContain("memory");
+    expect(en.join(" ").toLowerCase()).not.toContain("delete");
   });
 });

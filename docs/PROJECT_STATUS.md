@@ -1563,3 +1563,8 @@ MSI follow-up: direct `npm run tauri:build` previously failed WiX `LGHT0001` bec
 Cleanup plans and quarantine manifests now use one fail-closed relative-path validator. It rejects drive-qualified paths, dot/dot-dot components, empty components, NUL/control characters and oversized paths, while preserving the existing rooted/traversal checks. Added regression coverage for Windows drive paths, dot components, NUL input and restore-manifest escape attempts. This is pure validation; no cleanup, quarantine or restore executor was added.
 
 Verification: `cargo fmt --manifest-path src-tauri/Cargo.toml --check`, Rust clippy with `-D warnings`, and 45 Rust library tests PASS. Frontend lint, 39 tests across 12 files, production build and `git diff --check` PASS. Runtime/device acceptance remains NOT RUN.
+## Master Product Completion V3 - Q39 assistant suggested questions - 2026-12-13
+
+The Overview read-only assistant now provides four Vietnamese and four English suggested questions covering device health, memory, storage and observed applications. Selecting a suggestion only fills the bounded input; the user must explicitly submit it, and the backend allowlist remains authoritative. Added regression coverage for both languages and mutation-term exclusion.
+
+Verification: frontend lint, `npm test -- --run` (40 tests across 12 files), production build and `git diff --check` PASS. No shell, mutation, permission or network capability was added. Runtime/visual/device acceptance remains NOT RUN.
