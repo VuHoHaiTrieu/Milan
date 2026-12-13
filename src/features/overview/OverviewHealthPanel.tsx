@@ -28,6 +28,7 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
   const [assistantQuery, setAssistantQuery] = useState("");
   const [assistantResponse, setAssistantResponse] = useState<AssistantResponse | null>(null);
   const [assistantLoading, setAssistantLoading] = useState(false);
+  const [assistantError, setAssistantError] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -46,10 +47,12 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
     event.preventDefault();
     if (!assistantQuery.trim() || assistantLoading) return;
     setAssistantLoading(true);
+    setAssistantError(false);
     try {
       setAssistantResponse(await askDeviceAssistant({ query: assistantQuery, language }));
     } catch {
       setAssistantResponse(null);
+      setAssistantError(true);
     } finally {
       setAssistantLoading(false);
     }
@@ -78,6 +81,7 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
           <button type="submit" disabled={assistantLoading || !assistantQuery.trim()}>{assistantLoading ? labels.loading : (vi ? "Hỏi" : "Ask")}</button>
         </div>
       </form>
+      {assistantError && <p className="notice error" role="alert">{vi ? "Không thể đọc dữ liệu trợ lý lúc này." : "The assistant could not read device evidence right now."}</p>}
       {assistantResponse && <div className="assistant-response" role="status"><strong>{assistantResponse.title}</strong><p>{assistantResponse.explanation}</p><ul>{assistantResponse.evidence.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>{assistantResponse.relatedView && ["resources", "storage", "applications", "battery"].includes(assistantResponse.relatedView) && <button type="button" onClick={() => onNavigate(assistantResponse.relatedView as OverviewView)}>{vi ? "Mở khu vực liên quan" : "Open related view"}</button>}</div>}
     </div>
   </section>;

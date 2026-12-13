@@ -82,3 +82,9 @@ Verification: Rust format and 40 library tests PASS. Run #41 for `d66f562` was c
 Language and theme preferences now persist only in browser/app local storage through a versioned, fail-closed parser. Invalid JSON, unsupported values and unavailable storage fall back to safe defaults; diagnostics remain usable. No telemetry, account, upload or external persistence was added.
 
 Verification: frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS.
+
+## V3 Q16 assistant error-state hardening — 2026-12-13
+
+The Overview assistant now exposes IPC/evidence read failures through an accessible alert instead of silently clearing the response. Successful read-only responses and safe navigation behavior are unchanged.
+
+Verification: frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS.
