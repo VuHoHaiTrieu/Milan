@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assistantSuggestions, diagnosticReadErrorMessage, formatBytes, healthStatus } from "./OverviewHealthPanel";
+import { assistantSuggestions, capabilityStatus, diagnosticReadErrorMessage, formatBytes, healthStatus } from "./OverviewHealthPanel";
 
 describe("Overview health presentation", () => {
   it("keeps insufficient evidence explicit in both languages", () => {
@@ -30,5 +30,10 @@ describe("Overview health presentation", () => {
     expect(formatBytes(1024 * 1024)).toBe("1.0 MB");
     expect(formatBytes(Number.NaN)).toBe("—");
     expect(formatBytes(-1)).toBe("—");
+  });
+
+  it("localizes capability status without changing the typed value", () => {
+    expect(capabilityStatus("partiallySupported", true)).toBe("Hỗ trợ một phần");
+    expect(capabilityStatus("unsupported", false)).toBe("Unsupported");
   });
 });

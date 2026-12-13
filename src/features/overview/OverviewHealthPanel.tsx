@@ -86,7 +86,7 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
       <SummaryRow label={labels.storage} value={metricText(report.storageSummary.availableBytes, " bytes", labels.unavailable)} openLabel={vi ? "Mở lưu trữ" : "Open storage"} onOpen={() => onNavigate("storage")} />
     </div></details>}
     {report && <DiagnosticDetails report={report} language={language} unavailable={labels.unavailable} />}
-    <div className="capability-list">{capabilities?.map((capability, index) => <div className="capability-row" key={`${capability.id}-${index}`}><strong>{capability.id}</strong><span>{capability.status}</span><small>{capability.evidence}</small></div>) ?? <p className="muted">{labels.loading}</p>}</div>
+    <div className="capability-list">{capabilities?.map((capability, index) => <div className="capability-row" key={`${capability.id}-${index}`}><strong>{capabilityLabel(capability.id, vi)}</strong><span>{capabilityStatus(capability.status, vi)}</span><small>{capability.evidence}</small></div>) ?? <p className="muted">{labels.loading}</p>}</div>
     <div className="assistant-box" aria-labelledby="assistant-title">
       <h3 id="assistant-title">{vi ? "Trợ lý thiết bị chỉ-đọc" : "Read-only device assistant"}</h3>
       <form onSubmit={askAssistant}>
@@ -124,7 +124,7 @@ function DiagnosticDetails({ report, language, unavailable }: { report: Diagnost
     </div>
     <h4>{vi ? "Giới hạn và khả năng" : "Capabilities and limitations"}</h4>
     <p className="muted">{limitationCount === 0 ? (vi ? "Không có giới hạn được báo cáo." : "No limitations reported.") : (vi ? `${limitationCount} khả năng không được hỗ trợ đầy đủ.` : `${limitationCount} capabilities are not fully supported.`)}</p>
-    <ul className="audit-list">{report.capabilities.map((capability, index) => <li key={`${capability.id}-${index}`}><strong>{capability.id}</strong><span>{capability.status} · {capability.evidence}{capability.reason ? ` · ${capability.reason}` : ""}</span></li>)}</ul>
+    <ul className="audit-list">{report.capabilities.map((capability, index) => <li key={`${capability.id}-${index}`}><strong>{capabilityLabel(capability.id, vi)} · {capabilityStatus(capability.status, vi)}</strong><span>{capability.evidence}{capability.reason ? ` · ${capability.reason}` : ""}</span></li>)}</ul>
   </details>;
 }
 
@@ -148,6 +148,33 @@ export function formatBytes(value: number) {
     if (scaled < 1024 || next === "TB") break;
   }
   return `${scaled.toFixed(scaled >= 10 ? 0 : 1)} ${unit}`;
+}
+
+export function capabilityStatus(status: PlatformCapability["status"], vi: boolean) {
+  const labels: Record<PlatformCapability["status"], [string, string]> = {
+    supported: ["Được hỗ trợ", "Supported"],
+    partiallySupported: ["Hỗ trợ một phần", "Partially supported"],
+    permissionRequired: ["Cần quyền", "Permission required"],
+    unsupported: ["Không hỗ trợ", "Unsupported"],
+    unavailable: ["Chưa khả dụng", "Unavailable"],
+    error: ["Lỗi", "Error"],
+  };
+  return labels[status][vi ? 0 : 1];
+}
+
+function capabilityLabel(id: string, vi: boolean) {
+  if (!vi) return id;
+  const labels: Record<string, string> = {
+    cpu: "CPU",
+    memory: "Bộ nhớ",
+    storage: "Lưu trữ",
+    battery: "Pin",
+    network: "Mạng",
+    applications: "Ứng dụng",
+    processes: "Tiến trình",
+    gpu: "Đồ họa",
+  };
+  return labels[id] ?? id;
 }
 
 function SummaryRow({ label, value, openLabel, onOpen }: { label: string; value: string; openLabel: string; onOpen: () => void }) {
