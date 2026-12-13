@@ -401,6 +401,18 @@ fn validate_snapshot_history(history: &[StorageSnapshot]) -> Result<(), String> 
 pub fn snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, String> {
     read_snapshot_history(app)
 }
+
+/// Clear only Milan's app-owned aggregate snapshot history through the same
+/// atomic replacement path used for normal snapshot commits.
+pub fn clear_snapshot_history(app: &tauri::AppHandle) -> Result<(), String> {
+    let path = snapshot_path(app)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|_| "snapshot_storage_unavailable")?;
+    }
+    let temp = path.with_extension("json.tmp");
+    std::fs::write(&temp, b"[]").map_err(|_| "snapshot_write_error")?;
+    commit_snapshot_file(&temp, &path)
+}
 fn fail(c: &JobControl, error: &str) {
     if let Ok(mut j) = c.state.lock() {
         j.status = ScanStatus::Failed;

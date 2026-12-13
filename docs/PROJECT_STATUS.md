@@ -1627,3 +1627,8 @@ Rebuilt candidate artifacts from exact source checkpoint `e6e0c1e`; outputs are 
 | Android ARM64 Android-Debug test-signed APK | 9,690,512 bytes | `30C01F939EB941BDD09793DDB8697E4E5E4D9E03A9224EC2B65873DC56E7BECF` |
 
 `apksigner` verified v2/v3 with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
+## Master Product Completion V3 - Q47 app-owned history control - 2026-12-13
+
+Completed the R08 history-control gap. Settings now offers an explicit two-step clear action in the local-history section. The typed command writes an empty validated snapshot history through the existing atomic app-owned file replacement path; it does not delete user files or cleanup candidates. Native failures are surfaced as a localized alert and no native error detail is exposed.
+
+Verification: Rust fmt, clippy with `-D warnings`, and 47 library tests PASS; frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS. Runtime/device acceptance remains NOT RUN.

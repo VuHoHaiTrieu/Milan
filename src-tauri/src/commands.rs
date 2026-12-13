@@ -367,6 +367,11 @@ pub fn get_storage_snapshot_history(
 }
 
 #[tauri::command]
+pub fn clear_storage_snapshot_history(app: tauri::AppHandle) -> Result<(), String> {
+    storage::clear_snapshot_history(&app)
+}
+
+#[tauri::command]
 pub fn cancel_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob, String> {
     storage::cancel_job(&job_id, Some(&app))
 }

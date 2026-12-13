@@ -102,3 +102,9 @@ validator. It rejects drive-qualified paths, dot/dot-dot components, empty
 components, NUL/control characters and oversized paths in addition to rooted
 paths. This remains pure validation only; no cleanup, quarantine or restore
 executor is exposed.
+## App-owned snapshot history clearing — 2026-12-13
+
+Settings may clear only Milan's app-owned aggregate snapshot history after an
+explicit two-step confirmation. The command atomically replaces the known
+app-owned JSON file with an empty validated history; it does not enumerate,
+delete or modify user files, scan roots, cleanup candidates or quarantine data.
