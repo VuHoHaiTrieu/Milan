@@ -27,7 +27,10 @@ export default function BatteryCenter({ language }: { language: Language }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const alive = useRef(true);
+  const inFlight = useRef(false);
   const refresh = useCallback(async () => {
+    if (inFlight.current || !alive.current) return;
+    inFlight.current = true;
     setLoading(true); setError(false);
     try {
       const next = await getBatteryReport();
@@ -35,6 +38,7 @@ export default function BatteryCenter({ language }: { language: Language }) {
     } catch {
       if (alive.current) setError(true);
     } finally {
+      inFlight.current = false;
       if (alive.current) setLoading(false);
     }
   }, []);

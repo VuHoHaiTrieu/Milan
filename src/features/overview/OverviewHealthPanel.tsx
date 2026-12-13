@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { askDeviceAssistant, getDiagnosticReport, type AssistantResponse, type DiagnosticReport, type HealthAssessment, type Metric, type PlatformCapability } from "../../app/device";
 import { presentAutomationStatus, presentCapabilityStatus, presentSeverity } from "../../app/presentation";
+import { getOrCreateSharedRequest, type SharedRequestRef } from "../../app/asyncRequest";
 
 export type OverviewView = "resources" | "storage" | "applications" | "battery";
 type Language = "vi" | "en";
@@ -41,16 +42,21 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
   const [assistantError, setAssistantError] = useState(false);
   const [diagnosticError, setDiagnosticError] = useState(false);
   const [diagnosticAttempt, setDiagnosticAttempt] = useState(0);
+  const diagnosticRequest: SharedRequestRef<DiagnosticReport> = useRef(null);
+  const assistantInFlight = useRef(false);
+  const alive = useRef(true);
+
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   useEffect(() => {
-    let alive = true;
-    void getDiagnosticReport().then(next => {
-      if (!alive) return;
+    let disposed = false;
+    void getOrCreateSharedRequest(diagnosticRequest, getDiagnosticReport).then(next => {
+      if (disposed || !alive.current) return;
       setReport(next);
       setCapabilities(next.capabilities);
       setDiagnosticError(false);
-    }).catch(() => { if (alive) setDiagnosticError(true); });
-    return () => { alive = false; };
+    }).catch(() => { if (!disposed && alive.current) setDiagnosticError(true); });
+    return () => { disposed = true; };
   }, [diagnosticAttempt]);
 
   const health = report?.health;
@@ -58,16 +64,18 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
   const stale = report !== null && Date.now() - Number(report.generatedAtMs) > 15000;
   async function askAssistant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!assistantQuery.trim() || assistantLoading) return;
+    if (!assistantQuery.trim() || assistantLoading || assistantInFlight.current || !alive.current) return;
+    assistantInFlight.current = true;
     setAssistantLoading(true);
     setAssistantError(false);
     try {
-      setAssistantResponse(await askDeviceAssistant({ query: assistantQuery, language }));
+      const next = await askDeviceAssistant({ query: assistantQuery, language });
+      if (alive.current) setAssistantResponse(next);
     } catch {
-      setAssistantResponse(null);
-      setAssistantError(true);
+      if (alive.current) { setAssistantResponse(null); setAssistantError(true); }
     } finally {
-      setAssistantLoading(false);
+      assistantInFlight.current = false;
+      if (alive.current) setAssistantLoading(false);
     }
   }
   return <section className="panel health-panel" aria-labelledby="health-title">

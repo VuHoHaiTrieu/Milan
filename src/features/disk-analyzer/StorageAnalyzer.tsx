@@ -6,6 +6,7 @@ import { poll } from "./poll";
 import { RankedFileList, StorageTreemap } from "../../components/visualization";
 import { compareStorageSnapshots } from "./snapshotComparison";
 import type { SnapshotComparison } from "./snapshotComparison";
+import { getOrCreateSharedRequest, type SharedRequestRef } from "../../app/asyncRequest";
 
 const copy = {
   vi: {
@@ -140,17 +141,21 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
   const [pollEpoch, setPollEpoch] = useState(0);
   const [snapshots, setSnapshots] = useState<StorageSnapshot[]>([]);
   const alive = useRef(true);
+  const pickerRequest: SharedRequestRef<Awaited<ReturnType<typeof pollAndroidScanScope>>> = useRef(null);
+  const scanRequest: SharedRequestRef<ScanJob> = useRef(null);
+  const historyRequest: SharedRequestRef<StorageSnapshot[]> = useRef(null);
+  const actionInFlight = useRef(false);
   const publishJob = (value: ScanJob) => { setJob(value); onJobChange?.(value); };
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
-    void getStorageSnapshotHistory()
+    void getOrCreateSharedRequest(historyRequest, getStorageSnapshotHistory)
       .then(value => { if (alive.current) setSnapshots(value); })
       .catch(() => { if (alive.current) setSnapshotError("read"); });
   }, []);
   useEffect(() => {
     if (!android) return;
     let disposed = false;
-    void pollAndroidScanScope().then(outcome => {
+    void getOrCreateSharedRequest(pickerRequest, pollAndroidScanScope).then(outcome => {
       if (disposed) return;
       if (outcome.scope) { setScope(outcome.scope); setPath(outcome.scope.displayName); }
       if (outcome.status === "pending") setPicking(true);
@@ -167,7 +172,7 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
       else if (outcome.status === "cancelled") setPickerCancelled(true);
       else setError("picker_error");
       return true;
-    }, () => { setPicking(false); setError("picker_error"); }, 120000);
+    }, () => { if (alive.current) { setPicking(false); setError("picker_error"); } }, 120000, pickerRequest);
   }, [picking]);
   const jobId = job?.jobId; const terminal = job ? isTerminal(job.status) : true;
   useEffect(() => {
@@ -180,24 +185,30 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
           .catch(() => { if (alive.current) setSnapshotError("save"); });
       }
       return isTerminal(value.status);
-    }, () => setError("poll_error"));
+    }, () => { if (alive.current) setError("poll_error"); }, undefined, scanRequest);
   }, [jobId, terminal, pollEpoch]);
   const choose = async () => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true); setError(null); setPickerCancelled(false);
     try { await requestAndroidScanScope(); if (alive.current) setPicking(true); }
     catch { if (alive.current) setError("picker_error"); }
-    finally { if (alive.current) setBusy(false); }
+    finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
   const chooseWindowsFolder = async () => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true); setError(null);
     try {
       const selected = await open({ directory: true, multiple: false, title: language === "vi" ? "Chọn thư mục để phân tích" : "Choose folder to analyze" });
       if (typeof selected === "string" && alive.current) { setPath(selected); setScope(null); setPickerCancelled(false); }
       else if (alive.current && selected === null) setPickerCancelled(true);
     } catch { if (alive.current) setError("picker_error"); }
-    finally { if (alive.current) setBusy(false); }
+    finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
   const start = async () => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true); setError(null);
     try {
       const selected = scope ?? await registerScanScope(path);
@@ -206,12 +217,14 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
       const started = await startStorageScan(selected.scopeId);
       if (alive.current) publishJob(started);
     } catch (e) { if (alive.current) { setError(typeof e === "string" ? e : "scan_error"); setScope(null); } }
-    finally { if (alive.current) setBusy(false); }
+    finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
   const cancel = async () => {
-    if (!job) return;
+    if (!job || actionInFlight.current) return;
+    actionInFlight.current = true;
     try { const updated = await cancelStorageScan(job.jobId); if (alive.current) publishJob(updated); }
     catch { if (alive.current) setError("cancel_error"); }
+    finally { actionInFlight.current = false; }
   };
   const disabled = busy || picking || !terminal;
   return <section className="panel analyzer" aria-labelledby="analyzer-title" aria-busy={busy || picking}>

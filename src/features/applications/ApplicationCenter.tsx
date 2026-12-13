@@ -29,8 +29,11 @@ export default function ApplicationCenter({ language }: { language: Language }) 
   const [sort, setSort] = useState<SortKey>("name");
   const [selected, setSelected] = useState<ApplicationInfo | null>(null);
   const alive = useRef(true);
+  const inFlight = useRef(false);
 
   const refresh = async () => {
+    if (inFlight.current || !alive.current) return;
+    inFlight.current = true;
     setLoading(true); setError(false);
     try {
       const next = await getApplicationReport();
@@ -38,6 +41,7 @@ export default function ApplicationCenter({ language }: { language: Language }) 
     } catch {
       if (alive.current) { setError(true); setReport(null); }
     } finally {
+      inFlight.current = false;
       if (alive.current) setLoading(false);
     }
   };

@@ -40,7 +40,7 @@ export default function ProcessExplorer({ language }: { language: Language }) {
     alive.current = true; let timer: number | undefined;
     const schedule = () => { window.clearTimeout(timer); const delay = nextResourceDelay(5000, document.visibilityState === "visible", paused); if (delay !== null) timer = window.setTimeout(async () => { if (document.visibilityState === "visible") await poll(); schedule(); }, delay); };
     const visibility = () => schedule(); document.addEventListener("visibilitychange", visibility); void poll(); schedule();
-    return () => { alive.current = false; sequence.current += 1; window.clearTimeout(timer); document.removeEventListener("visibilitychange", visibility); };
+    return () => { alive.current = false; window.clearTimeout(timer); document.removeEventListener("visibilitychange", visibility); };
   }, [paused, poll]);
   const rows = useMemo(() => {
     return filterAndSortProcesses(report?.processes ?? [], query, sort);

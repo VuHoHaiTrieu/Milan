@@ -64,6 +64,18 @@ describe("serial IPC polling", () => {
     await vi.advanceTimersByTimeAsync(2000); expect(read).toHaveBeenCalledTimes(1);
     stop(); resolve(1); await Promise.resolve(); expect(receive).not.toHaveBeenCalled();
   });
+  it("reuses an in-flight read when StrictMode restarts the poller", async () => {
+    vi.useFakeTimers(); let resolve!: (value: number) => void;
+    const read = vi.fn(() => new Promise<number>(r => { resolve = r; }));
+    const shared = { current: null as Promise<number> | null };
+    const firstReceive = vi.fn(); const secondReceive = vi.fn();
+    const stopFirst = poll(read, firstReceive, vi.fn(), undefined, shared);
+    stopFirst();
+    poll(read, secondReceive, vi.fn(), undefined, shared);
+    expect(read).toHaveBeenCalledOnce();
+    resolve(2); await Promise.resolve();
+    expect(firstReceive).not.toHaveBeenCalled(); expect(secondReceive).toHaveBeenCalledWith(2);
+  });
   it("stops at terminal result or picker timeout", async () => {
     vi.useFakeTimers(); const read = vi.fn(async () => "cancelled");
     poll(read, value => value === "cancelled", vi.fn(), 120000);

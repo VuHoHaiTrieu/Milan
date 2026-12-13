@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { withTimeout } from "./asyncRequest";
 
 export type MetricStatus = "available" | "partiallySupported" | "unavailable" | "unsupported" | "error";
 
@@ -65,17 +66,8 @@ export function getSystemSnapshot(): Promise<DeviceSnapshot> {
 
 const DEFAULT_SNAPSHOT_TIMEOUT_MS = 8_000;
 
-export async function getSystemSnapshotWithTimeout(timeoutMs = DEFAULT_SNAPSHOT_TIMEOUT_MS): Promise<DeviceSnapshot> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const request = getSystemSnapshot();
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("snapshot_timeout")), timeoutMs);
-  });
-  try {
-    return await Promise.race([request, timeout]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
+export function getSystemSnapshotWithTimeout(timeoutMs = DEFAULT_SNAPSHOT_TIMEOUT_MS, request = getSystemSnapshot()): Promise<DeviceSnapshot> {
+  return withTimeout(request, timeoutMs, "snapshot_timeout");
 }
 export interface BatterySample { collectedAtMs: number; present: Metric<boolean>; levelPercent: Metric<number>; chargingStatus: Metric<string>; chargingSource: Metric<string>; temperatureCelsius: Metric<number>; }
 export interface BatteryReport { schemaVersion: number; collectedAtMs: number; battery: DeviceSnapshot["battery"] & { present: Metric<boolean>; healthStatus: Metric<string>; chargeCounterUah: Metric<number> }; history: BatterySample[]; capabilities: PlatformCapability[]; recommendations: string[]; }

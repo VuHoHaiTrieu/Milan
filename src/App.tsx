@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import mark from "./assets/atlas-core.svg";
-import { clearStorageSnapshotHistory, createCleanupPreview, discoverCleanupCandidates, getCleanupAuditEvents, getCleanupRuleCatalog, getSystemSnapshotWithTimeout, validateCleanupApproval, type CandidateDiscovery, type CleanupCandidate, type CleanupPreview, type CleanupRule, type DeviceSnapshot, type Metric, type ScanJob } from "./app/device";
+import { clearStorageSnapshotHistory, createCleanupPreview, discoverCleanupCandidates, getCleanupAuditEvents, getCleanupRuleCatalog, getSystemSnapshot, getSystemSnapshotWithTimeout, validateCleanupApproval, type CandidateDiscovery, type CleanupCandidate, type CleanupPreview, type CleanupRule, type DeviceSnapshot, type Metric, type ScanJob } from "./app/device";
 import StorageAnalyzer from "./features/disk-analyzer/StorageAnalyzer";
 import ApplicationCenter from "./features/applications/ApplicationCenter";
 import BatteryCenter from "./features/battery/BatteryCenter";
@@ -13,6 +13,7 @@ import { calculateUsagePercent, formatBytes, formatTimestamp, isNearlyFull } fro
 import { RadialGauge, StorageDonut } from "./components/visualization";
 import { presentPolicyValue } from "./app/presentation";
 import { loadPreferences, savePreferences } from "./app/preferences";
+import { getOrCreateSharedRequest, type SharedRequestRef } from "./app/asyncRequest";
 
 type Language = "vi" | "en";
 export type View = "overview" | "resources" | "storage" | "applications" | "battery" | "optimization" | "settings";
@@ -44,11 +45,12 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const overviewInFlight = useRef(false);
+  const overviewNativeRequest: SharedRequestRef<DeviceSnapshot> = useRef(null);
   const overviewSequence = useRef(0);
   const overviewAlive = useRef(true);
   const t: Texts = copy[language];
   const android = /Android/i.test(navigator.userAgent);
-  const refresh = useCallback(async () => { if (overviewInFlight.current || !overviewAlive.current) return; overviewInFlight.current = true; const requestSequence = ++overviewSequence.current; setLoading(true); setError(null); try { const next = await getSystemSnapshotWithTimeout(); if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setSnapshot(next); } catch { if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setError(t.error); } finally { overviewInFlight.current = false; if (overviewAlive.current) setLoading(false); } }, [t.error]);
+  const refresh = useCallback(async () => { if (overviewInFlight.current || !overviewAlive.current) return; overviewInFlight.current = true; const requestSequence = ++overviewSequence.current; const nativeRequest = getOrCreateSharedRequest(overviewNativeRequest, getSystemSnapshot); setLoading(true); setError(null); try { const next = await getSystemSnapshotWithTimeout(undefined, nativeRequest); if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setSnapshot(next); } catch { if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setError(t.error); } finally { overviewInFlight.current = false; if (overviewAlive.current) setLoading(false); } }, [t.error]);
   const clearHistory = useCallback(async () => { try { await clearStorageSnapshotHistory(); return true; } catch { return false; } }, []);
   useEffect(() => { savePreferences(preferences); }, [preferences]);
   useEffect(() => {
@@ -88,16 +90,25 @@ function OptimizationView({ language, jobId }: { language: Language; jobId: stri
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+  const actionInFlight = useRef(false);
+  const rulesRequest: SharedRequestRef<CleanupRule[]> = useRef(null);
+  const auditRequest: SharedRequestRef<Array<{ kind: string; outcome: string; reason: string; atMs: number }>> = useRef(null);
   const vi = language === "vi";
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
-    void getCleanupRuleCatalog().then(setRules).catch(() => setError("policy"));
-    void getCleanupAuditEvents().then(setAudit).catch(() => setError("audit"));
+    alive.current = true;
+    let disposed = false;
+    void getOrCreateSharedRequest(rulesRequest, getCleanupRuleCatalog).then(value => { if (!disposed && alive.current) setRules(value); }).catch(() => { if (!disposed && alive.current) setError("policy"); });
+    void getOrCreateSharedRequest(auditRequest, getCleanupAuditEvents).then(value => { if (!disposed && alive.current) setAudit(value); }).catch(() => { if (!disposed && alive.current) setError("audit"); });
+    return () => { disposed = true; };
   }, []);
   const discover = async () => {
-    if (!jobId) return;
+    if (!jobId || actionInFlight.current || !alive.current) return;
+    actionInFlight.current = true;
     setBusy(true); setError(null); setPreview(null); setApproval(null); setSelected(new Set());
-    try { setDiscovery(await discoverCleanupCandidates(jobId)); setAudit(await getCleanupAuditEvents()); }
-    catch { setError("discovery"); } finally { setBusy(false); }
+    try { const next = await discoverCleanupCandidates(jobId); if (!alive.current) return; setDiscovery(next); setAudit(await getCleanupAuditEvents()); }
+    catch { if (alive.current) setError("discovery"); } finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
   const candidates = (discovery?.candidates ?? []).filter(candidate => candidate.relativePath.toLowerCase().includes(query.toLowerCase()));
   const selectedCandidates = (discovery?.candidates ?? []).filter(candidate => selected.has(candidate.candidateId));
@@ -108,20 +119,24 @@ function OptimizationView({ language, jobId }: { language: Language; jobId: stri
   };
   const selectAll = () => { setPreview(null); setApproval(null); setSelected(new Set(candidates.map(candidate => candidate.candidateId))); };
   const makePreview = async () => {
-    if (!discovery || selectedCandidates.length === 0) return;
+    if (!discovery || selectedCandidates.length === 0 || actionInFlight.current || !alive.current) return;
+    actionInFlight.current = true;
     setBusy(true); setError(null);
     try {
-      setPreview(await createCleanupPreview({ scopeId: discovery.scopeId, candidates: selectedCandidates, sessionId: `session-${crypto.randomUUID()}` }));
-      setAudit(await getCleanupAuditEvents());
-    } catch { setError("preview"); } finally { setBusy(false); }
+      const next = await createCleanupPreview({ scopeId: discovery.scopeId, candidates: selectedCandidates, sessionId: `session-${crypto.randomUUID()}` });
+      if (!alive.current) return;
+      setPreview(next); setAudit(await getCleanupAuditEvents());
+    } catch { if (alive.current) setError("preview"); } finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
   const validate = async () => {
-    if (!preview) return;
+    if (!preview || actionInFlight.current || !alive.current) return;
+    actionInFlight.current = true;
     setBusy(true); setError(null);
     try {
-      setApproval(await validateCleanupApproval({ previewId: preview.previewId, scopeId: preview.scopeId, sessionId: preview.sessionId, candidateIds: preview.candidateIds, targetIdentities: preview.targetIdentities }));
-      setAudit(await getCleanupAuditEvents());
-    } catch { setError("approval"); } finally { setBusy(false); }
+      const next = await validateCleanupApproval({ previewId: preview.previewId, scopeId: preview.scopeId, sessionId: preview.sessionId, candidateIds: preview.candidateIds, targetIdentities: preview.targetIdentities });
+      if (!alive.current) return;
+      setApproval(next); setAudit(await getCleanupAuditEvents());
+    } catch { if (alive.current) setError("approval"); } finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
   return <section className="panel optimization-view" aria-labelledby="optimization-title">
     <div className="panel-heading"><h2 id="optimization-title">{vi ? "Trung tâm phân tích an toàn" : "Safe optimization center"}</h2><span>RO</span></div>
