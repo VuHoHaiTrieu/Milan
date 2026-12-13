@@ -1,0 +1,52 @@
+.assistant-page {
+  display: grid;
+  gap: 1rem;
+  max-width: 54rem;
+}
+
+.assistant-page[hidden] { display: none; }
+.assistant-heading p { margin: .65rem 0 0; color: var(--muted); }
+.assistant-heading h1:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.assistant-composer { display: grid; gap: .75rem; }
+.assistant-composer label { font-weight: 700; }
+.assistant-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; }
+.assistant-field input { width: 100%; }
+.assistant-field button { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.assistant-field button:hover:not(:disabled) { background: var(--accent-strong); }
+.assistant-page button, .assistant-page input { min-height: 44px; }
+.assistant-page .assistant-suggestions { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0; }
+.assistant-page .assistant-suggestions button { text-align: start; white-space: normal; }
+.assistant-history-heading, .assistant-step-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.assistant-history-heading h2, .assistant-answer h3, .assistant-step-heading h4 { margin: 0; }
+.assistant-history-heading small, .assistant-step-heading span, .assistant-answer time { color: var(--muted); }
+.assistant-history, .assistant-steps { display: grid; margin: 0; padding: 0; list-style: none; gap: .75rem; }
+.assistant-history > li { display: grid; gap: .5rem; min-width: 0; }
+.assistant-question {
+  justify-self: end;
+  max-width: min(42rem, 100%);
+  margin: 0;
+  padding: .7rem .95rem;
+  background: var(--surface-strong);
+  border-radius: 12px 12px 3px 12px;
+  overflow-wrap: anywhere;
+}
+.assistant-answer > p { color: var(--muted); margin: .4rem 0 .75rem; }
+.assistant-steps > li {
+  border-top: 1px solid var(--line);
+  padding-top: .75rem;
+  overflow-wrap: anywhere;
+}
+.assistant-steps time { font-size: .8rem; }
+.assistant-steps ul { padding-inline-start: 1.2rem; margin: .45rem 0 .65rem; }
+.assistant-step-status { font-size: .8rem; border: 1px solid var(--line); padding: .2rem .5rem; border-radius: 8px; }
+.assistant-step-status[data-status="completed"] { color: var(--accent); }
+@media (max-width: 480px) {
+  .assistant-field { grid-template-columns: minmax(0, 1fr); }
+  .assistant-page .assistant-suggestions button { flex: 1 1 8rem; }
+}

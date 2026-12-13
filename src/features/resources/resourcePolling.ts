@@ -9,6 +9,34 @@ export function shouldAcceptResourceResponse(requestSequence: number, latestSequ
 }
 
 export function nextResourceDelay(intervalMs: number, visible: boolean, paused: boolean): number | null {
-  if (paused) return null;
-  return visible ? safeResourceInterval(intervalMs) : Math.max(safeResourceInterval(intervalMs), 10000);
+  return paused || !visible ? null : safeResourceInterval(intervalMs);
+}
+
+type PollVisibility = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
+
+export function startResourcePolling(read: () => Promise<void>, intervalMs: number, paused: boolean, page: PollVisibility = document): () => void {
+  let stopped = false;
+  let running = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule = () => {
+    clearTimeout(timer);
+    const delay = nextResourceDelay(intervalMs, page.visibilityState === "visible", paused);
+    if (!stopped && !running && delay !== null) timer = setTimeout(() => void tick(), delay);
+  };
+  const tick = async () => {
+    if (stopped || running || paused || page.visibilityState !== "visible") return;
+    running = true;
+    try { await read(); }
+    finally {
+      running = false;
+      schedule();
+    }
+  };
+  page.addEventListener("visibilitychange", schedule);
+  void tick();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    page.removeEventListener("visibilitychange", schedule);
+  };
 }

@@ -17,6 +17,7 @@ pub const APP_HISTORY_CLEAR_ACTION: &str = "history.clear_app_owned";
 pub const APP_HISTORY_CLEAR_CONFIRMATION: &str = "milan-app-owned-history-v1";
 const PREVIEW_TTL_SECS: u64 = 300;
 const MAX_CANDIDATES: usize = 100;
+const MAX_ACTIVE_PREVIEWS: usize = 32;
 const MAX_AUDIT_EVENTS: usize = 256;
 
 #[derive(Debug, Clone, Serialize)]
@@ -67,8 +68,8 @@ pub struct Exclusion {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PreviewRequest {
-    pub scope_id: String,
-    pub candidates: Vec<CleanupCandidate>,
+    pub job_id: String,
+    pub candidate_ids: Vec<String>,
     pub session_id: String,
 }
 
@@ -122,8 +123,6 @@ pub struct AuditEvent {
 #[derive(Clone)]
 struct StoredPreview {
     preview: CleanupPreview,
-    candidate_ids: HashSet<String>,
-    target_identities: HashSet<String>,
     used: bool,
 }
 
@@ -282,61 +281,28 @@ pub fn discover(job_id: &str) -> Result<CandidateDiscovery, String> {
 pub fn create_preview(request: PreviewRequest) -> Result<CleanupPreview, String> {
     if request.session_id.is_empty()
         || request.session_id.len() > 128
-        || request.candidates.is_empty()
-        || request.candidates.len() > MAX_CANDIDATES
-        || request
-            .candidates
-            .iter()
-            .map(|candidate| &candidate.candidate_id)
-            .collect::<HashSet<_>>()
-            .len()
-            != request.candidates.len()
-        || request
-            .candidates
-            .iter()
-            .map(|candidate| &candidate.target_identity)
-            .collect::<HashSet<_>>()
-            .len()
-            != request.candidates.len()
+        || request.job_id.is_empty()
+        || request.job_id.len() > 128
+        || !unique_nonempty(&request.candidate_ids)
     {
         return Err("invalid_preview_request".into());
     }
-    if request.candidates.iter().any(|c| {
-        c.scope_id != request.scope_id
-            || c.classification != "candidate"
-            || c.rule_id != "known-app-cache.v1"
-            || c.candidate_id.is_empty()
-            || !is_safe_relative_path(&c.relative_path)
-            || c.target_identity.is_empty()
-    }) {
-        audit(
-            "preview",
-            "denied",
-            "candidate_not_authorized",
-            Some(request.scope_id),
-            None,
-            request.candidates.len(),
-        );
-        return Err("candidate_not_authorized".into());
-    }
-    // The catalog currently has no enabled rule, so production discovery cannot reach this path.
+    let discovery = discover(&request.job_id)?;
+    let ordered = resolve_candidates(&discovery, &request.candidate_ids)?;
     let mut s = state().lock().map_err(|_| "state_unavailable")?;
+    let created = now_ms();
+    s.previews
+        .retain(|item| item.preview.expires_at_ms > created);
+    if s.previews.len() >= MAX_ACTIVE_PREVIEWS {
+        return Err("preview_limit_reached".into());
+    }
     let id = format!("preview-{}", s.next_id);
     s.next_id += 1;
-    let created = now_ms();
     let preview = CleanupPreview {
         preview_id: id.clone(),
-        scope_id: request.scope_id.clone(),
-        candidate_ids: request
-            .candidates
-            .iter()
-            .map(|c| c.candidate_id.clone())
-            .collect(),
-        target_identities: request
-            .candidates
-            .iter()
-            .map(|c| c.target_identity.clone())
-            .collect(),
+        scope_id: discovery.scope_id.clone(),
+        candidate_ids: request.candidate_ids,
+        target_identities: ordered.iter().map(|c| c.target_identity.clone()).collect(),
         rule_version: POLICY_VERSION.into(),
         policy_version: POLICY_VERSION.into(),
         session_id: request.session_id,
@@ -345,12 +311,8 @@ pub fn create_preview(request: PreviewRequest) -> Result<CleanupPreview, String>
         immutable: true,
         mutation_enabled: false,
     };
-    let candidate_ids = preview.candidate_ids.iter().cloned().collect();
-    let target_identities = preview.target_identities.iter().cloned().collect();
     s.previews.push(StoredPreview {
         preview: preview.clone(),
-        candidate_ids,
-        target_identities,
         used: false,
     });
     drop(s);
@@ -365,6 +327,52 @@ pub fn create_preview(request: PreviewRequest) -> Result<CleanupPreview, String>
     Ok(preview)
 }
 
+fn resolve_candidates<'a>(
+    discovery: &'a CandidateDiscovery,
+    ids: &[String],
+) -> Result<Vec<&'a CleanupCandidate>, String> {
+    let rules = catalog();
+    let ordered: Vec<_> = ids
+        .iter()
+        .filter_map(|id| {
+            discovery
+                .candidates
+                .iter()
+                .find(|candidate| &candidate.candidate_id == id)
+                .filter(|candidate| {
+                    candidate_is_safe(candidate, &discovery.scope_id)
+                        && rules
+                            .iter()
+                            .any(|rule| rule.enabled && rule.stable_id == candidate.rule_id)
+                })
+        })
+        .collect();
+    let identities: HashSet<_> = ordered
+        .iter()
+        .map(|candidate| &candidate.target_identity)
+        .collect();
+    if ordered.len() != ids.len() || identities.len() != ordered.len() {
+        audit(
+            "preview",
+            "denied",
+            "candidate_not_authorized",
+            None,
+            None,
+            ids.len(),
+        );
+        return Err("candidate_not_authorized".into());
+    }
+    Ok(ordered)
+}
+
+fn candidate_is_safe(candidate: &CleanupCandidate, scope_id: &str) -> bool {
+    candidate.scope_id == scope_id
+        && candidate.classification == "candidate"
+        && is_safe_relative_path(&candidate.relative_path)
+        && !candidate.target_identity.is_empty()
+        && candidate.target_identity.len() <= 256
+}
+
 pub fn validate_approval(request: ApprovalRequest) -> ApprovalResult {
     let mut result = ApprovalResult {
         approved: false,
@@ -377,8 +385,8 @@ pub fn validate_approval(request: ApprovalRequest) -> ApprovalResult {
             "approval_validation",
             "denied",
             &result.reason,
-            Some(request.scope_id),
-            Some(request.preview_id),
+            None,
+            None,
             request.candidate_ids.len(),
         );
         return result;
@@ -391,18 +399,16 @@ pub fn validate_approval(request: ApprovalRequest) -> ApprovalResult {
     {
         result.reason = if stored.used {
             "replay".into()
-        } else if now_ms() > stored.preview.expires_at_ms {
+        } else if now_ms() >= stored.preview.expires_at_ms {
             "expired_preview".into()
         } else if stored.preview.scope_id != request.scope_id {
             "wrong_scope".into()
         } else if stored.preview.session_id != request.session_id {
             "wrong_session".into()
-        } else if stored.target_identities.is_empty() {
+        } else if stored.preview.target_identities.is_empty() {
             "invalid_candidate".into()
-        } else if request.candidate_ids.iter().collect::<HashSet<_>>()
-            != stored.candidate_ids.iter().collect::<HashSet<_>>()
-            || request.target_identities.iter().collect::<HashSet<_>>()
-                != stored.target_identities.iter().collect::<HashSet<_>>()
+        } else if request.candidate_ids != stored.preview.candidate_ids
+            || request.target_identities != stored.preview.target_identities
         {
             "changed_targets".into()
         } else {
@@ -417,7 +423,7 @@ pub fn validate_approval(request: ApprovalRequest) -> ApprovalResult {
         };
         let scope = Some(stored.preview.scope_id.clone());
         let preview = Some(stored.preview.preview_id.clone());
-        let count = stored.candidate_ids.len();
+        let count = stored.preview.candidate_ids.len();
         drop(s);
         audit(
             "approval_validation",
@@ -434,7 +440,7 @@ pub fn validate_approval(request: ApprovalRequest) -> ApprovalResult {
         "denied",
         &result.reason,
         None,
-        Some(request.preview_id),
+        None,
         request.candidate_ids.len(),
     );
     result
@@ -442,7 +448,10 @@ pub fn validate_approval(request: ApprovalRequest) -> ApprovalResult {
 
 fn unique_nonempty(values: &[String]) -> bool {
     !values.is_empty()
-        && values.iter().all(|value| !value.is_empty())
+        && values.len() <= MAX_CANDIDATES
+        && values
+            .iter()
+            .all(|value| !value.is_empty() && value.len() <= 256)
         && values.iter().collect::<HashSet<_>>().len() == values.len()
 }
 
@@ -472,6 +481,24 @@ mod tests {
     }
 
     #[test]
+    fn disabled_rules_and_forged_parameters_are_denied() {
+        let discovery = CandidateDiscovery {
+            scope_id: "scope-1".into(),
+            candidates: vec![candidate()],
+            exclusions: vec![],
+            excluded_count: 0,
+            unknown_count: 0,
+            policy_version: POLICY_VERSION.into(),
+        };
+        assert_eq!(
+            resolve_candidates(&discovery, &["c1".into()]).unwrap_err(),
+            "candidate_not_authorized"
+        );
+        assert!(serde_json::from_str::<PreviewRequest>(
+            r#"{"jobId":"job-1","candidateIds":["c1"],"sessionId":"s","targetIdentity":"forged"}"#
+        ).is_err());
+    }
+    #[test]
     fn app_history_clear_requires_exact_typed_authorization() {
         assert!(validate_app_history_clear(
             APP_HISTORY_CLEAR_ACTION,
@@ -484,18 +511,10 @@ mod tests {
         ));
     }
     #[test]
-    fn unauthorized_candidate_is_denied() {
-        let mut c = candidate();
-        c.classification = "excluded".into();
-        assert_eq!(
-            create_preview(PreviewRequest {
-                scope_id: "scope-1".into(),
-                candidates: vec![c],
-                session_id: "s".into()
-            })
-            .unwrap_err(),
-            "candidate_not_authorized"
-        );
+    fn unsafe_candidate_classification_is_denied() {
+        let mut item = candidate();
+        item.classification = "excluded".into();
+        assert!(!candidate_is_safe(&item, "scope-1"));
     }
     fn insert_test_preview() -> CleanupPreview {
         let c = candidate();
@@ -516,12 +535,33 @@ mod tests {
             mutation_enabled: false,
         };
         s.previews.push(StoredPreview {
-            candidate_ids: p.candidate_ids.iter().cloned().collect(),
-            target_identities: p.target_identities.iter().cloned().collect(),
             preview: p.clone(),
             used: false,
         });
         p
+    }
+    #[test]
+    fn approval_does_not_accept_repaired_candidate_identity_pairs() {
+        let preview = insert_test_preview();
+        {
+            let mut state = state().lock().unwrap();
+            let stored = state
+                .previews
+                .iter_mut()
+                .find(|item| item.preview.preview_id == preview.preview_id)
+                .unwrap();
+            stored.preview.candidate_ids.push("c2".into());
+            stored.preview.target_identities.push("target-2".into());
+        }
+        let outcome = validate_approval(ApprovalRequest {
+            preview_id: preview.preview_id,
+            scope_id: preview.scope_id,
+            session_id: preview.session_id,
+            candidate_ids: vec!["c1".into(), "c2".into()],
+            target_identities: vec!["target-2".into(), "target-1".into()],
+        });
+        assert_eq!(outcome.reason, "changed_targets");
+        assert!(!outcome.mutation_enabled);
     }
     #[test]
     fn approval_is_one_time_and_session_bound() {
@@ -572,66 +612,32 @@ mod tests {
 
     #[test]
     fn path_escape_is_denied() {
-        let mut c = candidate();
-        c.relative_path = "../outside.txt".into();
-        assert_eq!(
-            create_preview(PreviewRequest {
-                scope_id: "scope-1".into(),
-                candidates: vec![c],
-                session_id: "s".into()
-            })
-            .unwrap_err(),
-            "candidate_not_authorized"
-        );
-
         for path in [
+            "../outside.txt",
             "C:\\outside",
             ".\\item.tmp",
             "safe/./item.tmp",
             "safe\0item.tmp",
         ] {
-            let mut invalid = candidate();
-            invalid.relative_path = path.into();
-            assert_eq!(
-                create_preview(PreviewRequest {
-                    scope_id: "scope-1".into(),
-                    candidates: vec![invalid],
-                    session_id: "s".into()
-                })
-                .unwrap_err(),
-                "candidate_not_authorized",
-                "path should remain relative and canonical: {path:?}"
-            );
+            let mut item = candidate();
+            item.relative_path = path.into();
+            assert!(!candidate_is_safe(&item, "scope-1"));
         }
     }
 
     #[test]
     fn preview_and_approval_reject_empty_or_duplicate_ids() {
-        assert_eq!(
-            create_preview(PreviewRequest {
-                scope_id: "scope-1".into(),
-                candidates: vec![],
-                session_id: "s".into()
-            })
-            .unwrap_err(),
-            "invalid_preview_request"
-        );
-
-        let first = candidate();
-        let mut second = candidate();
-        second.relative_path = "safe/other.tmp".into();
-        second.target_identity = "target-2".into();
-        second.candidate_id = first.candidate_id.clone();
-        assert_eq!(
-            create_preview(PreviewRequest {
-                scope_id: "scope-1".into(),
-                candidates: vec![first, second],
-                session_id: "s".into()
-            })
-            .unwrap_err(),
-            "invalid_preview_request"
-        );
-
+        for candidate_ids in [vec![], vec!["c1".into(), "c1".into()]] {
+            assert_eq!(
+                create_preview(PreviewRequest {
+                    job_id: "job-1".into(),
+                    candidate_ids,
+                    session_id: "s".into()
+                })
+                .unwrap_err(),
+                "invalid_preview_request"
+            );
+        }
         let p = insert_test_preview();
         let duplicate = validate_approval(ApprovalRequest {
             preview_id: p.preview_id,

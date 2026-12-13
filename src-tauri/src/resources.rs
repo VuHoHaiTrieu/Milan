@@ -63,6 +63,12 @@ pub fn collect(
     app: Option<&tauri::AppHandle>,
 ) -> Result<ResourceReport, crate::platform::PlatformError> {
     let snapshot = crate::platform::collect_system_snapshot_with_app(app)?;
+    collect_with_snapshot(&snapshot)
+}
+
+pub(crate) fn collect_with_snapshot(
+    snapshot: &crate::domain::DeviceSnapshot,
+) -> Result<ResourceReport, crate::platform::PlatformError> {
     let network = crate::platform::collect_network_report()?;
     let disks = crate::platform::collect_disk_io_counters();
     let mut state = state()

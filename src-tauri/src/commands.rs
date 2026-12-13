@@ -16,25 +16,69 @@ pub async fn ask_device_assistant(
     app: tauri::AppHandle,
     request: AssistantRequest,
 ) -> Result<AssistantResponse, String> {
+    let plan = match crate::assistant::prepare(request) {
+        Ok(plan) => plan,
+        Err(response) => return Ok(response),
+    };
+    let guard = AssistantWorker::try_acquire()?;
     tauri::async_runtime::spawn_blocking(move || {
-        let report = get_diagnostic_report_sync(&app)?;
-        Ok(crate::assistant::respond(request, &report))
+        let _guard = guard;
+        let started = std::time::Instant::now();
+        let mut context = crate::assistant::evidence::DeviceContext::new(&app);
+        let response = crate::assistant::execute(plan, cfg!(windows), |action, language| {
+            context.observe(action, language)
+        });
+        if std::env::var_os("MILAN_RUNTIME_TRACE").is_some() {
+            eprintln!(
+                "[milan.runtime] command=ask_device_assistant elapsed_ms={}",
+                started.elapsed().as_millis()
+            );
+        }
+        response
     })
     .await
-    .map_err(|_| "worker_unavailable".to_string())?
+    .map_err(|_| "worker_unavailable".to_string())
+}
+
+static ASSISTANT_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct AssistantWorker;
+
+impl AssistantWorker {
+    fn try_acquire() -> Result<Self, String> {
+        use std::sync::atomic::Ordering;
+        ASSISTANT_BUSY
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .map(|_| Self)
+            .map_err(|_| "assistant_busy".into())
+    }
+}
+
+impl Drop for AssistantWorker {
+    fn drop(&mut self) {
+        ASSISTANT_BUSY.store(false, std::sync::atomic::Ordering::Release);
+    }
 }
 
 fn get_diagnostic_report_sync(app: &tauri::AppHandle) -> Result<DiagnosticReport, String> {
     let snapshot =
         platform::collect_system_snapshot_with_app(Some(app)).map_err(|error| error.to_string())?;
+    diagnostic_report_from_snapshot(app, &snapshot)
+}
+
+pub(crate) fn diagnostic_report_from_snapshot(
+    app: &tauri::AppHandle,
+    snapshot: &DeviceSnapshot,
+) -> Result<DiagnosticReport, String> {
     let process = platform::collect_process_report().map_err(|error| error.to_string())?;
-    let resources = crate::resources::collect(Some(app)).map_err(|error| error.to_string())?;
+    let resources =
+        crate::resources::collect_with_snapshot(snapshot).map_err(|error| error.to_string())?;
     let battery = crate::battery::report(Some(app)).map_err(|error| error.to_string())?;
     let network = platform::collect_network_report().map_err(|error| error.to_string())?;
     let applications = applications::collect_application_report(Some(app.clone()))
         .map_err(|error| error.to_string())?;
-    let health = health::assess_with_intelligence(&snapshot, Some(&process), Some(&resources));
-    let mut capabilities = health::capabilities(&snapshot);
+    let health = health::assess_with_intelligence(snapshot, Some(&process), Some(&resources));
+    let mut capabilities = health::capabilities(snapshot);
     capabilities.extend(battery.capabilities.clone());
     capabilities.extend(resources.capabilities.clone());
     capabilities.push(capability_for_status(
@@ -58,7 +102,7 @@ fn get_diagnostic_report_sync(app: &tauri::AppHandle) -> Result<DiagnosticReport
         network_summary: network_summary(&network, &resources),
         application_summary: application_summary(&applications),
         process_summary: health.process_summary.clone(),
-        storage_summary: storage_summary(&snapshot),
+        storage_summary: storage_summary(snapshot),
         recommendations: health.typed_recommendations.clone(),
         automation: Vec::new(),
     };
@@ -210,7 +254,7 @@ fn application_summary(report: &ApplicationReport) -> ApplicationSummary {
     }
 }
 
-fn storage_summary(snapshot: &DeviceSnapshot) -> StorageSummary {
+pub(crate) fn storage_summary(snapshot: &DeviceSnapshot) -> StorageSummary {
     let total_bytes = aggregate_metric(
         snapshot.storage.iter().map(|volume| &volume.total_bytes),
         "storage total is incomplete",

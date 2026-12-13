@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ScanResultView, isEmptyComplete, isTerminal, snapshotPersistenceMessage } from "./StorageAnalyzer";
+import { ScanResultView, isCurrentScanUpdate, isEmptyComplete, isTerminal, snapshotPersistenceMessage } from "./StorageAnalyzer";
 import { poll } from "./poll";
 import type { ScanJob } from "../../app/device";
 
@@ -56,6 +56,13 @@ describe("scan result states (render tests, not native runtime)", () => {
   });
 });
 describe("serial IPC polling", () => {
+  it("protects cancellation and terminal states from out-of-order status reads", () => {
+    const job = fixture();
+    expect(isCurrentScanUpdate({ ...job, status: "cancelling" }, { ...job, status: "running" })).toBe(false);
+    expect(isCurrentScanUpdate({ ...job, status: "cancelling" }, { ...job, status: "cancelled" })).toBe(true);
+    expect(isCurrentScanUpdate(job, { ...job, status: "cancelling" })).toBe(false);
+    expect(isCurrentScanUpdate({ ...job, status: "running" }, { ...job, jobId: "other" })).toBe(false);
+  });
   it("never overlaps requests and suppresses late results on unmount", async () => {
     vi.useFakeTimers(); let resolve!: (value: number) => void;
     const read = vi.fn(() => new Promise<number>(r => { resolve = r; }));

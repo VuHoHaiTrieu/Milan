@@ -90,17 +90,22 @@ export interface DiagnosticReport { schemaVersion: number; generatedAtMs: number
 export function getDeviceCapabilities(): Promise<PlatformCapability[]> { return invoke<PlatformCapability[]>("get_device_capabilities"); }
 export function getHealthAssessment(): Promise<HealthAssessment> { return invoke<HealthAssessment>("get_health_assessment"); }
 export function getDiagnosticReport(): Promise<DiagnosticReport> { return invoke<DiagnosticReport>("get_diagnostic_report"); }
-export type AssistantResponseStatus = "answered" | "clarificationRequired" | "unsupported";
-export interface AssistantRequest { query: string; language: string; }
+export type AssistantStepStatus = "completed" | "partial" | "unavailable" | "failed" | "unsupported" | "requiresScope" | "blocked";
+export type AssistantDestination = "overview" | "resources" | "battery" | "storage" | "applications" | "optimization";
+export interface AssistantStep {
+  actionId: string;
+  title: string;
+  status: AssistantStepStatus;
+  relatedView: AssistantDestination | null;
+  collectedAtMs: number | null;
+  evidence: string[];
+}
+export interface AssistantRequest { query: string; language: "vi" | "en"; }
 export interface AssistantResponse {
-  schemaVersion: number;
-  status: AssistantResponseStatus;
-  actionId: string | null;
+  schemaVersion: 2;
   title: string;
   explanation: string;
-  evidence: string[];
-  relatedView: string | null;
-  safetyClassification: string;
+  steps: AssistantStep[];
 }
 export function askDeviceAssistant(request: AssistantRequest): Promise<AssistantResponse> {
   return invoke<AssistantResponse>("ask_device_assistant", { request });
@@ -146,6 +151,6 @@ export interface CleanupPreview { previewId: string; scopeId: string; candidateI
 export interface ApprovalResult { approved: boolean; reason: string; mutationEnabled: boolean; }
 export function getCleanupRuleCatalog(): Promise<CleanupRule[]> { return invoke<CleanupRule[]>("get_cleanup_rule_catalog"); }
 export function discoverCleanupCandidates(jobId: string): Promise<CandidateDiscovery> { return invoke<CandidateDiscovery>("discover_cleanup_candidates", { jobId }); }
-export function createCleanupPreview(request: { scopeId: string; candidates: CleanupCandidate[]; sessionId: string }): Promise<CleanupPreview> { return invoke<CleanupPreview>("create_cleanup_preview", { request }); }
+export function createCleanupPreview(request: { jobId: string; candidateIds: string[]; sessionId: string }): Promise<CleanupPreview> { return invoke<CleanupPreview>("create_cleanup_preview", { request }); }
 export function validateCleanupApproval(request: { previewId: string; scopeId: string; sessionId: string; candidateIds: string[]; targetIdentities: string[] }): Promise<ApprovalResult> { return invoke<ApprovalResult>("validate_cleanup_approval", { request }); }
 export function getCleanupAuditEvents(): Promise<Array<{ kind: string; outcome: string; reason: string; atMs: number }>> { return invoke("get_cleanup_audit_events"); }

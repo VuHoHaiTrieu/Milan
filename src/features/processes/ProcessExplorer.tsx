@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getProcessReport, type Metric, type ProcessInfo, type ProcessReport } from "../../app/device";
 import { presentCapabilityStatus } from "../../app/presentation";
-import { nextResourceDelay, shouldAcceptResourceResponse } from "../resources/resourcePolling";
+import { startResourcePolling, shouldAcceptResourceResponse } from "../resources/resourcePolling";
 
 type Language = "vi" | "en";
 type SortKey = "name" | "cpu" | "memory" | "pid";
@@ -37,10 +37,9 @@ export default function ProcessExplorer({ language }: { language: Language }) {
     finally { inFlight.current = false; if (alive.current) setLoading(false); }
   }, []);
   useEffect(() => {
-    alive.current = true; let timer: number | undefined;
-    const schedule = () => { window.clearTimeout(timer); const delay = nextResourceDelay(5000, document.visibilityState === "visible", paused); if (delay !== null) timer = window.setTimeout(async () => { if (document.visibilityState === "visible") await poll(); schedule(); }, delay); };
-    const visibility = () => schedule(); document.addEventListener("visibilitychange", visibility); void poll(); schedule();
-    return () => { alive.current = false; window.clearTimeout(timer); document.removeEventListener("visibilitychange", visibility); };
+    alive.current = true;
+    const stop = startResourcePolling(poll, 5000, paused);
+    return () => { alive.current = false; stop(); };
   }, [paused, poll]);
   const rows = useMemo(() => {
     return filterAndSortProcesses(report?.processes ?? [], query, sort);

@@ -131,11 +131,20 @@ function StorageInsights({ job, language }: { job: ScanJob; language: Language }
   return <section className="storage-insights" aria-labelledby="storage-insights-title"><h3 id="storage-insights-title">{copy[language].insights}</h3><p className="muted">{language === "vi" ? "Insight có bằng chứng từ metadata scan; không phải kết luận file rác." : "Evidence-backed metadata insights; not a junk classification."}</p><div className="insight-grid">{insights.map(insight => <article className={`insight-card ${insight.severity}`} key={insight.id}><strong>{insight.id}</strong><p>{insight.evidence}</p><small>{insight.action}</small></article>)}</div></section>;
 }
 
-export default function StorageAnalyzer({ language, onJobChange }: { language: Language; onJobChange?: (job: ScanJob) => void }) {
+export function isCurrentScanUpdate(current: ScanJob, next: ScanJob): boolean {
+  if (current.jobId !== next.jobId || isTerminal(current.status)) return false;
+  if (isTerminal(next.status)) return true;
+  if (current.status === "cancelling") return next.status === "cancelling";
+  return current.status !== "running" || next.status !== "pending";
+}
+
+export default function StorageAnalyzer({ language, initialJob = null, onJobChange }: {
+  language: Language; initialJob?: ScanJob | null; onJobChange?: (job: ScanJob) => void;
+}) {
   const t = copy[language];
   const android = /Android/i.test(navigator.userAgent);
   const [path, setPath] = useState(""); const [scope, setScope] = useState<ScanScope | null>(null);
-  const [job, setJob] = useState<ScanJob | null>(null); const [error, setError] = useState<string | null>(null);
+  const [job, setJob] = useState<ScanJob | null>(initialJob); const [error, setError] = useState<string | null>(null);
   const [snapshotError, setSnapshotError] = useState<"read" | "save" | null>(null);
   const [busy, setBusy] = useState(false); const [picking, setPicking] = useState(false); const [pickerCancelled, setPickerCancelled] = useState(false);
   const [pollEpoch, setPollEpoch] = useState(0);
@@ -145,7 +154,14 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
   const scanRequest: SharedRequestRef<ScanJob> = useRef(null);
   const historyRequest: SharedRequestRef<StorageSnapshot[]> = useRef(null);
   const actionInFlight = useRef(false);
-  const publishJob = (value: ScanJob) => { setJob(value); onJobChange?.(value); };
+  const currentJob = useRef(initialJob);
+  const publishJob = (value: ScanJob, started = false) => {
+    if (!started && currentJob.current && !isCurrentScanUpdate(currentJob.current, value)) return false;
+    currentJob.current = value;
+    setJob(value);
+    onJobChange?.(value);
+    return true;
+  };
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     void getOrCreateSharedRequest(historyRequest, getStorageSnapshotHistory)
@@ -178,8 +194,7 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
   useEffect(() => {
     if (!jobId || terminal) return;
     return poll(() => getStorageScan(jobId), value => {
-      publishJob(value);
-      if (value.status === "completed") {
+      if (publishJob(value) && value.status === "completed") {
         void saveStorageSnapshot(value.jobId)
           .then(snapshot => { if (alive.current) setSnapshots(current => [...current, snapshot].slice(-20)); })
           .catch(() => { if (alive.current) setSnapshotError("save"); });
@@ -215,7 +230,8 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
       if (!alive.current) return;
       setScope(selected);
       const started = await startStorageScan(selected.scopeId);
-      if (alive.current) publishJob(started);
+      if (alive.current) publishJob(started, true);
+      else onJobChange?.(started);
     } catch (e) { if (alive.current) { setError(typeof e === "string" ? e : "scan_error"); setScope(null); } }
     finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
