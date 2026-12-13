@@ -1,5 +1,22 @@
 # Trạng thái dự án
 
+## Q53 exact-source native artifact checkpoint — 2026-12-13
+
+Source checkpoint `36ccf98` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
+
+Artifacts are outside Git under `D:\MilanTools\artifacts\working-tree-36ccf98\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,282,816 | `DD1D3A7909B9E6981CF903A22991FE4355B7ABD9B34C366B9815F0CD40306A78` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,506,752 | `97BA5FC748BE301618EA81A0CC514F4D1336B460AB569F9284A23EB24B08971F` |
+| `Milan_0.2.0_x64-setup.exe` | 1,722,654 | `AD6D47514ED92F9BB53987946545FCFEB017D4E53AF9B9251538D1951535A7D7` |
+| `milan-arm64-unsigned.apk` | 9,632,941 | `1ECB9915C22CACDBFF947F58798A2F4010D97C5CF919869B8E48A72E995F52BE` |
+| `milan-arm64-debug-signed.apk` | 9,694,608 | `19C0C61C6ED92D3BCF3CB2013B2D8AE048EA3C0D76B82A06E8239B8AE19932A6` |
+
+The APK test signature uses the local Android Debug certificate (`C=US, O=Android, CN=Android Debug`) and is not a production release signature.
+
+## Q52 Process Explorer localization and keyboard refinement — 2026-12-13
 ## Q52 Process Explorer localization and keyboard refinement — 2026-12-13
 
 Process Explorer’s Vietnamese labels were corrected to valid UTF-8 text. Coverage and sorting labels now use the selected language instead of a hard-coded English suffix. The selected-process details panel now exposes dialog semantics and closes with Escape as well as its visible button; the existing read-only behavior and polling boundary are unchanged.
