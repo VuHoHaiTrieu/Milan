@@ -1454,6 +1454,20 @@ Source `4e3f72b` was rebuilt through the D-drive environment. Artifacts are outs
 
 `apksigner` verified v2/v3 and `zipalign` verification succeeded for the test-signed copy. This is artifact evidence only; production signing, native runtime, visual, install/upgrade/uninstall and device acceptance remain NOT RUN.
 
+## Master Product Completion V3 - Q29 current artifact refresh - 2026-12-13
+
+After Q28, source `3297d86` was rebuilt through the D-drive environment. Artifacts remain outside Git at `D:\MilanTools\artifacts\working-tree-3297d86\`; no installer or APK was installed or launched.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Windows EXE | 5,274,624 bytes | `AC29DC2783527D343623653A5D77ED0017468FEB49159250DDEDDE36220FF243` |
+| Windows MSI | 2,502,656 bytes | `3B0EA1B56CB8995C8EC7E668F76A13893A2BBDB2494F14C29FFD7205490C314F` |
+| Windows NSIS | 1,718,847 bytes | `A232C920948DE42560764A55CD8AF36E4A88E7E25BFE519746E8B278B52B0A22` |
+| Android ARM64 unsigned APK | 9,623,693 bytes | `C7AC4A3FCE792AD75807FBD5FBB1C8EB90C4199D822002B7C55AA45F26977C65` |
+| Android ARM64 Android-Debug test-signed APK | 9,686,416 bytes | `16B40A81F24FB87A34A8B33365A7703AD45ED84A749EB0D4A91496396448C9F9` |
+
+`apksigner` verified v2/v3 and `zipalign` verification succeeded. This is packaging evidence only; production signing, runtime, visual, install/upgrade/uninstall and device acceptance remain NOT RUN.
+
 ## Master Product Completion V3 - Q28 overview polling lifecycle - 2026-12-13
 
 The app shell now polls the real system snapshot only while the Overview view is visible. Leaving Overview clears the timer; returning triggers an immediate refresh and resumes the five-second interval. Added regression coverage for every navigation destination, reducing redundant native IPC while preserving current-data behavior on Overview.
