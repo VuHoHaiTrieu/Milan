@@ -4,6 +4,8 @@ import { calculateUsagePercent, formatBytes, formatPercent, formatTimestamp, isN
 describe("device display formatting", () => {
   it("formats byte values with stable units", () => {
     expect(formatBytes(0)).toBe("0 B");
+    expect(formatBytes(108, "en")).toBe("108 B");
+    expect(formatBytes(1536, "vi")).toBe("1,5 KiB");
     expect(formatBytes(1024 * 1024 * 2)).toBe("2.0 MiB");
     expect(formatBytes(-1)).toBe("Unavailable");
   });

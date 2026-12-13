@@ -3,6 +3,7 @@ import {
   cancelDuplicateVerification, getDuplicateVerification, verifyDuplicateContents,
   type DuplicateVerification as Report,
 } from "../../app/device";
+import { formatBytes } from "../../app/format";
 import { poll } from "./poll";
 
 const copy = {
@@ -48,7 +49,6 @@ export default function DuplicateVerification({ jobId, language }: { jobId: stri
   const alive = useRef(false);
   const t = copy[language];
   const count = (value: number) => new Intl.NumberFormat(language).format(value);
-  const displayBudget = (value: number) => `${new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(value / 1_048_576)} MiB`;
 
   useEffect(() => {
     alive.current = true;
@@ -107,7 +107,7 @@ export default function DuplicateVerification({ jobId, language }: { jobId: stri
     {(pending || report) && <p role="status">{t[report?.status ?? "awaitingConsent"]}</p>}
     {error && <p role="alert">{t[error]}</p>}
     {(report?.status === "running" || hasResults) && report && <>
-      <p>{t.tested} {count(report.checkedFiles)}/{count(report.plannedFiles)} · {t.byteBudget} {displayBudget(report.bytesCharged)} / {displayBudget(report.budgetBytes)}</p>
+      <p>{t.tested} {count(report.checkedFiles)}/{count(report.plannedFiles)} · {t.byteBudget} {formatBytes(report.bytesCharged, language)} / {formatBytes(report.budgetBytes, language)}</p>
       <progress aria-label={t.tested} max={report.plannedFiles} value={report.checkedFiles} />
     </>}
     {hasResults && report && <>
