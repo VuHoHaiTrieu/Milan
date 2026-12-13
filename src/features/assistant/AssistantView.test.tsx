@@ -35,6 +35,14 @@ describe("Milan Assistant", () => {
     expect(assistantOutcome(responseWith("planned", "completed", "cancelled"))).toBe("cancelled");
     expect(assistantOutcome(responseWith("planned", "completed"))).toBe("completed");
   });
+  it("records a provider rejection, budget stop and cancellation without claiming a complete task", () => {
+    const response = responseWith("planned", "completed");
+    response.agent = { provider: "localModel", goal: null, notice: "invalidPlan" };
+    expect(assistantOutcome(response)).toBe("partial");
+    expect(assistantOutcome({ ...response, steps: [] })).toBe("blocked");
+    expect(assistantOutcome({ ...response, agent: { ...response.agent, notice: "limit" } })).toBe("partial");
+    expect(assistantOutcome({ ...response, agent: { ...response.agent, notice: "stopped" } })).toBe("cancelled");
+  });
   it("provides a labeled input and a visible entry point in both languages", () => {
     for (const language of ["vi", "en"] as const) {
       const html = renderToStaticMarkup(<AssistantView active language={language} onNavigate={() => {}} onApply={() => false} onActivity={() => {}} />);

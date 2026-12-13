@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
-import { askDeviceAssistant, cancelAssistantRequest, confirmMilanAction, type AssistantDestination, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
+import { askDeviceAssistant, assistantModelConfigured, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import "./assistant.css";
 
 type Language = "vi" | "en";
@@ -17,6 +18,13 @@ const copy = {
     placeholder: "Ví dụ: Kiểm tra RAM và pin",
     send: "Gửi yêu cầu",
     pending: "Đang xử lý yêu cầu…",
+    planning: "Đang lập hoặc xem lại kế hoạch…",
+    modelOption: "Dùng mô hình cục bộ trong phiên này",
+    modelPrivacy: "Runtime trên máy nhận câu hỏi và trạng thái các bước.",
+    finished: "Bước đã xử lý",
+    goal: "Mục tiêu",
+    providers: { rules: "Quy tắc VI/EN", localModel: "Mô hình cục bộ", fallback: "Quy tắc dự phòng", context: "Ngữ cảnh cuộc trò chuyện" },
+    notices: { modelUnavailable: "Chưa kết nối được với mô hình cục bộ.", invalidPlan: "Kế hoạch không qua kiểm tra. Milan đã dừng.", limit: "Đã đến giới hạn thời gian hoặc số bước.", stopped: "Đã dừng các bước còn lại.", unsupported: "Các công cụ hiện có chưa đáp ứng được yêu cầu này." },
     history: "Cuộc trò chuyện",
     clear: "Xóa cuộc trò chuyện",
     session: "Lịch sử chỉ giữ trong phiên này.",
@@ -41,6 +49,13 @@ const copy = {
     placeholder: "Example: Check memory and battery",
     send: "Send request",
     pending: "Processing your request…",
+    planning: "Planning or reviewing the next steps…",
+    modelOption: "Use the local model for this session",
+    modelPrivacy: "The runtime on this device receives the question and step statuses.",
+    finished: "Steps processed",
+    goal: "Goal",
+    providers: { rules: "VI/EN rules", localModel: "Local model", fallback: "Fallback rules", context: "Recent conversation context" },
+    notices: { modelUnavailable: "The local model could not be reached.", invalidPlan: "Milan stopped when the plan failed validation.", limit: "The time or step limit was reached.", stopped: "The remaining steps were stopped.", unsupported: "The available tools cannot satisfy this request." },
     history: "Conversation",
     clear: "Clear conversation",
     session: "History stays in this session.",
@@ -60,6 +75,8 @@ const copy = {
   },
 } satisfies Record<Language, {
   title: string; subtitle: string; prompt: string; placeholder: string; send: string; pending: string;
+  planning: string; modelOption: string; modelPrivacy: string; finished: string; goal: string;
+  providers: Record<AssistantProvider, string>; notices: Record<AssistantNotice, string>;
   history: string; clear: string; session: string; error: string; busy: string; timeout: string; limit: string;
   stop: string; stopping: string; stopUnavailable: string; approve: string; decline: string;
   approvalLabel: string; scope: string; applied: string; declined: string; approvalUnavailable: string;
@@ -76,7 +93,9 @@ export function assistantInputFits(query: string): boolean {
 
 export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
   const statuses = response.steps.map(step => step.status);
-  if (statuses.includes("cancelled")) return "cancelled";
+  if (statuses.includes("cancelled") || response.agent?.notice === "stopped") return "cancelled";
+  if (response.agent?.notice === "invalidPlan") return statuses.includes("completed") ? "partial" : "blocked";
+  if (response.agent?.notice === "limit" || response.agent?.notice === "unsupported") return statuses.includes("completed") ? "partial" : "unavailable";
   if (response.disposition === "blocked" || statuses.includes("blocked")) return "blocked";
   if (response.disposition === "clarification" || statuses.some(status =>
     status === "requiresScope" || status === "requiresApproval" || status === "requiresInput")) return "needsReview";
@@ -96,6 +115,10 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<Exchange[]>([]);
   const [waiting, setWaiting] = useState(false);
+  const [configured, setConfigured] = useState(false);
+  const [useModel, setUseModel] = useState(false);
+  const [progress, setProgress] = useState<AssistantProgress["progress"] | null>(null);
+  const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<"error" | "busy" | "timeout" | null>(null);
   const [stopState, setStopState] = useState<"stopping" | "stopUnavailable" | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
@@ -110,7 +133,18 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
 
   useEffect(() => {
     alive.current = true;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void assistantModelConfigured().then(enabled => { if (!disposed) setConfigured(enabled); }).catch(() => {});
+    void listen<AssistantProgress>("milan-assistant-progress", ({ payload }) => {
+      if (!disposed && payload.requestId === requestId.current) setProgress(payload.progress);
+    }).then(stopListening => {
+      if (disposed) stopListening();
+      else unlisten = stopListening;
+    }).catch(() => {});
     return () => {
+      disposed = true;
+      unlisten?.();
       alive.current = false;
       const current = requestId.current;
       if (current) void cancelAssistantRequest(current).catch(() => false);
@@ -123,7 +157,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submitted = query.trim();
-    if (!submitted || !fits || inFlight.current || approvalInFlight.current) return;
+    if (!submitted || !fits || inFlight.current || approvalInFlight.current || clearing) return;
     inFlight.current = true;
     const idForRequest = crypto.randomUUID();
     requestId.current = idForRequest;
@@ -131,8 +165,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setWaiting(true);
     setError(null);
     setStopState(null);
+    setProgress(null);
     try {
-      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest), 15_000, "assistant_timeout");
+      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useModel), useModel ? 42_000 : 15_000, "assistant_timeout");
       if (!alive.current) return;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
       onActivity("assistant", assistantOutcome(response));
@@ -185,6 +220,23 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     }
   }
 
+  async function clearConversation() {
+    if (inFlight.current || approvalInFlight.current || clearing) return;
+    setClearing(true);
+    setError(null);
+    try {
+      await withTimeout(clearAssistantContext(), 5_000);
+      if (alive.current) {
+        setHistory([]);
+        input.current?.focus();
+      }
+    } catch (reason) {
+      if (alive.current) setError(reason === "assistant_busy" ? "busy" : "error");
+    } finally {
+      if (alive.current) setClearing(false);
+    }
+  }
+
   return <section className="assistant-page" hidden={!active} aria-labelledby="milan-assistant-title">
     <header className="assistant-heading">
       <h1 id="milan-assistant-title" ref={heading} tabIndex={-1}>{t.title}</h1>
@@ -196,9 +248,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         <input ref={input} id="assistant-query" value={query} maxLength={inputLimit}
           placeholder={t.placeholder} aria-invalid={!fits} aria-describedby={!fits ? "assistant-limit" : undefined}
           onChange={event => setQuery(event.target.value)} />
-        <button type="submit" disabled={waiting || approving !== null || !query.trim() || !fits}>{t.send}</button>
+        <button type="submit" disabled={clearing || waiting || approving !== null || !query.trim() || !fits}>{t.send}</button>
       </div>
       {!fits && <p id="assistant-limit" className="muted">{t.limit}</p>}
+      {configured && <div className="assistant-model">
+        <label><input type="checkbox" checked={useModel} disabled={waiting} onChange={event => setUseModel(event.target.checked)} />{t.modelOption}</label>
+        <small>{t.modelPrivacy}</small>
+      </div>}
       <div className="assistant-suggestions">
         {t.suggestions.map(suggestion => <button key={suggestion} type="button" onClick={() => {
           setQuery(suggestion);
@@ -207,28 +263,23 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       </div>
     </form>
     {waiting && <div className="notice assistant-waiting">
-      <span role="status">{stopState ? t[stopState] : t.pending}</span>
+      <span role="status">{stopState ? t[stopState] : progress?.title ?? (progress?.stage === "planning" ? t.planning : t.pending)}
+        {progress && <small> · {t.finished} {progress.completed}</small>}</span>
       <button type="button" disabled={stopState !== null} onClick={() => void stop()}>{t.stop}</button>
     </div>}
     {error && <p className="notice error" role="alert">{t[error]}</p>}
     <div className="assistant-history-heading">
       <div><h2>{t.history}</h2><small>{t.session}</small></div>
-      <button type="button" disabled={waiting || approving !== null || history.length === 0} onClick={() => {
-        for (const entry of history) {
-          for (const { preview } of entry.response.steps) {
-            if (preview && !entry.decisions?.[preview.id]) void confirmMilanAction(preview.id, false).catch(() => null);
-          }
-        }
-        input.current?.focus();
-        setHistory([]);
-      }}>{t.clear}</button>
+      <button type="button" disabled={clearing || waiting || approving !== null} onClick={() => void clearConversation()}>{t.clear}</button>
     </div>
     <ol className="assistant-history" aria-live="polite" aria-relevant="additions">
       {history.map(({ id, query: asked, response, decisions }) => <li key={id}>
         <p className="assistant-question" dir="auto">{asked}</p>
         <article className="panel assistant-answer">
           <h3>{response.title}</h3>
+          {response.agent && <p>{t.providers[response.agent.provider]}{response.agent.goal && <> · {t.goal} {response.agent.goal}</>}</p>}
           <p>{response.explanation}</p>
+          {response.agent?.notice && <p role="status">{t.notices[response.agent.notice]}</p>}
           <ol className="assistant-steps">
             {response.steps.map((step, index) => <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+pub mod agent;
 #[cfg(test)]
 mod benchmark;
 pub mod evidence;
@@ -305,6 +306,8 @@ pub struct AssistantResponse {
     title: &'static str,
     explanation: &'static str,
     steps: Vec<ActionStep>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent: Option<agent::RunSummary>,
 }
 
 pub struct ActionPlan {
@@ -682,6 +685,7 @@ fn message(
         title,
         explanation,
         steps: Vec::new(),
+        agent: None,
     }
 }
 
@@ -812,6 +816,7 @@ pub fn execute(
             "Review the evidence and status of each step.",
         ),
         steps,
+        agent: None,
     }
 }
 

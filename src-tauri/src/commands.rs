@@ -10,6 +10,7 @@ use crate::{
     },
     health, platform, policy, storage,
 };
+use tauri::Emitter;
 
 #[tauri::command]
 pub async fn ask_device_assistant(
@@ -17,34 +18,76 @@ pub async fn ask_device_assistant(
     window: tauri::WebviewWindow,
     request: AssistantRequest,
     request_id: String,
+    use_local_model: Option<bool>,
 ) -> Result<AssistantResponse, String> {
-    let plan = match crate::assistant::prepare(request) {
-        Ok(plan) => plan,
-        Err(response) => return Ok(response),
-    };
-    let window = window.label().to_string();
-    let guard = AssistantWorker::try_acquire(&window, request_id)?;
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    let guard = AssistantWorker::try_acquire(window.label(), request_id.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
         let started = std::time::Instant::now();
-        let mut context = crate::assistant::evidence::DeviceContext::new(&app);
-        let response = crate::assistant::execute(
-            plan,
-            cfg!(windows),
+        let mut session = ASSISTANT_SESSION
+            .lock()
+            .map_err(|_| "worker_unavailable")?
+            .clone()
+            .unwrap_or_default();
+        let response = crate::assistant::agent::run(
+            request,
+            use_local_model.unwrap_or(false),
+            &mut session,
+            &app,
+            window.label(),
             || guard.cancelled(),
-            |change| crate::assistant::local_actions::preview(&window, change),
-            |target, language| crate::assistant::native::preview(&app, target, language),
-            |action, language| context.observe(action, language),
+            |progress| {
+                // A closed window may stop receiving progress while the collector unwinds.
+                let _ = window.emit(
+                    "milan-assistant-progress",
+                    AssistantProgress {
+                        request_id: &request_id,
+                        progress,
+                    },
+                );
+            },
         );
+        if !guard.cancelled() {
+            *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = Some(session);
+        }
         if std::env::var_os("MILAN_RUNTIME_TRACE").is_some() {
             eprintln!(
                 "[milan.runtime] command=ask_device_assistant elapsed_ms={}",
                 started.elapsed().as_millis()
             );
         }
-        response
+        Ok(response)
     })
     .await
-    .map_err(|_| "worker_unavailable".to_string())
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AssistantProgress<'a> {
+    request_id: &'a str,
+    progress: crate::assistant::agent::Progress,
+}
+
+#[tauri::command]
+pub fn assistant_model_configured(window: tauri::WebviewWindow) -> bool {
+    window.label() == "main" && crate::assistant::agent::model_configured()
+}
+
+#[tauri::command]
+pub fn clear_assistant_context(window: tauri::WebviewWindow) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window");
+    }
+    let active = ASSISTANT_ACTIVE.lock().map_err(|_| "worker_unavailable")?;
+    if active.is_some() {
+        return Err("assistant_busy");
+    }
+    crate::assistant::local_actions::clear_window(window.label())?;
+    *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = None;
+    Ok(())
 }
 
 use std::sync::{
@@ -59,15 +102,20 @@ struct AssistantRun {
 }
 
 static ASSISTANT_ACTIVE: Mutex<Option<AssistantRun>> = Mutex::new(None);
+static ASSISTANT_SESSION: Mutex<Option<crate::assistant::agent::Conversation>> = Mutex::new(None);
 
 struct AssistantWorker(Arc<AtomicBool>);
 
 impl AssistantWorker {
     fn try_acquire(window: &str, request_id: String) -> Result<Self, String> {
         if request_id.len() != 36
-            || !request_id
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+            || !request_id.bytes().enumerate().all(|(index, byte)| {
+                if matches!(index, 8 | 13 | 18 | 23) {
+                    byte == b'-'
+                } else {
+                    byte.is_ascii_hexdigit()
+                }
+            })
         {
             return Err("assistant_invalid_request".into());
         }

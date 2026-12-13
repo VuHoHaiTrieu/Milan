@@ -34,6 +34,8 @@ pub fn run() {
             commands::get_diagnostic_report,
             commands::ask_device_assistant,
             commands::cancel_assistant_request,
+            commands::assistant_model_configured,
+            commands::clear_assistant_context,
             commands::confirm_milan_action,
             commands::get_process_report,
             commands::get_network_report,

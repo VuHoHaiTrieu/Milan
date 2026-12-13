@@ -102,6 +102,15 @@ pub fn approve(window: &str, id: &str) -> Option<LocalChange> {
     approvals().lock().ok()?.consume(window, id, Instant::now())
 }
 
+pub fn clear_window(window: &str) -> Result<(), &'static str> {
+    approvals()
+        .lock()
+        .map_err(|_| "approval_unavailable")?
+        .pending
+        .retain(|entry| entry.window != window);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
