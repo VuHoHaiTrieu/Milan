@@ -1394,6 +1394,12 @@ Quality gate follow-up: clippy identified and the implementation removed a redun
 
 Checks: Rust fmt/clippy (`-D warnings`), 41 library tests, frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS. Runtime/device acceptance remains NOT RUN.
 
+## Master Product Completion V3 — Q11 snapshot persistence validation — 2026-12-13
+
+Storage snapshot history now validates schema, bounded retention and snapshot/scope/category identity before deserialization results are exposed. Unsupported or corrupt history returns an explicit error instead of being silently reset or compared.
+
+Checks: Rust fmt, clippy `-D warnings`, and 42 library tests PASS. Runtime/device acceptance remains NOT RUN.
+
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.
 
 `package.json` no longer requests `ExecutionPolicy Bypass`. `Start-Milan.ps1` has `-ValidateOnly` for safe fresh-session verification and still distinguishes native Tauri development from browser preview. Regression script `scripts/Test-MilanLauncher.ps1` passed missing-env discovery, valid explicit root, config path containing spaces, invalid-root failure, and repeated resolution. Fresh `powershell -NoProfile` execution of `npm run milan -- -ValidateOnly` PASS; actual native window launch remains NOT RUN in this session.

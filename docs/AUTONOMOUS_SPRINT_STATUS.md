@@ -91,6 +91,12 @@ Added versioned, typed, read-only rule evaluations to `DiagnosticReport` for hea
 
 Verification: Rust fmt, clippy with `-D warnings`, and 41 library tests PASS; frontend lint, 32 tests, production build (33 modules), and `git diff --check` PASS.
 
+## V3 Q11 snapshot persistence validation — 2026-12-13
+
+Persisted storage snapshot history now validates the bounded retention count, schema version, snapshot/scope identity and category identity before use. Unknown/future schema, malformed identity and overflow history return explicit errors; Milan does not silently erase or reinterpret corrupted history. Added regression coverage; no user data mutation was performed.
+
+Verification: Rust fmt, clippy `-D warnings`, and 42 library tests PASS.
+
 ## V3 Q16 assistant error-state hardening — 2026-12-13
 
 The Overview assistant now exposes IPC/evidence read failures through an accessible alert instead of silently clearing the response. Successful read-only responses and safe navigation behavior are unchanged.

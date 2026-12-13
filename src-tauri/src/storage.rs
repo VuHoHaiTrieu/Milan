@@ -330,10 +330,33 @@ pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnap
 fn read_snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, String> {
     let path = snapshot_path(app)?;
     match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "snapshot_decode_error".into()),
+        Ok(bytes) => {
+            let history: Vec<StorageSnapshot> =
+                serde_json::from_slice(&bytes).map_err(|_| "snapshot_decode_error")?;
+            validate_snapshot_history(&history)?;
+            Ok(history)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(_) => Err("snapshot_read_error".into()),
     }
+}
+
+fn validate_snapshot_history(history: &[StorageSnapshot]) -> Result<(), String> {
+    if history.len() > MAX_SNAPSHOTS {
+        return Err("snapshot_history_overflow".into());
+    }
+    if history.iter().any(|snapshot| {
+        snapshot.schema_version != 1
+            || snapshot.snapshot_id.is_empty()
+            || snapshot.scope_id.is_empty()
+            || snapshot
+                .categories
+                .iter()
+                .any(|category| category.category.is_empty())
+    }) {
+        return Err("snapshot_schema_or_identity_error".into());
+    }
+    Ok(())
 }
 
 pub fn snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, String> {
@@ -742,6 +765,36 @@ mod tests {
             display_name: "fixture".into(),
             platform: "test".into(),
         }
+    }
+    fn snapshot(schema_version: u16, snapshot_id: &str) -> StorageSnapshot {
+        StorageSnapshot {
+            schema_version,
+            snapshot_id: snapshot_id.into(),
+            created_at_ms: 1,
+            scope_id: "scope-1".into(),
+            files_processed: 1,
+            directories_processed: 1,
+            bytes_known: 1,
+            partial: false,
+            categories: vec![],
+        }
+    }
+    #[test]
+    fn snapshot_history_rejects_unknown_schema_and_invalid_identity() {
+        assert!(validate_snapshot_history(&[snapshot(1, "ok")]).is_ok());
+        assert_eq!(
+            validate_snapshot_history(&[snapshot(2, "future")]).unwrap_err(),
+            "snapshot_schema_or_identity_error"
+        );
+        assert_eq!(
+            validate_snapshot_history(&[snapshot(1, "")]).unwrap_err(),
+            "snapshot_schema_or_identity_error"
+        );
+        let too_many = vec![snapshot(1, "ok"); MAX_SNAPSHOTS + 1];
+        assert_eq!(
+            validate_snapshot_history(&too_many).unwrap_err(),
+            "snapshot_history_overflow"
+        );
     }
     #[test]
     fn quotas_and_independent_cancellation() {
