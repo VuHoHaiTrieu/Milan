@@ -1,5 +1,21 @@
 # Trạng thái dự án
 
+## Q51 exact-source native artifact checkpoint — 2026-12-13
+
+Source checkpoint `1475a6d` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
+
+Artifacts are outside Git under `D:\MilanTools\artifacts\working-tree-1475a6d\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,282,816 | `67B49EE9CDA6A9ECFAC8FB3D8258B10D2772D7A28EC743B5CB5CB027D14271DE` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,502,656 | `4F0E9D6D8F216383CC72148924C4DAC039043E34D871B2669691DE4FF3DECDBD` |
+| `Milan_0.2.0_x64-setup.exe` | 1,723,102 | `C164F3FF3B4FDC57271A151B629BACAC427BE493F6C4DC2862B6B17D45966CCB` |
+| `milan-arm64-unsigned.apk` | 9,633,069 | `42A473DBAA1184208F42FA48DAD87F4EFEDB9270177CEAC6BBEC384EA1EC33CD` |
+| `milan-arm64-debug-signed.apk` | 9,694,608 | `6A3765952F258ACF90A3121D78810F5767813D231C449AFB73AB77119F786393` |
+
+The APK test signature uses the local Android Debug certificate (`C=US, O=Android, CN=Android Debug`) and is not a production release signature.
+
 ## M04 Process Explorer implementation checkpoint — 2026-12-13
 
 M04 implementation is committed and pushed as `1e39ea2` on `feat/android-foundation`. ProcessReport now returns bounded read-only process metadata with PID, process name, start-time identity evidence, normalized CPU, memory, observed/accessibility/returned counts, truncation, unavailable inaccessible-count and capability evidence. Windows uses two sysinfo refreshes separated by 100 ms; CPU is normalized by logical CPU count and invalid values remain unavailable. PID is not treated as a stable identity: the UI key includes the reported process start time when available, and no CPU delta is calculated across process instances. Android reports system-wide process enumeration as Unsupported; no root, ADB, Accessibility, hidden API or broad permission is used.
