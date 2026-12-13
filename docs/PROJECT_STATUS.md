@@ -2015,3 +2015,25 @@ Source `24d9f2a` was rebuilt through the authorized D-drive environment. Windows
 GitHub Actions run `49100452313` (`#145`) for exact SHA `ef11d9a03113d1b0d50b9db41c0d3a39de386385` completed with `success` across the Windows `checks` and Android `android-static` jobs. This confirms the pushed feature-branch tree; it does not establish Android device, installer, accessibility or production-signing acceptance.
 
 The production executable was also observed for a Battery screen capture at `D:\MilanTools\artifacts\runtime-v3-battery-production.png`. Runtime captures remain visual observation evidence only. No Milan process or port 1420 remained after capture. The branch is pushed at `ef11d9a`; no merge to `main`, release, installer execution, APK installation or mutation/shell/process-control capability was enabled.
+
+## Q100 Product quality and native acceptance sprint — 2026-12-13
+
+Source `cb51302` hardens asynchronous IPC lifecycle handling across Overview, diagnostic health, Resources, Process Explorer, Battery, Applications, Storage Analyzer and Optimization. Shared in-flight promises prevent StrictMode replay/retry overlap; polling shares pending reads across effect restarts, remains serial, and suppresses late delivery after cleanup. Action gates prevent duplicate scan/preview/approval operations. The Overview timeout remains a frontend wait deadline: Tauri has no cancellation command for the underlying system snapshot, so the native promise is shared until it settles rather than being falsely reported as cancelled.
+
+Runtime evidence on the real D-drive Tauri development app: the first traced Overview snapshot completed in 371 ms and later 5-second samples completed in 123–125 ms. One Overview trace was emitted per polling interval. Idle Milan process observation over 20 seconds stayed at approximately 49.8 MB working set, 13.9 MB private memory and 0.516 CPU seconds. The exact-source production executable reached a responsive window in 473 ms, with 34.9 MB working set and 13.8 MB private memory after three seconds; it was stopped cleanly with no remaining process or port 1420.
+
+Exact-source artifacts are outside Git at `D:\MilanTools\artifacts\working-tree-cb51302\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,304,320 | `43877C6EBD9A4E8021649C13AD544CFA6FFCF66C20759C438FA3F4D1A726DFA0` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,519,040 | `C19CC4864B4C4E4EE352217A32DB7BED88CE857A97F41AA260AC55865526A6D8` |
+| `Milan_0.2.0_x64-setup.exe` | 1,732,325 | `E0ACED80DADF464478817CC6CA64DBCB8AE46B65A47A3A53ACC6A2A1B880657F` |
+| `milan-arm64-release-unsigned.apk` | 9,647,797 | `27723B5C624A943DF410DB67426FE7572BB82CC04BFD6F5CD8956EAF17695478` |
+| `milan-arm64-release-debug-signed.apk` | 9,710,992 | `3D84CBD9EE05C9DC0CB13D7175E2C45F188B59A23CC9D2AD0A41A2245EE82708` |
+
+APK inspection reports package `com.vuhohaitrieu.milan`, version `0.2.0`, version code `2000`, ABI `arm64-v8a`. The local Android Debug certificate is `C=US, O=Android, CN=Android Debug`, SHA-256 certificate digest `9615ac2a80c02136ba5249884c949986525819735df766ed495326f13adc51af`; v2/v3 verification and zipalign passed. No APK was installed.
+
+Full local checks for Q100 passed: frontend lint, 54 tests across 15 files, production build, npm audit with 0 vulnerabilities, Rust fmt/check/clippy/tests (50 library tests), Windows confinement (7 passed/1 intentional ignored), launcher regression, SAF 11 tests, Android ARM64 cargo check, Windows EXE/MSI/NSIS build and Android ARM64 APK build. GitHub Actions run `49103164431` (`#147`) for exact SHA `cb51302f26eb58f7d7a5761ff1de7892ef473bed` completed `success` for Windows and Android static jobs.
+
+Acceptance blockers remain: no connected Android device, no `emulator.exe` or AVD in the D-drive SDK, no Android runtime/SAF/TalkBack evidence, and no isolated installer VM/sandbox. MSI/NSIS were not executed on the host. No production signing, merge, release, cleanup executor, shell, registry mutation, process control or real-file mutation was enabled.
