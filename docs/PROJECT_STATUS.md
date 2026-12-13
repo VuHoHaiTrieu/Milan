@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Q60 Shared visualization localization — 2026-12-13
+
+Shared visualization primitives no longer force English labels in Vietnamese mode: Storage Analyzer treemap/ranked-file headings and accessible descriptions, Resource history duration text, and Overview storage status labels now receive localized copy. No scan, metric, IPC or permission behavior changed.
+
+Verification: `npm run lint`, `npm test -- --run` (40 tests across 12 files), `npm run build`, and `git diff --check` PASS. Native runtime, visual screenshot, and device acceptance remain NOT RUN.
+
 ## Q59 exact-source native artifact checkpoint — 2026-12-13
 
 Source checkpoint `42bc043` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
