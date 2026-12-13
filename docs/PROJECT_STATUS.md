@@ -1942,3 +1942,7 @@ The isolated Windows storage fixture now includes two equal-size files and verif
 ## Q89 current-source CI observation — 2026-12-13
 
 Checkpoint source `c0400fd` is pushed to `feat/android-foundation`. GitHub Actions run `49089360537` was observed as `In progress`; it is not treated as a passing verification. The previously completed run `49086381319` remains valid only for its exact source `c0ffc8c`. Runtime, visual, Android device, installer lifecycle and production-signing acceptance remain open.
+
+## Q90 exact-source CI verification — 2026-12-13
+
+GitHub Actions run `49089585118` for source `f9541ee` completed with `Success` across the Windows checks and Android static checks, including the ARM64 release APK build. Local verification for the same working tree also passed frontend tests (45/45), Rust fmt, clippy with `-D warnings`, 50 library tests and Windows confinement (7 passed, 1 intentional ignore). This remains static/test evidence; no installer, APK deployment, runtime device acceptance, production signing or release publication is claimed.
