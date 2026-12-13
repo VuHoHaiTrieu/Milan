@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q63 CI reliability hardening: the Windows checks job now has an explicit 30-minute timeout, matching the bounded Android job and preventing indefinitely pending native checks. Workflow diff check PASS; no new permissions or external services.
+
 - Latest checkpoint: `81add3f` pushed to `feat/android-foundation`; Q62 exact-source native artifacts rebuilt and verified.
 - Q62 artifact refresh: source `81add3f` produced Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-test-signed APKs. `apksigner` v2/v3 and `zipalign` verification PASS; no installer/APK was executed. Runtime/device acceptance and production signing remain NOT RUN.
 - Q62 artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-81add3f\` — EXE 5,283,328 bytes SHA-256 `89B433538C35916B790C6741F2D37376BE4BA4FD8F45F92E2F3E71EC8259B4E7`; MSI 2,506,752 bytes SHA-256 `02454D510F54262D773A96980F5C829153CAD669AEEB45E6ADFC6E20B822B9BB`; NSIS 1,723,003 bytes SHA-256 `2DBB9C713A68E4B100F948C341D95C270F82416AD3041CA25B5DD8AF67DAF036`; unsigned ARM64 APK 9,633,389 bytes SHA-256 `AB3119829083C5534856BED3A31CF2C034F6E80BDF4B38E2EF65B75CB0757B16`; Android Debug test-signed APK 9,694,608 bytes SHA-256 `05AC5ADC56163C0605D729CC6D2CDC50C99467763009E8ECD605A1E288A6440F`. Debug certificate identity: `C=US, O=Android, CN=Android Debug`; v2/v3 PASS; zipalign PASS.

@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Q63 CI Windows timeout hardening — 2026-12-13
+
+The Windows `checks` job in `.github/workflows/ci.yml` now has `timeout-minutes: 30`, matching the bounded Android static job. This prevents an indefinitely pending native check without changing permissions or adding services.
+
+Verification: workflow diff inspection and `git diff --check` PASS. The next pushed workflow run is the authoritative CI validation.
+
 ## Q62 exact-source native artifact checkpoint — 2026-12-13
 
 Source checkpoint `81add3f` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
