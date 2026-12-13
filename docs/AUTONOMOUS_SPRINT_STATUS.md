@@ -18,6 +18,7 @@
 - A04 refinement: recommendations now carry read-only capability requirements and safety classification; recommendation strings are deterministic and deduplicated.
 - A06 implementation is complete at source level: Overview uses `OverviewHealthPanel` for progressive disclosure and direct navigation; runtime/visual acceptance is still open.
 - M05 refinement: recovery transitions and restore selection validation now fail closed for interrupted/failed flows, missing IDs and duplicate/empty selections; pure tests only.
+- V3 Q02 launcher recovery: resolver now supports explicit root, machine-local config and validated D-drive discovery; `npm run milan -- -ValidateOnly` passed from a fresh PowerShell process; regression script passed all launcher cases.
 
 ## Active queue
 

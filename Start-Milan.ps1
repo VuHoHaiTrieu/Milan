@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([switch]$SkipChecks)
+param(
+    [switch]$SkipChecks,
+    [switch]$ValidateOnly
+)
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '.')).Path
 Set-Location -LiteralPath $repoRoot
@@ -19,6 +22,10 @@ if (-not $SkipChecks) {
     Write-Host "Frontend: Tauri dev server on http://localhost:$port"
     Write-Host "Backend: real Rust/Tauri process; no browser fallback"
     Write-Host "CARGO_TARGET_DIR: $env:CARGO_TARGET_DIR"
+}
+if ($ValidateOnly) {
+    Write-Host 'Milan launcher validation completed; no application process was started.' -ForegroundColor Green
+    exit 0
 }
 & npm.cmd run tauri dev
 exit $LASTEXITCODE

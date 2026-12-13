@@ -53,6 +53,24 @@ development mode với Rust backend thật. Nó không fallback sang browser và
 tự dừng process khác. Dùng `npm run dev` riêng cho browser visual preview; preview
 không có native IPC.
 
+Launcher tự động tìm `D:\MilanTools` khi layout phát triển hợp lệ. Có thể cấu hình
+root khác bằng biến môi trường process-only `MILAN_TOOLS_ROOT`, hoặc bằng file máy
+cục bộ ngoài Git `%LOCALAPPDATA%\Milan\dev-environment.json`:
+
+```json
+{"toolsRoot":"D:\\MilanTools"}
+```
+
+Kiểm tra fresh session mà không mở cửa sổ:
+
+```powershell
+npm run milan -- -ValidateOnly
+```
+
+Nếu root explicit không hợp lệ, launcher dừng với lỗi actionable thay vì fallback
+im lặng. `npm run milan` không thay đổi environment hệ thống và không dùng
+`ExecutionPolicy Bypass`; các cache/build output hợp lệ vẫn nằm trên ổ D.
+
 ```powershell
 # Mở terminal mới sau khi đã cấu hình toolchain; các đường dẫn này ưu tiên ổ D
 $env:CARGO_HOME = 'D:\MilanTools\cargo-home'
