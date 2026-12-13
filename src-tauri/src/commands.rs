@@ -14,20 +14,26 @@ use crate::{
 #[tauri::command]
 pub async fn ask_device_assistant(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     request: AssistantRequest,
+    request_id: String,
 ) -> Result<AssistantResponse, String> {
     let plan = match crate::assistant::prepare(request) {
         Ok(plan) => plan,
         Err(response) => return Ok(response),
     };
-    let guard = AssistantWorker::try_acquire()?;
+    let window = window.label().to_string();
+    let guard = AssistantWorker::try_acquire(&window, request_id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = guard;
         let started = std::time::Instant::now();
         let mut context = crate::assistant::evidence::DeviceContext::new(&app);
-        let response = crate::assistant::execute(plan, cfg!(windows), |action, language| {
-            context.observe(action, language)
-        });
+        let response = crate::assistant::execute(
+            plan,
+            cfg!(windows),
+            || guard.cancelled(),
+            |change| crate::assistant::local_actions::preview(&window, change),
+            |action, language| context.observe(action, language),
+        );
         if std::env::var_os("MILAN_RUNTIME_TRACE").is_some() {
             eprintln!(
                 "[milan.runtime] command=ask_device_assistant elapsed_ms={}",
@@ -40,26 +46,81 @@ pub async fn ask_device_assistant(
     .map_err(|_| "worker_unavailable".to_string())
 }
 
-static ASSISTANT_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
-struct AssistantWorker;
+struct AssistantRun {
+    window: String,
+    request_id: String,
+    cancelled: Arc<AtomicBool>,
+}
+
+static ASSISTANT_ACTIVE: Mutex<Option<AssistantRun>> = Mutex::new(None);
+
+struct AssistantWorker(Arc<AtomicBool>);
 
 impl AssistantWorker {
-    fn try_acquire() -> Result<Self, String> {
-        use std::sync::atomic::Ordering;
-        ASSISTANT_BUSY
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .map(|_| Self)
-            .map_err(|_| "assistant_busy".into())
+    fn try_acquire(window: &str, request_id: String) -> Result<Self, String> {
+        if request_id.len() != 36
+            || !request_id
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        {
+            return Err("assistant_invalid_request".into());
+        }
+        let mut active = ASSISTANT_ACTIVE.lock().map_err(|_| "worker_unavailable")?;
+        if active.is_some() {
+            return Err("assistant_busy".into());
+        }
+        let cancelled = Arc::new(AtomicBool::new(false));
+        *active = Some(AssistantRun {
+            window: window.into(),
+            request_id,
+            cancelled: cancelled.clone(),
+        });
+        Ok(Self(cancelled))
+    }
+
+    fn cancelled(&self) -> bool {
+        self.0.load(Ordering::Acquire)
     }
 }
 
 impl Drop for AssistantWorker {
     fn drop(&mut self) {
-        ASSISTANT_BUSY.store(false, std::sync::atomic::Ordering::Release);
+        if let Ok(mut active) = ASSISTANT_ACTIVE.lock() {
+            *active = None;
+        }
     }
 }
 
+#[tauri::command]
+pub fn cancel_assistant_request(window: tauri::WebviewWindow, request_id: String) -> bool {
+    let Ok(active) = ASSISTANT_ACTIVE.lock() else {
+        return false;
+    };
+    let Some(run) = active
+        .as_ref()
+        .filter(|run| run.window == window.label() && run.request_id == request_id)
+    else {
+        return false;
+    };
+    run.cancelled.store(true, Ordering::Release);
+    true
+}
+
+#[tauri::command]
+pub fn confirm_milan_action(
+    window: tauri::WebviewWindow,
+    preview_id: String,
+    accepted: bool,
+) -> Result<Option<crate::assistant::local_actions::LocalChange>, String> {
+    crate::assistant::local_actions::approve(window.label(), &preview_id)
+        .map(|change| accepted.then_some(change))
+        .ok_or_else(|| "approval_unavailable".into())
+}
 fn get_diagnostic_report_sync(app: &tauri::AppHandle) -> Result<DiagnosticReport, String> {
     let snapshot =
         platform::collect_system_snapshot_with_app(Some(app)).map_err(|error| error.to_string())?;
@@ -127,6 +188,35 @@ pub async fn get_system_snapshot(app: tauri::AppHandle) -> Result<DeviceSnapshot
             );
         }
         result
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn evaluate_milan_signal(
+    app: tauri::AppHandle,
+    condition: automation::SignalCondition,
+) -> Result<automation::SignalObservation, String> {
+    if !condition.valid() {
+        return Err("invalid_condition".into());
+    }
+    static SIGNAL_BUSY: AtomicBool = AtomicBool::new(false);
+    struct SignalGuard;
+    impl Drop for SignalGuard {
+        fn drop(&mut self) {
+            SIGNAL_BUSY.store(false, Ordering::Release);
+        }
+    }
+    SIGNAL_BUSY
+        .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .map_err(|_| "signal_busy".to_string())?;
+    let guard = SignalGuard;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        let snapshot = platform::collect_system_snapshot_with_app(Some(&app))
+            .map_err(|_| "collector_unavailable".to_string())?;
+        Ok(automation::observe_condition(&snapshot, condition))
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?

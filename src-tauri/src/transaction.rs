@@ -73,6 +73,7 @@ pub fn validate_cleanup_plan(plan: &CleanupPlan, now_ms: u128) -> Result<(), &'s
         return Err("expired_plan");
     }
     let mut target_ids = std::collections::HashSet::new();
+    let mut identities = std::collections::HashSet::new();
     for item in &plan.items {
         if item.target_id.is_empty()
             || item.immutable_identity.is_empty()
@@ -85,6 +86,9 @@ pub fn validate_cleanup_plan(plan: &CleanupPlan, now_ms: u128) -> Result<(), &'s
         }
         if !target_ids.insert(&item.target_id) {
             return Err("duplicate_target");
+        }
+        if !identities.insert(&item.immutable_identity) {
+            return Err("duplicate_file_identity");
         }
     }
     Ok(())
@@ -126,6 +130,11 @@ pub fn transition(from: TransactionState, to: TransactionState) -> bool {
             )
             | (TransactionState::Failed, TransactionState::RecoveryRequired)
             | (TransactionState::Completed, TransactionState::Restorable)
+            | (TransactionState::Restorable, TransactionState::Recovering)
+            | (
+                TransactionState::Recovering,
+                TransactionState::RecoveryRequired
+            )
             | (
                 TransactionState::Completed,
                 TransactionState::RecoveryRequired
@@ -184,7 +193,7 @@ pub fn validate_restore(plan: &RestorePlan, manifest: &QuarantineManifest) -> Re
             reason: "transaction_id_mismatch".into(),
         };
     }
-    if plan.manifest_digest != manifest.integrity_digest {
+    if manifest.integrity_digest.is_empty() || plan.manifest_digest != manifest.integrity_digest {
         return RestoreOutcome::Rejected {
             reason: "manifest_integrity_mismatch".into(),
         };
@@ -200,6 +209,13 @@ pub fn validate_restore(plan: &RestorePlan, manifest: &QuarantineManifest) -> Re
             .items
             .iter()
             .map(|item| &item.target_id)
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            != manifest.items.len()
+        || manifest
+            .items
+            .iter()
+            .map(|item| &item.immutable_identity)
             .collect::<std::collections::HashSet<_>>()
             .len()
             != manifest.items.len()

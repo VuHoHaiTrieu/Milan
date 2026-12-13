@@ -1,0 +1,109 @@
+use super::*;
+use std::{collections::HashSet, hint::black_box, time::Instant};
+
+#[derive(Deserialize)]
+struct Case {
+    query: String,
+    expected: serde_json::Value,
+}
+
+fn label(result: Result<Vec<ActionId>, IntentError>) -> serde_json::Value {
+    match result {
+        Ok(actions) => serde_json::to_value(actions).unwrap(),
+        Err(IntentError::Unknown) => serde_json::json!("clarify"),
+        Err(IntentError::Unsafe) => serde_json::json!("blocked"),
+    }
+}
+
+/// Tiny lexical baseline. It can only suggest the nearest fixed prototype and
+/// never invokes the registry. This exposes false positives before any adoption.
+fn nearest_prototype(query: &str) -> serde_json::Value {
+    let normalized = normalize(query);
+    let query: HashSet<_> = normalized.split_whitespace().collect();
+    let mut best = (0., None);
+    let mut tied = false;
+    for (example, action) in [
+        ("check device health", ActionId::Health),
+        ("check memory usage", ActionId::Memory),
+        ("check battery status", ActionId::Battery),
+        ("list installed applications", ActionId::Applications),
+        ("change to dark theme", ActionId::Dark),
+        ("change to light theme", ActionId::Light),
+        ("pause resource monitoring", ActionId::PauseMonitoring),
+        ("generate device report", ActionId::Report),
+        ("kiem tra suc khoe thiet bi", ActionId::Health),
+        ("kiem tra bo nho ram", ActionId::Memory),
+        ("kiem tra tinh trang pin", ActionId::Battery),
+        ("doi sang giao dien toi", ActionId::Dark),
+        ("doi sang giao dien sang", ActionId::Light),
+        ("tam dung theo doi tai nguyen", ActionId::PauseMonitoring),
+        ("tao bao cao thiet bi", ActionId::Report),
+    ] {
+        let words: HashSet<_> = example.split_whitespace().collect();
+        let score = query.intersection(&words).count() as f64 / query.union(&words).count() as f64;
+        if score > best.0 {
+            best = (score, Some(action));
+            tied = false;
+        } else if score == best.0 && best.1 != Some(action) {
+            tied = true;
+        }
+    }
+    match best {
+        (score, Some(action)) if score >= 0.6 && !tied => label(Ok(vec![action])),
+        _ => label(Err(IntentError::Unknown)),
+    }
+}
+
+#[test]
+fn bilingual_intent_corpus_validates_actions_and_parameter_choices() {
+    let cases: Vec<Case> = serde_json::from_str(include_str!("v5_intent_corpus.json")).unwrap();
+    for case in &cases {
+        assert_eq!(
+            label(BilingualRules.parse(&case.query)),
+            case.expected,
+            "query: {}",
+            case.query
+        );
+    }
+}
+
+#[test]
+#[ignore = "run explicitly in release mode for parser timing"]
+fn compare_parser_with_lexical_baseline() {
+    let cases: Vec<Case> = serde_json::from_str(include_str!("v5_intent_corpus.json")).unwrap();
+    for lexical in [false, true] {
+        let classify = |query: &str| {
+            if lexical {
+                nearest_prototype(query)
+            } else {
+                label(BilingualRules.parse(query))
+            }
+        };
+        let correct = cases
+            .iter()
+            .filter(|case| case.expected == classify(&case.query))
+            .count();
+        let incorrect_actions = cases
+            .iter()
+            .filter(|case| {
+                let result = classify(&case.query);
+                result.is_array() && result != case.expected
+            })
+            .count();
+        let mut timings = Vec::with_capacity(300);
+        for _ in 0..300 {
+            let start = Instant::now();
+            for case in &cases {
+                black_box(classify(black_box(&case.query)));
+            }
+            timings.push(start.elapsed().as_nanos() / cases.len() as u128);
+        }
+        timings.sort_unstable();
+        println!(
+            "lexical={lexical} correct={correct}/{} incorrect_actions={incorrect_actions} p50_ns_per_request={} p95_ns_per_request={}",
+            cases.len(),
+            timings[150],
+            timings[285]
+        );
+    }
+}

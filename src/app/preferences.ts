@@ -32,10 +32,13 @@ export function loadPreferences(): MilanPreferences {
   }
 }
 
-export function savePreferences(preferences: MilanPreferences): void {
+export function savePreferences(preferences: MilanPreferences): boolean {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    const serialized = JSON.stringify(preferences);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    return window.localStorage.getItem(STORAGE_KEY) === serialized;
   } catch {
     // Preferences are optional; device diagnostics remain usable when storage is unavailable.
+    return false;
   }
 }

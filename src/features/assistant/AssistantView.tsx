@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { withTimeout } from "../../app/asyncRequest";
-import { askDeviceAssistant, type AssistantDestination, type AssistantResponse, type AssistantStepStatus } from "../../app/device";
+import type { ActivityAction, ActivityOutcome } from "../../app/activity";
+import { askDeviceAssistant, cancelAssistantRequest, confirmMilanAction, type AssistantDestination, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import "./assistant.css";
 
 type Language = "vi" | "en";
-type Exchange = { id: number; query: string; response: AssistantResponse };
+type Decision = "applied" | "declined" | "approvalUnavailable";
+type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision> };
 const historyLimit = 12;
 const inputLimit = 512;
 const copy = {
@@ -23,7 +25,13 @@ const copy = {
     timeout: "Đã hết thời gian chờ. Bộ thu có thể vẫn đang xử lý.",
     limit: "Câu hỏi vượt quá 512 byte. Hãy rút gọn rồi thử lại.",
     suggestions: ["Kiểm tra thiết bị", "Tại sao máy chạy chậm?", "Kiểm tra RAM và pin", "Tìm tệp có khả năng trùng lặp", "Phân tích dữ liệu có thể tối ưu", "Mở báo cáo thiết bị"],
-    status: { completed: "Đã đọc", partial: "Dữ liệu một phần", unavailable: "Chưa khả dụng", failed: "Không đọc được", unsupported: "Không hỗ trợ", requiresScope: "Cần chọn thư mục", blocked: "Bị chặn" },
+    status: { completed: "Đã đọc", partial: "Dữ liệu một phần", unavailable: "Chưa khả dụng", failed: "Không đọc được", unsupported: "Không hỗ trợ", requiresScope: "Cần chọn thư mục", blocked: "Bị chặn", requiresApproval: "Cần xác nhận", cancelled: "Đã dừng", requiresInput: "Bạn cần kiểm tra" },
+    stop: "Dừng các bước tiếp theo", stopping: "Đã yêu cầu dừng sau bước hiện tại.",
+    stopUnavailable: "Yêu cầu đã kết thúc hoặc chưa thể dừng. Đang chờ kết quả.",
+    approve: "Xác nhận thay đổi", decline: "Bỏ qua", applied: "Đã áp dụng trong Milan.",
+    declined: "Đã bỏ qua thay đổi.", approvalUnavailable: "Không thể áp dụng. Hãy gửi lại yêu cầu để nhận xác nhận mới.",
+    approvalLabel: "Xác nhận riêng cho thao tác này",
+    scope: "Phạm vi: chỉ Milan. Rủi ro thấp, có thể đổi lại trong ứng dụng.",
     destinations: { overview: "Mở tổng quan", resources: "Mở tài nguyên", battery: "Mở pin", storage: "Mở lưu trữ", applications: "Mở ứng dụng", optimization: "Mở tối ưu hóa" },
   },
   en: {
@@ -41,12 +49,20 @@ const copy = {
     timeout: "The wait timed out. The collector may still be working.",
     limit: "The request is over 512 bytes. Shorten it and try again.",
     suggestions: ["Check my device", "Why is my device slow?", "Check memory and battery", "Find potential duplicates", "Review optimization", "Open device report"],
-    status: { completed: "Read", partial: "Partial evidence", unavailable: "Unavailable", failed: "Read failed", unsupported: "Unsupported", requiresScope: "Choose a folder", blocked: "Blocked" },
+    status: { completed: "Read", partial: "Partial evidence", unavailable: "Unavailable", failed: "Read failed", unsupported: "Unsupported", requiresScope: "Choose a folder", blocked: "Blocked", requiresApproval: "Confirm change", cancelled: "Cancelled", requiresInput: "Your review is needed" },
+    stop: "Stop remaining steps", stopping: "Stop requested after the current step.",
+    stopUnavailable: "This request has finished or cannot stop yet. Waiting for the result.",
+    approve: "Confirm change", decline: "Skip", applied: "Applied in Milan.",
+    declined: "Change skipped.", approvalUnavailable: "This change could not be applied. Send the request again for a new confirmation.",
+    approvalLabel: "Confirmation for this action",
+    scope: "Scope: Milan only. Low risk and reversible in the app.",
     destinations: { overview: "Open overview", resources: "Open resources", battery: "Open battery", storage: "Open storage", applications: "Open applications", optimization: "Open optimization" },
   },
 } satisfies Record<Language, {
   title: string; subtitle: string; prompt: string; placeholder: string; send: string; pending: string;
   history: string; clear: string; session: string; error: string; busy: string; timeout: string; limit: string;
+  stop: string; stopping: string; stopUnavailable: string; approve: string; decline: string;
+  approvalLabel: string; scope: string; applied: string; declined: string; approvalUnavailable: string;
   suggestions: string[]; status: Record<AssistantStepStatus, string>; destinations: Record<AssistantDestination, string>;
 }>;
 
@@ -58,17 +74,23 @@ export function assistantInputFits(query: string): boolean {
   return new TextEncoder().encode(query.trim()).length <= inputLimit;
 }
 
-export default function AssistantView({ active, language, onNavigate }: {
+export default function AssistantView({ active, language, onNavigate, onApply, onActivity }: {
   active: boolean;
   language: Language;
   onNavigate: (view: AssistantDestination, actionId: string) => void;
+  onApply: (change: LocalChange) => boolean;
+  onActivity: (action: ActivityAction, outcome: ActivityOutcome) => void;
 }) {
   const t = copy[language];
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<Exchange[]>([]);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<"error" | "busy" | "timeout" | null>(null);
+  const [stopState, setStopState] = useState<"stopping" | "stopUnavailable" | null>(null);
+  const [approving, setApproving] = useState<string | null>(null);
   const inFlight = useRef(false);
+  const approvalInFlight = useRef(false);
+  const requestId = useRef<string | null>(null);
   const alive = useRef(false);
   const nextId = useRef(0);
   const input = useRef<HTMLInputElement>(null);
@@ -88,20 +110,64 @@ export default function AssistantView({ active, language, onNavigate }: {
     const submitted = query.trim();
     if (!submitted || !fits || inFlight.current) return;
     inFlight.current = true;
+    const idForRequest = crypto.randomUUID();
+    requestId.current = idForRequest;
     const id = ++nextId.current;
     setWaiting(true);
     setError(null);
+    setStopState(null);
     try {
-      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }), 15_000, "assistant_timeout");
+      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest), 15_000, "assistant_timeout");
       if (!alive.current) return;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
+      const statuses = response.steps.map(step => step.status);
+      onActivity("assistant", statuses.includes("cancelled") ? "cancelled" : statuses.includes("blocked") ? "blocked" : statuses.length ? "completed" : "unavailable");
       setQuery(current => current.trim() === submitted ? "" : current);
     } catch (reason) {
+      if (reason instanceof Error && reason.message === "assistant_timeout") {
+        void cancelAssistantRequest(idForRequest).catch(() => false);
+      }
       if (alive.current) setError(reason === "assistant_busy" ? "busy" :
         reason instanceof Error && reason.message === "assistant_timeout" ? "timeout" : "error");
+      if (alive.current) onActivity("assistant", "unavailable");
     } finally {
       inFlight.current = false;
+      requestId.current = null;
       if (alive.current) setWaiting(false);
+    }
+  }
+
+  async function stop() {
+    const current = requestId.current;
+    if (!current) return;
+    const accepted = await cancelAssistantRequest(current).catch(() => false);
+    if (alive.current && requestId.current === current) setStopState(accepted ? "stopping" : "stopUnavailable");
+  }
+
+  async function decide(exchangeId: number, preview: LocalPreview, accept: boolean) {
+    if (approvalInFlight.current) return;
+    approvalInFlight.current = true;
+    setApproving(preview.id);
+    let decision: Decision = "approvalUnavailable";
+    try {
+      const change = await confirmMilanAction(preview.id, accept);
+      if (alive.current) {
+        if (!accept && change === null) decision = "declined";
+        if (accept && change === preview.change && onApply(change)) decision = "applied";
+      }
+    } catch {
+      decision = "approvalUnavailable";
+    } finally {
+      approvalInFlight.current = false;
+      if (alive.current) {
+        const action = preview.change.startsWith("theme") ? "appearance"
+          : preview.change.startsWith("language") ? "language" : "monitoring";
+        onActivity(action, decision === "approvalUnavailable" ? "unavailable" : decision);
+        setHistory(current => current.map(entry => entry.id === exchangeId ? {
+          ...entry, decisions: { ...entry.decisions, [preview.id]: decision },
+        } : entry));
+        setApproving(null);
+      }
     }
   }
 
@@ -126,17 +192,20 @@ export default function AssistantView({ active, language, onNavigate }: {
         }}>{suggestion}</button>)}
       </div>
     </form>
-    {waiting && <p className="notice" role="status">{t.pending}</p>}
+    {waiting && <div className="notice assistant-waiting">
+      <span role="status">{stopState ? t[stopState] : t.pending}</span>
+      <button type="button" disabled={stopState !== null} onClick={() => void stop()}>{t.stop}</button>
+    </div>}
     {error && <p className="notice error" role="alert">{t[error]}</p>}
     <div className="assistant-history-heading">
       <div><h2>{t.history}</h2><small>{t.session}</small></div>
-      <button type="button" disabled={waiting || history.length === 0} onClick={() => {
+      <button type="button" disabled={waiting || approving !== null || history.length === 0} onClick={() => {
         input.current?.focus();
         setHistory([]);
       }}>{t.clear}</button>
     </div>
     <ol className="assistant-history" aria-live="polite" aria-relevant="additions">
-      {history.map(({ id, query: asked, response }) => <li key={id}>
+      {history.map(({ id, query: asked, response, decisions }) => <li key={id}>
         <p className="assistant-question" dir="auto">{asked}</p>
         <article className="panel assistant-answer">
           <h3>{response.title}</h3>
@@ -145,12 +214,18 @@ export default function AssistantView({ active, language, onNavigate }: {
             {response.steps.map(step => <li key={step.actionId}>
               <div className="assistant-step-heading">
                 <h4>{step.title}</h4>
-                <span className="assistant-step-status" data-status={step.status}>{t.status[step.status]}</span>
+                <span className="assistant-step-status" data-status={step.status}>{!step.preview || !decisions?.[step.preview.id] ? t.status[step.status] : t[decisions[step.preview.id]]}</span>
               </div>
               {step.collectedAtMs !== null && <time dateTime={new Date(step.collectedAtMs).toISOString()}>
                 {new Date(step.collectedAtMs).toLocaleString(language)}
               </time>}
               <ul>{step.evidence.map((item, index) => <li key={index} dir="auto">{item}</li>)}</ul>
+              {step.preview && !decisions?.[step.preview.id] && <fieldset className="assistant-approval" disabled={approving !== null}>
+                <legend>{t.approvalLabel}</legend>
+                <p>{t.scope}</p>
+                <button type="button" onClick={() => void decide(id, step.preview!, true)}>{t.approve}</button>
+                <button type="button" onClick={() => void decide(id, step.preview!, false)}>{t.decline}</button>
+              </fieldset>}
               {step.relatedView && <button type="button" onClick={() => {
                 if (step.relatedView) onNavigate(step.relatedView, step.actionId);
               }}>{t.destinations[step.relatedView]}</button>}

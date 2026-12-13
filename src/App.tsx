@@ -8,6 +8,9 @@ import BatteryCenter from "./features/battery/BatteryCenter";
 import ResourceCenter from "./features/resources/ResourceCenter";
 import ProcessExplorer from "./features/processes/ProcessExplorer";
 import AssistantView from "./features/assistant/AssistantView";
+import AutomationView from "./features/automation/AutomationView";
+import ActivityView from "./features/activity/ActivityView";
+import { recordActivity, type ActivityAction, type ActivityEntry, type ActivityOutcome } from "./app/activity";
 import OverviewHealthPanel from "./features/overview/OverviewHealthPanel";
 import SettingsView from "./features/settings/SettingsView";
 import { calculateUsagePercent, formatBytes, formatTimestamp, isNearlyFull } from "./app/format";
@@ -16,9 +19,10 @@ import { presentPolicyValue } from "./app/presentation";
 import { loadPreferences, savePreferences } from "./app/preferences";
 import { getOrCreateSharedRequest, type SharedRequestRef } from "./app/asyncRequest";
 import { startResourcePolling } from "./features/resources/resourcePolling";
+import type { LocalChange } from "./app/device";
 
 type Language = "vi" | "en";
-export type View = "assistant" | "overview" | "resources" | "storage" | "applications" | "battery" | "optimization" | "settings";
+export type View = "assistant" | "overview" | "resources" | "storage" | "applications" | "battery" | "optimization" | "automation" | "activity" | "settings";
 export const shouldPollOverview = (view: View): boolean => view === "overview";
 export function shouldAcceptOverviewResponse(requestSequence: number, latestSequence: number, alive: boolean): boolean {
   return alive && requestSequence === latestSequence;
@@ -39,6 +43,13 @@ type Texts = { [K in keyof typeof copy.vi]: string };
 
 function App() {
   const [preferences, setPreferences] = useState(() => loadPreferences());
+  const [monitoringPaused, setMonitoringPaused] = useState(false);
+  const [activity, setActivity] = useState<ActivityEntry[]>([]);
+  const onActivity = useCallback((action: ActivityAction, outcome: ActivityOutcome) => {
+    const entry = { action, outcome, at: Date.now() };
+    setActivity(current => recordActivity(current, entry));
+  }, []);
+  const preferencesRef = useRef(preferences);
   const language = preferences.language;
   const theme = preferences.theme;
   const [view, setView] = useState<View>("overview");
@@ -71,15 +82,42 @@ function App() {
     }
   }, []);
   const clearHistory = useCallback(async () => { try { await clearStorageSnapshotHistory(); return true; } catch { return false; } }, []);
-  useEffect(() => { savePreferences(preferences); }, [preferences]);
+  useEffect(() => {
+    preferencesRef.current = preferences;
+    savePreferences(preferences);
+  }, [preferences]);
+  const applyLocalChange = (change: LocalChange): boolean => {
+    if (change === "pauseMonitoring" || change === "resumeMonitoring") {
+      setMonitoringPaused(change === "pauseMonitoring");
+      return true;
+    }
+    const next = { ...preferencesRef.current };
+    switch (change) {
+      case "themeDark": next.theme = "dark"; break;
+      case "themeLight": next.theme = "light"; break;
+      case "themeSystem": next.theme = "system"; break;
+      case "languageVi": next.language = "vi"; break;
+      case "languageEn": next.language = "en"; break;
+      default: return false;
+    }
+    if (!savePreferences(next)) return false;
+    preferencesRef.current = next;
+    setPreferences(next);
+    return true;
+  };
   useEffect(() => {
     overviewAlive.current = true;
     return () => { overviewAlive.current = false; };
   }, []);
   useEffect(() => {
     if (!shouldPollOverview(view)) return;
+    // Paused monitoring preserves a one-time snapshot when entering Overview.
+    if (monitoringPaused) return;
     return startResourcePolling(refresh, 5000, false);
-  }, [refresh, view]);
+  }, [monitoringPaused, refresh, view]);
+  useEffect(() => {
+    if (view === "overview" && monitoringPaused && !snapshot && !error) void refresh();
+  }, [error, monitoringPaused, refresh, snapshot, view]);
   const navigation = [
     { id: "overview", icon: "overview", label: t.overview },
     { id: "assistant", icon: "assistant", label: language === "vi" ? "Trợ lý" : "Assistant" },
@@ -88,6 +126,8 @@ function App() {
     { id: "applications", icon: "overview", label: language === "vi" ? "Ứng dụng" : "Apps" },
     { id: "battery", icon: "resources", label: t.battery },
     { id: "optimization", icon: "optimization", label: t.optimization },
+    { id: "automation", icon: "resources", label: language === "vi" ? "Tự động" : "Automation" },
+    { id: "activity", icon: "overview", label: language === "vi" ? "Hoạt động" : "Activity" },
     { id: "settings", icon: "optimization", label: language === "vi" ? "Cài đặt" : "Settings" },
   ] as const;
   const navigate = (next: View, actionId?: string) => {
@@ -103,12 +143,13 @@ function App() {
     </button>
   );
   const stale = snapshot !== null && Date.now() - snapshot.collectedAtMs > 15000;
-  return <main className="app-shell" data-theme={theme}>
+  return <main className="app-shell" data-theme={theme} data-monitoring={monitoringPaused ? "paused" : "running"}>
     <header className="topbar"><button className="brand" type="button" onClick={() => setView("overview")} aria-label={t.overview}><img src={mark} alt="" /><strong>milan.</strong></button><div className="topbar-actions"><button type="button" onClick={() => setPreferences(current => ({ ...current, language: language === "vi" ? "en" : "vi" }))} aria-label={t.changeLanguage}>{language === "vi" ? "VI" : "EN"}</button><button type="button" onClick={() => setPreferences(current => ({ ...current, theme: theme === "system" ? "dark" : theme === "dark" ? "light" : "system" }))} aria-label={t.changeTheme}>{theme === "system" ? "◐" : theme === "dark" ? "☾" : "☀"}</button></div></header>
     <aside className="sidebar"><nav aria-label={navLabel}>{navButtons(false)}</nav></aside>
     <section className="content">
-      <AssistantView active={view === "assistant"} language={language} onNavigate={navigate} />
-      {view === "assistant" ? null : view === "overview" ? <><PageHeading eyebrow={t.atlas} title={t.title} /><button className="ask-milan" type="button" onClick={() => navigate("assistant")}>{language === "vi" ? "Hỏi Milan" : "Ask Milan"} <span aria-hidden="true">↗</span></button><>{loading && !snapshot && <div className="notice" role="status">{t.loading}</div>}{error && <div className="notice error" role="alert">{t.error}<button type="button" onClick={() => void refresh()}>{t.refresh}</button></div>}{snapshot && <><div className="snapshot-meta"><span className={stale ? "status-badge stale" : "status-badge"}><i />{stale ? t.stale : t.live}</span><span>{formatTimestamp(snapshot.collectedAtMs, language)}</span><button type="button" onClick={() => void refresh()} disabled={loading}>{t.refresh}</button></div><DeviceIdentity snapshot={snapshot} t={t} android={android} /><Attention snapshot={snapshot} t={t} /><ResourceOverview snapshot={snapshot} t={t} onExplore={() => setView("storage")} /><OverviewHealthPanel language={language} labels={t} onNavigate={navigate} showReport={showReport} /></>}</></> : view === "resources" ? <><PageHeading eyebrow="DEVICE ATLAS / 02" title={t.resources} /><ResourceView language={language} /></> : view === "applications" ? <><PageHeading eyebrow="DEVICE ATLAS / 04" title={language === "vi" ? "Ứng dụng" : "Applications"} /><ApplicationCenter language={language} /></> : view === "battery" ? <><PageHeading eyebrow="DEVICE ATLAS / 05" title={language === "vi" ? "Pin" : "Battery"} /><BatteryCenter language={language} /></> : view === "storage" ? <><PageHeading eyebrow="DEVICE ATLAS / 03" title={language === "vi" ? "Không gian lưu trữ" : "Storage space"} /><StorageAnalyzer language={language} initialJob={lastScan} onJobChange={setLastScan} /></> : view === "optimization" ? <><PageHeading eyebrow="DEVICE ATLAS / 06" title={t.optimization} /><OptimizationView language={language} jobId={lastScan?.result ? lastScan.jobId : null} /></> : <><PageHeading eyebrow="DEVICE ATLAS / 07" title={language === "vi" ? "Cài đặt" : "Settings"} /><SettingsView preferences={preferences} onChange={setPreferences} onClearHistory={clearHistory} /></>}
+      <AssistantView active={view === "assistant"} language={language} onNavigate={navigate} onApply={applyLocalChange} onActivity={onActivity} />
+      <AutomationView active={view === "automation"} monitoringPaused={monitoringPaused} language={language} onActivity={onActivity} />
+      {view === "assistant" || view === "automation" ? null : view === "activity" ? <ActivityView entries={activity} language={language} onClear={() => setActivity([])} /> : view === "overview" ? <><PageHeading eyebrow={t.atlas} title={t.title} /><button className="ask-milan" type="button" onClick={() => navigate("assistant")}>{language === "vi" ? "Hỏi Milan" : "Ask Milan"} <span aria-hidden="true">↗</span></button><>{loading && !snapshot && <div className="notice" role="status">{t.loading}</div>}{error && <div className="notice error" role="alert">{t.error}<button type="button" onClick={() => void refresh()}>{t.refresh}</button></div>}{snapshot && <><div className="snapshot-meta"><span className={stale ? "status-badge stale" : "status-badge"}><i />{stale ? t.stale : t.live}</span><span>{formatTimestamp(snapshot.collectedAtMs, language)}</span><button type="button" onClick={() => void refresh()} disabled={loading}>{t.refresh}</button></div><DeviceIdentity snapshot={snapshot} t={t} android={android} /><Attention snapshot={snapshot} t={t} /><ResourceOverview snapshot={snapshot} t={t} onExplore={() => setView("storage")} /><OverviewHealthPanel language={language} labels={t} onNavigate={navigate} showReport={showReport} /></>}</></> : view === "resources" ? <><PageHeading eyebrow="DEVICE ATLAS / 02" title={t.resources} /><ResourceView language={language} paused={monitoringPaused} onPause={setMonitoringPaused} /></> : view === "applications" ? <><PageHeading eyebrow="DEVICE ATLAS / 04" title={language === "vi" ? "Ứng dụng" : "Applications"} /><ApplicationCenter language={language} /></> : view === "battery" ? <><PageHeading eyebrow="DEVICE ATLAS / 05" title={language === "vi" ? "Pin" : "Battery"} /><BatteryCenter language={language} /></> : view === "storage" ? <><PageHeading eyebrow="DEVICE ATLAS / 03" title={language === "vi" ? "Không gian lưu trữ" : "Storage space"} /><StorageAnalyzer language={language} initialJob={lastScan} onJobChange={setLastScan} /></> : view === "optimization" ? <><PageHeading eyebrow="DEVICE ATLAS / 06" title={t.optimization} /><OptimizationView language={language} jobId={lastScan?.result ? lastScan.jobId : null} /></> : <><PageHeading eyebrow="DEVICE ATLAS / 07" title={language === "vi" ? "Cài đặt" : "Settings"} /><SettingsView preferences={preferences} onChange={setPreferences} onClearHistory={clearHistory} /></>}
       <footer className="content-footer">MILAN / YOUR DEVICE. YOUR CONTROL.</footer>
     </section>
     <nav className="mobile-nav" aria-label={navLabel}>{navButtons(true)}</nav>
@@ -202,5 +243,7 @@ function DeviceIllustration({ android }: { android: boolean }) { return <svg cla
 function Attention({ snapshot, t }: { snapshot: DeviceSnapshot; t: Texts }) { const full = snapshot.storage.some((drive) => isNearlyFull(calculateUsagePercent(drive.totalBytes.value !== null && drive.availableBytes.value !== null ? drive.totalBytes.value - drive.availableBytes.value : null, drive.totalBytes.value))); return full ? <div className="attention" role="status"><strong>{t.warning}</strong><span>{t.warningHint}</span></div> : null; }
 function ResourceOverview({ snapshot, t, onExplore }: { snapshot: DeviceSnapshot; t: Texts; onExplore: () => void }) { return <section className="overview-data"><div className="gauge-grid"><RadialGauge label={t.cpu} value={snapshot.cpu.usagePercent.value} detail={`${metricText(snapshot.cpu.brand, t)} · ${metricText(snapshot.cpu.logicalThreads, t)} threads`} /><RadialGauge label={t.memory} value={calculateUsagePercent(snapshot.memory.usedBytes.value, snapshot.memory.totalBytes.value)} detail={snapshot.memory.totalBytes.value === null ? t.unavailable : `${formatBytes(snapshot.memory.totalBytes.value)} total`} /></div><div className="diagnostic-strip"><div><strong>{t.gpu}</strong><span>{snapshot.gpu.adapters[0]?.name.value ?? t.gpuUnavailable}</span></div><div><strong>{t.battery}</strong><span>{snapshot.battery.levelPercent.value === null ? t.batteryUnavailable : `${snapshot.battery.levelPercent.value.toFixed(0)}% · ${snapshot.battery.chargingStatus.value ?? ""}`}</span></div></div><h2>{t.disks}</h2><div className="storage-grid">{snapshot.storage.length === 0 ? <p className="muted">{t.unavailable}</p> : snapshot.storage.map((drive) => { const used = calculateUsagePercent(drive.totalBytes.value !== null && drive.availableBytes.value !== null ? drive.totalBytes.value - drive.availableBytes.value : null, drive.totalBytes.value); const full = isNearlyFull(used); return <StorageDonut key={drive.mountPoint.value} label={`${metricText(drive.mountPoint, t)} · ${metricText(drive.name, t)}`} usedPercent={used} freeLabel={metricText(drive.availableBytes, t, formatBytes)} totalLabel={metricText(drive.totalBytes, t, formatBytes)} warning={full} statusLabel={full ? t.nearlyFull : t.normal} />; })}</div><button className="explore-button" type="button" onClick={onExplore}>{t.explore} <span aria-hidden="true">↗</span></button></section>; }
 
-function ResourceView({ language }: { language: Language }) { return <><ResourceCenter language={language} /><PageHeading eyebrow="DEVICE ATLAS / 03" title={copy[language].processes} /><ProcessExplorer language={language} /></>; }
+function ResourceView({ language, paused, onPause }: { language: Language; paused: boolean; onPause: (value: boolean) => void }) {
+  return <><ResourceCenter language={language} paused={paused} onPause={onPause} /><PageHeading eyebrow="DEVICE ATLAS / 03" title={copy[language].processes} /><ProcessExplorer language={language} paused={paused} onPause={onPause} /></>;
+}
 export default App;

@@ -1,6 +1,78 @@
 use crate::domain::{CapabilityStatus, DiagnosticReport, HealthStatus};
 use serde::Serialize;
 
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SignalKind {
+    MemoryHigh,
+    BatteryLow,
+    StorageLow,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignalCondition {
+    pub kind: SignalKind,
+    pub threshold: u8,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignalObservation {
+    collected_at_ms: u128,
+    percent: Option<f64>,
+    matched: Option<bool>,
+}
+
+impl SignalCondition {
+    pub fn valid(&self) -> bool {
+        match self.kind {
+            SignalKind::MemoryHigh => (60..=95).contains(&self.threshold),
+            SignalKind::BatteryLow | SignalKind::StorageLow => (5..=40).contains(&self.threshold),
+        }
+    }
+}
+
+pub fn observe_condition(
+    snapshot: &crate::domain::DeviceSnapshot,
+    condition: SignalCondition,
+) -> SignalObservation {
+    use crate::domain::{Metric, MetricStatus};
+    fn observed<T: Copy>(metric: &Metric<T>) -> Option<T> {
+        if matches!(metric.status, MetricStatus::Available) {
+            metric.value
+        } else {
+            None
+        }
+    }
+    fn ratio(value: u64, total: u64) -> Option<f64> {
+        (total != 0 && value <= total).then(|| value as f64 / total as f64 * 100.)
+    }
+    let percent = match condition.kind {
+        SignalKind::MemoryHigh => observed(&snapshot.memory.used_bytes)
+            .zip(observed(&snapshot.memory.total_bytes))
+            .and_then(|(used, total)| ratio(used, total)),
+        SignalKind::BatteryLow => observed(&snapshot.battery.level_percent)
+            .map(f64::from)
+            .filter(|value| (0.0..=100.).contains(value)),
+        SignalKind::StorageLow => {
+            let summary = crate::commands::storage_summary(snapshot);
+            observed(&summary.available_bytes)
+                .zip(observed(&summary.total_bytes))
+                .and_then(|(available, total)| ratio(available, total))
+        }
+    };
+    let matched = percent.map(|value| match condition.kind {
+        SignalKind::MemoryHigh => value >= f64::from(condition.threshold),
+        SignalKind::BatteryLow | SignalKind::StorageLow => value <= f64::from(condition.threshold),
+    });
+    SignalObservation {
+        collected_at_ms: snapshot.collected_at_ms,
+        percent,
+        matched,
+    }
+}
+
 pub const RULE_VERSION: &str = "automation-rules-1";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -186,6 +258,36 @@ fn recommendation_rule(report: &DiagnosticReport) -> AutomationEvaluation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn validates_rule_threshold_and_rejects_unexpected_targets() {
+        assert!(
+            SignalCondition {
+                kind: SignalKind::MemoryHigh,
+                threshold: 85
+            }
+            .valid()
+        );
+        assert!(
+            !SignalCondition {
+                kind: SignalKind::MemoryHigh,
+                threshold: 120
+            }
+            .valid()
+        );
+        assert!(
+            !SignalCondition {
+                kind: SignalKind::StorageLow,
+                threshold: 0
+            }
+            .valid()
+        );
+        assert!(
+            serde_json::from_str::<SignalCondition>(
+                r#"{"kind":"batteryLow","threshold":20,"target":"system"}"#
+            )
+            .is_err()
+        );
+    }
 
     #[test]
     fn rule_contract_is_bounded_and_read_only() {

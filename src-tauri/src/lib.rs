@@ -4,6 +4,8 @@ mod automation;
 mod battery;
 mod commands;
 mod domain;
+#[cfg(all(test, windows))]
+mod fixture_verification;
 mod health;
 mod path_policy;
 mod platform;
@@ -21,11 +23,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_system_snapshot,
+            commands::evaluate_milan_signal,
             commands::get_battery_report,
             commands::get_device_capabilities,
             commands::get_health_assessment,
             commands::get_diagnostic_report,
             commands::ask_device_assistant,
+            commands::cancel_assistant_request,
+            commands::confirm_milan_action,
             commands::get_process_report,
             commands::get_network_report,
             commands::get_resource_report,

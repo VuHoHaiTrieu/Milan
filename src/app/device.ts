@@ -90,7 +90,9 @@ export interface DiagnosticReport { schemaVersion: number; generatedAtMs: number
 export function getDeviceCapabilities(): Promise<PlatformCapability[]> { return invoke<PlatformCapability[]>("get_device_capabilities"); }
 export function getHealthAssessment(): Promise<HealthAssessment> { return invoke<HealthAssessment>("get_health_assessment"); }
 export function getDiagnosticReport(): Promise<DiagnosticReport> { return invoke<DiagnosticReport>("get_diagnostic_report"); }
-export type AssistantStepStatus = "completed" | "partial" | "unavailable" | "failed" | "unsupported" | "requiresScope" | "blocked";
+export type AssistantStepStatus = "completed" | "partial" | "unavailable" | "failed" | "unsupported" | "requiresScope" | "blocked" | "requiresApproval" | "cancelled" | "requiresInput";
+export type LocalChange = "themeDark" | "themeLight" | "themeSystem" | "languageVi" | "languageEn" | "pauseMonitoring" | "resumeMonitoring";
+export interface LocalPreview { id: string; change: LocalChange; expiresInSeconds: number; }
 export type AssistantDestination = "overview" | "resources" | "battery" | "storage" | "applications" | "optimization";
 export interface AssistantStep {
   actionId: string;
@@ -99,6 +101,7 @@ export interface AssistantStep {
   relatedView: AssistantDestination | null;
   collectedAtMs: number | null;
   evidence: string[];
+  preview: LocalPreview | null;
 }
 export interface AssistantRequest { query: string; language: "vi" | "en"; }
 export interface AssistantResponse {
@@ -107,8 +110,20 @@ export interface AssistantResponse {
   explanation: string;
   steps: AssistantStep[];
 }
-export function askDeviceAssistant(request: AssistantRequest): Promise<AssistantResponse> {
-  return invoke<AssistantResponse>("ask_device_assistant", { request });
+export function askDeviceAssistant(request: AssistantRequest, requestId: string): Promise<AssistantResponse> {
+  return invoke<AssistantResponse>("ask_device_assistant", { request, requestId });
+}
+export function cancelAssistantRequest(requestId: string): Promise<boolean> {
+  return invoke<boolean>("cancel_assistant_request", { requestId });
+}
+export function confirmMilanAction(previewId: string, accepted: boolean): Promise<LocalChange | null> {
+  return invoke<LocalChange | null>("confirm_milan_action", { previewId, accepted });
+}
+export type SignalKind = "memoryHigh" | "batteryLow" | "storageLow";
+export interface SignalCondition { kind: SignalKind; threshold: number; }
+export interface SignalObservation { collectedAtMs: number; percent: number | null; matched: boolean | null; }
+export function evaluateMilanSignal(condition: SignalCondition): Promise<SignalObservation> {
+  return invoke<SignalObservation>("evaluate_milan_signal", { condition });
 }
 export interface ProcessInfo { identity: string; pid: number; name: Metric<string>; startTimeSeconds: Metric<number>; cpuUsagePercent: Metric<number>; memoryBytes: Metric<number>; }
 export interface ProcessReport { collectedAtMs: number; status: MetricStatus; processes: ProcessInfo[]; totalCount: number; observedCount: number; accessibleCount: number; returnedCount: number; inaccessibleCount: Metric<number>; truncated: boolean; coveragePercent: Metric<number>; capabilities: PlatformCapability[]; reason: string | null; }

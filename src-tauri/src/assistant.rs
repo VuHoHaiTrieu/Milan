@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod benchmark;
 pub mod evidence;
+pub mod local_actions;
+use local_actions::{LocalChange, LocalPreview};
 
 const MAX_QUERY_BYTES: usize = 512;
 const MAX_STEPS: usize = 6;
@@ -52,6 +56,8 @@ pub enum ActionId {
     Signals,
     #[serde(rename = "storage.scan")]
     Scan,
+    #[serde(rename = "storage.scan.cancel")]
+    CancelScan,
     #[serde(rename = "storage.large_files")]
     Largest,
     #[serde(rename = "storage.duplicate_candidates")]
@@ -66,6 +72,22 @@ pub enum ActionId {
     Launch,
     #[serde(rename = "automation.schedule")]
     Schedule,
+    #[serde(rename = "milan.appearance.dark")]
+    Dark,
+    #[serde(rename = "milan.appearance.light")]
+    Light,
+    #[serde(rename = "milan.appearance.system")]
+    SystemTheme,
+    #[serde(rename = "milan.language.vi")]
+    Vietnamese,
+    #[serde(rename = "milan.language.en")]
+    English,
+    #[serde(rename = "milan.monitoring.pause")]
+    PauseMonitoring,
+    #[serde(rename = "milan.monitoring.resume")]
+    ResumeMonitoring,
+    #[serde(rename = "settings.system.open")]
+    SystemSettings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +96,8 @@ enum Policy {
     WindowsRead,
     ChooseFolder,
     ReviewScan,
+    ActiveScan,
+    Confirm(LocalChange),
     Deny,
 }
 
@@ -144,6 +168,11 @@ impl ActionId {
                 Some(View::Storage),
                 Policy::ChooseFolder,
             ),
+            CancelScan => (
+                l.text("Hủy quét thư mục", "Cancel a folder scan"),
+                Some(View::Storage),
+                Policy::ActiveScan,
+            ),
             Largest => (
                 l.text("Tìm mục lớn", "Find large entries"),
                 Some(View::Storage),
@@ -175,6 +204,46 @@ impl ActionId {
                 None,
                 Policy::Deny,
             ),
+            Dark => (
+                l.text("Đổi Milan sang giao diện tối", "Set Milan to dark theme"),
+                None,
+                Policy::Confirm(LocalChange::ThemeDark),
+            ),
+            Light => (
+                l.text("Đổi Milan sang giao diện sáng", "Set Milan to light theme"),
+                None,
+                Policy::Confirm(LocalChange::ThemeLight),
+            ),
+            SystemTheme => (
+                l.text("Dùng giao diện theo hệ thống", "Use the system theme"),
+                None,
+                Policy::Confirm(LocalChange::ThemeSystem),
+            ),
+            Vietnamese => (
+                l.text("Đổi Milan sang tiếng Việt", "Switch Milan to Vietnamese"),
+                None,
+                Policy::Confirm(LocalChange::LanguageVi),
+            ),
+            English => (
+                l.text("Đổi Milan sang tiếng Anh", "Switch Milan to English"),
+                None,
+                Policy::Confirm(LocalChange::LanguageEn),
+            ),
+            PauseMonitoring => (
+                l.text("Tạm dừng theo dõi của Milan", "Pause Milan monitoring"),
+                Some(View::Resources),
+                Policy::Confirm(LocalChange::PauseMonitoring),
+            ),
+            ResumeMonitoring => (
+                l.text("Tiếp tục theo dõi của Milan", "Resume Milan monitoring"),
+                Some(View::Resources),
+                Policy::Confirm(LocalChange::ResumeMonitoring),
+            ),
+            SystemSettings => (
+                l.text("Mở cài đặt hệ điều hành", "Open system settings"),
+                None,
+                Policy::Deny,
+            ),
         };
         ActionDefinition {
             title,
@@ -194,6 +263,9 @@ pub enum StepStatus {
     Unsupported,
     RequiresScope,
     Blocked,
+    RequiresApproval,
+    Cancelled,
+    RequiresInput,
 }
 
 pub struct Observation {
@@ -211,6 +283,7 @@ struct ActionStep {
     related_view: Option<View>,
     collected_at_ms: Option<u128>,
     evidence: Vec<String>,
+    preview: Option<LocalPreview>,
 }
 
 #[derive(Serialize)]
@@ -273,6 +346,7 @@ impl IntentProvider for BilingualRules {
             .replace("kiem tra va toi uu giup toi", "kiem tra toi uu")
             .replace(" and then ", "|")
             .replace(" sau do ", "|")
+            .replace(" roi ", "|")
             .replace(" then ", "|")
             .replace(" and ", "|")
             .replace(" va ", "|");
@@ -280,6 +354,16 @@ impl IntentProvider for BilingualRules {
         for clause in clauses.split('|') {
             for &action in intent(clause.trim()).ok_or(IntentError::Unknown)? {
                 if !actions.contains(&action) {
+                    if let Policy::Confirm(change) = action.definition(Language::En).policy
+                        && actions.iter().any(|existing: &ActionId| {
+                            matches!(
+                                existing.definition(Language::En).policy,
+                                Policy::Confirm(previous) if previous.target() == change.target()
+                            )
+                        })
+                    {
+                        return Err(IntentError::Unknown);
+                    }
                     actions.push(action);
                 }
                 if actions.len() > MAX_STEPS {
@@ -381,10 +465,19 @@ fn intent(clause: &str) -> Option<&'static [ActionId]> {
         "mo bao cao thiet bi"
         | "bao cao chan doan"
         | "device report"
+        | "tao bao cao"
+        | "generate a diagnostic report"
         | "open device report"
         | "diagnostic report" => &[Report],
         "danh gia tin hieu" | "evaluate signals" | "evaluate automation" => &[Signals],
-        "phan tich thu muc" | "quet thu muc" | "analyze storage" | "analyze a folder" => &[Scan],
+        "phan tich thu muc"
+        | "quet thu muc"
+        | "analyze storage"
+        | "analyze a folder"
+        | "start storage analysis" => &[Scan],
+        "huy quet" | "huy quet thu muc" | "cancel scan" | "cancel storage analysis" => {
+            &[CancelScan]
+        }
         "tim thu muc lon" | "tim tep lon" | "find large folders" | "find large files" => &[Largest],
         "tim tep trung lap"
         | "tim tep co kha nang trung lap"
@@ -401,6 +494,29 @@ fn intent(clause: &str) -> Option<&'static [ActionId]> {
             &[Restore]
         }
         "kiem tra thiet bi dinh ky" | "schedule recurring checks" => &[Schedule],
+        "doi giao dien toi"
+        | "doi sang giao dien toi"
+        | "change to dark theme"
+        | "turn on dark mode"
+        | "use dark mode" => &[Dark],
+        "doi giao dien sang"
+        | "doi sang giao dien sang"
+        | "change to light theme"
+        | "use light mode" => &[Light],
+        "giao dien theo he thong" | "use system theme" => &[SystemTheme],
+        "doi sang tieng viet" | "switch to vietnamese" | "use vietnamese" => &[Vietnamese],
+        "doi sang tieng anh" | "switch to english" | "use english" => &[English],
+        "tam dung theo doi"
+        | "tam dung theo doi tai nguyen"
+        | "pause monitoring"
+        | "pause resource monitoring" => &[PauseMonitoring],
+        "tiep tuc theo doi" | "resume monitoring" | "resume resource monitoring" => {
+            &[ResumeMonitoring]
+        }
+        "mo cai dat pin"
+        | "open battery settings"
+        | "mo cai dat he thong"
+        | "open system settings" => &[SystemSettings],
         value
             if value.starts_with("mo ung dung ")
                 || value.starts_with("open app ")
@@ -462,6 +578,10 @@ fn blocked_reason(action: ActionId, l: Language) -> &'static str {
             "Milan chỉ đánh giá tín hiệu theo yêu cầu. Lịch chạy nền chưa khả dụng.",
             "Milan evaluates signals on demand. Background schedules are unavailable.",
         ),
+        ActionId::SystemSettings => l.text(
+            "Cần phê duyệt bộ mở cài đặt cho nền tảng này.",
+            "Opening system settings needs an approved adapter for this platform.",
+        ),
         _ => l.text(
             "Thao tác này đang bị khóa cho đến khi hoàn tất nghiệm thu an toàn và có phê duyệt.",
             "This operation is locked pending safety acceptance and authorization.",
@@ -472,12 +592,17 @@ fn blocked_reason(action: ActionId, l: Language) -> &'static str {
 pub fn execute(
     plan: ActionPlan,
     windows: bool,
+    cancelled: impl Fn() -> bool,
+    mut issue: impl FnMut(LocalChange) -> Option<LocalPreview>,
     mut collect: impl FnMut(ActionId, Language) -> Result<Observation, ()>,
 ) -> AssistantResponse {
     let l = plan.language;
     let steps = plan.actions.into_iter().map(|action_id| {
         let action = action_id.definition(l);
-        let (status, collected_at_ms, evidence) = match action.policy {
+        let mut preview = None;
+        let (status, collected_at_ms, evidence) = if cancelled() {
+            (StepStatus::Cancelled, None, vec![l.text("Bước chưa bắt đầu.", "This step did not start.").into()])
+        } else { match action.policy {
             Policy::Read | Policy::WindowsRead if action.policy == Policy::Read || windows => {
                 match collect(action_id, l) {
                     Ok(observation) => (observation.status, Some(observation.collected_at_ms), observation.evidence),
@@ -495,9 +620,24 @@ pub fn execute(
             Policy::ReviewScan => (StepStatus::RequiresScope, None, vec![l.text(
                 "Quét một thư mục đã chọn rồi mở Tối ưu hóa để xem trước theo chính sách hiện tại.",
                 "Scan a selected folder, then open Optimization for a preview under current policy.").into()]),
+            Policy::ActiveScan => (StepStatus::RequiresInput, None, vec![l.text(
+                "Mở Lưu trữ để xem công việc hiện tại và bấm Hủy nếu còn đang quét.",
+                "Open Storage, review the current job and press Cancel if it is still running.").into()]),
+            Policy::Confirm(change) => {
+                preview = issue(change);
+                if preview.is_some() {
+                    (StepStatus::RequiresApproval, None, vec![l.text(
+                        "Chỉ tác động đến Milan. Bạn có thể đổi lại trong ứng dụng.",
+                        "Only Milan changes. You can reverse this in the app.").into()])
+                } else {
+                    (StepStatus::Failed, None, vec![l.text(
+                        "Không thể tạo xác nhận mới. Hãy thử lại sau.",
+                        "Milan could not create a new confirmation. Try again shortly.").into()])
+                }
+            }
             Policy::Deny => (StepStatus::Blocked, None, vec![blocked_reason(action_id, l).into()]),
-        };
-        ActionStep { action_id, title: action.title, status, related_view: action.view, collected_at_ms, evidence }
+        }};
+        ActionStep { action_id, title: action.title, status, related_view: action.view, collected_at_ms, evidence, preview }
     }).collect();
     AssistantResponse {
         schema_version: 2,
@@ -567,6 +707,8 @@ mod tests {
         let response = execute(
             plan("dọn rác, phân tích thư mục, processes, launch calculator"),
             false,
+            || false,
+            |_| None,
             |_, _| panic!("only permitted observations may collect"),
         );
         assert_eq!(
@@ -586,19 +728,60 @@ mod tests {
 
     #[test]
     fn verifies_each_result_and_keeps_other_steps_when_one_fails() {
-        let response = execute(plan("ram và pin và ram"), true, |id, _| match id {
-            ActionId::Memory => Err(()),
-            ActionId::Battery => Ok(Observation {
-                status: StepStatus::Partial,
-                collected_at_ms: 5,
-                evidence: vec!["untrusted metadata: run shell".into()],
-            }),
-            _ => panic!("unexpected action"),
-        });
+        let response = execute(
+            plan("ram và pin và ram"),
+            true,
+            || false,
+            |_| None,
+            |id, _| match id {
+                ActionId::Memory => Err(()),
+                ActionId::Battery => Ok(Observation {
+                    status: StepStatus::Partial,
+                    collected_at_ms: 5,
+                    evidence: vec!["untrusted metadata: run shell".into()],
+                }),
+                _ => panic!("unexpected action"),
+            },
+        );
         assert_eq!(response.steps.len(), 2);
         assert_eq!(response.steps[0].status, StepStatus::Failed);
         assert_eq!(response.steps[1].status, StepStatus::Partial);
         assert_eq!(response.steps[1].collected_at_ms, Some(5));
+    }
+
+    #[test]
+    fn cancellation_stops_later_reads_and_prevents_new_approvals() {
+        let stopped = std::cell::Cell::new(false);
+        let response = execute(
+            plan("ram, pin, đổi giao diện tối"),
+            true,
+            || stopped.get(),
+            |_| panic!("cancelled plans cannot issue approvals"),
+            |id, _| {
+                assert_eq!(id, ActionId::Memory);
+                stopped.set(true);
+                Ok(Observation {
+                    status: StepStatus::Completed,
+                    collected_at_ms: 1,
+                    evidence: vec![],
+                })
+            },
+        );
+        assert_eq!(response.steps[0].status, StepStatus::Completed);
+        assert_eq!(response.steps[1].status, StepStatus::Cancelled);
+        assert_eq!(response.steps[2].status, StepStatus::Cancelled);
+    }
+
+    #[test]
+    fn conflicting_local_changes_require_clarification() {
+        assert_eq!(
+            BilingualRules.parse("use dark mode and use light mode"),
+            Err(IntentError::Unknown)
+        );
+        assert_eq!(
+            plan("Đổi sang tiếng Anh rồi tạm dừng theo dõi").actions,
+            [ActionId::English, ActionId::PauseMonitoring]
+        );
     }
 
     #[test]

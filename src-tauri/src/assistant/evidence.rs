@@ -174,9 +174,9 @@ impl<'a> DeviceContext<'a> {
                 };
                 Ok(observation)
             }
-            Scan | Largest | Duplicates | Preview | Cleanup | Restore | Launch | Schedule => {
-                Err(())
-            }
+            Scan | CancelScan | Largest | Duplicates | Preview | Cleanup | Restore | Launch
+            | Schedule | Dark | Light | SystemTheme | Vietnamese | English | PauseMonitoring
+            | ResumeMonitoring | SystemSettings => Err(()),
         }
     }
 

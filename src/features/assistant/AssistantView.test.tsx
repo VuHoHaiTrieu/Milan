@@ -17,7 +17,7 @@ describe("Milan Assistant", () => {
   });
   it("provides a labeled input and a visible entry point in both languages", () => {
     for (const language of ["vi", "en"] as const) {
-      const html = renderToStaticMarkup(<AssistantView active language={language} onNavigate={() => {}} />);
+      const html = renderToStaticMarkup(<AssistantView active language={language} onNavigate={() => {}} onApply={() => false} onActivity={() => {}} />);
       expect(html).toContain('for="assistant-query"');
       expect(html).toContain('type="submit" disabled=""');
       expect(html).not.toContain("assistant-page\" hidden");

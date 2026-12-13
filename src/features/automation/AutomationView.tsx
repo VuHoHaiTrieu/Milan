@@ -1,0 +1,154 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getOrCreateSharedRequest, withTimeout } from "../../app/asyncRequest";
+import type { ActivityAction, ActivityOutcome } from "../../app/activity";
+import { evaluateMilanSignal, type SignalCondition, type SignalKind, type SignalObservation } from "../../app/device";
+import { startResourcePolling } from "../resources/resourcePolling";
+
+const kinds: SignalKind[] = ["memoryHigh", "batteryLow", "storageLow"];
+const defaults: Record<SignalKind, number> = { memoryHigh: 85, batteryLow: 20, storageLow: 15 };
+
+type SignalValue = Pick<SignalObservation, "matched" | "collectedAtMs">;
+type SignalHistory = { lastSample: number; lastNotice: number | null; streak: number };
+const initialSignal: SignalHistory = { lastSample: 0, lastNotice: null, streak: 0 };
+
+export function admitSignal(previous: SignalHistory, observed: SignalValue): { next: SignalHistory; notify: boolean } {
+  if (observed.collectedAtMs <= previous.lastSample) return { next: previous, notify: false };
+  const streak = observed.matched ? Math.min(2, previous.streak + 1) : 0;
+  const cooled = previous.lastNotice === null || observed.collectedAtMs - previous.lastNotice >= 30_000;
+  const notify = streak === 2 && previous.streak < 2 && cooled;
+  return {
+    next: { lastSample: observed.collectedAtMs, lastNotice: notify ? observed.collectedAtMs : previous.lastNotice, streak },
+    notify,
+  };
+}
+
+const copy = {
+  vi: {
+    heading: "Tự động hóa trong phiên", condition: "Điều kiện", threshold: "Ngưỡng (%)",
+    memoryHigh: "RAM sử dụng từ ngưỡng", batteryLow: "Mức pin thấp hơn hoặc bằng ngưỡng",
+    storageLow: "Dung lượng trống thấp hơn hoặc bằng ngưỡng",
+    description: "Khi quy tắc bật, Milan đọc dữ liệu trong màn hình này mỗi 10 giây và ghi tín hiệu sau hai mẫu liên tiếp khớp.",
+    grant: "Bật quy tắc", preview: "Chạy thử một lần", pause: "Tạm dừng", resume: "Tiếp tục",
+    revoke: "Thu hồi quy tắc", paused: "Đã tạm dừng", active: "Đang theo dõi", inactive: "Chưa bật",
+    reading: "Đang đọc mẫu…", matched: "Đạt điều kiện", clear: "Chưa đạt điều kiện",
+    unavailable: "Thiếu dữ liệu", failed: "Không đọc được mẫu. Có thể thử lại.",
+    dry: "Kết quả chạy thử", observed: "Mẫu gần nhất", hint: "Chỉ ghi tín hiệu trong mục Hoạt động.",
+  },
+  en: {
+    heading: "Session automation", condition: "Condition", threshold: "Threshold (%)",
+    memoryHigh: "Memory usage at or above the threshold", batteryLow: "Battery at or below the threshold",
+    storageLow: "Free storage at or below the threshold",
+    description: "When enabled, Milan reads evidence on this screen every 10 seconds and records a signal after two consecutive matching samples.",
+    grant: "Enable rule", preview: "Dry run once", pause: "Pause", resume: "Resume", revoke: "Revoke rule",
+    paused: "Paused", active: "Watching", inactive: "Disabled", reading: "Reading a sample…",
+    matched: "Condition met", clear: "Condition not met", unavailable: "Evidence unavailable",
+    failed: "Milan could not read a sample. You can retry.", dry: "Dry-run result",
+    observed: "Latest sample", hint: "Signals are recorded in Activity.",
+  },
+} as const;
+
+export default function AutomationView({ active, monitoringPaused, language, onActivity }: {
+  active: boolean; monitoringPaused: boolean; language: "vi" | "en";
+  onActivity: (action: ActivityAction, outcome: ActivityOutcome) => void;
+}) {
+  const t = copy[language];
+  const [condition, setCondition] = useState<SignalCondition>({ kind: "memoryHigh", threshold: 85 });
+  const [authorized, setAuthorized] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [result, setResult] = useState<{ observation: SignalObservation; dry: boolean } | null>(null);
+  const epoch = useRef(0);
+  const inFlight = useRef(false);
+  const native = useRef<Promise<SignalObservation> | null>(null);
+  const streak = useRef(initialSignal);
+  const alive = useRef(true);
+  const minimum = condition.kind === "memoryHigh" ? 60 : 5;
+  const maximum = condition.kind === "memoryHigh" ? 95 : 40;
+  const valid = Number.isInteger(condition.threshold) && condition.threshold >= minimum && condition.threshold <= maximum;
+
+  useEffect(() => { alive.current = true; return () => { alive.current = false; epoch.current++; }; }, []);
+
+  const sample = useCallback(async (dry: boolean) => {
+    if (!valid || inFlight.current || native.current) return;
+    const generation = epoch.current;
+    inFlight.current = true;
+    setBusy(true);
+    setError(false);
+    try {
+      const observation = await withTimeout(getOrCreateSharedRequest(native, () => evaluateMilanSignal(condition)), 10_000);
+      if (!alive.current || generation !== epoch.current) return;
+      setResult({ observation, dry });
+      if (dry) {
+        onActivity("signal", observation.matched === null ? "unavailable" : observation.matched ? "matched" : "clear");
+      } else {
+        const outcome = admitSignal(streak.current, observation);
+        streak.current = outcome.next;
+        if (outcome.notify) onActivity("signal", "matched");
+      }
+    } catch {
+      if (alive.current && generation === epoch.current) setError(true);
+    } finally {
+      inFlight.current = false;
+      if (alive.current) setBusy(false);
+    }
+  }, [condition, onActivity, valid]);
+
+  useEffect(() => {
+    if (!active || !authorized || paused || monitoringPaused) return;
+    const stop = startResourcePolling(() => sample(false), 10_000, false);
+    const invalidateWhileHidden = () => {
+      if (document.visibilityState !== "visible") {
+        epoch.current++;
+        streak.current = { ...streak.current, streak: 0 };
+      }
+    };
+    document.addEventListener("visibilitychange", invalidateWhileHidden);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", invalidateWhileHidden);
+      epoch.current++;
+      streak.current = { ...streak.current, streak: 0 };
+    };
+  }, [active, authorized, monitoringPaused, paused, sample]);
+
+  const phase = !authorized ? t.inactive : paused || monitoringPaused ? t.paused : t.active;
+  return <section className="panel automation-editor" hidden={!active} aria-labelledby="automation-heading">
+    <h1 id="automation-heading">{t.heading}</h1>
+    <p className="muted">{t.description} {t.hint}</p>
+    <div className="automation-fields">
+      <label>{t.condition}
+        <select disabled={authorized || busy} value={condition.kind} onChange={event => {
+          const kind = kinds.find(item => item === event.target.value);
+          if (kind) { setCondition({ kind, threshold: defaults[kind] }); setResult(null); }
+        }}>{kinds.map(kind => <option key={kind} value={kind}>{t[kind]}</option>)}</select>
+      </label>
+      <label>{t.threshold}
+        <input type="number" disabled={authorized || busy} min={minimum} max={maximum} step="1"
+          value={condition.threshold} onChange={event => {
+            setCondition({ ...condition, threshold: Number(event.target.value) });
+            setResult(null);
+          }} />
+      </label>
+    </div>
+    <div className="settings-actions">
+      <button type="button" disabled={busy || !valid} onClick={() => void sample(true)}>{t.preview}</button>
+      {authorized ? <>
+        <button type="button" onClick={() => { epoch.current++; setPaused(!paused); }}>{paused ? t.resume : t.pause}</button>
+        <button type="button" onClick={() => {
+          epoch.current++;
+          streak.current = initialSignal;
+          setAuthorized(false);
+          setPaused(false);
+          onActivity("signal", "revoked");
+        }}>{t.revoke}</button>
+      </> : <button type="button" disabled={!valid || busy} onClick={() => setAuthorized(true)}>{t.grant}</button>}
+    </div>
+    <p role="status">{phase}{busy ? ` · ${t.reading}` : ""}</p>
+    {error && <p role="alert">{t.failed}</p>}
+    {result && <p role="status">
+      {result.dry ? t.dry : t.observed} · {result.observation.matched === null ? t.unavailable : result.observation.matched ? t.matched : t.clear}
+      {result.observation.percent === null ? "" : ` · ${result.observation.percent.toFixed(1)}%`}
+    </p>}
+  </section>;
+}

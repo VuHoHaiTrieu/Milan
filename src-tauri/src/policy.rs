@@ -288,7 +288,15 @@ pub fn create_preview(request: PreviewRequest) -> Result<CleanupPreview, String>
         return Err("invalid_preview_request".into());
     }
     let discovery = discover(&request.job_id)?;
-    let ordered = resolve_candidates(&discovery, &request.candidate_ids)?;
+    preview_discovery(request, &discovery, &catalog())
+}
+
+fn preview_discovery(
+    request: PreviewRequest,
+    discovery: &CandidateDiscovery,
+    rules: &[RuleDefinition],
+) -> Result<CleanupPreview, String> {
+    let ordered = resolve_candidates(discovery, &request.candidate_ids, rules)?;
     let mut s = state().lock().map_err(|_| "state_unavailable")?;
     let created = now_ms();
     s.previews
@@ -330,8 +338,8 @@ pub fn create_preview(request: PreviewRequest) -> Result<CleanupPreview, String>
 fn resolve_candidates<'a>(
     discovery: &'a CandidateDiscovery,
     ids: &[String],
+    rules: &[RuleDefinition],
 ) -> Result<Vec<&'a CleanupCandidate>, String> {
-    let rules = catalog();
     let ordered: Vec<_> = ids
         .iter()
         .filter_map(|id| {
@@ -491,12 +499,68 @@ mod tests {
             policy_version: POLICY_VERSION.into(),
         };
         assert_eq!(
-            resolve_candidates(&discovery, &["c1".into()]).unwrap_err(),
+            resolve_candidates(&discovery, &["c1".into()], &catalog()).unwrap_err(),
             "candidate_not_authorized"
         );
         assert!(serde_json::from_str::<PreviewRequest>(
             r#"{"jobId":"job-1","candidateIds":["c1"],"sessionId":"s","targetIdentity":"forged"}"#
         ).is_err());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn fixture_provenance_passes_read_only_preview_without_enabling_a_production_rule() {
+        use crate::fixture_verification::Fixture;
+        let fixture = Fixture::new();
+        let path = fixture.file("fixture-cache.bin", b"milan-owned fixture");
+        let identity =
+            crate::scan_windows::identity(&crate::scan_windows::open_metadata(&path).unwrap())
+                .unwrap();
+        let pinned = crate::scan_windows::pin(fixture.root()).unwrap();
+        let scope_id = format!("fixture-{}-{}", pinned.identity.0, pinned.identity.1);
+        let target_identity = format!("{}-{}", identity.0, identity.1);
+        let item = CleanupCandidate {
+            rule_id: "test.fixture.cache".into(),
+            scope_id: scope_id.clone(),
+            relative_path: "fixture-cache.bin".into(),
+            logical_size_bytes: Some(19),
+            reason: "Created by this test in its exclusive temporary directory".into(),
+            target_identity: target_identity.clone(),
+            ..candidate()
+        };
+        let discovery = CandidateDiscovery {
+            scope_id: scope_id.clone(),
+            candidates: vec![item],
+            exclusions: vec![],
+            excluded_count: 0,
+            unknown_count: 0,
+            policy_version: POLICY_VERSION.into(),
+        };
+        let rule = RuleDefinition {
+            stable_id: "test.fixture.cache".into(),
+            platform: "windows".into(),
+            description: "Test-generated cache".into(),
+            provenance: "Exclusive test fixture".into(),
+            risk: "high".into(),
+            enabled: true,
+        };
+        let make_request = || PreviewRequest {
+            job_id: "fixture-job".into(),
+            candidate_ids: vec!["c1".into()],
+            session_id: "fixture-session".into(),
+        };
+        assert!(preview_discovery(make_request(), &discovery, &catalog()).is_err());
+        let preview = preview_discovery(make_request(), &discovery, &[rule]).unwrap();
+        let outcome = validate_approval(ApprovalRequest {
+            preview_id: preview.preview_id,
+            scope_id,
+            session_id: "fixture-session".into(),
+            candidate_ids: vec!["c1".into()],
+            target_identities: vec![target_identity],
+        });
+        assert!(outcome.approved);
+        assert!(!outcome.mutation_enabled);
+        assert_eq!(std::fs::metadata(path).unwrap().len(), 19);
     }
     #[test]
     fn app_history_clear_requires_exact_typed_authorization() {
