@@ -1398,6 +1398,8 @@ Checks: Rust fmt/clippy (`-D warnings`), 41 library tests, frontend lint, 32 tes
 
 Storage snapshot history now validates schema, bounded retention and snapshot/scope/category identity before deserialization results are exposed. Unsupported or corrupt history returns an explicit error instead of being silently reset or compared.
 
+Follow-up hardening rejects unknown snapshot fields and duplicate snapshot IDs; no automatic repair or deletion is attempted.
+
 Checks: Rust fmt, clippy `-D warnings`, and 42 library tests PASS. Runtime/device acceptance remains NOT RUN.
 
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.

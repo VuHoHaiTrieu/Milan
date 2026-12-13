@@ -270,7 +270,7 @@ pub fn cancel_job(id: &str, app: Option<&tauri::AppHandle>) -> Result<ScanJob, S
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StorageSnapshot {
     pub schema_version: u16,
     pub snapshot_id: String,
@@ -345,10 +345,12 @@ fn validate_snapshot_history(history: &[StorageSnapshot]) -> Result<(), String> 
     if history.len() > MAX_SNAPSHOTS {
         return Err("snapshot_history_overflow".into());
     }
+    let mut snapshot_ids = std::collections::HashSet::new();
     if history.iter().any(|snapshot| {
         snapshot.schema_version != 1
             || snapshot.snapshot_id.is_empty()
             || snapshot.scope_id.is_empty()
+            || !snapshot_ids.insert(&snapshot.snapshot_id)
             || snapshot
                 .categories
                 .iter()
@@ -794,6 +796,10 @@ mod tests {
         assert_eq!(
             validate_snapshot_history(&too_many).unwrap_err(),
             "snapshot_history_overflow"
+        );
+        assert_eq!(
+            validate_snapshot_history(&[snapshot(1, "same"), snapshot(1, "same")]).unwrap_err(),
+            "snapshot_schema_or_identity_error"
         );
     }
     #[test]

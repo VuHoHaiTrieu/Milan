@@ -95,6 +95,8 @@ Verification: Rust fmt, clippy with `-D warnings`, and 41 library tests PASS; fr
 
 Persisted storage snapshot history now validates the bounded retention count, schema version, snapshot/scope identity and category identity before use. Unknown/future schema, malformed identity and overflow history return explicit errors; Milan does not silently erase or reinterpret corrupted history. Added regression coverage; no user data mutation was performed.
 
+Follow-up hardening: `StorageSnapshot` rejects unknown serialized fields and history rejects duplicate snapshot IDs. Rust fmt, clippy `-D warnings` and 42 library tests remain PASS.
+
 Verification: Rust fmt, clippy `-D warnings`, and 42 library tests PASS.
 
 ## V3 Q16 assistant error-state hardening — 2026-12-13
