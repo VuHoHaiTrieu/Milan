@@ -1,5 +1,21 @@
 # Trạng thái dự án
 
+## Q62 exact-source native artifact checkpoint — 2026-12-13
+
+Source checkpoint `81add3f` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
+
+Artifacts are outside Git under `D:\MilanTools\artifacts\working-tree-81add3f\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,283,328 | `89B433538C35916B790C6741F2D37376BE4BA4FD8F45F92E2F3E71EC8259B4E7` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,506,752 | `02454D510F54262D773A96980F5C829153CAD669AEEB45E6ADFC6E20B822B9BB` |
+| `Milan_0.2.0_x64-setup.exe` | 1,723,003 | `2DBB9C713A68E4B100F948C341D95C270F82416AD3041CA25B5DD8AF67DAF036` |
+| `milan-arm64-unsigned.apk` | 9,633,389 | `AB3119829083C5534856BED3A31CF2C034F6E80BDF4B38E2EF65B75CB0757B16` |
+| `milan-arm64-debug-signed.apk` | 9,694,608 | `05AC5ADC56163C0605D729CC6D2CDC50C99467763009E8ECD605A1E288A6440F` |
+
+The APK test signature uses the local Android Debug certificate (`C=US, O=Android, CN=Android Debug`) and is not a production release signature.
+
 ## Q61 Current-source native startup regression smoke — 2026-12-13
 
 On source `81add3f`, a fresh `npm run milan` session resolved the configured D-drive environment, started Vite and launched a responsive real `D:\MilanTools\cargo-target\debug\milan.exe`. No duplicate-key warning appeared after the Q58 remediation. The smoke process was stopped with Ctrl-C; no Milan process or port 1420 listener remains. A WebView shutdown unregister warning appeared during Ctrl-C cleanup and is not treated as startup failure.
