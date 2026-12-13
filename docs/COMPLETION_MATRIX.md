@@ -1,6 +1,6 @@
 # Milan completion matrix
 
-Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, không thay thế nghiệm thu thủ công.
+Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riêng trong từng hàng.
 
 | Phase / track | Implementation evidence | Automated evidence | Runtime / owner gate | Status |
 |---|---|---|---|---|
@@ -8,13 +8,15 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 | P1 dashboard, settings, VI/EN, metrics | Real read-only device/resource/battery/network/application/process reports; unavailable states | Frontend and Rust tests pass; Windows startup smoke pass | Visual, accessibility and device review remain open | Implementation complete; acceptance partial |
 | P2 read-only storage analyzer | Scope từ native picker Windows hoặc SAF. Quét metadata có progress, hủy và giới hạn. Snapshot cũ vẫn đọc được. | DTO picker từ chối path do UI gửi. Confinement, hủy và so sánh scope qua regression. | Nghiệm thu SAF trên thiết bị và review thủ công còn mở. | Triển khai xong phần chỉ đọc, nghiệm thu một phần. |
 | P3 policy and preview | Catalog production mặc định từ chối. Preview và approval thử được với provenance fixture. | Test path escape, stale, duplicate, replay và positive path với rule chỉ có trong test. | Cần rule provenance production và nghiệm thu độc lập. | Nền chỉ đọc, gate mở. |
-| P4 recoverable cleanup/restore | Rename và restore bằng handle nguồn đã kiểm tra trong fixture Windows. | No-overwrite, reparse, hard link, stale identity, journal lỗi và đối chiếu sau tiến trình thử thoát. | Gate P3, VM, review độc lập, ACL/disk-full/mất điện và phê duyệt Phase 4. | Chuẩn bị, thực thi production bị khóa. |
-| P5 assistant and duplicate reporting | Trợ lý VI/EN typed, hủy hợp tác, xác nhận app-owned. Nhóm trùng byte chỉ trong fixture. | Corpus, schema, policy, preview thay thế, consent, progress, hủy và ngân sách. | Android runtime và quyền đọc nội dung thật còn mở. | Triển khai một phần. |
+| P4 recoverable cleanup/restore | Rename và restore bằng handle nguồn đã kiểm tra trong fixture Windows. | No-overwrite, reparse, hard link, stale identity, journal lỗi, crash, journal trước rename và thiếu cả hai slot. | Gate P3, VM, review độc lập, cross-volume, ACL/disk-full/mất điện và phê duyệt Phase 4. | Chuẩn bị, thực thi production bị khóa. |
+| P5 assistant and duplicate reporting | Trợ lý VI/EN typed. Windows có luồng xác minh trùng theo byte với hộp thoại quyền đọc riêng, ngân sách và hủy. | Corpus riêng V7, schema, policy, thay đổi identity, hard link và ngân sách. Nhánh đồng ý và bỏ qua đã chạy trên EXE với fixture. | Cần thư mục do chủ dự án chỉ định, benchmark độc lập và adapter Android có nghiệm thu. | Triển khai một phần. |
 | P6 application/process management and Android feasibility | App/process metadata. Adapter Calculator/Chrome và Settings theo danh sách đích nền tảng. | Windows preview native, test từ chối dispatch, Android static build. | Phê duyệt từng đích, định danh nhà phát hành, kết quả activation, SAF/TalkBack. Process control còn gate riêng. | Triển khai một phần. |
-| P7 local AI, automation and other OS | Bản nháp quy tắc bền qua restart, quyền chỉ trong phiên. Parser xác định offline. | Tập V6 riêng, cooldown, trùng mẫu, khôi phục draft không bật quy tắc. | Runtime Android, chứng minh hiệu năng và pin, quyền lịch nền/model. | Triển khai một phần. |
+| P7 local AI, automation and other OS | Lưu bản nháp quy tắc và nhắc kiểm tra hoặc tạo báo cáo khi mở app. Quyền chỉ trong phiên. Parser xác định offline. | Held-out V7 đạt 31/40 kế hoạch, 7/10 đích. EXE Windows xác nhận lại sau restart, chạy và mở báo cáo. | Runtime Android, chứng minh hiệu năng và pin, quyền lịch nền/model. | Triển khai một phần. |
 | Android Foundation A0-A6 | Tauri Android project, shared contracts, read-only adapters, mobile UI and candidate APK artifacts | Android static checks/build and APK signature/zipalign verification where recorded | Real device/emulator runtime acceptance is not run | Implementation partial; gate open |
 
 ## Cross-cutting evidence
+
+- V7 source `6955837` có Windows duplicate verification theo scope và báo cáo có xác nhận phiên khi mở app. Hồ sơ ghi các phê duyệt riêng, evidence từ EXE, artifact và CI theo SHA. [Hồ sơ nghiệm thu V7](V7_ACCEPTANCE.md)
 
 - V6 source `45f5886`: scope Windows do native picker cấp, preview OS typed, handle rename và journal fixture, nhóm trùng byte có giới hạn, draft automation, tập đánh giá 50 câu và bản địa hóa nhãn Lưu trữ. Xem [hồ sơ nghiệm thu V6](ASSISTANT_V6_ACCEPTANCE.md).
 
@@ -22,7 +24,7 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 - V4 source `6fbc4b1` tích hợp Trợ lý với collector thật và siết nguồn gốc preview Phase 3. Windows release đã chạy được chẩn đoán và hủy quét fixture. Local Windows/Android artifacts đã xác minh. CI `49107534989` PASS trên Windows và Android static. Xem [ma trận hành động](ACTION_CAPABILITY_MATRIX.md) và [nghiên cứu cùng checklist native](ASSISTANT_V4_RESEARCH.md).
 
-- Latest pushed source before this documentation checkpoint: `cb51302` on `feat/android-foundation`; the current UI/runtime checkpoint includes Q100 lifecycle/performance verification.
+- Q100 source `cb51302` on `feat/android-foundation` includes the lifecycle and performance verification from that checkpoint.
 - Q100 exact-source CI: GitHub Actions run `49103164431` (`#147`) for `cb51302f26eb58f7d7a5761ff1de7892ef473bed` completed successfully across Windows and Android static jobs. Local artifacts are recorded in `PROJECT_STATUS.md`; Android device and installer lifecycle gates remain open.
 - Q99 exact-source CI: GitHub Actions run `49100452313` (`#145`) for `ef11d9a03113d1b0d50b9db41c0d3a39de386385` completed successfully across Windows and Android static jobs. This is static/CI evidence; Android device, installer, accessibility and production-signing gates remain open.
 - Q97 current verification supersedes the older frontend count below: frontend lint, 51 tests across 14 files, production build and `git diff --check` pass. Actual Tauri captures show live Overview data and the desktop routes for Resources, Storage, Applications, Battery, Optimization and Settings; full visual/accessibility/device acceptance remains open.
@@ -44,4 +46,4 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 2. Perform owner-controlled Windows visual/accessibility acceptance.
 3. Perform authorized Android emulator/device runtime and SAF/permission acceptance.
 4. Keep Phase 4 mutation disabled until Phase 3 acceptance and the independent safety review are complete.
-5. Decide whether duplicate reporting is approved for a content-reading/hash workflow; do not infer duplicates from size alone.
+5. Xin chủ dự án chọn thư mục thử và đồng ý đọc riêng để nghiệm thu Windows trên dữ liệu thực. Cần adapter SAF riêng trước khi xác minh nội dung Android.

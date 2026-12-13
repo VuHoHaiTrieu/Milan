@@ -1,5 +1,16 @@
 # Milan Autonomous Engineering Ledger
 
+## Master Directive V7 — 2026-12-14
+
+Baseline `86c7890`, mã nguồn `6955837`. [Hồ sơ và điều kiện nghiệm thu V7](V7_ACCEPTANCE.md)
+
+| Gói | Kết quả và phụ thuộc |
+| --- | --- |
+| P0–P2 | Đã tách yêu cầu quyền theo đích và môi trường. Windows Calculator thiếu gói, Windows Settings chỉ có bằng chứng protocol chung và Android cần thiết bị được duyệt. Có thêm fingerprint chứng chỉ Android. Còn chờ các gate trước native activation. |
+| P3–P4 | EXE đã xác minh trùng theo byte trên fixture sau đồng ý riêng. Bỏ qua đọc 0 byte. Kiểm tra thêm hai nhánh journal trước rename và thiếu cả hai slot. Chủ dự án cần cấp thư mục thật. Phase 3 cần rule provenance và Phase 4 cần review độc lập/VM. |
+| P5–P6 | Tách corpus phát triển và đánh giá. Held-out đạt 31/40 kế hoạch, 7/10 đích. EXE đã yêu cầu quyền lại khi mở phiên mới, chạy một lần và hiển thị báo cáo. |
+| P7–P10 | Hoàn thành kiểm tra Windows, Android static, audit OSV và artifacts tại ổ D. Nghiệm thu Android và vòng đời installer phụ thuộc môi trường được duyệt. Bằng chứng theo SHA và trạng thái CI nằm trong hồ sơ V7. |
+
 ## Master Directive V6 — 2026-12-13
 
 Baseline `bed71f6`, mã nguồn `45f5886`. Xem [hồ sơ nghiệm thu V6](ASSISTANT_V6_ACCEPTANCE.md) và [trạng thái build, CI](PROJECT_STATUS.md).

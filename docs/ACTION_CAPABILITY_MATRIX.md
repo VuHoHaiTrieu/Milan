@@ -1,6 +1,6 @@
 # Khả năng thực thi của Milan Assistant
 
-Ngày kiểm tra 2026-12-13. Thứ tự tier trong tài liệu V4 độc lập với Phase chính thức trong `DEVELOPMENT_PLAN.md`.
+Ngày kiểm tra 2026-12-14. Thứ tự tier trong tài liệu V4 độc lập với Phase chính thức trong `DEVELOPMENT_PLAN.md`.
 
 | Action ID | Tier | Windows | Android | Quyền và xác nhận | Bằng chứng hoặc gate |
 | --- | --- | --- | --- | --- | --- |
@@ -17,9 +17,10 @@ Ngày kiểm tra 2026-12-13. Thứ tự tier trong tài liệu V4 độc lập v
 | `milan.monitoring.pause`, `milan.monitoring.resume` | 1 | Công tắc áp dụng các màn có timer. Probe EXE qua pause/resume. | Dùng chung timer UI. APK cần runtime | Xác nhận một lần theo giá trị. Hiệu lực trong phiên | Timer tự dừng khi màn ẩn, pause hoặc dispose. Resume có thể đảo kết quả. |
 | `storage.scan.cancel` | 0 | Mở màn Lưu trữ để hủy job hiện tại | Cùng UI, SAF hủy giữa các bước provider | Job và scope hiện tại của Milan. Người dùng bấm Hủy. | Windows đã có ca hủy native trên fixture ở V4. Cần kiểm thử SAF trên thiết bị. |
 | `evaluate_milan_signal` | 0 | Đọc ngưỡng RAM, pin hoặc dung lượng | Giới hạn theo dữ liệu bộ thu Android | Một lần chạy thử, hoặc bật rõ ràng cho màn Tự động trong phiên | Probe EXE đọc mẫu thật và đi qua bật, pause/resume, thu hồi. Chỉ ghi tín hiệu ở Hoạt động. |
+| Nhắc kiểm tra hoặc tạo báo cáo khi mở Milan | 0 | Chạy một lần và mở dữ liệu vừa thu thập trong Báo cáo | Cùng luồng UI, cần nghiệm thu runtime | Lưu bản nháp. Sau restart người dùng bấm Chạy một lần hoặc Bỏ qua phiên này. | EXE Windows hiển thị lại xác nhận, chạy và mở báo cáo. Kết quả ghi vào Hoạt động phiên. |
 | `applications.launch`, `settings.system.open` | 1 | Máy tính đóng gói và URI Settings cố định. Chrome desktop chưa có nguồn định danh được hỗ trợ. | Chrome, Google Calculator và Settings Intent khi hệ điều hành xác minh được activity. | Phase 6 và phê duyệt từng đích. WebView nhận preview. Dispatch chưa đăng ký IPC. | EXE Windows hiển thị bằng chứng theo đích. Android chỉ qua static/build. Xem [ma trận V6](ASSISTANT_V6_ACCEPTANCE.md). |
 | `cleanup.execute`, `recovery.restore` | 2 | Khóa production. Move/restore bằng handle thật trong fixture Windows. | Khóa. SAF cần nghiệm thu. | Phase 3, review độc lập, VM và xác nhận riêng từng kế hoạch/đích. | Fixture qua no-overwrite, reparse, stale identity và đối chiếu journal sau khi tiến trình thử thoát. |
-| Xác minh nội dung tệp cùng kích thước | 0 | Chỉ fixture Rust. User flow dừng ở metadata. | Chưa có adapter đọc nội dung | Phải có scope và quyền đọc nội dung riêng | Test hash lọc, đối chiếu byte, hủy, trùng hard link và quá ngân sách. |
+| Xác minh nội dung tệp cùng kích thước | 0 | Xác minh sau quét metadata trong Lưu trữ | Chưa có adapter đọc nội dung | Native picker cấp scope. Hộp thoại Rust yêu cầu quyền đọc riêng. Tối đa 32 tệp, 2 MiB/tệp và 32 MiB/lượt. | EXE Windows thử chấp nhận và bỏ qua trên fixture, bỏ hard link và identity đổi. Chủ dự án cần chọn thư mục để nghiệm thu dữ liệu thực. [Hồ sơ V7](V7_ACCEPTANCE.md) |
 | Đóng app, quản lý app, cập nhật cài đặt thiết bị, power control | 2 | Chưa triển khai | Chưa triển khai | Threat model và approval riêng, scope hẹp và xác minh mục tiêu | Không có adapter thực thi trong Trợ lý. |
 | `automation.schedule` | 2 | Chưa triển khai | Chưa triển khai | Phase 7, phê duyệt quy tắc có thể thu hồi, xác thực lifecycle và mức pin | Trợ lý trả bị chặn. Đánh giá một lần có sẵn qua `automation.evaluate`. |
 | `shell.execute`, leo quyền, bypass bảo mật, xóa không thể phục hồi | 3 | Từ chối | Từ chối | Không đăng ký executable action | IPC chỉ nhận query và ngôn ngữ. Test từ chối yêu cầu shell và params do client chèn. |

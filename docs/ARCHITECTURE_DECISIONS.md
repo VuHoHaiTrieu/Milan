@@ -52,3 +52,7 @@ Rust giữ plan typed, thời hạn và quyền quyết định trên preview ID
 Rust resolve đích theo enum trước khi tạo preview. Windows dùng package/AUMID và URI Settings cố định. Android dùng activity theo package visibility. Đây là triển khai chuẩn bị trong biên ADR-005. Đề nghị Phase 6 về phát hành dispatch, threat model và phê duyệt theo từng đích tiếp tục chờ chủ dự án.
 
 Ứng dụng lấy kết quả chọn thư mục Windows từ dialog trong Rust. Tách bước cấp scope và bước bắt đầu job giúp UI trình bày đích đã chọn trước khi quét. Snapshot schema 2 gắn lần cấp scope. Dữ liệu schema 1 vẫn giữ để xem lịch sử. [Hồ sơ nghiệm thu V6](ASSISTANT_V6_ACCEPTANCE.md)
+
+### V7. Xác minh nội dung trong scope scan Windows
+
+Triển khai V7 mở rộng ranh giới chỉ đọc của ADR-012. Sau job metadata, Rust giữ ứng viên theo scope và xin phép đọc qua hộp thoại native riêng. Worker dùng handle đã đối chiếu identity, giới hạn lượt đọc và giữ nhóm đã xác minh trong bộ nhớ phiên. Kế hoạch hết hạn khi scope hết hạn. Luồng này dùng chung bộ so byte với fixture. Phase 4 tiếp tục cần review độc lập và Android tiếp tục dùng adapter metadata theo ADR-013. [Hồ sơ nghiệm thu V7](V7_ACCEPTANCE.md)
