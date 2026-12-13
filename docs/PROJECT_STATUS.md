@@ -1388,6 +1388,12 @@ Checks: `npm run lint`, `npm test -- --run` (32 tests across 11 files), `npm run
 
 Quality gate follow-up: clippy identified and the implementation removed a redundant identical CPU language branch in the assistant. Rust fmt check and clippy with `-D warnings` now PASS; full Rust test suite remains 40 tests PASS. `npm audit --audit-level=high` reports 0 vulnerabilities.
 
+## Master Product Completion V3 — Q10 deterministic automation — 2026-12-13
+
+`DiagnosticReport` now includes typed deterministic automation evaluations with stable rule IDs/version, evidence, capability requirements and read-only safety classification. Rules only describe observed conditions; they never execute actions or grant permissions. The Overview shows these signals through progressive disclosure.
+
+Checks: Rust fmt/clippy (`-D warnings`), 41 library tests, frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS. Runtime/device acceptance remains NOT RUN.
+
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.
 
 `package.json` no longer requests `ExecutionPolicy Bypass`. `Start-Milan.ps1` has `-ValidateOnly` for safe fresh-session verification and still distinguishes native Tauri development from browser preview. Regression script `scripts/Test-MilanLauncher.ps1` passed missing-env discovery, valid explicit root, config path containing spaces, invalid-root failure, and repeated resolution. Fresh `powershell -NoProfile` execution of `npm run milan -- -ValidateOnly` PASS; actual native window launch remains NOT RUN in this session.

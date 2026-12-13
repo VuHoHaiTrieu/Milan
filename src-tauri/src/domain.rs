@@ -241,6 +241,7 @@ pub struct DiagnosticReport {
     pub process_summary: Option<ProcessSummary>,
     pub storage_summary: StorageSummary,
     pub recommendations: Vec<Recommendation>,
+    pub automation: Vec<crate::automation::AutomationEvaluation>,
 }
 
 #[derive(Debug, Clone, Serialize)]

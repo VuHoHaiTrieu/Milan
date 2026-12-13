@@ -85,6 +85,12 @@ Verification: frontend lint, 32 tests across 11 files, production build (33 modu
 
 Quality gate follow-up: Rust clippy initially found an identical CPU language branch in the assistant; it was removed. `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` and `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` now PASS; the full Rust suite remains 40 tests PASS.
 
+## V3 Q10 deterministic automation foundation — 2026-12-13
+
+Added versioned, typed, read-only rule evaluations to `DiagnosticReport` for health attention, memory pressure, storage pressure and available recommendations. Each result carries evidence, capability requirements and `readOnlyGuidance`; missing/invalid metrics produce `insufficientEvidence`, unsupported capabilities produce `unsupported`, and permission-gated capabilities produce `blockedByPolicy`. There is no executor, background service, scheduled task or self-approval.
+
+Verification: Rust fmt, clippy with `-D warnings`, and 41 library tests PASS; frontend lint, 32 tests, production build (33 modules), and `git diff --check` PASS.
+
 ## V3 Q16 assistant error-state hardening — 2026-12-13
 
 The Overview assistant now exposes IPC/evidence read failures through an accessible alert instead of silently clearing the response. Successful read-only responses and safe navigation behavior are unchanged.

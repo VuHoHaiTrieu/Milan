@@ -1,5 +1,6 @@
 mod applications;
 mod assistant;
+mod automation;
 mod battery;
 mod commands;
 mod domain;

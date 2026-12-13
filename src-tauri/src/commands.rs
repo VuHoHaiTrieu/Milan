@@ -1,6 +1,7 @@
 use crate::{
     applications,
     assistant::{AssistantRequest, AssistantResponse},
+    automation,
     domain::{
         ApplicationReport, ApplicationSummary, BatteryReport, BatterySummary, CapabilityStatus,
         DeviceSnapshot, DiagnosticReport, HealthAssessment, Metric, MetricStatus, NetworkReport,
@@ -46,7 +47,7 @@ fn get_diagnostic_report_sync(app: &tauri::AppHandle) -> Result<DiagnosticReport
         &applications.status,
         "Application metadata is bounded and read-only",
     ));
-    Ok(DiagnosticReport {
+    let mut report = DiagnosticReport {
         schema_version: 1,
         generated_at_ms: snapshot.collected_at_ms,
         capabilities,
@@ -59,7 +60,10 @@ fn get_diagnostic_report_sync(app: &tauri::AppHandle) -> Result<DiagnosticReport
         process_summary: health.process_summary.clone(),
         storage_summary: storage_summary(&snapshot),
         recommendations: health.typed_recommendations.clone(),
-    })
+        automation: Vec::new(),
+    };
+    report.automation = automation::evaluate(&report);
+    Ok(report)
 }
 
 #[tauri::command]
