@@ -1430,6 +1430,12 @@ Storage Analyzer now surfaces local snapshot-history read/save failures through 
 
 Verification: `npm run lint`, `npm test -- --run` (33 tests across 11 files), `npm run build`, and `git diff --check` PASS. CI run `49059694549` for the preceding checkpoint was still in progress at the last API poll. Runtime/visual/device acceptance remains NOT RUN.
 
+## Master Product Completion V3 - Q25 Windows snapshot commit hardening - 2026-12-13
+
+Snapshot persistence now commits the temporary app-owned history file with Windows `MoveFileExW` replacement and write-through flags, instead of relying on `std::fs::rename` to replace an existing destination. This prevents a valid second snapshot from failing merely because the history file already exists; the destination is not removed first. Non-Windows keeps the native rename path.
+
+Verification: Rust fmt, `cargo check --locked`, clippy with `-D warnings`, and 43 library tests PASS. No user files, registry, permissions or production data were modified.
+
 ## Master Product Completion V3 — Q23 Android ARM64 candidate artifact — 2026-12-13
 
 Source `10255ba` completed `npm.cmd run tauri android build -- --target aarch64 --split-per-abi --apk --ci`. The unsigned ARM64 APK was copied outside Git to `D:\MilanTools\artifacts\working-tree-10255ba\`; no APK installation or launch was performed.

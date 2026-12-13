@@ -323,7 +323,7 @@ pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnap
     let text = serde_json::to_vec(&history).map_err(|_| "snapshot_encode_error")?;
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, text).map_err(|_| "snapshot_write_error")?;
-    std::fs::rename(&temp, &path).map_err(|_| "snapshot_commit_error")?;
+    commit_snapshot_file(&temp, &path)?;
     Ok(snapshot)
 }
 
@@ -339,6 +339,43 @@ fn read_snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(_) => Err("snapshot_read_error".into()),
     }
+}
+
+#[cfg(windows)]
+fn commit_snapshot_file(
+    temp: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
+    use windows::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    };
+
+    let source: Vec<u16> = OsStr::new(temp)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let target: Vec<u16> = OsStr::new(destination)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // Replace the app-owned history file atomically; do not remove it first.
+    unsafe {
+        MoveFileExW(
+            windows::core::PCWSTR::from_raw(source.as_ptr()),
+            windows::core::PCWSTR::from_raw(target.as_ptr()),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    }
+    .map_err(|_| "snapshot_commit_error".to_string())
+}
+
+#[cfg(not(windows))]
+fn commit_snapshot_file(
+    temp: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    std::fs::rename(temp, destination).map_err(|_| "snapshot_commit_error".to_string())
 }
 
 fn validate_snapshot_history(history: &[StorageSnapshot]) -> Result<(), String> {
