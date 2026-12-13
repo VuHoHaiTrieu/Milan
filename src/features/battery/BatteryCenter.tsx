@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBatteryReport, type BatteryReport, type MetricStatus } from "../../app/device";
+import { presentBatteryValue, presentCapabilityName, presentCapabilityStatus } from "../../app/presentation";
 
 type Language = "vi" | "en";
 const text = {
-  vi: { status: "Trạng thái pin", present: "Có pin", level: "Mức pin", charging: "Trạng thái sạc", source: "Nguồn điện", health: "Tình trạng pin", counter: "Charge counter", temperature: "Nhiệt độ", voltage: "Điện áp", history: "Lịch sử quan sát", updated: "Cập nhật", unavailable: "Chưa khả dụng", absent: "Thiết bị không báo pin", loading: "Đang đọc dữ liệu pin…", error: "Không thể đọc dữ liệu pin", refresh: "Làm mới", capabilities: "Khả năng nền tảng", recommendations: "Khuyến nghị", noRecommendations: "Chưa có khuyến nghị dựa trên dữ liệu hiện tại." },
+  vi: { status: "Trạng thái pin", present: "Có pin", level: "Mức pin", charging: "Trạng thái sạc", source: "Nguồn điện", health: "Tình trạng pin", counter: "Bộ đếm sạc", temperature: "Nhiệt độ", voltage: "Điện áp", history: "Lịch sử quan sát", updated: "Cập nhật", unavailable: "Chưa khả dụng", absent: "Thiết bị không báo pin", loading: "Đang đọc dữ liệu pin…", error: "Không thể đọc dữ liệu pin", refresh: "Làm mới", capabilities: "Khả năng nền tảng", recommendations: "Khuyến nghị", noRecommendations: "Chưa có khuyến nghị dựa trên dữ liệu hiện tại." },
   en: { status: "Battery status", present: "Battery present", level: "Level", charging: "Charging state", source: "Power source", health: "Battery health", counter: "Charge counter", temperature: "Temperature", voltage: "Voltage", history: "Observed history", updated: "Updated", unavailable: "Unavailable", absent: "Device did not report a battery", loading: "Reading battery data…", error: "Unable to read battery data", refresh: "Refresh", capabilities: "Platform capability", recommendations: "Recommendations", noRecommendations: "No recommendations based on current evidence." },
 } as const;
 
@@ -46,16 +47,16 @@ export default function BatteryCenter({ language }: { language: Language }) {
   return <section className="battery-center" aria-labelledby="battery-center-title">
     <div className="panel battery-hero"><div><p className="section-kicker">{t.status}</p><h2 id="battery-center-title">{absent ? t.absent : value(battery.levelPercent, t.unavailable, v => `${v.toFixed(0)}%`)}</h2><p>{t.updated}: {new Date(Number(report.collectedAtMs)).toLocaleString(language)}</p></div><button type="button" onClick={() => void refresh()} disabled={loading}>{t.refresh}</button></div>
     <div className="battery-metric-grid">
-      <MetricCard label={t.present} value={value(battery.present, t.unavailable, v => v ? "Yes" : "No")} />
-      <MetricCard label={t.charging} value={value(battery.chargingStatus, t.unavailable)} />
-      <MetricCard label={t.source} value={value(battery.chargingSource, t.unavailable)} />
-      <MetricCard label={t.health} value={value(battery.healthStatus, t.unavailable)} />
+      <MetricCard label={t.present} value={value(battery.present, t.unavailable, v => v ? (language === "vi" ? "Có" : "Yes") : (language === "vi" ? "Không" : "No"))} />
+      <MetricCard label={t.charging} value={value(battery.chargingStatus, t.unavailable, raw => presentBatteryValue(raw, language))} />
+      <MetricCard label={t.source} value={value(battery.chargingSource, t.unavailable, raw => presentBatteryValue(raw, language))} />
+      <MetricCard label={t.health} value={value(battery.healthStatus, t.unavailable, raw => presentBatteryValue(raw, language))} />
       <MetricCard label={t.counter} value={value(battery.chargeCounterUah, t.unavailable, v => `${v} µAh`)} />
       <MetricCard label={t.temperature} value={value(battery.temperatureCelsius, t.unavailable, v => `${v.toFixed(1)} °C`)} />
       <MetricCard label={t.voltage} value={value(battery.voltageMillivolts, t.unavailable, v => `${v} mV`)} />
     </div>
     <section className="panel battery-history"><h3>{t.history}</h3>{report.history.length === 0 ? <p className="muted">{t.unavailable}</p> : <div className="battery-history-bars" aria-label={t.history}>{report.history.map((sample, index) => { const height = batteryHistoryBarHeight(sample.levelPercent); return <span className={height === null ? "unavailable" : undefined} key={`${sample.collectedAtMs}-${index}`} style={height === null ? undefined : { height: `${height}%` }} title={value(sample.levelPercent, t.unavailable, v => `${v.toFixed(0)}%`)} />; })}</div>}</section>
-    <div className="battery-detail-grid"><section className="panel"><h3>{t.capabilities}</h3>{report.capabilities.map(item => <div className="capability-row" key={item.id}><strong>{item.id}</strong><span>{item.status}</span><small>{item.reason ?? item.evidence}</small></div>)}</section><section className="panel"><h3>{t.recommendations}</h3>{report.recommendations.length ? <ul className="audit-list">{report.recommendations.map(item => <li key={item}><span>{item}</span></li>)}</ul> : <p className="muted">{t.noRecommendations}</p>}</section></div>
+    <div className="battery-detail-grid"><section className="panel"><h3>{t.capabilities}</h3>{report.capabilities.map(item => <div className="capability-row" key={item.id}><strong>{presentCapabilityName(item.id, language)}</strong><span>{presentCapabilityStatus(item.status, language)}</span><small>{item.reason ?? item.evidence}</small></div>)}</section><section className="panel"><h3>{t.recommendations}</h3>{report.recommendations.length ? <ul className="audit-list">{report.recommendations.map(item => <li key={item}><span>{item}</span></li>)}</ul> : <p className="muted">{t.noRecommendations}</p>}</section></div>
   </section>;
 }
 

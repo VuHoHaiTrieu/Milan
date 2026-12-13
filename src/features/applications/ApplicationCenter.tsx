@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes } from "../../app/format";
 import { getApplicationReport, type ApplicationInfo, type ApplicationReport } from "../../app/device";
+import { presentApplicationSource } from "../../app/presentation";
 
 type Language = "vi" | "en";
 type SortKey = "name" | "version" | "size";
@@ -63,6 +64,6 @@ export default function ApplicationCenter({ language }: { language: Language }) 
         {applications.length === 0 ? <div className="notice">{vi ? "Không có ứng dụng phù hợp." : "No matching applications."}</div> : <ul className="application-list">{applications.map(item => <li key={item.identity}><button type="button" onClick={() => setSelected(item)}><strong>{metric(item.name, unavailable)}</strong><span>{metric(item.version, unavailable)} · {metric(item.publisher, unavailable)}</span><small>{item.installedSizeBytes.status === "available" && item.installedSizeBytes.value !== null ? formatBytes(item.installedSizeBytes.value) : unavailable}</small></button></li>)}</ul>}
       </>}
     </>}
-    {selected && <div className="application-details" role="dialog" aria-modal="true" aria-labelledby="application-details-title"><div className="panel-heading"><h3 id="application-details-title">{metric(selected.name, unavailable)}</h3><button type="button" onClick={() => setSelected(null)} aria-label={vi ? "Đóng chi tiết" : "Close details"}>×</button></div><dl><dt>{vi ? "Package / identity" : "Package / identity"}</dt><dd>{selected.identity}</dd><dt>{vi ? "Phiên bản" : "Version"}</dt><dd>{metric(selected.version, unavailable)}</dd><dt>{vi ? "Nhà phát hành" : "Publisher"}</dt><dd>{metric(selected.publisher, unavailable)}</dd><dt>{vi ? "Kích thước cài đặt" : "Installed size"}</dt><dd>{selected.installedSizeBytes.value === null ? unavailable : formatBytes(selected.installedSizeBytes.value)}</dd><dt>{vi ? "Nguồn" : "Source"}</dt><dd>{selected.source}</dd></dl></div>}
+    {selected && <div className="application-details" role="dialog" aria-modal="true" aria-labelledby="application-details-title"><div className="panel-heading"><h3 id="application-details-title">{metric(selected.name, unavailable)}</h3><button type="button" onClick={() => setSelected(null)} aria-label={vi ? "Đóng chi tiết" : "Close details"}>×</button></div><dl><dt>{vi ? "Package / identity" : "Package / identity"}</dt><dd>{selected.identity}</dd><dt>{vi ? "Phiên bản" : "Version"}</dt><dd>{metric(selected.version, unavailable)}</dd><dt>{vi ? "Nhà phát hành" : "Publisher"}</dt><dd>{metric(selected.publisher, unavailable)}</dd><dt>{vi ? "Kích thước cài đặt" : "Installed size"}</dt><dd>{selected.installedSizeBytes.value === null ? unavailable : formatBytes(selected.installedSizeBytes.value)}</dd><dt>{vi ? "Nguồn" : "Source"}</dt><dd>{presentApplicationSource(selected.source, language)}</dd></dl></div>}
   </section>;
 }

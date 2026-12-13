@@ -11,6 +11,7 @@ import OverviewHealthPanel from "./features/overview/OverviewHealthPanel";
 import SettingsView from "./features/settings/SettingsView";
 import { calculateUsagePercent, formatBytes, formatTimestamp, isNearlyFull } from "./app/format";
 import { RadialGauge, StorageDonut } from "./components/visualization";
+import { presentPolicyValue } from "./app/presentation";
 import { loadPreferences, savePreferences } from "./app/preferences";
 
 type Language = "vi" | "en";
@@ -50,7 +51,10 @@ function App() {
   const refresh = useCallback(async () => { if (overviewInFlight.current || !overviewAlive.current) return; overviewInFlight.current = true; const requestSequence = ++overviewSequence.current; setLoading(true); setError(null); try { const next = await getSystemSnapshotWithTimeout(); if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setSnapshot(next); } catch { if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setError(t.error); } finally { overviewInFlight.current = false; if (overviewAlive.current) setLoading(false); } }, [t.error]);
   const clearHistory = useCallback(async () => { try { await clearStorageSnapshotHistory(); return true; } catch { return false; } }, []);
   useEffect(() => { savePreferences(preferences); }, [preferences]);
-  useEffect(() => () => { overviewAlive.current = false; overviewSequence.current += 1; }, []);
+  useEffect(() => {
+    overviewAlive.current = true;
+    return () => { overviewAlive.current = false; overviewSequence.current += 1; };
+  }, []);
   useEffect(() => {
     if (!shouldPollOverview(view)) return;
     void refresh();
@@ -126,15 +130,15 @@ function OptimizationView({ language, jobId }: { language: Language; jobId: stri
     {discovery && <>
       <div className="optimization-summary"><strong>{discovery.candidates.length}</strong> {vi ? "candidate đủ điều kiện" : "eligible candidates"} · <strong>{discovery.excludedCount}</strong> {vi ? "mục bị loại trừ" : "excluded"} · <strong>{discovery.unknownCount}</strong> {vi ? "mục chưa biết kích thước" : "unknown size"}</div>
       <div className="result-toolbar explorer-filters"><input value={query} onChange={event => setQuery(event.target.value)} placeholder={vi ? "Tìm candidate" : "Search candidates"} aria-label={vi ? "Tìm candidate" : "Search candidates"} /><button type="button" disabled={candidates.length === 0} onClick={selectAll}>{vi ? "Chọn tất cả trong scope" : "Select all in scope"}</button></div>
-      {candidates.length === 0 ? <div className="notice">{vi ? "Không có candidate được ủy quyền. Rule hiện mặc định từ chối vì chưa có provenance an toàn." : "No authorized candidates. Rules remain default-deny because safe provenance is not available."}</div> : <ul className="candidate-list">{candidates.map(candidate => <li key={candidate.candidateId}><label><input type="checkbox" checked={selected.has(candidate.candidateId)} onChange={() => toggle(candidate)} /><span><strong>{candidate.relativePath}</strong><small>{candidate.reason} · {candidate.risk} · {candidate.logicalSizeBytes === null ? (vi ? "không rõ kích thước" : "unknown size") : `${candidate.logicalSizeBytes} bytes`}</small></span></label></li>)}</ul>}
-      {discovery.exclusions.length > 0 && <details><summary>{vi ? `Mục bị loại trừ (${discovery.exclusions.length})` : `Excluded entries (${discovery.exclusions.length})`}</summary><ul className="audit-list">{discovery.exclusions.slice(0, 20).map(item => <li key={item.relativePath}><strong>{item.relativePath}</strong><span>{item.reason}</span></li>)}</ul></details>}
+      {candidates.length === 0 ? <div className="notice">{vi ? "Không có mục được ủy quyền. Chính sách hiện mặc định từ chối vì chưa có nguồn gốc an toàn." : "No authorized candidates. Policy remains default-deny because safe provenance is not available."}</div> : <ul className="candidate-list">{candidates.map(candidate => <li key={candidate.candidateId}><label><input type="checkbox" checked={selected.has(candidate.candidateId)} onChange={() => toggle(candidate)} /><span><strong>{candidate.relativePath}</strong><small>{presentPolicyValue(candidate.reason, language)} · {presentPolicyValue(candidate.risk, language)} · {candidate.logicalSizeBytes === null ? (vi ? "không rõ kích thước" : "unknown size") : `${candidate.logicalSizeBytes} bytes`}</small></span></label></li>)}</ul>}
+      {discovery.exclusions.length > 0 && <details><summary>{vi ? `Mục bị loại trừ (${discovery.exclusions.length})` : `Excluded entries (${discovery.exclusions.length})`}</summary><ul className="audit-list">{discovery.exclusions.slice(0, 20).map(item => <li key={item.relativePath}><strong>{item.relativePath}</strong><span>{presentPolicyValue(item.reason, language)}</span></li>)}</ul></details>}
       <div className="optimization-summary">{vi ? "Đã chọn" : "Selected"}: <strong>{selectedCandidates.length}</strong> · {vi ? "byte logic đã biết" : "known logical bytes"}: <strong>{selectedSummary.knownBytes}</strong>{selectedSummary.unknownCount > 0 && <span> · {selectedSummary.unknownCount} {vi ? "mục chưa biết kích thước" : "unknown-size items"}</span>}<button type="button" disabled={busy || selectedCandidates.length === 0} onClick={() => void makePreview()}>{vi ? "Tạo preview bất biến" : "Generate immutable preview"}</button></div>
     </>}
     {preview && <div className="preview-card"><h3>{vi ? "Preview bất biến" : "Immutable preview"}</h3><p>{preview.previewId} · {vi ? "hết hạn" : "expires"}: {new Date(Number(preview.expiresAtMs)).toLocaleString()}</p><p>Scope: {preview.scopeId} · Rule: {preview.ruleVersion}</p><p>{preview.mutationEnabled ? "Mutation enabled" : (vi ? "Chỉ xác minh read-only; chưa thực hiện dọn dẹp dữ liệu." : "Read-only validation only; no cleanup has been executed.")}</p><button type="button" disabled={busy} onClick={() => void validate()}>{vi ? "Xác minh approval read-only" : "Validate read-only approval"}</button></div>}
     {approval && <div className={approval.approved ? "notice" : "notice error"} role="status">{approval.approved ? (vi ? "Đã xác minh kế hoạch. Chưa thực hiện dọn dẹp dữ liệu." : "Plan verified. No data cleanup has been executed.") : `${vi ? "Approval bị từ chối" : "Approval denied"}: ${approval.reason}`}</div>}
     {!discovery && <div className="notice">{vi ? "Chạy phân tích để tạo báo cáo candidate thực tế. Không có dữ liệu mẫu." : "Run analysis to create a real candidate report. No sample data is used."}</div>}
     {error && <p role="alert">{vi ? `Không thể hoàn tất bước: ${error}.` : `Unable to complete step: ${error}.`}</p>}
-    <h3>{vi ? "Rule catalog" : "Rule catalog"}</h3>{rules?.map(rule => <div className="rule-row" key={rule.stableId}><strong>{rule.stableId}</strong><span>{rule.enabled ? (vi ? "Đã bật" : "Enabled") : (vi ? "Mặc định từ chối" : "Default deny")}</span><small>{rule.provenance}</small></div>)}
+    <h3>{vi ? "Danh mục chính sách" : "Policy catalog"}</h3>{rules?.map(rule => <div className="rule-row" key={rule.stableId}><strong>{presentPolicyValue(rule.stableId, language)}</strong><span>{rule.enabled ? (vi ? "Đã bật" : "Enabled") : (vi ? "Mặc định từ chối" : "Default deny")}</span><small>{rule.provenance}</small></div>)}
     <h3>{vi ? "Nhật ký audit" : "Audit journal"}</h3>{audit.length === 0 ? <p className="muted">{vi ? "Chưa có sự kiện." : "No events yet."}</p> : <ul className="audit-list">{audit.slice(-10).map((event, index) => <li key={`${event.atMs}-${index}`}><strong>{event.kind}</strong><span>{event.outcome} · {event.reason}</span></li>)}</ul>}
   </section>;
 }

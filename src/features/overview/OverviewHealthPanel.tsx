@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { askDeviceAssistant, getDiagnosticReport, type AssistantResponse, type DiagnosticReport, type HealthAssessment, type Metric, type PlatformCapability } from "../../app/device";
+import { presentAutomationStatus, presentCapabilityStatus, presentSeverity } from "../../app/presentation";
 
 export type OverviewView = "resources" | "storage" | "applications" | "battery";
 type Language = "vi" | "en";
@@ -73,11 +74,11 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
     <div className="panel-heading"><h2 id="health-title">{labels.health}</h2><span>{health ? `${healthStatus(health.status, language)} · ${labels.coverage}: ${health.coveragePercent}%` : "—"}</span></div>
     {diagnosticError && <p className="notice error" role="alert">{diagnosticReadErrorMessage(language)} <button type="button" onClick={() => { setDiagnosticError(false); setDiagnosticAttempt(value => value + 1); }}>{language === "vi" ? "Thử lại" : "Retry"}</button></p>}
     {report && <p className={stale ? "muted stale" : "muted"}>{stale ? (vi ? "Dữ liệu chẩn đoán đã cũ" : "Diagnostic data is stale") : (vi ? "Dữ liệu chẩn đoán hiện tại" : "Current diagnostic data")} · {new Date(Number(report.generatedAtMs)).toLocaleTimeString(language)}</p>}
-    {health?.findings.length ? <ul className="audit-list">{health.findings.map(finding => <li key={finding.id}><strong>{finding.severity}</strong><span>{finding.explanation} {finding.evidence}</span></li>)}</ul> : <p className="muted">{labels.noFindings}</p>}
-    {health?.typedRecommendations.length ? <details><summary>{vi ? "Khuyến nghị theo bằng chứng" : "Evidence-based recommendations"}</summary><ul className="audit-list">{health.typedRecommendations.map(item => <li key={item.id}><strong>{item.severity}</strong><span>{item.title}: {item.evidence}</span></li>)}</ul></details> : null}
-    {report?.automation.length ? <details><summary>{vi ? "Tín hiệu automation chỉ-đọc" : "Read-only automation signals"}</summary><ul className="audit-list">{report.automation.map(item => <li key={item.ruleId}><strong>{item.status}</strong><span>{item.evidence}</span></li>)}</ul></details> : null}
+    {health?.findings.length ? <ul className="audit-list">{health.findings.map(finding => <li key={finding.id}><strong>{presentSeverity(finding.severity, language)}</strong><span>{finding.explanation} {finding.evidence}</span></li>)}</ul> : <p className="muted">{labels.noFindings}</p>}
+    {health?.typedRecommendations.length ? <details><summary>{vi ? "Khuyến nghị theo bằng chứng" : "Evidence-based recommendations"}</summary><ul className="audit-list">{health.typedRecommendations.map(item => <li key={item.id}><strong>{presentSeverity(item.severity, language)}</strong><span>{item.title}: {item.evidence}</span></li>)}</ul></details> : null}
+    {report?.automation.length ? <details><summary>{vi ? "Tín hiệu automation chỉ-đọc" : "Read-only automation signals"}</summary><ul className="audit-list">{report.automation.map(item => <li key={item.ruleId}><strong>{presentAutomationStatus(item.status, language)}</strong><span>{item.evidence}</span></li>)}</ul></details> : null}
     <h3>{labels.capabilities}</h3>
-    {health?.processSummary && <p className="muted">{labels.processes}: {health.processSummary.observedCount} observed · {health.processSummary.returnedCount} shown · {health.processSummary.capability.status} <button type="button" onClick={() => onNavigate("resources")}>{vi ? "Mở tài nguyên" : "Open resources"}</button></p>}
+    {health?.processSummary && <p className="muted">{labels.processes}: {health.processSummary.observedCount} observed · {health.processSummary.returnedCount} shown · {presentCapabilityStatus(health.processSummary.capability.status, language)} <button type="button" onClick={() => onNavigate("resources")}>{vi ? "Mở tài nguyên" : "Open resources"}</button></p>}
     {health?.resourceSummary && <p className="muted">{labels.resources}: {health.resourceSummary.historyCount} bounded samples · {health.resourceSummary.capabilities.length} capability results</p>}
     {report && <details><summary>{vi ? "Tóm tắt thiết bị" : "Device summary"}</summary><div className="capability-list">
       <SummaryRow label={labels.battery} value={metricText(report.batterySummary.levelPercent, "%", labels.unavailable)} openLabel={vi ? "Mở pin" : "Open battery"} onOpen={() => onNavigate("battery")} />
