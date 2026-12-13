@@ -7,8 +7,8 @@
 
 - Session objective: Execute Master Product Completion V3 through all eligible read-only implementation, verification and readiness work.
 - Starting commit: `e3da7b6`.
-- Current source checkpoint: `ccf3854` (pushed to `feat/android-foundation`).
-- Current documentation checkpoint: Q09 stale-evidence validation and Q20 harness verification recorded.
+- Current source checkpoint: `79c0b37` (pushed to `feat/android-foundation`).
+- Current documentation checkpoint: Q25 Windows snapshot replacement hardening and isolated regression verification recorded.
 - Branch: `feat/android-foundation`.
 - Working tree at ledger creation: clean.
 - Push status: source and documentation pushed.
@@ -29,13 +29,13 @@
 
 ## Current active queue
 
-1. Poll CI run #53 for exact SHA `ccf3854` to terminal state.
+1. Poll CI run `49060497327` for exact SHA `79c0b37` to terminal state.
 2. Continue Q11–Q20 quality work: local history/reporting, accessibility/localization and release-readiness verification.
 3. Perform final artifact/runtime readiness audit; keep device/installer acceptance explicitly NOT RUN until observed.
 
 ## Deferred or blocked
 
-- GitHub Actions: run #53 for exact SHA `ccf3854` was pending at the last poll; do not infer PASS.
+- GitHub Actions: run `49060497327` for exact SHA `79c0b37` was pending at the last poll; do not infer PASS.
 - Runtime/visual acceptance on Windows and Android: requires user/device or emulator observation; never claim from static checks.
 - B-wave filesystem mutation/recovery execution: locked by unattended-session security boundaries; only pure contracts/simulations are permitted.
 - E/F external AI/automation: not started; no network or external AI API.
@@ -50,7 +50,7 @@
 
 ## Next exact action
 
-Poll CI run #53, then continue the next independent Q11–Q20 quality package.
+Poll CI run `49060497327`, then continue the next independent Q11–Q20 quality package.
 
 ## V3 Q09 read-only local assistant — 2026-12-13
 
