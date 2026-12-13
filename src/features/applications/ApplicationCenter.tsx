@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes } from "../../app/format";
 import { getApplicationReport, type ApplicationInfo, type ApplicationReport } from "../../app/device";
 
@@ -27,12 +27,20 @@ export default function ApplicationCenter({ language }: { language: Language }) 
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("name");
   const [selected, setSelected] = useState<ApplicationInfo | null>(null);
+  const alive = useRef(true);
 
   const refresh = async () => {
     setLoading(true); setError(false);
-    try { setReport(await getApplicationReport()); } catch { setError(true); setReport(null); } finally { setLoading(false); }
+    try {
+      const next = await getApplicationReport();
+      if (alive.current) setReport(next);
+    } catch {
+      if (alive.current) { setError(true); setReport(null); }
+    } finally {
+      if (alive.current) setLoading(false);
+    }
   };
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { alive.current = true; void refresh(); return () => { alive.current = false; }; }, []);
   const applications = useMemo(() => filterAndSortApplications(report?.applications ?? [], query, sort), [report, query, sort]);
   const unavailable = vi ? "Không khả dụng" : "Unavailable";
 

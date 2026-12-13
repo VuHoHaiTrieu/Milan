@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getBatteryReport, type BatteryReport, type MetricStatus } from "../../app/device";
 
 type Language = "vi" | "en";
@@ -25,8 +25,19 @@ export default function BatteryCenter({ language }: { language: Language }) {
   const [report, setReport] = useState<BatteryReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const refresh = useCallback(async () => { setLoading(true); setError(false); try { setReport(await getBatteryReport()); } catch { setError(true); } finally { setLoading(false); } }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  const alive = useRef(true);
+  const refresh = useCallback(async () => {
+    setLoading(true); setError(false);
+    try {
+      const next = await getBatteryReport();
+      if (alive.current) setReport(next);
+    } catch {
+      if (alive.current) setError(true);
+    } finally {
+      if (alive.current) setLoading(false);
+    }
+  }, []);
+  useEffect(() => { alive.current = true; void refresh(); return () => { alive.current = false; }; }, [refresh]);
   if (loading && !report) return <div className="notice" role="status">{t.loading}</div>;
   if (error && !report) return <div className="notice error" role="alert">{t.error}<button type="button" onClick={() => void refresh()}>{t.refresh}</button></div>;
   if (!report) return null;
