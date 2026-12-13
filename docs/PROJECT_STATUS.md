@@ -1906,3 +1906,17 @@ The current source passed `cargo test --locked`: 49 library tests, 7 Windows con
 ## Q83 dependency and Android static verification — 2026-12-13
 
 `npm audit --audit-level=moderate` reported 0 vulnerabilities. The current source also passed `cargo check --locked --target aarch64-linux-android` in the authorized D-drive Android toolchain. This is static cross-target evidence only; no APK was installed, launched or connected to a device.
+
+## Q84 exact-source native artifact checkpoint — 2026-12-13
+
+Source `c0ffc8c` built Windows and Android candidate artifacts through the D-drive environment. Files are outside Git under `D:\MilanTools\artifacts\working-tree-c0ffc8c\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,284,352 | `F8FD8EB863493722ED8D1E820E2BDAFCACC071F8B8E41503B7CF8C6EAE4E4E41` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,506,752 | `ABD1D09A28545A195FAFE4CF3325D29CE005EB5DD1D809EC8205A8BDDD29760F` |
+| `Milan_0.2.0_x64-setup.exe` | 1,724,329 | `76AA789C35E8D5F51A27DEC5BE554C6DF2F5EA2D209CF971C590D2BCEA347473` |
+| `milan-arm64-unsigned.apk` | 9,634,869 | `229F1B5456338D171972305A72001AAF237E74F9D5016A41FDC2E02CC7103FE2` |
+| `milan-arm64-debug-signed.apk` | 9,698,704 | `AC9DB7A8D63A2AC5B0F3569AD3A24B536CF5DA2B4E6B6449B821577BEF1A4F00` |
+
+The signed APK uses the existing Android Debug certificate only; `apksigner` v2/v3 and `zipalign` verification passed. No installer or APK was executed, installed or published; runtime, visual, production-signing and store acceptance remain NOT RUN.
