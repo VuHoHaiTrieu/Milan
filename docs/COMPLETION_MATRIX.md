@@ -16,10 +16,11 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 ## Cross-cutting evidence
 
-- Latest pushed source: `dac7f3e` on `feat/android-foundation`; working tree must remain clean at handoff.
+- Latest pushed source before this documentation checkpoint: `dac7f3e` on `feat/android-foundation`; working tree must remain clean at handoff.
 - Fresh Windows startup smoke after the latest UI checkpoint: Vite and the real Rust/Tauri executable started; Ctrl-C left no Milan process or port 1420.
 - Local latest frontend verification: lint, 42 tests across 12 files, production build and `git diff --check` pass. Native Rust verification from Q66: fmt, clippy with `-D warnings`, and 48 library tests pass.
 - GitHub Actions run `49082197216` for `dac7f3e` was observed `in_progress` with both `checks` and `android-static` in progress; no remote conclusion is claimed yet.
+- Launcher regression suite `scripts/Test-MilanLauncher.ps1` PASS: fresh discovery, explicit valid root, config path with spaces, missing config fail-closed, invalid root fail-closed and repeated resolution.
 - Windows EXE/MSI/NSIS and Android APK artifacts are candidate artifacts outside Git. Install, upgrade, uninstall, APK deployment, production signing and release publication are not performed.
 
 ## Explicit open gates

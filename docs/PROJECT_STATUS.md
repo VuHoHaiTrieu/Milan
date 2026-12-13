@@ -1844,3 +1844,9 @@ Verification: frontend lint, 42 tests across 12 files, production build and `git
 Added `docs/COMPLETION_MATRIX.md` to reconcile P0-P7 and Android Foundation A0-A6 against implementation evidence, automated checks, runtime/owner gates and explicit open work. The matrix records duplicate reporting as open, keeps Phase 4 mutation disabled, and does not convert build or signing evidence into runtime acceptance.
 
 At review time GitHub Actions run `49082197216` for `dac7f3e` remained `in_progress` with both jobs active; no remote conclusion is claimed.
+
+## Q71 launcher regression evidence — 2026-12-13
+
+Ran `powershell.exe -NoProfile -File .\scripts\Test-MilanLauncher.ps1`. All cases passed: fresh discovery without `MILAN_TOOLS_ROOT`, explicit valid root, local config path containing spaces, missing config fail-closed, invalid explicit root fail-closed and repeated resolution.
+
+The current remote CI run `49082470708` had frontend setup/build steps PASS, while Windows clippy and Android Rust check remained `in_progress` with no final conclusion at the time of this checkpoint. No CI result is inferred from local checks.
