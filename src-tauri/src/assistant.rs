@@ -43,6 +43,9 @@ enum Intent {
 }
 
 pub fn respond(request: AssistantRequest, report: &DiagnosticReport) -> AssistantResponse {
+    if !is_supported_language(&request.language) {
+        return unsupported(false, "unsupported_language");
+    }
     let language = request.language == "vi";
     let query = request.query.trim();
     if query.is_empty() {
@@ -85,6 +88,13 @@ pub fn respond(request: AssistantRequest, report: &DiagnosticReport) -> Assistan
             .take(3)
             .map(|item| format!("{}: {}", item.title, item.evidence)),
     );
+    if report_is_stale(report.generated_at_ms, current_time_ms()) {
+        evidence.push(if language {
+            "diagnostic_data_stale: cần làm mới dữ liệu".into()
+        } else {
+            "diagnostic_data_stale: refresh is recommended".into()
+        });
+    }
     AssistantResponse {
         schema_version: 1,
         status: AssistantResponseStatus::Answered,
@@ -95,6 +105,21 @@ pub fn respond(request: AssistantRequest, report: &DiagnosticReport) -> Assistan
         related_view: Some(related_view.into()),
         safety_classification: "readOnlyGuidance".into(),
     }
+}
+
+fn current_time_ms() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+}
+
+pub fn is_supported_language(language: &str) -> bool {
+    matches!(language, "vi" | "en")
+}
+
+pub fn report_is_stale(generated_at_ms: u128, now_ms: u128) -> bool {
+    now_ms.saturating_sub(generated_at_ms) > 15_000
 }
 
 fn classify_query(query: &str) -> Option<Intent> {
@@ -362,5 +387,13 @@ mod tests {
     fn rejects_mutation_and_ambiguous_requests() {
         assert!(contains_mutation_request("xóa file rác"));
         assert!(classify_query("help me").is_none());
+    }
+
+    #[test]
+    fn rejects_unknown_language_and_marks_old_reports_stale() {
+        assert!(!is_supported_language("fr"));
+        assert!(is_supported_language("vi"));
+        assert!(report_is_stale(1_000, 16_001));
+        assert!(!report_is_stale(1_000, 16_000));
     }
 }

@@ -1410,6 +1410,8 @@ Checks: `npm run lint`, `npm test -- --run` (32 tests across 11 files), `npm run
 
 Fixed standalone native verification scripts to initialize their repository root and direct-rustc manifest environment safely. Current evidence: `Test-SafCore.ps1` passed 11 JVM fixture tests; `Test-WindowsConfinement.ps1` passed the isolated junction test and 7 full confinement tests, with 1 explicitly ignored test requiring the prepared fixture. Synthetic fixture paths are on D-drive temp outside the repository; no production/user files were touched.
 
+Assistant Q09 follow-up: unsupported language values are rejected and diagnostic evidence older than 15 seconds is reported as stale. Rust fmt/clippy and 43 library tests PASS; the assistant does not represent stale evidence as current.
+
 Checks: Rust fmt, clippy `-D warnings`, and 42 library tests PASS. Runtime/device acceptance remains NOT RUN.
 
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.

@@ -107,6 +107,8 @@ Verification: frontend lint, 32 tests across 11 files, production build (33 modu
 
 Standalone `Test-WindowsConfinement.ps1` and `Test-SafCore.ps1` had harness defects: `$milanRepo` was not initialized, and direct `rustc` lacked `CARGO_MANIFEST_DIR`. The scripts now resolve the repository from `$PSScriptRoot` and set only the process-local compile variable. Rerun evidence: SAF JVM fixture 11 tests PASS; Windows confinement junction fixture 1 PASS, full suite 7 PASS / 1 ignored. Synthetic fixtures remain outside Git under the D-drive temp root; no user data was removed.
 
+Q09 assistant verification follow-up: unknown language is rejected, and diagnostic evidence older than 15 seconds is explicitly marked stale in the response. Rust fmt/clippy and 43 library tests PASS; no stale data is presented as live.
+
 Verification: Rust fmt, clippy `-D warnings`, and 42 library tests PASS.
 
 ## V3 Q16 assistant error-state hardening — 2026-12-13
