@@ -16,7 +16,7 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 ## Cross-cutting evidence
 
-- Latest pushed source before this documentation checkpoint: `bce4e92` on `feat/android-foundation`; working tree is clean at this checkpoint.
+- Latest pushed source before this documentation checkpoint: `9f57bc4` on `feat/android-foundation`; working tree is clean at this checkpoint.
 - Fresh Windows startup smoke after the latest UI checkpoint: Vite and the real Rust/Tauri executable started; Ctrl-C left no Milan process or port 1420.
 - Local latest frontend verification: lint, 45 tests across 12 files, production build and `git diff --check` pass, including Q77–Q86 lifecycle, evidence UX and metadata-candidate refinements. Native Rust verification at Q79/Q80/Q82/Q83/Q86: fmt, check, clippy with `-D warnings`, full 50-library test suite and Windows confinement pass; `npm audit` reports 0 vulnerabilities. Android battery runtime remains unverified.
 - GitHub Actions run `49086381319` for source `c0ffc8c` completed successfully across Windows checks and Android static checks, including the ARM64 release APK build. A later docs-only run `49088096222` was cancelled by same-branch concurrency; run `49088141760` for `7ad5952` was in progress at the latest audit. This is CI/static evidence only; runtime, visual and device acceptance remain separate.
