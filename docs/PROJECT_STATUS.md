@@ -1596,3 +1596,16 @@ Rebuilt candidate artifacts from source `46570fa` through the D-drive developmen
 Extracted the fail-closed relative-path validator into `src-tauri/src/path_policy.rs` and reused it from preview policy plus cleanup/restore validation. This removes duplicated security logic while retaining tests for drive-qualified, dot-component, NUL/control, traversal and canonical relative paths.
 
 Verification: Rust fmt, clippy with `-D warnings`, and 46 Rust library tests PASS; `git diff --check` PASS. No filesystem mutation executor was added. Runtime/device acceptance remains NOT RUN.
+## Master Product Completion V3 - Q44 exact-source candidate artifact refresh - 2026-12-13
+
+Rebuilt candidate artifacts from exact source checkpoint `4366fb4`; outputs are outside Git at `D:\MilanTools\artifacts\working-tree-4366fb4\`.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Windows EXE | 5,276,160 bytes | `8B4E3519E0CBD6C92DE627E7886726F475E094F29FDFAFECF0A1D4569768987F` |
+| Windows MSI | 2,502,656 bytes | `C1698B7C9C8526EA760D3FDF4EA398FE8347B53ED2D9573EC27F130A1848BA63` |
+| Windows NSIS | 1,720,183 bytes | `19E4A0EDEDEEFF5AD61CEF86C025F9097B79F63851C6F51CC1F6EC61755939F1` |
+| Android ARM64 unsigned APK | 9,625,317 bytes | `2428EE21F567759B14CEC6A55D423E636B41D666DB188D6E2D511C3DA14730B0` |
+| Android ARM64 Android-Debug test-signed APK | 9,686,416 bytes | `7F3BD081AE6A15C3ABB3CAD24F15B13C99EE8F8859750CA988522B0724FF263C` |
+
+`apksigner` verified v2/v3 with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
