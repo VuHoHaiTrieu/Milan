@@ -1965,3 +1965,7 @@ Source `d657bb1` completed `npm.cmd run tauri android build -- --target aarch64 
 - `milan-arm64-release-debug-signed.apk`: 9,706,896 bytes; SHA-256 `AC23BFE1B3EC2E2D4A532376A40425837A503D449A4C50EE7D09464477E67894`.
 
 `apksigner verify --verbose` passed v2 and v3 verification, and `zipalign -c -v 4` passed. The debug-signed APK uses the existing Android debug certificate, not production signing. No APK was installed, launched or connected to a device; SAF, permission, visual and runtime acceptance remain open.
+
+## Q93 CI Android build failure investigation — 2026-12-13
+
+Run `49091550732` for docs-only source `9384903` completed all Windows checks successfully. In `android-static`, toolchain diagnostics, dependency installation, frontend installation and Android Rust check passed; only `Android ARM64 release APK build` failed with exit code 1. The same build command passed locally through the authorized D-drive environment for the same source family, so no reproducible source defect is established. The run is not counted as a CI PASS; the prior exact-code run `49089585118` remains the valid static PASS for source `f9541ee`.
