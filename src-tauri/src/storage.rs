@@ -569,12 +569,14 @@ fn finish_with_analysis(
     }
 }
 
+#[cfg(any(windows, test))]
 struct DuplicateTracker {
     groups: HashMap<u64, Vec<ScanEntry>>,
     entries: usize,
     truncated: bool,
 }
 
+#[cfg(any(windows, test))]
 impl DuplicateTracker {
     fn new() -> Self {
         Self {

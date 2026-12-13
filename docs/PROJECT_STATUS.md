@@ -1930,3 +1930,7 @@ GitHub Actions run `49086381319` for source `c0ffc8c` completed with `Success`, 
 Storage scans now retain a bounded report of files sharing the same positive logical size (`MAX_DUPLICATE_ENTRIES=512`, `MAX_DUPLICATE_BUCKETS=4096`, `MAX_DUPLICATE_GROUPS=100`). Results are explicitly metadata candidates: content is neither read nor hashed, `contentHashVerified` remains false, limits are surfaced, and no cleanup/delete action is connected. Android provider payloads default to an empty report unless a future adapter supplies equivalent evidence.
 
 Verification: Rust fmt/check/clippy `-D warnings` and full `cargo test --locked` (50 library tests; confinement 7 passed/1 ignored) PASS. Frontend lint, 45 tests across 12 files, build and `git diff --check` PASS. No mutation or permission change.
+
+## Q87 Android warning cleanup for duplicate tracker — 2026-12-13
+
+Windows-only duplicate tracking constants and implementation are now conditionally compiled only for Windows/tests; Android still deserializes the shared report schema with empty defaults without dead-code warnings. Current Android ARM64 `cargo check --locked` is clean, and Windows fmt/clippy/tests remain clean.
