@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Q58 Windows native startup smoke and duplicate-key remediation — 2026-12-13
+
+A fresh `npm run milan` session resolved the D-drive environment without a manual environment variable, passed the Tauri CLI check, started Vite on `localhost:1420`, compiled and launched the real `D:\MilanTools\cargo-target\debug\milan.exe`. The live WebView console exposed duplicate React keys in the Overview capability list (`battery`, `cpu`, `memory`, `applications`). The row key now includes the list index; after Vite HMR, the warning did not recur. The smoke process was stopped with Ctrl-C, and no Milan process or port 1420 listener remains.
+
+Verification after the fix: `npm run lint`, `npm test -- --run` (40 tests across 12 files), `npm run build`, and `git diff --check` PASS. This is a real Windows startup smoke result, not visual/device acceptance; screenshot, installer lifecycle and Android runtime acceptance remain NOT RUN.
+
 ## Q57 exact-source native artifact checkpoint — 2026-12-13
 
 Source checkpoint `a741fe6` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.

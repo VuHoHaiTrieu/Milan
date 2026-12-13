@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q58 runtime smoke defect fix: native `npm run milan` reached Vite and the real Tauri process on Windows. The smoke log exposed duplicate React keys in Overview capability rows; keys now include a stable row index. After HMR, no duplicate-key warning reappeared. Local lint, 40 tests across 12 files, production build and `git diff --check` PASS. The smoke process was stopped with Ctrl-C; no Milan process or port 1420 remains.
+
 - Latest checkpoint: `a741fe6` pushed to `feat/android-foundation`; Q57 exact-source native artifacts rebuilt and verified.
 - Q57 artifact refresh: source `a741fe6` produced Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-test-signed APKs. `apksigner` v2/v3 and `zipalign` verification PASS; no installer/APK was executed. Runtime/device acceptance and production signing remain NOT RUN.
 - Q57 artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-a741fe6\` — EXE 5,283,328 bytes SHA-256 `D73E6F2A2FAAD926D23E41E000285FC015469617CD5282D2317DF28D1169F645`; MSI 2,506,752 bytes SHA-256 `2A01738A25F7F8B11A6ABFF54584DD7499EE7CA14B188553C9381E95A8250635`; NSIS 1,722,646 bytes SHA-256 `E0CA2CCF5E3910DBA0D0E130880BC22CBDCC8E70EF9FAD4E13D9CF30C9A56158`; unsigned ARM64 APK 9,633,101 bytes SHA-256 `3BFC421DF06BAB66EDBAF15B9040D1BFADB4CE38043D351BFD98496640DED6CD`; Android Debug test-signed APK 9,694,608 bytes SHA-256 `D369A966DC22A245D22E508F3DCF2A8D5F427F140752DBA688B6B54CD89F6088`. Debug certificate identity: `C=US, O=Android, CN=Android Debug`; v2/v3 PASS; zipalign PASS.

@@ -85,7 +85,7 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
       <SummaryRow label={vi ? "Ứng dụng" : "Applications"} value={`${report.applicationSummary.returnedCount}/${report.applicationSummary.observedCount}`} openLabel={vi ? "Mở ứng dụng" : "Open applications"} onOpen={() => onNavigate("applications")} />
       <SummaryRow label={labels.storage} value={metricText(report.storageSummary.availableBytes, " bytes", labels.unavailable)} openLabel={vi ? "Mở lưu trữ" : "Open storage"} onOpen={() => onNavigate("storage")} />
     </div></details>}
-    <div className="capability-list">{capabilities?.map(capability => <div className="capability-row" key={capability.id}><strong>{capability.id}</strong><span>{capability.status}</span><small>{capability.evidence}</small></div>) ?? <p className="muted">{labels.loading}</p>}</div>
+    <div className="capability-list">{capabilities?.map((capability, index) => <div className="capability-row" key={`${capability.id}-${index}`}><strong>{capability.id}</strong><span>{capability.status}</span><small>{capability.evidence}</small></div>) ?? <p className="muted">{labels.loading}</p>}</div>
     <div className="assistant-box" aria-labelledby="assistant-title">
       <h3 id="assistant-title">{vi ? "Trợ lý thiết bị chỉ-đọc" : "Read-only device assistant"}</h3>
       <form onSubmit={askAssistant}>
