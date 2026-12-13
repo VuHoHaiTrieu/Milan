@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::path_policy::is_safe_relative_path;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,25 +60,6 @@ pub struct RestorePlan {
 pub enum RestoreOutcome {
     Valid,
     Rejected { reason: String },
-}
-
-fn is_safe_relative_path(path: &str) -> bool {
-    if path.is_empty()
-        || path.len() > 4096
-        || path.starts_with('/')
-        || path.starts_with('\\')
-        || path.contains('\0')
-    {
-        return false;
-    }
-
-    path.split(['/', '\\']).all(|part| {
-        !part.is_empty()
-            && part != "."
-            && part != ".."
-            && !part.contains(':')
-            && !part.chars().any(char::is_control)
-    })
 }
 
 pub fn validate_cleanup_plan(plan: &CleanupPlan, now_ms: u128) -> Result<(), &'static str> {

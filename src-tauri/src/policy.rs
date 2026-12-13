@@ -4,7 +4,7 @@
 //! observed scan metadata into conservative candidates, validates immutable
 //! previews and records bounded, redacted audit events for the current process.
 
-use crate::storage;
+use crate::{path_policy::is_safe_relative_path, storage};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -151,25 +151,6 @@ fn now_ms() -> u128 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis()
-}
-
-fn is_safe_relative_path(path: &str) -> bool {
-    if path.is_empty()
-        || path.len() > 4096
-        || path.starts_with('/')
-        || path.starts_with('\\')
-        || path.contains('\0')
-    {
-        return false;
-    }
-
-    path.split(['/', '\\']).all(|part| {
-        !part.is_empty()
-            && part != "."
-            && part != ".."
-            && !part.contains(':')
-            && !part.chars().any(char::is_control)
-    })
 }
 
 fn audit(

@@ -5,6 +5,7 @@ mod battery;
 mod commands;
 mod domain;
 mod health;
+mod path_policy;
 mod platform;
 mod policy;
 mod resources;

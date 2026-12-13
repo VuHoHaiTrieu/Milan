@@ -1591,3 +1591,8 @@ Rebuilt candidate artifacts from source `46570fa` through the D-drive developmen
 | Android ARM64 Android-Debug test-signed APK | 9,686,416 bytes | `F48BC8F1B7E10327A5B6B18CA8F5549FAD65E0B8380B2B0F25F0FB0F5E0E7540` |
 
 `apksigner` verified v2/v3 with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
+## Master Product Completion V3 - Q43 shared path safety contract - 2026-12-13
+
+Extracted the fail-closed relative-path validator into `src-tauri/src/path_policy.rs` and reused it from preview policy plus cleanup/restore validation. This removes duplicated security logic while retaining tests for drive-qualified, dot-component, NUL/control, traversal and canonical relative paths.
+
+Verification: Rust fmt, clippy with `-D warnings`, and 46 Rust library tests PASS; `git diff --check` PASS. No filesystem mutation executor was added. Runtime/device acceptance remains NOT RUN.
