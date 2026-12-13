@@ -850,11 +850,7 @@ fn read_android_battery_info(
     let temperature = extra_int(env, &intent, "temperature", -1)?;
     let voltage = extra_int(env, &intent, "voltage", -1)?;
     let health = extra_int(env, &intent, "health", -1)?;
-    let level_percent = if level >= 0 && scale > 0 {
-        Metric::available((level as f32 / scale as f32) * 100.0)
-    } else {
-        Metric::unavailable("Android did not report a valid battery level")
-    };
+    let level_percent = normalize_battery_level(level, scale);
     let charging_status = match status {
         2 => Metric::available("charging".to_string()),
         3 => Metric::available("not_charging".to_string()),
@@ -1025,9 +1021,17 @@ fn metric_string(value: Option<String>) -> Metric<String> {
         .unwrap_or_else(|| Metric::unavailable("value is unavailable"))
 }
 
+#[cfg(any(target_os = "android", test))]
+fn normalize_battery_level(level: i32, scale: i32) -> Metric<f32> {
+    if level < 0 || scale <= 0 || level > scale {
+        return Metric::unavailable("Android did not report a valid battery level");
+    }
+    Metric::available((level as f32 / scale as f32) * 100.0)
+}
+
 #[cfg(all(test, not(target_os = "android")))]
 mod tests {
-    use super::normalize_process_cpu;
+    use super::{normalize_battery_level, normalize_process_cpu};
     use crate::domain::MetricStatus;
 
     #[cfg(not(target_os = "android"))]
@@ -1045,6 +1049,23 @@ mod tests {
         ));
         assert!(matches!(
             normalize_process_cpu(10.0, 0.0).status,
+            MetricStatus::Unavailable
+        ));
+    }
+
+    #[test]
+    fn battery_level_rejects_invalid_android_broadcast_values() {
+        assert_eq!(normalize_battery_level(50, 100).value, Some(50.0));
+        assert!(matches!(
+            normalize_battery_level(101, 100).status,
+            MetricStatus::Unavailable
+        ));
+        assert!(matches!(
+            normalize_battery_level(-1, 100).status,
+            MetricStatus::Unavailable
+        ));
+        assert!(matches!(
+            normalize_battery_level(1, 0).status,
             MetricStatus::Unavailable
         ));
     }

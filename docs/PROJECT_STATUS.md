@@ -1886,3 +1886,9 @@ Verification: `npm run lint`, `npm test -- --run` (43 tests across 12 files), `n
 ## Q79 stable checkpoint verification — 2026-12-13
 
 On source `39a3ed4`, the D-drive environment passed `cargo fmt --check`, `cargo check --locked`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked` (48 library tests; confinement integration `7 passed, 1 ignored`). `Test-MilanLauncher.ps1` passed all fresh/explicit/config/fail-closed/repeated cases. The confinement harness had one transient code-32 sharing violation when run concurrently with other checks; an independent rerun passed the junction check and the regular suite. No source defect was reproduced and no elevation or user-file mutation was used.
+
+## Q80 Android battery metric validation — 2026-12-13
+
+Android battery level normalization now rejects invalid broadcast values (negative level, non-positive scale, or level greater than scale) as unavailable instead of exposing a percentage outside the valid range. Added regression coverage for valid and invalid inputs. No battery value is fabricated and no permission or bridge behavior changed.
+
+Verification: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, and the focused battery validation test PASS. Full native and Android runtime acceptance remain separate gates.
