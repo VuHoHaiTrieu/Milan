@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+- Latest checkpoint: `fa0efe7` pushed to `feat/android-foundation`; Q37 current Windows/Android artifacts rebuilt and verified.
+- Q37 artifact refresh: source `fa0efe7` produced Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-test-signed APKs. `apksigner` v2/v3, Android Debug certificate identity, and `zipalign` verification PASS. No installer/APK was executed; runtime/device acceptance and production signing remain NOT RUN.
+- Q37 current artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-fa0efe7\` — EXE 5,275,136 bytes SHA-256 `C9F34F5FD60F9174D8F38749A48FB38962D68346C2E2ECBE6E205FBF5AFD48B3`; MSI 2,502,656 bytes SHA-256 `C3C41136D950301271641C813EA687D1224097AC4DBA586E3B1C9E67E37B09D4`; NSIS 1,720,301 bytes SHA-256 `F985B3C88E5E1B3F9734EB07319D9183DDE923C927F3BD154F6DD324C6CC7871`; unsigned ARM64 APK 9,624,597 bytes SHA-256 `02F768F016B58F0AE3004D0B3C54553782ECEC0B0D92F0E51EA1E38A4C511244`; Android Debug test-signed APK 9,686,416 bytes SHA-256 `14C2E62347CF4B9E118D16CA037351D0B82A04DCDFECC30699EAB9573E39710E`. Debug certificate DN: `C=US, O=Android, CN=Android Debug`; v2/v3 PASS; zipalign PASS.
+
 - Latest checkpoint: `6abd74f` pushed to `feat/android-foundation`; Q30 diagnostic error visibility is implemented and verified.
 - Q24 verification: frontend lint, 33 tests across 11 files, production build and `git diff --check` PASS. Snapshot read/save failures now produce localized accessible alerts; raw paths and provider exceptions are not shown.
 - CI run `49059694549` for `76c7801` was `in_progress` at the last API poll; no result is inferred.
@@ -26,7 +30,7 @@ Android artifact provenance in the same directory: unsigned ARM64 APK 9,623,629 
 
 - Session objective: Execute Master Product Completion V3 through all eligible read-only implementation, verification and readiness work.
 - Starting commit: `e3da7b6`.
-- Current source checkpoint: `6abd74f` (pushed to `feat/android-foundation`).
+- Current source checkpoint: `fa0efe7` (pushed to `feat/android-foundation`).
 - Current documentation checkpoint: Q25 Windows snapshot replacement hardening and isolated regression verification recorded.
 - Branch: `feat/android-foundation`.
 - Working tree at ledger creation: clean.

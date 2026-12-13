@@ -1482,6 +1482,20 @@ After Q30, source `6abd74f` was rebuilt through the D-drive environment. Artifac
 
 `apksigner` verified v2/v3 and `zipalign` verification succeeded. This is packaging evidence only; production signing, runtime, visual, install/upgrade/uninstall and device acceptance remain NOT RUN.
 
+## Master Product Completion V3 - Q37 current artifact refresh - 2026-12-13
+
+Rebuilt the Windows and Android candidate artifacts from source checkpoint `fa0efe7` through the D-drive development environment. The outputs remain outside Git at `D:\MilanTools\artifacts\working-tree-fa0efe7\`.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Windows EXE | 5,275,136 bytes | `C9F34F5FD60F9174D8F38749A48FB38962D68346C2E2ECBE6E205FBF5AFD48B3` |
+| Windows MSI | 2,502,656 bytes | `C3C41136D950301271641C813EA687D1224097AC4DBA586E3B1C9E67E37B09D4` |
+| Windows NSIS | 1,720,301 bytes | `F985B3C88E5E1B3F9734EB07319D9183DDE923C927F3BD154F6DD324C6CC7871` |
+| Android ARM64 unsigned APK | 9,624,597 bytes | `02F768F016B58F0AE3004D0B3C54553782ECEC0B0D92F0E51EA1E38A4C511244` |
+| Android ARM64 Android-Debug test-signed APK | 9,686,416 bytes | `14C2E62347CF4B9E118D16CA037351D0B82A04DCDFECC30699EAB9573E39710E` |
+
+`apksigner` verified v2/v3, with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
+
 ## Master Product Completion V3 - Q30 diagnostic read error visibility - 2026-12-13
 
 OverviewHealthPanel now surfaces diagnostic-report IPC failures through a localized accessible alert instead of silently retaining an indefinite loading state. Native exception details are not exposed, and successful report/assistant behavior is unchanged. Added a bilingual regression test.
