@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APP_NAME, CURRENT_PHASE } from "./app/metadata";
-import { selectedCandidateSummary, shouldPollOverview } from "./App";
+import { selectedCandidateSummary, shouldAcceptOverviewResponse, shouldPollOverview } from "./App";
 
 describe("Milan app shell metadata", () => {
   it("exposes the confirmed product identity and phase", () => {
@@ -20,5 +20,10 @@ describe("Milan app shell metadata", () => {
       { candidateId: "a", ruleId: "r", scopeId: "s", relativePath: "a", logicalSizeBytes: 10, classification: "x", risk: "low", reason: "fixture", targetIdentity: "a" },
       { candidateId: "b", ruleId: "r", scopeId: "s", relativePath: "b", logicalSizeBytes: null, classification: "x", risk: "low", reason: "fixture", targetIdentity: "b" },
     ])).toEqual({ knownBytes: 10, unknownCount: 1 });
+  });
+  it("rejects stale or disposed overview responses", () => {
+    expect(shouldAcceptOverviewResponse(2, 1, true)).toBe(false);
+    expect(shouldAcceptOverviewResponse(2, 2, false)).toBe(false);
+    expect(shouldAcceptOverviewResponse(2, 2, true)).toBe(true);
   });
 });

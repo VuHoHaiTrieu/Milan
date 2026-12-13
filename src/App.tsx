@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import mark from "./assets/atlas-core.svg";
 import { clearStorageSnapshotHistory, createCleanupPreview, discoverCleanupCandidates, getCleanupAuditEvents, getCleanupRuleCatalog, getSystemSnapshot, validateCleanupApproval, type CandidateDiscovery, type CleanupCandidate, type CleanupPreview, type CleanupRule, type DeviceSnapshot, type Metric, type ScanJob } from "./app/device";
@@ -16,6 +16,9 @@ import { loadPreferences, savePreferences } from "./app/preferences";
 type Language = "vi" | "en";
 export type View = "overview" | "resources" | "storage" | "applications" | "battery" | "optimization" | "settings";
 export const shouldPollOverview = (view: View): boolean => view === "overview";
+export function shouldAcceptOverviewResponse(requestSequence: number, latestSequence: number, alive: boolean): boolean {
+  return alive && requestSequence === latestSequence;
+}
 export function selectedCandidateSummary(candidates: CleanupCandidate[]): { knownBytes: number; unknownCount: number } {
   return candidates.reduce((summary, candidate) => {
     const size = candidate.logicalSizeBytes;
@@ -39,16 +42,20 @@ function App() {
   const [lastScan, setLastScan] = useState<ScanJob | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const overviewInFlight = useRef(false);
+  const overviewSequence = useRef(0);
+  const overviewAlive = useRef(true);
   const t: Texts = copy[language];
   const android = /Android/i.test(navigator.userAgent);
-  const refresh = useCallback(async () => { setLoading(true); setError(null); try { setSnapshot(await getSystemSnapshot()); } catch { setError(t.error); } finally { setLoading(false); } }, [t.error]);
+  const refresh = useCallback(async () => { if (overviewInFlight.current || !overviewAlive.current) return; overviewInFlight.current = true; const requestSequence = ++overviewSequence.current; setLoading(true); setError(null); try { const next = await getSystemSnapshot(); if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setSnapshot(next); } catch { if (shouldAcceptOverviewResponse(requestSequence, overviewSequence.current, overviewAlive.current)) setError(t.error); } finally { overviewInFlight.current = false; if (overviewAlive.current) setLoading(false); } }, [t.error]);
   const clearHistory = useCallback(async () => { try { await clearStorageSnapshotHistory(); return true; } catch { return false; } }, []);
   useEffect(() => { savePreferences(preferences); }, [preferences]);
+  useEffect(() => () => { overviewAlive.current = false; overviewSequence.current += 1; }, []);
   useEffect(() => {
     if (!shouldPollOverview(view)) return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
-    return () => window.clearInterval(timer);
+    return () => { window.clearInterval(timer); overviewSequence.current += 1; };
   }, [refresh, view]);
   const stale = snapshot !== null && Date.now() - snapshot.collectedAtMs > 15000;
   return <main className="app-shell" data-theme={theme}>

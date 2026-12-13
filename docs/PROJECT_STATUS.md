@@ -1876,3 +1876,9 @@ Fresh GitHub Actions run `49084129674` for source `6414166` completed successful
 Resource Center now exposes the in-flight polling state to the Refresh control, so the button is disabled and labeled as loading during the actual request. The existing ref-based guard still prevents duplicate requests, while the state update is suppressed after unmount. No polling interval, IPC contract, permission or device data semantics changed.
 
 Verification: `npm run lint`, `npm test -- --run` (42 tests across 12 files), `npm run build` and `git diff --check` PASS. Native runtime and visual acceptance remain NOT RUN.
+
+## Q78 Overview polling lifecycle hardening — 2026-12-13
+
+The app shell now prevents overlapping Overview snapshot requests and rejects stale or disposed responses using an in-flight guard plus sequence/lifecycle validation. Switching away from Overview invalidates the active response before the next view is entered. Added regression coverage for stale and disposed response policy. No IPC, permission, metric or mutation behavior changed.
+
+Verification: `npm run lint`, `npm test -- --run` (43 tests across 12 files), `npm run build` and `git diff --check` PASS. Native runtime and visual acceptance remain NOT RUN.
