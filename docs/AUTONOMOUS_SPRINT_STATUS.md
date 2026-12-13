@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+- Latest checkpoint: `bbdc2eb` pushed to `feat/android-foundation`; Q55 exact-source native artifacts rebuilt and verified.
+- Q55 artifact refresh: source `bbdc2eb` produced Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-test-signed APKs. `apksigner` v2/v3 and `zipalign` verification PASS; no installer/APK was executed. Runtime/device acceptance and production signing remain NOT RUN.
+- Q55 artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-bbdc2eb\` — EXE 5,283,328 bytes SHA-256 `A249AA17E0E00516F51F51FB8E48347A0CE3A73C85B3A0FDC0D2AF10D52C4E5F`; MSI 2,506,752 bytes SHA-256 `CB57D7FA5F66B4F52ABAEA1EC5256048D6E02DA7461182B3D49480DCCEDD4050`; NSIS 1,723,005 bytes SHA-256 `0700AAB174A3283EA15B055024524FC19A957276699F0761F2BA661BFEA8D9D4`; unsigned ARM64 APK 9,633,037 bytes SHA-256 `F822F8B2E0FCD7A406BCAA5F9A0C851324E532951DE150BDCCCDF0790DD1CABE`; Android Debug test-signed APK 9,694,608 bytes SHA-256 `C814EF38CD80F4057C30BEAABF7C68DA971F9917A811B391DCE7DDA46725D96F`. Debug certificate identity: `C=US, O=Android, CN=Android Debug`; v2/v3 PASS; zipalign PASS.
+
 - Q54 Storage Analyzer localization refinement: filter inputs, sorting controls, pagination labels and Storage Insights heading now follow the selected VI/EN language; pagination controls also have localized accessible names. Frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS.
 
 - Latest checkpoint: `36ccf98` pushed to `feat/android-foundation`; Q53 exact-source native artifacts rebuilt and verified.

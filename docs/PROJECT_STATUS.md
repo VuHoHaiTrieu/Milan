@@ -1,5 +1,21 @@
 # Trạng thái dự án
 
+## Q55 exact-source native artifact checkpoint — 2026-12-13
+
+Source checkpoint `bbdc2eb` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
+
+Artifacts are outside Git under `D:\MilanTools\artifacts\working-tree-bbdc2eb\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,283,328 | `A249AA17E0E00516F51F51FB8E48347A0CE3A73C85B3A0FDC0D2AF10D52C4E5F` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,506,752 | `CB57D7FA5F66B4F52ABAEA1EC5256048D6E02DA7461182B3D49480DCCEDD4050` |
+| `Milan_0.2.0_x64-setup.exe` | 1,723,005 | `0700AAB174A3283EA15B055024524FC19A957276699F0761F2BA661BFEA8D9D4` |
+| `milan-arm64-unsigned.apk` | 9,633,037 | `F822F8B2E0FCD7A406BCAA5F9A0C851324E532951DE150BDCCCDF0790DD1CABE` |
+| `milan-arm64-debug-signed.apk` | 9,694,608 | `C814EF38CD80F4057C30BEAABF7C68DA971F9917A811B391DCE7DDA46725D96F` |
+
+The APK test signature uses the local Android Debug certificate (`C=US, O=Android, CN=Android Debug`) and is not a production release signature.
+
 ## Q54 Storage Analyzer localization and accessible filters — 2026-12-13
 
 Storage Analyzer filter controls, sort options, pagination labels and the Storage Insights heading now use the selected Vietnamese or English copy. Previous/next pagination controls have localized accessible names. Scan lifecycle, scope confinement, polling, persistence and read-only policy boundaries were not changed.
