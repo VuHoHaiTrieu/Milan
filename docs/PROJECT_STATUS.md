@@ -1645,3 +1645,8 @@ Rebuilt candidate artifacts from exact source checkpoint `790cbb5`; outputs are 
 | Android ARM64 Android-Debug test-signed APK | 9,690,512 bytes | `DE31F29F45660D9FC573BC2AFA290248C8A8A446654AB6C01F18FCDE5DD4EF02` |
 
 `apksigner` verified v2/v3 with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
+## Master Product Completion V3 - Q49 CI regression correction - 2026-12-13
+
+CI run #81 failed only in the Settings frontend test because it still expected the pre-history-control wording `no delete, move, shell`. The test now asserts the intended `no user-file delete, move, shell` boundary and the explicit app-owned history control. This preserves the product safety distinction rather than weakening the implementation.
+
+Verification: `npm run lint`, `npm test` (40 tests across 12 files), production build and `git diff --check` PASS. The prior native source run #79 passed; the test-only correction does not change native artifacts.
