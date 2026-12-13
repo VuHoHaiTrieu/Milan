@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { getDiagnosticReport, type HealthAssessment, type Metric, type PlatformCapability } from "../../app/device";
+import { useEffect, useState, type FormEvent } from "react";
+import { askDeviceAssistant, getDiagnosticReport, type AssistantResponse, type HealthAssessment, type Metric, type PlatformCapability } from "../../app/device";
 
 export type OverviewView = "resources" | "storage" | "applications" | "battery";
 type Language = "vi" | "en";
@@ -25,6 +25,9 @@ interface OverviewHealthPanelProps {
 export default function OverviewHealthPanel({ language, onNavigate, labels }: OverviewHealthPanelProps) {
   const [capabilities, setCapabilities] = useState<PlatformCapability[] | null>(null);
   const [report, setReport] = useState<Awaited<ReturnType<typeof getDiagnosticReport>> | null>(null);
+  const [assistantQuery, setAssistantQuery] = useState("");
+  const [assistantResponse, setAssistantResponse] = useState<AssistantResponse | null>(null);
+  const [assistantLoading, setAssistantLoading] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -39,6 +42,18 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
   const health = report?.health;
   const vi = language === "vi";
   const stale = report !== null && Date.now() - Number(report.generatedAtMs) > 15000;
+  async function askAssistant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!assistantQuery.trim() || assistantLoading) return;
+    setAssistantLoading(true);
+    try {
+      setAssistantResponse(await askDeviceAssistant({ query: assistantQuery, language }));
+    } catch {
+      setAssistantResponse(null);
+    } finally {
+      setAssistantLoading(false);
+    }
+  }
   return <section className="panel health-panel" aria-labelledby="health-title">
     <div className="panel-heading"><h2 id="health-title">{labels.health}</h2><span>{health ? `${healthStatus(health.status, language)} · ${labels.coverage}: ${health.coveragePercent}%` : "—"}</span></div>
     {report && <p className={stale ? "muted stale" : "muted"}>{stale ? (vi ? "Dữ liệu chẩn đoán đã cũ" : "Diagnostic data is stale") : (vi ? "Dữ liệu chẩn đoán hiện tại" : "Current diagnostic data")} · {new Date(Number(report.generatedAtMs)).toLocaleTimeString(language)}</p>}
@@ -54,6 +69,17 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
       <SummaryRow label={labels.storage} value={metricText(report.storageSummary.availableBytes, " bytes", labels.unavailable)} openLabel={vi ? "Mở lưu trữ" : "Open storage"} onOpen={() => onNavigate("storage")} />
     </div></details>}
     <div className="capability-list">{capabilities?.map(capability => <div className="capability-row" key={capability.id}><strong>{capability.id}</strong><span>{capability.status}</span><small>{capability.evidence}</small></div>) ?? <p className="muted">{labels.loading}</p>}</div>
+    <div className="assistant-box" aria-labelledby="assistant-title">
+      <h3 id="assistant-title">{vi ? "Trợ lý thiết bị chỉ-đọc" : "Read-only device assistant"}</h3>
+      <form onSubmit={askAssistant}>
+        <label htmlFor="assistant-query">{vi ? "Hỏi về trạng thái thiết bị" : "Ask about device status"}</label>
+        <div className="inline-actions">
+          <input id="assistant-query" value={assistantQuery} onChange={event => setAssistantQuery(event.target.value)} maxLength={512} placeholder={vi ? "Ví dụ: RAM hiện tại thế nào?" : "Example: How is memory usage?"} />
+          <button type="submit" disabled={assistantLoading || !assistantQuery.trim()}>{assistantLoading ? labels.loading : (vi ? "Hỏi" : "Ask")}</button>
+        </div>
+      </form>
+      {assistantResponse && <div className="assistant-response" role="status"><strong>{assistantResponse.title}</strong><p>{assistantResponse.explanation}</p><ul>{assistantResponse.evidence.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>{assistantResponse.relatedView && ["resources", "storage", "applications", "battery"].includes(assistantResponse.relatedView) && <button type="button" onClick={() => onNavigate(assistantResponse.relatedView as OverviewView)}>{vi ? "Mở khu vực liên quan" : "Open related view"}</button>}</div>}
+    </div>
   </section>;
 }
 

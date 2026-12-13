@@ -81,6 +81,21 @@ export interface DiagnosticReport { schemaVersion: number; generatedAtMs: number
 export function getDeviceCapabilities(): Promise<PlatformCapability[]> { return invoke<PlatformCapability[]>("get_device_capabilities"); }
 export function getHealthAssessment(): Promise<HealthAssessment> { return invoke<HealthAssessment>("get_health_assessment"); }
 export function getDiagnosticReport(): Promise<DiagnosticReport> { return invoke<DiagnosticReport>("get_diagnostic_report"); }
+export type AssistantResponseStatus = "answered" | "clarificationRequired" | "unsupported";
+export interface AssistantRequest { query: string; language: string; }
+export interface AssistantResponse {
+  schemaVersion: number;
+  status: AssistantResponseStatus;
+  actionId: string | null;
+  title: string;
+  explanation: string;
+  evidence: string[];
+  relatedView: string | null;
+  safetyClassification: string;
+}
+export function askDeviceAssistant(request: AssistantRequest): Promise<AssistantResponse> {
+  return invoke<AssistantResponse>("ask_device_assistant", { request });
+}
 export interface ProcessInfo { identity: string; pid: number; name: Metric<string>; startTimeSeconds: Metric<number>; cpuUsagePercent: Metric<number>; memoryBytes: Metric<number>; }
 export interface ProcessReport { collectedAtMs: number; status: MetricStatus; processes: ProcessInfo[]; totalCount: number; observedCount: number; accessibleCount: number; returnedCount: number; inaccessibleCount: Metric<number>; truncated: boolean; coveragePercent: Metric<number>; capabilities: PlatformCapability[]; reason: string | null; }
 export interface NetworkInterfaceInfo { name: string; receivedBytes: Metric<number>; transmittedBytes: Metric<number>; }

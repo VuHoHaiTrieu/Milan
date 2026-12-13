@@ -46,3 +46,21 @@
 ## Next exact action
 
 Poll CI run #39 to terminal state, record its exact conclusion, then select the next independent read-only M06/M07 quality package.
+
+## V3 Q09 read-only local assistant — 2026-12-13
+
+Added a schema-validated, local-only assistant contract. It classifies Vietnamese/English read-only questions for health, CPU, memory, battery, storage, network, processes and applications, returns bounded evidence from the existing diagnostic report, and rejects mutation-oriented or ambiguous requests. The Tauri command reuses the single diagnostic collector; the Overview panel exposes only a read-only question form and safe navigation to related views. No LLM, network, shell, process control or mutation path was added.
+
+Verification: Rust format and 38 native tests PASS; Windows confinement 7 PASS / 1 ignored; frontend lint, 25 tests and production build PASS. One classifier regression caused by the substring `app` matching `happening` was fixed before the passing run. Runtime/visual/native window acceptance remains NOT RUN.
+
+CI follow-up: run #39 for exact source SHA `b1fb312` completed successfully. Run #40 for documentation SHA `f088cbe` was still `in_progress` at the last poll; no result is inferred.
+
+## Active queue
+
+1. Poll CI run #40 to terminal state and record the exact conclusion.
+2. H01/H02: capability/readiness review and honest platform status.
+3. M06/M07: continue safe product-quality work that remains read-only and independently verifiable.
+
+## Next exact action
+
+Poll CI run #40, then perform H01/H02 capability/readiness review before selecting another implementation slice.

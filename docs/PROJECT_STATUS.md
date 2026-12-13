@@ -1356,6 +1356,12 @@ Native artifact checkpoint for source commit `8de57ed` (all outside repository):
 
 ## Master Product Completion V3 — launcher recovery — 2026-12-13
 
+## Master Product Completion V3 — Q09 local assistant — 2026-12-13
+
+Implemented a bounded bilingual local assistant over the existing diagnostic report. Requests are schema-validated and limited to read-only device questions; mutation language and ambiguous intent return explicit non-execution responses. The Overview integration provides evidence and optional navigation only. No external AI, network, shell, process control, elevated permission or data mutation was introduced.
+
+Checks: `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` is clean after formatting; `cargo test --manifest-path src-tauri/Cargo.toml` passed 38 tests plus Windows confinement 7 passed / 1 ignored; `npm run lint`, `npm test -- --run` (25 tests), `npm run build`, and `git diff --check` passed. Runtime/visual acceptance remains NOT RUN. GitHub Actions run #39 for `b1fb312` passed; run #40 for documentation SHA `f088cbe` remained in progress at the last poll.
+
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.
 
 `package.json` no longer requests `ExecutionPolicy Bypass`. `Start-Milan.ps1` has `-ValidateOnly` for safe fresh-session verification and still distinguishes native Tauri development from browser preview. Regression script `scripts/Test-MilanLauncher.ps1` passed missing-env discovery, valid explicit root, config path containing spaces, invalid-root failure, and repeated resolution. Fresh `powershell -NoProfile` execution of `npm run milan -- -ValidateOnly` PASS; actual native window launch remains NOT RUN in this session.

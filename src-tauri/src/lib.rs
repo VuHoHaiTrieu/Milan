@@ -1,4 +1,5 @@
 mod applications;
+mod assistant;
 mod battery;
 mod commands;
 mod domain;
@@ -22,6 +23,7 @@ pub fn run() {
             commands::get_device_capabilities,
             commands::get_health_assessment,
             commands::get_diagnostic_report,
+            commands::ask_device_assistant,
             commands::get_process_report,
             commands::get_network_report,
             commands::get_resource_report,

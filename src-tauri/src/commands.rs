@@ -1,5 +1,6 @@
 use crate::{
     applications,
+    assistant::{AssistantRequest, AssistantResponse},
     domain::{
         ApplicationReport, ApplicationSummary, BatteryReport, BatterySummary, CapabilityStatus,
         DeviceSnapshot, DiagnosticReport, HealthAssessment, Metric, MetricStatus, NetworkReport,
@@ -8,6 +9,58 @@ use crate::{
     },
     health, platform, policy, storage,
 };
+
+#[tauri::command]
+pub async fn ask_device_assistant(
+    app: tauri::AppHandle,
+    request: AssistantRequest,
+) -> Result<AssistantResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let report = get_diagnostic_report_sync(&app)?;
+        Ok(crate::assistant::respond(request, &report))
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+fn get_diagnostic_report_sync(app: &tauri::AppHandle) -> Result<DiagnosticReport, String> {
+    let snapshot =
+        platform::collect_system_snapshot_with_app(Some(app)).map_err(|error| error.to_string())?;
+    let process = platform::collect_process_report().map_err(|error| error.to_string())?;
+    let resources = crate::resources::collect(Some(app)).map_err(|error| error.to_string())?;
+    let battery = crate::battery::report(Some(app)).map_err(|error| error.to_string())?;
+    let network = platform::collect_network_report().map_err(|error| error.to_string())?;
+    let applications = applications::collect_application_report(Some(app.clone()))
+        .map_err(|error| error.to_string())?;
+    let health = health::assess_with_intelligence(&snapshot, Some(&process), Some(&resources));
+    let mut capabilities = health::capabilities(&snapshot);
+    capabilities.extend(battery.capabilities.clone());
+    capabilities.extend(resources.capabilities.clone());
+    capabilities.push(capability_for_status(
+        "network",
+        &network.status,
+        "Local interface counters are read-only",
+    ));
+    capabilities.push(capability_for_status(
+        "applications",
+        &applications.status,
+        "Application metadata is bounded and read-only",
+    ));
+    Ok(DiagnosticReport {
+        schema_version: 1,
+        generated_at_ms: snapshot.collected_at_ms,
+        capabilities,
+        health: health.clone(),
+        snapshot: snapshot.clone(),
+        battery_summary: battery_summary(&battery),
+        resource_summary: resource_summary(&resources),
+        network_summary: network_summary(&network, &resources),
+        application_summary: application_summary(&applications),
+        process_summary: health.process_summary.clone(),
+        storage_summary: storage_summary(&snapshot),
+        recommendations: health.typed_recommendations.clone(),
+    })
+}
 
 #[tauri::command]
 pub async fn get_system_snapshot(app: tauri::AppHandle) -> Result<DeviceSnapshot, String> {
@@ -59,46 +112,9 @@ pub async fn get_health_assessment(app: tauri::AppHandle) -> Result<HealthAssess
 
 #[tauri::command]
 pub async fn get_diagnostic_report(app: tauri::AppHandle) -> Result<DiagnosticReport, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let snapshot = platform::collect_system_snapshot_with_app(Some(&app))
-            .map_err(|error| error.to_string())?;
-        let process = platform::collect_process_report().map_err(|error| error.to_string())?;
-        let resources = crate::resources::collect(Some(&app)).map_err(|error| error.to_string())?;
-        let battery = crate::battery::report(Some(&app)).map_err(|error| error.to_string())?;
-        let network = platform::collect_network_report().map_err(|error| error.to_string())?;
-        let applications = applications::collect_application_report(Some(app.clone()))
-            .map_err(|error| error.to_string())?;
-        let health = health::assess_with_intelligence(&snapshot, Some(&process), Some(&resources));
-        let mut capabilities = health::capabilities(&snapshot);
-        capabilities.extend(battery.capabilities.clone());
-        capabilities.extend(resources.capabilities.clone());
-        capabilities.push(capability_for_status(
-            "network",
-            &network.status,
-            "Local interface counters are read-only",
-        ));
-        capabilities.push(capability_for_status(
-            "applications",
-            &applications.status,
-            "Application metadata is bounded and read-only",
-        ));
-        Ok(DiagnosticReport {
-            schema_version: 1,
-            generated_at_ms: snapshot.collected_at_ms,
-            capabilities,
-            health: health.clone(),
-            snapshot: snapshot.clone(),
-            battery_summary: battery_summary(&battery),
-            resource_summary: resource_summary(&resources),
-            network_summary: network_summary(&network, &resources),
-            application_summary: application_summary(&applications),
-            process_summary: health.process_summary.clone(),
-            storage_summary: storage_summary(&snapshot),
-            recommendations: health.typed_recommendations.clone(),
-        })
-    })
-    .await
-    .map_err(|_| "worker_unavailable".to_string())?
+    tauri::async_runtime::spawn_blocking(move || get_diagnostic_report_sync(&app))
+        .await
+        .map_err(|_| "worker_unavailable".to_string())?
 }
 
 fn capability_for_status(id: &str, status: &MetricStatus, evidence: &str) -> PlatformCapability {
