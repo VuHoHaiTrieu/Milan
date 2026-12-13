@@ -1614,3 +1614,16 @@ Rebuilt candidate artifacts from exact source checkpoint `4366fb4`; outputs are 
 Phase 3 policy validation now rejects empty preview plans, duplicate candidate/target identities and empty candidate IDs. Approval validation rejects duplicate or empty request lists before immutable-set comparison, preventing a duplicate request from being treated as equivalent to the approved plan. Added regression coverage for empty previews and duplicate approval IDs.
 
 Verification: Rust fmt, clippy with `-D warnings`, and 47 Rust library tests PASS; `git diff --check` PASS. No cleanup or other filesystem mutation executor was added. Runtime/device acceptance remains NOT RUN.
+## Master Product Completion V3 - Q46 exact-source candidate artifact refresh - 2026-12-13
+
+Rebuilt candidate artifacts from exact source checkpoint `e6e0c1e`; outputs are outside Git at `D:\MilanTools\artifacts\working-tree-e6e0c1e\`.
+
+| Artifact | Size | SHA-256 |
+|---|---:|---|
+| Windows EXE | 5,278,208 bytes | `EAECE65D2C9C4A8D1A2FC1B09730FE1531C9FD07E068FF9B5160145915D7E918` |
+| Windows MSI | 2,502,656 bytes | `D494C96F3DE5C87767B215F1E645C9B3CD91B0F6BDCA1F4CC62EAA863DD02F9C` |
+| Windows NSIS | 1,720,625 bytes | `1A5406D59EB50A203FC74C88ACDC988B5A9E3530BDF10A3CEE56CF7C0BF0156C` |
+| Android ARM64 unsigned APK | 9,627,957 bytes | `A60880137AE193A4FA0C2177279C1B3DC43B3BE11A4C9A893B253FB51C101EC6` |
+| Android ARM64 Android-Debug test-signed APK | 9,690,512 bytes | `30C01F939EB941BDD09793DDB8697E4E5E4D9E03A9224EC2B65873DC56E7BECF` |
+
+`apksigner` verified v2/v3 with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
