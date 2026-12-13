@@ -1946,3 +1946,13 @@ Checkpoint source `c0400fd` is pushed to `feat/android-foundation`. GitHub Actio
 ## Q90 exact-source CI verification — 2026-12-13
 
 GitHub Actions run `49089585118` for source `f9541ee` completed with `Success` across the Windows checks and Android static checks, including the ARM64 release APK build. Local verification for the same working tree also passed frontend tests (45/45), Rust fmt, clippy with `-D warnings`, 50 library tests and Windows confinement (7 passed, 1 intentional ignore). This remains static/test evidence; no installer, APK deployment, runtime device acceptance, production signing or release publication is claimed.
+
+## Q91 exact-source Windows candidate artifacts — 2026-12-13
+
+Source `d657bb1` was rebuilt through the D-drive development environment with `npm.cmd run tauri build -- --bundles msi,nsis --ci --no-sign`. The build produced EXE, MSI and NSIS bundles successfully without the prior WiX path failure. Artifacts are outside Git at `D:\MilanTools\artifacts\working-tree-d657bb1\`:
+
+- `milan.exe`: 5,300,224 bytes; SHA-256 `571460AC4614DA06E5F3E6DCE6D9F7FC7FC3473A557EE2D4A06A57CC81051B45`.
+- `Milan_0.2.0_x64_en-US.msi`: 2,514,944 bytes; SHA-256 `AF6EC1FD75CF0203E6F7B05F8D19EF9253177A928D33B8BEEA0FFB18DC0E27AD`.
+- `Milan_0.2.0_x64-setup.exe`: 1,729,183 bytes; SHA-256 `D106BDF96F31130095BD7657BE5223999C9A143A1FF9B93660D201B61F22A04E`.
+
+No installer was installed or executed. This is an unsigned candidate artifact checkpoint; production signing, lifecycle validation and runtime acceptance remain open.
