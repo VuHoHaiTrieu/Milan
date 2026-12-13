@@ -1494,6 +1494,12 @@ Battery history bars no longer use `value ?? 0`, which previously represented un
 
 Verification: `npm run lint`, `npm test -- --run` (36 tests across 11 files), `npm run build`, and `git diff --check` PASS. Runtime/visual acceptance remains NOT RUN.
 
+## Master Product Completion V3 - Q33 battery visualization semantics - 2026-12-13
+
+The shared BatteryIndicator no longer renders unavailable battery level as a 0%-width fill. It omits the fill style and preserves the explicit unavailable label; a regression test covers the distinction between null and real zero.
+
+Verification: `npm run lint`, `npm test -- --run` (37 tests across 11 files), `npm run build`, and `git diff --check` PASS. Runtime/visual acceptance remains NOT RUN.
+
 ## Master Product Completion V3 - Q28 overview polling lifecycle - 2026-12-13
 
 The app shell now polls the real system snapshot only while the Overview view is visible. Leaving Overview clears the timer; returning triggers an immediate refresh and resumes the five-second interval. Added regression coverage for every navigation destination, reducing redundant native IPC while preserving current-data behavior on Overview.

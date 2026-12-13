@@ -49,7 +49,7 @@ export function ResourceHistoryChart({ label, samples, emptyLabel }: { label: st
 
 export function BatteryIndicator({ level, charging, unavailable }: { level: number | null; charging: string | null; unavailable: string }) {
   const percent = safePercent(level);
-  return <section className="viz-card battery-card" aria-label="Battery"><div className="battery-icon"><span style={{ width: `${percent ?? 0}%` }} /></div><div><h2>Battery</h2><strong>{percent === null ? "—" : `${percent.toFixed(0)}%`}</strong><p>{percent === null ? unavailable : charging ?? unavailable}</p></div></section>;
+  return <section className="viz-card battery-card" aria-label="Battery"><div className="battery-icon"><span className={percent === null ? "unavailable" : undefined} style={percent === null ? undefined : { width: `${percent}%` }} /></div><div><h2>Battery</h2><strong>{percent === null ? "—" : `${percent.toFixed(0)}%`}</strong><p>{percent === null ? unavailable : charging ?? unavailable}</p></div></section>;
 }
 
 export function StorageTreemap({ entries, emptyLabel }: { entries: Array<{ relativePath: string; sizeBytes: number | null }>; emptyLabel: string }) {

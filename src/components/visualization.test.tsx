@@ -14,4 +14,8 @@ describe("visualization value safety", () => {
     expect(safePercent(Number.NaN)).toBeNull();
     expect(safePercent(Number.POSITIVE_INFINITY)).toBeNull();
   });
+  it("keeps unavailable battery values separate from a zero-percent fill", () => {
+    expect(safePercent(null)).toBeNull();
+    expect(safePercent(0)).toBe(0);
+  });
 });
