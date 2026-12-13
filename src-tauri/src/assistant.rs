@@ -241,13 +241,7 @@ fn explanation(intent: Intent, language: bool) -> String {
                 "device health"
             }
         }
-        Intent::Cpu => {
-            if language {
-                "CPU"
-            } else {
-                "CPU"
-            }
-        }
+        Intent::Cpu => "CPU",
         Intent::Memory => {
             if language {
                 "RAM"

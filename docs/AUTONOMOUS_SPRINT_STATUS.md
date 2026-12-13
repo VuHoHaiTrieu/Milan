@@ -83,6 +83,8 @@ Language and theme preferences now persist only in browser/app local storage thr
 
 Verification: frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS.
 
+Quality gate follow-up: Rust clippy initially found an identical CPU language branch in the assistant; it was removed. `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` and `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` now PASS; the full Rust suite remains 40 tests PASS.
+
 ## V3 Q16 assistant error-state hardening — 2026-12-13
 
 The Overview assistant now exposes IPC/evidence read failures through an accessible alert instead of silently clearing the response. Successful read-only responses and safe navigation behavior are unchanged.
