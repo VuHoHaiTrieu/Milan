@@ -1,5 +1,21 @@
 # Trạng thái dự án
 
+## Q65 exact-source native artifact checkpoint — 2026-12-13
+
+Source checkpoint `bd65cb6` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
+
+Artifacts are outside Git under `D:\MilanTools\artifacts\working-tree-bd65cb6\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,283,328 | `6EB047DAA505F8A061998BCA9C23A7C592708A7160D66F8A6EDB8225D8D4FCAE` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,506,752 | `6BB71A33DFEE7E9C710CAEB338FF98E4C6FCC3D7DA55290E0002F0A11323D267` |
+| `Milan_0.2.0_x64-setup.exe` | 1,722,887 | `9BC8437E3156133C4DCA65D57B174C0A49DE02BB54ACC4217D30902C813A35F2` |
+| `milan-arm64-unsigned.apk` | 9,633,389 | `582C02B17970B582E6ED43E92D0754B406C9F85B02B489675C461D708A67AE4D` |
+| `milan-arm64-debug-signed.apk` | 9,694,608 | `ACD2B635D4ECDA88434806C14CC9757B8559FB2396B5D2D78FCE1C7E4A948693` |
+
+The APK test signature uses the local Android Debug certificate (`C=US, O=Android, CN=Android Debug`) and is not a production release signature.
+
 ## Q64 Application Center keyboard refinement — 2026-12-13
 
 The read-only Application Center details dialog now closes on Escape as well as its visible close control, matching Process Explorer. No application mutation or platform capability was added.
