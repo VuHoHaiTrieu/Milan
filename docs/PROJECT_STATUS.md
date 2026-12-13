@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Q61 Current-source native startup regression smoke — 2026-12-13
+
+On source `81add3f`, a fresh `npm run milan` session resolved the configured D-drive environment, started Vite and launched a responsive real `D:\MilanTools\cargo-target\debug\milan.exe`. No duplicate-key warning appeared after the Q58 remediation. The smoke process was stopped with Ctrl-C; no Milan process or port 1420 listener remains. A WebView shutdown unregister warning appeared during Ctrl-C cleanup and is not treated as startup failure.
+
+This is startup evidence only; no screenshot, installer lifecycle, Android runtime or device acceptance was performed. The last native artifacts remain the Q59 exact-source set until a new candidate rebuild.
+
 ## Q60 Shared visualization localization — 2026-12-13
 
 Shared visualization primitives no longer force English labels in Vietnamese mode: Storage Analyzer treemap/ranked-file headings and accessible descriptions, Resource history duration text, and Overview storage status labels now receive localized copy. No scan, metric, IPC or permission behavior changed.

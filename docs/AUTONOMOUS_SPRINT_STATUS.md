@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q61 current-source startup regression smoke: `npm run milan` on `81add3f` resolved the configured environment, started Vite, launched a responsive real `milan.exe`, and produced no duplicate-key warning after the Q58 fix. The smoke process was stopped with Ctrl-C; no Milan process or port 1420 remains. This is startup evidence only; visual/device acceptance remains open.
+
 - Q60 shared visualization localization: Storage Analyzer treemap/ranked-file headings and ARIA descriptions, Resource history duration text, and Overview storage status labels now follow VI/EN. Frontend lint, 40 tests across 12 files, production build and `git diff --check` PASS.
 
 - Latest checkpoint: `42bc043` pushed to `feat/android-foundation`; Q59 exact-source native artifacts rebuilt and verified.
