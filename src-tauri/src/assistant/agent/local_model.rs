@@ -135,13 +135,14 @@ impl Choices {
             }
         }
         tools.retain(|(_, call)| !input.observed.iter().any(|receipt| receipt.call == *call));
-        let mut terminal = vec![
-            "clarify",
-            "unavailable",
-            "choose_folder",
-            "review_large_files",
-            "review_duplicate_candidates",
-        ];
+        let mut terminal = vec!["clarify", "unavailable"];
+        if input.allow_storage {
+            terminal.extend([
+                "choose_folder",
+                "review_large_files",
+                "review_duplicate_candidates",
+            ]);
+        }
         if input.observed.iter().any(|entry| {
             matches!(
                 entry.status,
@@ -505,6 +506,7 @@ mod tests {
             ],
             ranks: 0,
             requested_rank: None,
+            allow_storage: false,
             previous: &[],
             observed: &[],
         };

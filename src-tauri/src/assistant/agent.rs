@@ -106,6 +106,74 @@ impl Tool {
             _ => true,
         }
     }
+
+    fn alternatives(self) -> &'static [Self] {
+        match self {
+            Self::InspectProcesses => &[Self::InspectMemory],
+            Self::InspectDevice | Self::GenerateReport => &[
+                Self::InspectCpu,
+                Self::InspectMemory,
+                Self::InspectBattery,
+                Self::InspectCapacity,
+            ],
+            _ => &[],
+        }
+    }
+}
+
+// These explicit resource names only narrow the permissions offered to the
+// planner. They never select or run a tool.
+fn mentioned_resources(query: &str) -> Vec<Tool> {
+    let normalized = super::normalize(query);
+    let words: Vec<_> = normalized
+        .split(|ch: char| ch.is_whitespace() || ch == '|')
+        .filter(|word| !word.is_empty())
+        .collect();
+    [
+        (Tool::InspectCpu, &["cpu", "processor", "bo xu ly"][..]),
+        (
+            Tool::InspectMemory,
+            &["ram", "physical memory", "bo nho ram"][..],
+        ),
+        (Tool::InspectBattery, &["battery", "pin"][..]),
+        (
+            Tool::InspectCapacity,
+            &[
+                "disk space",
+                "storage capacity",
+                "dung luong o",
+                "o dia con",
+            ][..],
+        ),
+        (
+            Tool::InspectNetwork,
+            &["network interfaces", "giao dien mang"][..],
+        ),
+        (
+            Tool::InspectProcesses,
+            &["processes", "process list", "tien trinh"][..],
+        ),
+        (
+            Tool::InspectApplications,
+            &["installed applications", "ung dung da cai"][..],
+        ),
+        (
+            Tool::GenerateReport,
+            &["diagnostic report", "bao cao chan doan"][..],
+        ),
+        (
+            Tool::EvaluateAutomation,
+            &["automation signals", "tin hieu suc khoe"][..],
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(tool, names)| {
+        names
+            .iter()
+            .any(|name| super::contains_phrase(&words, name))
+            .then_some(tool)
+    })
+    .collect()
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -182,6 +250,7 @@ struct PlanningInput<'a> {
     tools: Vec<ToolOffer>,
     ranks: u8,
     requested_rank: Option<u8>,
+    allow_storage: bool,
     previous: &'a [Receipt],
     observed: &'a [Receipt],
 }
@@ -393,9 +462,48 @@ impl ModelRun {
             }
         };
         let mut ranks = environment.ranks;
-        for _ in 0..MAX_MODEL_CALLS {
+        let explicit = mentioned_resources(query);
+        for turn in 0..MAX_MODEL_CALLS {
             if let Some(reason) = stopped() {
                 run.notice = Some(reason);
+                return run;
+            }
+            let tools: Vec<_> = Tool::ALL
+                .into_iter()
+                .filter(|tool| tool.available(environment.windows, ranks))
+                .filter(|&tool| {
+                    if environment.requested_rank.is_some() {
+                        return turn == 0 && tool == Tool::InspectRankedProcess;
+                    }
+                    if !environment.requested_actions.is_empty() {
+                        return tool != Tool::InspectRankedProcess
+                            && environment
+                                .requested_actions
+                                .iter()
+                                .any(|action| action.id == tool.action())
+                            && !run.receipts.iter().any(|receipt| receipt.call.tool == tool);
+                    }
+                    if !explicit.is_empty() && !explicit.contains(&tool) {
+                        return false;
+                    }
+                    turn == 0
+                        || (turn == 1
+                            && run.receipts.iter().any(|receipt| {
+                                matches!(
+                                    receipt.status,
+                                    StepStatus::Failed
+                                        | StepStatus::Unavailable
+                                        | StepStatus::Unsupported
+                                ) && receipt.call.tool.alternatives().contains(&tool)
+                                    && !run.receipts.iter().any(|done| done.call.tool == tool)
+                            }))
+                })
+                .map(|id| ToolOffer {
+                    id,
+                    description: id.description(),
+                })
+                .collect();
+            if turn > 0 && tools.is_empty() {
                 return run;
             }
             progress(Progress {
@@ -406,16 +514,13 @@ impl ModelRun {
             let input = PlanningInput {
                 request: query,
                 language: environment.language.text("vi", "en"),
-                tools: Tool::ALL
-                    .into_iter()
-                    .filter(|tool| tool.available(environment.windows, ranks))
-                    .map(|id| ToolOffer {
-                        id,
-                        description: id.description(),
-                    })
-                    .collect(),
+                tools,
                 ranks,
                 requested_rank: environment.requested_rank,
+                allow_storage: turn == 0
+                    && environment.requested_actions.is_empty()
+                    && environment.requested_rank.is_none()
+                    && explicit.is_empty(),
                 previous: environment.previous,
                 observed: &run.receipts,
             };
@@ -427,6 +532,13 @@ impl ModelRun {
             let proposal = match proposal {
                 Ok(proposal)
                     if valid_proposal(&proposal, &input.tools, &run.receipts, ranks)
+                        && (input.allow_storage
+                            || !matches!(
+                                proposal.decision,
+                                Decision::ChooseFolder
+                                    | Decision::ReviewLargeFiles
+                                    | Decision::ReviewDuplicateCandidates
+                            ))
                         && proposal.tools.iter().all(|call| {
                             call.tool != Tool::InspectRankedProcess
                                 || environment
@@ -445,7 +557,7 @@ impl ModelRun {
                     return run;
                 }
             };
-            if proposal.goal != Goal::Other || run.goal.is_none() {
+            if run.goal.is_none() {
                 run.goal = Some(proposal.goal);
             }
             match proposal.decision {
@@ -490,7 +602,6 @@ impl ModelRun {
                 run.steps.push(step);
             }
             if run.steps.len() == super::MAX_STEPS {
-                run.notice = Some(Notice::Limit);
                 return run;
             }
         }
@@ -504,6 +615,7 @@ struct ModelEnvironment<'a> {
     language: Language,
     ranks: u8,
     requested_rank: Option<u8>,
+    requested_actions: &'a [PlannedAction],
     previous: &'a [Receipt],
     deadline: Instant,
 }
@@ -694,6 +806,10 @@ pub fn run(
                 language,
                 ranks: conversation.ranks.len() as u8,
                 requested_rank,
+                requested_actions: fallback
+                    .as_ref()
+                    .map(|plan| plan.actions.as_slice())
+                    .unwrap_or_default(),
                 previous: &previous,
                 deadline,
             },

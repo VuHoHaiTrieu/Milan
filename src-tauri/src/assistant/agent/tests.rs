@@ -38,6 +38,7 @@ fn environment(windows: bool) -> ModelEnvironment<'static> {
         language: Language::En,
         ranks: 0,
         requested_rank: None,
+        requested_actions: &[],
         previous: &[],
         deadline: Instant::now() + Duration::from_secs(5),
     }
@@ -57,11 +58,10 @@ fn observed(call: ToolCall, status: StepStatus) -> ActionStep {
 }
 
 #[test]
-fn observes_typed_facts_and_replans_after_a_partial_result() {
+fn observes_typed_facts_and_only_replans_with_a_related_read_after_failure() {
     let mut script = Script::new(&[
-        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_cpu","rank":0},{"tool":"inspect_memory","rank":0}]}"#,
-        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_processes","rank":0}]}"#,
-        r#"{"decision":"done","goal":"resources","tools":[]}"#,
+        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_device","rank":0},{"tool":"inspect_memory","rank":0}]}"#,
+        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_cpu","rank":0}]}"#,
     ]);
     let mut calls = Vec::new();
     let mut progress = Vec::new();
@@ -74,7 +74,7 @@ fn observes_typed_facts_and_replans_after_a_partial_result() {
         |call| {
             calls.push(call.tool);
             match call.tool {
-                Tool::InspectCpu => (observed(call, StepStatus::Partial), 0, None),
+                Tool::InspectDevice => (observed(call, StepStatus::Failed), 0, None),
                 Tool::InspectMemory => (observed(call, StepStatus::Completed), 0, Some(92)),
                 _ => (observed(call, StepStatus::Completed), 2, None),
             }
@@ -82,20 +82,20 @@ fn observes_typed_facts_and_replans_after_a_partial_result() {
     );
     assert_eq!(
         calls,
-        [
-            Tool::InspectCpu,
-            Tool::InspectMemory,
-            Tool::InspectProcesses
-        ]
+        [Tool::InspectDevice, Tool::InspectMemory, Tool::InspectCpu]
     );
     assert_eq!(result.steps.len(), 3);
     assert_eq!(result.notice, None);
-    assert_eq!(script.inputs[1]["observed"][0]["status"], "partial");
+    assert_eq!(script.inputs[1]["observed"][0]["status"], "failed");
     assert_eq!(script.inputs[1]["observed"][1]["percent"], 92);
     assert!(!script.inputs[1].to_string().contains("UNTRUSTED"));
     assert!(!script.inputs[1].to_string().contains("private"));
-    assert_eq!(script.inputs[2]["ranks"], 2);
-    assert_eq!(progress.last().unwrap().completed, 3);
+    assert!(
+        !script.inputs[1]["tools"]
+            .to_string()
+            .contains("inspect_applications")
+    );
+    assert_eq!(progress.last().unwrap().completed, 2);
 }
 
 #[test]
@@ -185,11 +185,21 @@ fn cancellation_deadline_and_replay_never_schedule_more_tools() {
         |call| (observed(call, StepStatus::Completed), 0, None),
     );
     assert_eq!(run.steps.len(), 1);
-    assert_eq!(run.notice, Some(Notice::InvalidPlan));
+    assert_eq!(run.notice, None);
+    assert_eq!(script.inputs.len(), 1);
 }
 
 #[test]
 fn stops_at_model_and_tool_budgets() {
+    let requested = [
+        ActionId::Cpu,
+        ActionId::Memory,
+        ActionId::Battery,
+        ActionId::Network,
+        ActionId::Health,
+        ActionId::Capacity,
+    ]
+    .map(|id| PlannedAction { id, target: None });
     let mut script = Script::new(&[
         r#"{"decision":"tools","goal":"device","tools":[{"tool":"inspect_cpu","rank":0}]}"#,
         r#"{"decision":"tools","goal":"device","tools":[{"tool":"inspect_memory","rank":0}]}"#,
@@ -198,7 +208,10 @@ fn stops_at_model_and_tool_budgets() {
     let run = ModelRun::turn(
         &mut script,
         "test",
-        environment(true),
+        ModelEnvironment {
+            requested_actions: &requested,
+            ..environment(true)
+        },
         || false,
         |_| {},
         |call| (observed(call, StepStatus::Completed), 0, None),
@@ -212,13 +225,56 @@ fn stops_at_model_and_tool_budgets() {
     let run = ModelRun::turn(
         &mut script,
         "test",
-        environment(true),
+        ModelEnvironment {
+            requested_actions: &requested,
+            ..environment(true)
+        },
         || false,
         |_| {},
         |call| (observed(call, StepStatus::Completed), 0, None),
     );
     assert_eq!(run.steps.len(), super::super::MAX_STEPS);
-    assert_eq!(run.notice, Some(Notice::Limit));
+    assert_eq!(run.notice, None);
+}
+
+#[test]
+fn a_known_battery_request_cannot_expand_to_an_application_inventory() {
+    let requested = [PlannedAction {
+        id: ActionId::Battery,
+        target: None,
+    }];
+    let mut script = Script::new(&[
+        r#"{"decision":"tools","goal":"battery","tools":[{"tool":"inspect_battery","rank":0},{"tool":"inspect_applications","rank":0}]}"#,
+    ]);
+    let run = ModelRun::turn(
+        &mut script,
+        "Check battery",
+        ModelEnvironment {
+            requested_actions: &requested,
+            ..environment(true)
+        },
+        || false,
+        |_| {},
+        |_| panic!("an expanded batch was executed"),
+    );
+    assert_eq!(run.notice, Some(Notice::InvalidPlan));
+    assert_eq!(script.inputs[0]["tools"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn resource_mentions_narrow_the_catalog_without_selecting_a_tool() {
+    let mut script = Script::new(&[r#"{"decision":"clarify","goal":"resources","tools":[]}"#]);
+    let run = ModelRun::turn(
+        &mut script,
+        "Mức RAM và CPU hiện tại thì sao?",
+        environment(true),
+        || false,
+        |_| {},
+        |_| panic!("resource names alone must not run a tool"),
+    );
+    assert!(run.clarification);
+    assert_eq!(script.inputs[0]["tools"].as_array().unwrap().len(), 2);
+    assert_eq!(script.inputs[0]["allow_storage"], false);
 }
 
 #[test]
