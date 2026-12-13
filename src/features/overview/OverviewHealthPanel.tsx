@@ -13,6 +13,7 @@ interface OverviewHealthPanelProps {
   language: Language;
   onNavigate: (view: OverviewView) => void;
   showReport: boolean;
+  suppliedReport?: DiagnosticReport | null;
   labels: {
     health: string;
     coverage: string;
@@ -28,9 +29,10 @@ interface OverviewHealthPanelProps {
   };
 }
 
-export default function OverviewHealthPanel({ language, onNavigate, labels, showReport }: OverviewHealthPanelProps) {
-  const [capabilities, setCapabilities] = useState<PlatformCapability[] | null>(null);
-  const [report, setReport] = useState<Awaited<ReturnType<typeof getDiagnosticReport>> | null>(null);
+export default function OverviewHealthPanel({ language, onNavigate, labels, showReport, suppliedReport }: OverviewHealthPanelProps) {
+  const [collectedReport, setReport] = useState<DiagnosticReport | null>(null);
+  const report = suppliedReport ?? collectedReport;
+  const capabilities = report?.capabilities;
   const [diagnosticError, setDiagnosticError] = useState(false);
   const [diagnosticAttempt, setDiagnosticAttempt] = useState(0);
   const diagnosticRequest: SharedRequestRef<DiagnosticReport> = useRef(null);
@@ -39,22 +41,22 @@ export default function OverviewHealthPanel({ language, onNavigate, labels, show
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   useEffect(() => {
+    if (suppliedReport) return;
     let disposed = false;
     void getOrCreateSharedRequest(diagnosticRequest, getDiagnosticReport).then(next => {
       if (disposed || !alive.current) return;
       setReport(next);
-      setCapabilities(next.capabilities);
       setDiagnosticError(false);
     }).catch(() => { if (!disposed && alive.current) setDiagnosticError(true); });
     return () => { disposed = true; };
-  }, [diagnosticAttempt]);
+  }, [diagnosticAttempt, suppliedReport]);
 
   const health = report?.health;
   const vi = language === "vi";
   const stale = report !== null && Date.now() - Number(report.generatedAtMs) > 15000;
   return <section className="panel health-panel" aria-labelledby="health-title">
     <div className="panel-heading"><h2 id="health-title">{labels.health}</h2><span>{health ? `${healthStatus(health.status, language)} · ${labels.coverage}: ${health.coveragePercent}%` : "—"}</span></div>
-    {diagnosticError && <p className="notice error" role="alert">{diagnosticReadErrorMessage(language)} <button type="button" onClick={() => { setDiagnosticError(false); setDiagnosticAttempt(value => value + 1); }}>{language === "vi" ? "Thử lại" : "Retry"}</button></p>}
+    {diagnosticError && !suppliedReport && <p className="notice error" role="alert">{diagnosticReadErrorMessage(language)} <button type="button" onClick={() => { setDiagnosticError(false); setDiagnosticAttempt(value => value + 1); }}>{language === "vi" ? "Thử lại" : "Retry"}</button></p>}
     {report && <p className={stale ? "muted stale" : "muted"}>{stale ? (vi ? "Dữ liệu chẩn đoán đã cũ" : "Diagnostic data is stale") : (vi ? "Dữ liệu chẩn đoán hiện tại" : "Current diagnostic data")} · {new Date(Number(report.generatedAtMs)).toLocaleTimeString(language)}</p>}
     {!health ? null : health.findings.length ? <ul className="audit-list">{health.findings.map(finding => <li key={finding.id}><strong>{presentSeverity(finding.severity, language)}</strong><span>{finding.explanation} {finding.evidence}</span></li>)}</ul> : <p className="muted">{labels.noFindings}</p>}
     {health?.typedRecommendations.length ? <details><summary>{vi ? "Khuyến nghị theo bằng chứng" : "Evidence-based recommendations"}</summary><ul className="audit-list">{health.typedRecommendations.map(item => <li key={item.id}><strong>{presentSeverity(item.severity, language)}</strong><span>{item.title}: {item.evidence}</span></li>)}</ul></details> : null}

@@ -4,7 +4,7 @@ const words = {
   vi: {
     activity: "Hoạt động", empty: "Chưa có hoạt động trong phiên.", clear: "Xóa lịch sử phiên",
     appearance: "Giao diện Milan", language: "Ngôn ngữ Milan", monitoring: "Theo dõi của Milan",
-    assistant: "Yêu cầu Trợ lý", signal: "Quy tắc theo dõi",
+    assistant: "Yêu cầu Trợ lý", signal: "Quy tắc theo dõi", startupCheck: "Kiểm tra khi mở Milan",
     applied: "Đã áp dụng", declined: "Đã bỏ qua", unavailable: "Chưa có kết quả",
     completed: "Đã xử lý yêu cầu", cancelled: "Đã dừng bước còn lại", blocked: "Bị chặn",
     partial: "Có kết quả một phần", needsReview: "Cần bạn xem lại",
@@ -13,7 +13,7 @@ const words = {
   en: {
     activity: "Activity", empty: "No activity in this session.", clear: "Clear session history",
     appearance: "Milan appearance", language: "Milan language", monitoring: "Milan monitoring",
-    assistant: "Assistant request", signal: "Monitoring rule",
+    assistant: "Assistant request", signal: "Monitoring rule", startupCheck: "Startup check",
     applied: "Applied", declined: "Skipped", unavailable: "Result unavailable",
     completed: "Request processed", cancelled: "Remaining steps stopped", blocked: "Blocked",
     partial: "Partial result", needsReview: "Your review is needed",

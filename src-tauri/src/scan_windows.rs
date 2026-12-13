@@ -81,7 +81,6 @@ pub fn identity(file: &File) -> Result<Identity, String> {
     ))
 }
 
-#[cfg(test)]
 pub fn single_link(file: &File) -> Result<bool, String> {
     Ok(handle_info(file)?.links == 1)
 }

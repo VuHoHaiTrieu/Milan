@@ -333,7 +333,11 @@ struct BilingualRules;
 impl IntentProvider for BilingualRules {
     fn parse(&self, query: &str) -> Result<Vec<PlannedAction>, IntentError> {
         let normalized = normalize(query);
-        // Whole words and phrases only. The parser has no route to invoke native APIs.
+        let words: Vec<_> = normalized
+            .split(|ch: char| ch.is_whitespace() || ch == '|')
+            .filter(|word| !word.is_empty())
+            .collect();
+        // Evaluate policy words before stripping conversational wrappers.
         if [
             "delete",
             "remove",
@@ -356,11 +360,20 @@ impl IntentProvider for BilingualRules {
             "thuc thi lenh",
         ]
         .iter()
-        .any(|phrase| contains_phrase(&normalized, phrase))
+        .any(|phrase| contains_phrase(&words, phrase))
         {
             return Err(IntentError::Unsafe);
         }
-        let clauses = normalized
+        if query.contains([
+            ':', '/', '\\', '=', '\u{0060}', '"', '<', '>', '[', ']', '|',
+        ]) {
+            return Err(IntentError::Unknown);
+        }
+        let request = normalized
+            .strip_suffix("| please")
+            .or_else(|| normalized.strip_suffix("| cam on"))
+            .unwrap_or(&normalized);
+        let clauses = request
             .replace("kiem tra va toi uu giup toi", "kiem tra toi uu")
             .replace(" and then ", "|")
             .replace(" sau do ", "|")
@@ -369,13 +382,25 @@ impl IntentProvider for BilingualRules {
             .replace(" and ", "|")
             .replace(" va ", "|");
         let mut actions = Vec::new();
-        for clause in clauses.split('|') {
-            let clause = clause.trim();
-            let native_target = NativeTarget::parse(clause);
+        let mut previous_settings = false;
+        for original in clauses.split('|').map(str::trim) {
+            let clause = conversational_clause(original);
+            let native_target = NativeTarget::parse(clause).or_else(|| {
+                if previous_settings {
+                    NativeTarget::parse_settings(clause)
+                } else {
+                    None
+                }
+            });
+            previous_settings =
+                matches!(native_target, Some(target) if !matches!(target, NativeTarget::App(_)));
             let ids = match native_target {
                 Some(NativeTarget::App(_)) => &[ActionId::Launch][..],
                 Some(_) => &[ActionId::SystemSettings][..],
-                None => intent(clause).ok_or(IntentError::Unknown)?,
+                None => intent(original)
+                    .or_else(|| intent(clause))
+                    .or_else(|| read_intent(clause))
+                    .ok_or(IntentError::Unknown)?,
             };
             for &id in ids {
                 let action = PlannedAction {
@@ -404,15 +429,105 @@ impl IntentProvider for BilingualRules {
     }
 }
 
-fn contains_phrase(text: &str, phrase: &str) -> bool {
+fn contains_phrase(words: &[&str], phrase: &str) -> bool {
     let count = phrase.split_whitespace().count();
-    let words: Vec<_> = text
-        .split(|ch: char| ch.is_whitespace() || ch == '|')
-        .filter(|word| !word.is_empty())
-        .collect();
     words
         .windows(count)
         .any(|window| window.iter().copied().eq(phrase.split_whitespace()))
+}
+
+fn strip_one_prefix<'a>(text: &'a str, prefixes: &[&str]) -> &'a str {
+    prefixes
+        .iter()
+        .find_map(|prefix| text.strip_prefix(prefix))
+        .unwrap_or(text)
+}
+
+fn conversational_clause(text: &str) -> &str {
+    let text = strip_one_prefix(
+        text,
+        &[
+            "can you ",
+            "could you ",
+            "would you ",
+            "please ",
+            "hay ",
+            "xin ",
+            "vui long ",
+        ],
+    );
+    let text = strip_one_prefix(text, &["please ", "hay "]);
+    [" for me", " please", " giup toi", " ho toi", " nhe", " nhi"]
+        .iter()
+        .find_map(|suffix| text.strip_suffix(suffix))
+        .unwrap_or(text)
+}
+
+fn read_intent(clause: &str) -> Option<&'static [ActionId]> {
+    use ActionId::*;
+    let subject = strip_one_prefix(
+        clause,
+        &[
+            "cho toi xem ",
+            "cho xem ",
+            "kiem tra ",
+            "xem ",
+            "show me ",
+            "show ",
+            "check ",
+            "read ",
+            "list ",
+        ],
+    );
+    let subject = strip_one_prefix(subject, &["the ", "my ", "muc dung ", "muc "]);
+    Some(match subject {
+        "thiet bi" | "thiet bi cua toi" | "device" | "device health" => &[Health],
+        "cpu" | "cpu usage" | "processor usage" => &[Cpu],
+        "ram"
+        | "ram usage"
+        | "memory"
+        | "memory usage"
+        | "free memory"
+        | "bo nho"
+        | "bo nho chinh"
+        | "bo nho chinh con du bao nhieu"
+        | "how much memory is free" => &[Memory],
+        "pin"
+        | "pni"
+        | "pin cua may con bao nhieu"
+        | "pin con may phan tram"
+        | "pin con bao nhieu"
+        | "battery"
+        | "battery level"
+        | "battery status"
+        | "battrey status"
+        | "batery level" => &[Battery],
+        "dung luong"
+        | "dung luong con trong"
+        | "o dia con trong bao nhieu"
+        | "available storage"
+        | "free disk space"
+        | "disk space" => &[Capacity],
+        "mang" | "trang thai wifi" | "wi fi status" | "wifi status" | "network status" => {
+            &[Network]
+        }
+        "apps"
+        | "installed apps"
+        | "installed applications"
+        | "danh sach ung dung"
+        | "danh sach ung dung da cai" => &[Applications],
+        "what is eating ram right now"
+        | "processes using the most ram"
+        | "ung dung nao dang dung nhieu bo nho"
+        | "ung dung nao dang ngon ram" => &[Processes],
+        "tep trung nhau"
+        | "tep giong nhau"
+        | "possible duplicate files"
+        | "tep giong nhau trong thu muc toi chon" => &[Duplicates],
+        "device report" | "create a diagnostic report" | "chay bao cao chan doan" => &[Report],
+        "may tinh cua toi cham" => &[Cpu, Memory, Processes, Capacity],
+        _ => return None,
+    })
 }
 
 fn normalize(query: &str) -> String {
@@ -513,8 +628,11 @@ fn intent(clause: &str) -> Option<&'static [ActionId]> {
         "tim thu muc lon" | "tim tep lon" | "find large folders" | "find large files" => &[Largest],
         "tim tep trung lap"
         | "tim tep co kha nang trung lap"
+        | "tim tep giong nhau"
+        | "xac minh tep trung"
         | "find duplicate files"
-        | "find potential duplicates" => &[Duplicates],
+        | "find potential duplicates"
+        | "verify duplicate files" => &[Duplicates],
         "phan tich du lieu co the toi uu"
         | "toi uu giup toi"
         | "toi uu thiet bi"
@@ -533,10 +651,14 @@ fn intent(clause: &str) -> Option<&'static [ActionId]> {
         | "use dark mode" => &[Dark],
         "doi giao dien sang"
         | "doi sang giao dien sang"
+        | "chuyen milan ve chu de sang"
         | "change to light theme"
         | "use light mode" => &[Light],
         "giao dien theo he thong" | "use system theme" => &[SystemTheme],
-        "doi sang tieng viet" | "switch to vietnamese" | "use vietnamese" => &[Vietnamese],
+        "doi sang tieng viet"
+        | "su dung tieng viet"
+        | "switch to vietnamese"
+        | "use vietnamese" => &[Vietnamese],
         "doi sang tieng anh" | "switch to english" | "use english" => &[English],
         "tam dung theo doi"
         | "tam dung theo doi tai nguyen"

@@ -1,11 +1,10 @@
 //! Windows-only tests. All moved or read files belong to exclusive fixtures.
-use crate::{scan_windows, transaction};
+use crate::{duplicate_bytes, scan_windows, transaction};
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, hash_map::DefaultHasher},
+    collections::BTreeMap,
     fs::{self, File, OpenOptions},
-    hash::Hasher,
-    io::{self, Read, Seek, SeekFrom, Write},
+    io::{self, Read, Write},
     mem::{offset_of, size_of},
     os::windows::{
         ffi::OsStrExt,
@@ -54,7 +53,7 @@ impl Fixture {
         &self.root
     }
 
-    fn slot(&self, name: &str) -> PathBuf {
+    pub(crate) fn slot(&self, name: &str) -> PathBuf {
         assert!(
             !name.is_empty()
                 && name.len() < 128
@@ -426,6 +425,23 @@ fn reconcile_move(
 }
 
 #[test]
+fn recovery_classifies_a_prepared_but_unexecuted_move_without_retrying() {
+    let fixture = Fixture::new();
+    let source = fixture.file("source.bin", b"original");
+    let quarantine = fixture.slot("quarantine.bin");
+    let journal = fixture.file("prepared.json", b"");
+    let mut record = OpenOptions::new().write(true).open(journal).unwrap();
+    let id = prepare_move(&fixture, &source, &mut record).unwrap();
+    assert_eq!(reconcile_move(&fixture, id), Ok(false));
+    assert!(source.exists());
+    assert!(!quarantine.exists());
+
+    fs::rename(&source, fixture.slot("elsewhere.bin")).unwrap();
+    assert_eq!(reconcile_move(&fixture, id), Err("recovery_required"));
+    assert!(!quarantine.exists());
+}
+
+#[test]
 fn recovery_after_child_interruption_is_idempotent_and_rechecks_identity() {
     let child = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
@@ -487,7 +503,7 @@ fn recovery_after_child_interruption_is_idempotent_and_rechecks_identity() {
 }
 
 const MAX_CONTENT_BYTES: u64 = 2 * 1024 * 1024;
-const CHUNK: usize = 8192;
+use duplicate_bytes::CHUNK;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Comparison {
@@ -601,7 +617,7 @@ impl<'a> DuplicatePlan<'a> {
             progress(bytes_read);
             result
         };
-        match compare_bytes(
+        match duplicate_bytes::equal(
             &mut left,
             &mut right,
             size as usize,
@@ -609,56 +625,15 @@ impl<'a> DuplicatePlan<'a> {
             &mut read,
         ) {
             Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(Comparison::Cancelled),
-            result => result,
+            result => result.map(|equal| {
+                if equal {
+                    Comparison::Identical
+                } else {
+                    Comparison::Different
+                }
+            }),
         }
     }
-}
-
-// Filter matches always need byte-equality verification.
-fn fingerprint(
-    file: &mut File,
-    size: usize,
-    read: &mut impl FnMut(&mut File, &mut [u8]) -> io::Result<()>,
-) -> io::Result<u64> {
-    let mut hasher = DefaultHasher::new();
-    let mut remaining = size;
-    let mut buffer = [0u8; CHUNK];
-    while remaining != 0 {
-        let count = remaining.min(CHUNK);
-        read(file, &mut buffer[..count])?;
-        hasher.write(&buffer[..count]);
-        remaining -= count;
-    }
-    file.seek(SeekFrom::Start(0))?;
-    Ok(hasher.finish())
-}
-
-fn compare_bytes(
-    left: &mut File,
-    right: &mut File,
-    size: usize,
-    sample: usize,
-    read: &mut impl FnMut(&mut File, &mut [u8]) -> io::Result<()>,
-) -> io::Result<Comparison> {
-    if sample > 0 && fingerprint(left, sample, read)? != fingerprint(right, sample, read)? {
-        return Ok(Comparison::Different);
-    }
-    if fingerprint(left, size, read)? != fingerprint(right, size, read)? {
-        return Ok(Comparison::Different);
-    }
-    let mut a = [0u8; CHUNK];
-    let mut b = [0u8; CHUNK];
-    let mut remaining = size;
-    while remaining > 0 {
-        let count = remaining.min(CHUNK);
-        read(left, &mut a[..count])?;
-        read(right, &mut b[..count])?;
-        if a[..count] != b[..count] {
-            return Ok(Comparison::Different);
-        }
-        remaining -= count;
-    }
-    Ok(Comparison::Identical)
 }
 
 fn compare_fixture(

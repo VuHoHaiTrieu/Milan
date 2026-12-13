@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -13,6 +14,7 @@ import androidx.annotation.Keep
 import androidx.activity.enableEdgeToEdge
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : TauriActivity() {
@@ -56,8 +58,23 @@ class MainActivity : TauriActivity() {
     }
     val activity = packageManager.getActivityInfo(component, 0)
     if (!activity.exported || !activity.enabled || !activity.applicationInfo.enabled) return null
-    val installed = packageManager.getPackageInfo(component.packageName, 0)
-    val identity = "${component.flattenToString()}|${installed.firstInstallTime}|${installed.lastUpdateTime}"
+    val signingFlag = if (Build.VERSION.SDK_INT >= 28) {
+      PackageManager.GET_SIGNING_CERTIFICATES
+    } else {
+      PackageManager.GET_SIGNATURES
+    }
+    val installed = packageManager.getPackageInfo(component.packageName, signingFlag)
+    val signers = if (Build.VERSION.SDK_INT >= 28) {
+      installed.signingInfo?.apkContentsSigners
+    } else {
+      installed.signatures
+    }
+    if (signers.isNullOrEmpty()) return null
+    val signerDigests = signers.map { signature ->
+      val digest = MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+      android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP)
+    }.sorted().joinToString(",")
+    val identity = "${component.flattenToString()}|${installed.firstInstallTime}|${installed.lastUpdateTime}|$signerDigests"
     return NativeDestination(intent.setComponent(component), identity)
   }
 

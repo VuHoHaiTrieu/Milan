@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { admitSignal, parseSignalDraft } from "./AutomationView";
+import { parseStartupDraft } from "./StartupCheck";
 import { recordActivity, type ActivityEntry } from "../../app/activity";
 
 describe("session automation", () => {
+  it("restores only a startup reminder and rejects persisted authorizations", () => {
+    expect(parseStartupDraft("health")).toBe("health");
+    expect(parseStartupDraft("report")).toBe("report");
+    expect(parseStartupDraft('{"kind":"report","authorized":true}')).toBe("off");
+    expect(parseStartupDraft(null)).toBe("off");
+  });
   const initial = { lastSample: 0, lastNotice: null, streak: 0 };
   it("accepts only a bounded condition and rejects stored grants", () => {
     expect(parseSignalDraft('{"kind":"batteryLow","threshold":25}')).toEqual({ kind: "batteryLow", threshold: 25 });

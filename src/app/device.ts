@@ -157,6 +157,28 @@ export interface PickerOutcome { status: "idle" | "pending" | "selected" | "canc
 export function pollAndroidScanScope(): Promise<PickerOutcome> { return invoke<PickerOutcome>("poll_android_scan_scope"); }
 export function startStorageScan(scopeId: string, topN = 20): Promise<ScanJob> { return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN } }); }
 export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("get_storage_scan", { jobId }); }
+export interface DuplicateVerification {
+  status: "awaitingConsent" | "running" | "declined" | "completed" | "cancelled" | "failed";
+  plannedFiles: number;
+  checkedFiles: number;
+  bytesCharged: number;
+  budgetBytes: number;
+  groups: { sizeBytes: number; files: string[] }[];
+  skipped: number;
+  changed: number;
+  hardLinks: number;
+  limited: boolean;
+  error: string | null;
+}
+export function verifyDuplicateContents(jobId: string, language: "vi" | "en"): Promise<DuplicateVerification> {
+  return invoke<DuplicateVerification>("verify_duplicate_contents", { request: { jobId, language } });
+}
+export function getDuplicateVerification(jobId: string): Promise<DuplicateVerification | null> {
+  return invoke<DuplicateVerification | null>("get_duplicate_verification", { jobId });
+}
+export function cancelDuplicateVerification(jobId: string): Promise<void> {
+  return invoke<void>("cancel_duplicate_verification", { jobId });
+}
 export interface StorageSnapshot { schemaVersion: number; snapshotId: string; createdAtMs: number; scopeId: string; filesProcessed: number; directoriesProcessed: number; bytesKnown: number; partial: boolean; categories: CategorySummary[]; }
 export function saveStorageSnapshot(jobId: string): Promise<StorageSnapshot> { return invoke<StorageSnapshot>("save_storage_snapshot", { jobId }); }
 export function getStorageSnapshotHistory(): Promise<StorageSnapshot[]> { return invoke<StorageSnapshot[]>("get_storage_snapshot_history"); }

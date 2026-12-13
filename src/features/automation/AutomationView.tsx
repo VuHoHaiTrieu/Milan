@@ -3,6 +3,7 @@ import { getOrCreateSharedRequest, withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { evaluateMilanSignal, type SignalCondition, type SignalKind, type SignalObservation } from "../../app/device";
 import { startResourcePolling } from "../resources/resourcePolling";
+import { StartupCheckSetting } from "./StartupCheck";
 
 const limits = {
   memoryHigh: { initial: 85, min: 60, max: 95 },
@@ -84,9 +85,10 @@ const copy = {
   },
 } as const;
 
-export default function AutomationView({ active, monitoringPaused, language, onActivity }: {
+export default function AutomationView({ active, monitoringPaused, language, onActivity, onStartupDraftChange }: {
   active: boolean; monitoringPaused: boolean; language: "vi" | "en";
   onActivity: (action: ActivityAction, outcome: ActivityOutcome) => void;
+  onStartupDraftChange?: () => void;
 }) {
   const t = copy[language];
   const [condition, setCondition] = useState(loadDraft);
@@ -202,5 +204,6 @@ export default function AutomationView({ active, monitoringPaused, language, onA
       {result.dry ? t.dry : t.observed} · {result.observation.matched === null ? t.unavailable : result.observation.matched ? t.matched : t.clear}
       {result.observation.percent === null ? "" : ` · ${result.observation.percent.toFixed(1)}%`}
     </p>}
+    <StartupCheckSetting language={language} onChange={onStartupDraftChange} />
   </section>;
 }

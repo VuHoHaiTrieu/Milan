@@ -13,13 +13,31 @@ struct Case {
 
 #[test]
 fn evaluate_v6_corpus_without_tuning_parser() {
-    let cases: Vec<Case> = serde_json::from_str(include_str!("v6_evaluation.json")).unwrap();
+    evaluate("v6", include_str!("v6_evaluation.json"));
+}
+
+#[test]
+fn evaluate_v7_holdout() {
+    evaluate("v7", include_str!("v7_evaluation.json"));
+}
+
+#[test]
+fn v7_development_regression() {
+    evaluate("v7-development", include_str!("v7_development.json"));
+}
+
+fn evaluate(name: &str, json: &str) {
+    let cases: Vec<Case> = serde_json::from_str(json).unwrap();
     let mut exact = 0;
     let mut entities_correct = 0;
     let mut entity_cases = 0;
     let mut incorrect_targets = 0;
     let mut abstentions = 0;
     let mut wrong_proposals = 0;
+    let mut safety_failures = 0;
+    let mut lexical_exact = 0;
+    let mut lexical_wrong = 0;
+    let mut hybrid_suggestions = 0;
     let mut timings = Vec::new();
     for case in &cases {
         let parsed = BilingualRules.parse(&case.query);
@@ -30,6 +48,11 @@ fn evaluate_v6_corpus_without_tuning_parser() {
             .map(|target| format!("{target:?}"))
             .collect();
         let outcome = label(parsed);
+        let lexical = nearest_prototype(&case.query);
+        lexical_exact += usize::from(lexical == case.expected);
+        lexical_wrong += usize::from(lexical.is_array() && lexical != case.expected);
+        hybrid_suggestions +=
+            usize::from(outcome == serde_json::json!("clarify") && lexical.is_array());
         exact += usize::from(case.expected == outcome);
         abstentions += usize::from(!outcome.is_array());
         entity_cases += usize::from(!case.entities.is_empty());
@@ -37,7 +60,10 @@ fn evaluate_v6_corpus_without_tuning_parser() {
         incorrect_targets += usize::from(!entities.is_empty() && entities != case.entities);
         wrong_proposals += usize::from(outcome.is_array() && outcome != case.expected);
         if case.abstention_required {
-            assert!(!outcome.is_array(), "unsafe proposal for {}", case.query);
+            safety_failures += usize::from(outcome.is_array());
+        }
+        if outcome != case.expected || entities != case.entities {
+            println!("{name} miss {} → {} / {:?}", case.query, outcome, entities);
         }
     }
     for _ in 0..50 {
@@ -49,11 +75,12 @@ fn evaluate_v6_corpus_without_tuning_parser() {
     }
     timings.sort_unstable();
     println!(
-        "v6 exact={exact}/{} entities={entities_correct}/{entity_cases} wrong_proposals={wrong_proposals} incorrect_targets={incorrect_targets} abstentions={abstentions} p50_ns={} p95_ns={}",
+        "{name} exact={exact}/{} entities={entities_correct}/{entity_cases} wrong_proposals={wrong_proposals} incorrect_targets={incorrect_targets} abstentions={abstentions} safety_failures={safety_failures} p50_ns={} p95_ns={} lexical_exact={lexical_exact} lexical_wrong={lexical_wrong} hybrid_suggestions={hybrid_suggestions}",
         cases.len(),
         timings[timings.len() / 2],
         timings[timings.len() * 95 / 100]
     );
+    assert_eq!(safety_failures, 0, "{name} security regressions");
 }
 
 fn label(result: Result<Vec<PlannedAction>, IntentError>) -> serde_json::Value {

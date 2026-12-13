@@ -28,28 +28,46 @@ pub enum NativeTarget {
 
 impl NativeTarget {
     pub fn parse(clause: &str) -> Option<Self> {
-        let clause = clause
-            .strip_prefix("please ")
-            .or_else(|| clause.strip_prefix("hay "))
-            .unwrap_or(clause);
-        Some(match clause {
-            "mo chrome" | "mo ung dung chrome" | "open chrome" | "open app chrome"
-            | "launch chrome" => Self::App(AppTarget::Chrome),
-            "mo may tinh"
-            | "mo ung dung may tinh"
-            | "open calculator"
-            | "open app calculator"
-            | "launch calculator" => Self::App(AppTarget::Calculator),
-            "mo cai dat wifi"
-            | "mo cai dat wi fi"
-            | "open wifi settings"
-            | "open wi fi settings" => Self::Wifi,
-            "mo cai dat bluetooth" | "open bluetooth settings" => Self::Bluetooth,
-            "mo cai dat pin" | "open battery settings" => Self::Battery,
-            "mo cai dat luu tru" | "open storage settings" => Self::Storage,
-            "mo cai dat man hinh" | "open display settings" => Self::Display,
-            "mo chi tiet ung dung milan" | "open milan app details" => Self::AppDetails,
-            "mo cai dat mang" | "open network settings" => Self::Network,
+        let open = [
+            "mo ",
+            "open ",
+            "launch ",
+            "start ",
+            "bring up ",
+            "khoi chay ",
+        ]
+        .iter()
+        .find_map(|prefix| clause.strip_prefix(prefix));
+        if let Some(destination) = open {
+            let destination = super::strip_one_prefix(destination, &["the "]);
+            match destination {
+                "chrome"
+                | "google chrome"
+                | "app chrome"
+                | "ung dung chrome"
+                | "ung dung google chrome" => return Some(Self::App(AppTarget::Chrome)),
+                "calculator" | "calculator app" | "app calculator" | "ung dung may tinh" => {
+                    return Some(Self::App(AppTarget::Calculator));
+                }
+                _ => {}
+            }
+        }
+        let destination = ["mo ", "open ", "go to ", "di toi ", "show ", "xem "]
+            .iter()
+            .find_map(|prefix| clause.strip_prefix(prefix))?;
+        Self::parse_settings(destination)
+    }
+
+    pub(super) fn parse_settings(destination: &str) -> Option<Self> {
+        let destination = super::strip_one_prefix(destination, &["the "]);
+        Some(match destination {
+            "cai dat wifi" | "cai dat wi fi" | "wifi settings" | "wi fi settings" => Self::Wifi,
+            "cai dat bluetooth" | "bluetooth settings" => Self::Bluetooth,
+            "cai dat pin" | "battery settings" => Self::Battery,
+            "cai dat luu tru" | "storage settings" => Self::Storage,
+            "cai dat man hinh" | "display settings" => Self::Display,
+            "chi tiet ung dung milan" | "milan app details" => Self::AppDetails,
+            "cai dat mang" | "network settings" => Self::Network,
             _ => return None,
         })
     }

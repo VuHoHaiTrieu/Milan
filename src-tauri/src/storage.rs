@@ -22,6 +22,10 @@ struct JobControl {
     cancel: Arc<AtomicBool>,
     state: Arc<Mutex<ScanJob>>,
     android: bool,
+    #[cfg(windows)]
+    duplicate_plan: Arc<Mutex<Option<crate::duplicates::Plan>>>,
+    #[cfg(windows)]
+    duplicate_verification: Arc<crate::duplicates::Verification>,
 }
 #[derive(Clone)]
 enum ScopeTarget {
@@ -83,6 +87,10 @@ impl StorageState {
             cancel: Arc::new(AtomicBool::new(false)),
             state: Arc::new(Mutex::new(job.clone())),
             android,
+            #[cfg(windows)]
+            duplicate_plan: Arc::new(Mutex::new(None)),
+            #[cfg(windows)]
+            duplicate_verification: Arc::new(crate::duplicates::Verification::default()),
         };
         self.order.push_back(id.clone());
         self.jobs.insert(id, control.clone());
@@ -232,6 +240,45 @@ fn control(id: &str) -> Result<JobControl, String> {
         .get(id)
         .cloned()
         .ok_or_else(|| "invalid_job".into())
+}
+
+#[cfg(windows)]
+pub fn duplicate_state(id: &str) -> Result<Arc<crate::duplicates::Verification>, String> {
+    Ok(control(id)?.duplicate_verification)
+}
+
+#[cfg(windows)]
+pub fn duplicate_input(
+    id: &str,
+) -> Result<
+    (
+        crate::duplicates::Plan,
+        Arc<crate::duplicates::Verification>,
+        Instant,
+    ),
+    String,
+> {
+    let c = control(id)?;
+    if !matches!(
+        c.state.lock().map_err(|_| "state_unavailable")?.status,
+        ScanStatus::Completed
+    ) {
+        return Err("verification_requires_completed_scan".into());
+    }
+    let plan = c
+        .duplicate_plan
+        .lock()
+        .map_err(|_| "state_unavailable")?
+        .clone()
+        .ok_or("no_verifiable_candidates")?;
+    let s = state().lock().map_err(|_| "state_unavailable")?;
+    s.resolve_scope(plan.scope_id())?;
+    let (_, _, created_at) = s.scopes.get(plan.scope_id()).ok_or("invalid_scope")?;
+    Ok((
+        plan,
+        c.duplicate_verification,
+        *created_at + Duration::from_secs(600),
+    ))
 }
 pub fn get_job(id: &str, app: Option<&tauri::AppHandle>) -> Result<ScanJob, String> {
     let c = control(id)?;
@@ -586,21 +633,24 @@ impl DuplicateTracker {
         }
     }
 
-    fn observe(&mut self, entry: ScanEntry) {
-        let Some(size) = entry.size_bytes else { return };
+    fn observe(&mut self, entry: ScanEntry) -> bool {
+        let Some(size) = entry.size_bytes else {
+            return false;
+        };
         if size == 0 || self.entries >= MAX_DUPLICATE_ENTRIES {
             if self.entries >= MAX_DUPLICATE_ENTRIES {
                 self.truncated = true;
             }
-            return;
+            return false;
         }
         if !self.groups.contains_key(&size) && self.groups.len() >= MAX_DUPLICATE_BUCKETS {
             self.truncated = true;
-            return;
+            return false;
         }
         let group = self.groups.entry(size).or_default();
         group.push(entry);
         self.entries += 1;
+        true
     }
 
     fn finish(mut self) -> (Vec<MetadataDuplicateGroup>, bool) {
@@ -658,6 +708,8 @@ fn run_windows(
     let mut ages = std::collections::HashMap::<String, (u64, u64)>::new();
     let mut directory_sizes = std::collections::HashMap::<String, u64>::new();
     let mut duplicate_tracker = DuplicateTracker::new();
+    let mut content_candidates = Vec::new();
+    let mut content_limited = false;
     let scan_now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -754,26 +806,33 @@ fn run_windows(
                         u64::MAX
                     }
                 };
-                let relative = match path.strip_prefix(&root_guard.path) {
-                    Ok(r) => r.to_string_lossy().into_owned(),
+                let relative_path = match path.strip_prefix(&root_guard.path) {
+                    Ok(r) => r,
                     Err(_) => {
                         record_error(&mut errors, "scope_escape");
                         continue;
                     }
                 };
+                let relative = relative_path.to_string_lossy().into_owned();
                 let modified_at_ms = meta
                     .modified()
                     .ok()
                     .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_millis());
                 let category = classify_extension(&path).to_string();
-                duplicate_tracker.observe(ScanEntry {
+                let tracked = duplicate_tracker.observe(ScanEntry {
                     relative_path: relative.clone(),
                     is_directory: false,
                     size_bytes: Some(size),
                     category: Some(category.clone()),
                     modified_at_ms,
                 });
+                if tracked {
+                    match crate::duplicates::Candidate::observe(relative_path, &file, &meta) {
+                        Some(candidate) => content_candidates.push(candidate),
+                        None => content_limited = true,
+                    }
+                }
                 let entry = categories.entry(category.clone()).or_default();
                 entry.0 = entry.0.saturating_add(1);
                 entry.1 = entry.1.saturating_add(size);
@@ -844,6 +903,15 @@ fn run_windows(
         })
         .collect();
     let (duplicate_candidates, duplicate_candidates_truncated) = duplicate_tracker.finish();
+    if let Ok(mut slot) = c.duplicate_plan.lock() {
+        *slot = crate::duplicates::Plan::new(
+            scope.clone(),
+            root_guard.path.clone(),
+            root_guard.identity,
+            content_candidates,
+            content_limited || duplicate_candidates_truncated || !errors.is_empty(),
+        );
+    }
     finish_with_analysis(
         scope,
         p,

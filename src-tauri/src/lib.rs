@@ -4,6 +4,10 @@ mod automation;
 mod battery;
 mod commands;
 mod domain;
+#[cfg(windows)]
+mod duplicate_bytes;
+#[cfg(windows)]
+mod duplicates;
 #[cfg(all(test, windows))]
 mod fixture_verification;
 mod health;
@@ -45,6 +49,12 @@ pub fn run() {
             commands::get_storage_snapshot_history,
             commands::clear_storage_snapshot_history,
             commands::cancel_storage_scan,
+            #[cfg(windows)]
+            duplicates::verify_duplicate_contents,
+            #[cfg(windows)]
+            duplicates::get_duplicate_verification,
+            #[cfg(windows)]
+            duplicates::cancel_duplicate_verification,
             commands::get_cleanup_rule_catalog,
             commands::discover_cleanup_candidates,
             commands::create_cleanup_preview,
