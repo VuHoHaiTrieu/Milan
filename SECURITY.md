@@ -124,3 +124,10 @@ unknown IPC requests fail closed before storage access.
 - Loại hiệu lực duy nhất trong `confirm_milan_action` là thay đổi bảy lựa chọn app-owned đã ghi trong plan. Bộ xác nhận nhận ID, quyết định và cửa sổ hiện tại. Plan nhập từ IPC, câu shell, đường dẫn và giá trị thay thế không được chuyển tới adapter. Test bao phủ sai cửa sổ, hết hạn, quota và replay.
 - Activity không lưu câu hỏi, đường dẫn, process arguments hoặc nội dung file. Rule signal chỉ đọc một bộ snapshot tại một thời điểm, có giới hạn ngưỡng và epoch hủy trước khi xuất kết quả vào lịch sử. Lịch trong phiên dùng màn đang hiển thị làm phạm vi chạy.
 - Verification file bytes và move/restore thực chỉ được biên dịch trong Windows Rust tests. Test giữ nguyên file đích khi trùng tên và từ chối stale identity. Adapter fixture có khoảng giữa release pin và rename. Gate production yêu cầu thiết kế handle-based, revalidation và independent review.
+
+## Milan V6 — 2026-12-13
+
+- Rust cấp scope Windows sau lựa chọn ở hộp thoại native. Capability WebView cho dialog bị gỡ. IPC của picker chỉ nhận ngôn ngữ. Snapshot mới phân biệt ID từng lần cấp scope, còn bản ghi cũ đọc được và cần bỏ qua so sánh khi ID cũ có thể lặp.
+- Preview OS xuất phát từ danh sách đích nội bộ. Windows kiểm tra AUMID và package. Android xác minh activity theo package visibility và trạng thái hệ thống. Dispatch nằm ngoài IPC production và cần gate Phase 6. Chỉ kiểm tra protocol chưa đủ chứng minh Settings handler. Package Android cần kiểm tra chữ ký trước khi ủy quyền chạy thật.
+- Windows fixture giữ handle nguồn tới khi rename-by-handle trả kết quả, pin thư mục đích, từ chối reparse và đích đã tồn tại. Fixture recovery ghi và flush journal trước rename. Crash test giới hạn ở tiến trình thử, chưa mô phỏng mất điện thực. Phase 4 production vẫn yêu cầu mô hình đe dọa, nghiệm thu độc lập và cấp quyền theo đích.
+- Hoạt động phiên chỉ ghi thống kê ngắn. Draft automation lưu loại điều kiện và ngưỡng đã kiểm tra. Quyền chạy, mẫu, lịch sử và cooldown trở về mặc định sau restart. Xem [hồ sơ review V6](docs/ASSISTANT_V6_ACCEPTANCE.md).

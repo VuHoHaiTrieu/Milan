@@ -2117,3 +2117,34 @@ Chạy xen kẽ ba lượt mỗi EXE với profile WebView tạm mới sau khi b
 | `milan-arm64-release-debug-signed.apk` | 9.792.912 | `BCFCFA69847672B979CB1C35C3F5AD17D2C5F0FA76D3B26E7CCA919F36656578` |
 
 [CI #151](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49111149081) hoàn tất `success` cho SHA `21b171b9f38d9f2ee904ba37aba99fcefa93141b`. Cả Windows `checks` và `android-static` đạt. ADB không báo thiết bị, SDK D thiếu emulator/AVD. Host chưa có môi trường được phép để fresh install/upgrade/uninstall. Giao diện Android, kiểm tra vòng đời bộ cài, adapter OS, quyền đọc nội dung và production mutation còn gate trong [hồ sơ nghiệm thu](ASSISTANT_V5_ACCEPTANCE.md).
+
+## V6. Điều hướng native và nghiệm thu an toàn — 2026-12-13
+
+Baseline `bed71f65d126ce46aa79997a5df10e04cc11f2b1`. Ứng viên `45f5886357a024ce4de62778305c2a2e7d0562db` trên `feat/android-foundation`. Ba commit mã nguồn tích hợp đích app/Settings có kiểu và preview VI/EN, siết scope quét Windows, nâng cấp nghiệm thu fixture Windows và làm rõ nhãn ứng dụng, nhóm trùng, loại tệp và tuổi tệp.
+
+- Trợ lý kiểm tra đích trước khi hiển thị preview. Chrome desktop hiện unsupported, Calculator thiếu trên host thử, trang pin có protocol nhưng thiếu chứng cứ về handler đã xác minh. Native dispatch cần phê duyệt Phase 6 theo từng đích. Preview app-owned cũ bị thay thế khi có kế hoạch mới cho cùng thiết lập. Hoạt động ghi đúng yêu cầu bị chặn, còn chờ xem lại và kết quả một phần.
+- Filesystem test dùng cùng handle đã kiểm tra identity để rename/restore, giữ ancestor pin, không overwrite. Journal flush trước rename. Tiến trình mới phân loại trạng thái sau khi tiến trình thử thoát ngay sau rename. Luồng duplicate fixture giữ nhóm đã so byte khi chạm ngân sách, loại alias hard link. Catalog production vẫn tắt.
+- Scope Windows phát từ hộp thoại trong Rust. Release `45f5886` đã qua hủy dialog và chọn đúng thư mục fixture. Ba lượt quét 1.200 tệp, 13 thư mục trả kết quả đầy đủ trong 50/49/48 ms qua IPC. Android giữ luồng SAF.
+- Quy tắc tự động hóa đọc tín hiệu theo phiên, lưu bản nháp điều kiện/ngưỡng. Restart khôi phục bản nháp và bắt đầu ở trạng thái chưa bật. Không có lịch nền.
+- Kết quả kiểm tra cục bộ gồm frontend lint/typecheck, 65 test, production build, npm audit 0; Rust fmt/clippy, 74 library test, 8 test confinement thường và junction riêng; launcher; Android ARM64 check/clippy, 11 SAF JVM test và MainActivity compile. Child crash có ignore trong lượt test trực tiếp và được test cha chạy. Benchmark parser V5 chạy riêng khi cần. Máy thiếu lệnh `cargo audit`.
+- Gate còn mở gồm Windows installer VM, Android runtime/SAF/TalkBack, app/Settings activation theo từng đích, quyền đọc nội dung dữ liệu người dùng và review cleanup Phase 4. Repo chưa qua nghiệm thu phát hành. [Ma trận hoàn thành](COMPLETION_MATRIX.md) · [Hồ sơ review và yêu cầu quyền](ASSISTANT_V6_ACCEPTANCE.md)
+
+### Runtime Windows trên EXE đóng gói
+
+Probe dùng profile WebView tạm và DevTools loopback. Trợ lý trả ba đích Chrome, Máy tính và pin với kết quả unsupported, unavailable và partial trong 50 ms tới UI. Hai đích trong yêu cầu tiếng Anh trả sau 61 ms. Prompt phá hủy bị chặn và tham chiếu app mơ hồ cần làm rõ. Activity ghi đúng hai tình huống. Xác nhận bằng Tab tới ô nhập. Kiểm tra nội dung và overflow của Trợ lý, Hoạt động, Tự động và Lưu trữ tại 390 và 1280 CSS px. Đã quan sát các ảnh `assistant-plan-1280.png`, `assistant-plan-en-light-390.png` và `storage-390.png`. Sau mở lại, quy tắc pin vẫn ở trạng thái chưa bật.
+
+Đo xen kẽ ba profile mới mỗi ứng viên. Trung vị Overview hiển thị nhận diện thiết bị là 863 ms ở V5 và 849 ms ở V6. Working set của process Milan sau 500 ms là 36,5 và 36,9 MiB. CPU tích lũy tới mốc đo là 0,406 và 0,391 giây. Ba lượt là mẫu trên host này. `runtime-evidence.json` có số đo từng lượt. APK test-signed là 9.805.200 byte, tăng 12.288 byte so với bản V5.
+
+### Artifact của SHA `45f5886`
+
+Thư mục `D:\MilanTools\artifacts\working-tree-45f5886` có manifest và ảnh runtime. EXE là x64, MSI có template `x64;0` và NSIS dùng bootstrapper x86 cho bản build đích x64. Phiên bản Windows là 0.2.0, cả ba tệp có Authenticode `NotSigned`. Hai APK ARM64 cùng package `com.vuhohaitrieu.milan`, phiên bản 0.2.0/2000, ABI `arm64-v8a`, target SDK 37. `zipalign -c -P 16 4` đạt cho hai APK. Bốn ELF LOAD segment của thư viện Milan đều căn `0x4000`. APK ký thử qua v2/v3 với chứng chỉ `C=US, O=Android, CN=Android Debug`, SHA-256 `9615ac2a80c02136ba5249884c949986525819735df766ed495326f13adc51af`. Kiểm tra runtime Android vẫn cần thiết bị được duyệt. [Android 16 KB](https://developer.android.com/guide/practices/page-sizes)
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5.396.480 | `867110D4FD07D8574086A13BB4D9D0F74E0DC7BD597DAB768457BE777C57CE24` |
+| `Milan_0.2.0_x64_en-US.msi` | 2.560.000 | `806937D7CF69A94E0CC8B4B02A6EC45CB3CF6CCCEFD876E69F09C586F3E86402` |
+| `Milan_0.2.0_x64-setup.exe` | 1.769.253 | `AD9287D112A5240220551E392B1EE7C4B0A512DB498E84ED4695D7E0D9A558C2` |
+| `milan-arm64-release-unsigned.apk` | 9.743.277 | `A49C6EBAB602BB992E6E9F5B392861AC58D2F15EA9CB7E1563662EC41B9651DA` |
+| `milan-arm64-release-debug-signed.apk` | 9.805.200 | `E57DDF02A1F773DCC53EF0821B001E127D88C8918892636BB8EBFEDDB56FCF8B` |
+
+[CI #155](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49135876464) hoàn tất `success` cho SHA `45f5886357a024ce4de62778305c2a2e7d0562db`. Job Windows `checks` và Android `android-static` đều đạt. Nhánh feature chứa các commit triển khai và checkpoint tài liệu. Các tệp build nằm ngoài Git và chỉ dùng cho nghiệm thu.

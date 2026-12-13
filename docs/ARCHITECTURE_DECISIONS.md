@@ -46,3 +46,9 @@ Recommendation refinement in the same implementation boundary adds explicit capa
 ### V5. Xác nhận thay đổi app-owned và quy tắc trong phiên
 
 Rust giữ plan typed, thời hạn và quyền quyết định trên preview ID. WebView sử dụng cùng kho preferences và công tắc của UI hiện hành. Cách này giữ tương thích dữ liệu V4 và cho phép xác minh localStorage. Tự động hóa đăng ký một rule trong bộ nhớ màn hoạt động với điều kiện đã được Rust kiểm tra. Tài liệu [nghiệm thu và quyền thực thi V5](ASSISTANT_V5_ACCEPTANCE.md) ghi lựa chọn provider, giới hạn fixture và các gate.
+
+### V6. Định danh OS và scope chọn thư mục
+
+Rust resolve đích theo enum trước khi tạo preview. Windows dùng package/AUMID và URI Settings cố định. Android dùng activity theo package visibility. Đây là triển khai chuẩn bị trong biên ADR-005. Đề nghị Phase 6 về phát hành dispatch, threat model và phê duyệt theo từng đích tiếp tục chờ chủ dự án.
+
+Ứng dụng lấy kết quả chọn thư mục Windows từ dialog trong Rust. Tách bước cấp scope và bước bắt đầu job giúp UI trình bày đích đã chọn trước khi quét. Snapshot schema 2 gắn lần cấp scope. Dữ liệu schema 1 vẫn giữ để xem lịch sử. [Hồ sơ nghiệm thu V6](ASSISTANT_V6_ACCEPTANCE.md)

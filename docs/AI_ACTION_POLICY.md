@@ -29,3 +29,7 @@ Lịch sử lưu trong RAM của phiên và giới hạn 12 lượt. Deadline UI
 Registry chỉ phát preview cho theme, ngôn ngữ và pause/resume theo dõi của Milan. Bộ duyệt Rust dùng ID preview một lần, ràng buộc cửa sổ, giá trị cố định và hạn 120 giây. Người dùng xác nhận hoặc bỏ qua ở UI riêng. IPC xác nhận trả đúng hiệu lực đã lưu. Preview tối đa 16 mục còn hiệu lực. Hủy request cụ thể ngăn bước chưa bắt đầu, không ngắt OS collector đang chạy.
 
 Tự động hóa trong phiên đánh giá điều kiện typed trên dữ liệu local và chỉ ghi tín hiệu. Chạy thử không bật quy tắc. Người dùng có nút bật, tạm dừng, tiếp tục và thu hồi. Hoạt động giới hạn 40 sự kiện trong RAM, tách khỏi nội dung hội thoại.
+
+## V6. Xem trước điều hướng native
+
+Parser chỉ đề xuất ứng dụng hoặc trang OS đã định kiểu. Đích mơ hồ cần hỏi lại. Rust kiểm tra metadata đích trong quyền hệ điều hành hiện có. Preview OS yêu cầu gate Phase 6 riêng, bộ xác nhận app-owned chỉ xử lý các thay đổi của Milan. Không có route từ đề xuất ngôn ngữ tới dispatch native. Lịch sử ghi rõ yêu cầu bị chặn, cần xem lại hoặc có kết quả một phần. [Hồ sơ V6](ASSISTANT_V6_ACCEPTANCE.md)

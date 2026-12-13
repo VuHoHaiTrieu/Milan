@@ -1,5 +1,17 @@
 # Milan Autonomous Engineering Ledger
 
+## Master Directive V6 — 2026-12-13
+
+Baseline `bed71f6`, mã nguồn `45f5886`. Xem [hồ sơ nghiệm thu V6](ASSISTANT_V6_ACCEPTANCE.md) và [trạng thái build, CI](PROJECT_STATUS.md).
+
+| Gói | Kết quả và phụ thuộc |
+| --- | --- |
+| Q01, Q04, Q12, Q15, Q19–Q20 | Làm rõ kết quả partial/blocked/pending, thay thế preview cũ, đưa bước cấp scope Windows về dialog Rust và chặn so sánh nhầm scope lịch sử cũ. Nhãn ứng dụng và kết quả lưu trữ dùng ngôn ngữ người dùng. |
+| Q02–Q03, Q09 | Adapter typed Windows/Android cho app và Settings, preview VI/EN, đối chiếu đích đã cài. Settings Windows chỉ trả bằng chứng protocol trên host. Dispatch và process control còn gate Phase 6. |
+| Q05–Q08 | Fixture nhóm trùng theo byte, consent, progress và hạn mức. Windows rename-by-handle, no-overwrite, journal, tái đối chiếu sau tiến trình thoát. Rule production và đọc nội dung thật còn gate riêng. |
+| Q10–Q11 | Tập V6 50 câu, 37/50 intent/trạng thái và 11/14 đích. Draft rule lưu local, quyền chạy reset khi mở lại. AI model và lịch nền cần duyệt Phase 7. |
+| Q13–Q14, Q16–Q18, Q21 | Kiểm tra điều kiện từng Phase, chạy regression và build native. Android runtime, vòng đời installer và review cleanup còn phụ thuộc thiết bị thử, VM và phê duyệt. |
+
 ## Master Directive V5 — 2026-12-13
 
 Baseline `1ad5da6`, source `21b171b`. Thứ tự dưới đây nhóm work package theo phụ thuộc.
