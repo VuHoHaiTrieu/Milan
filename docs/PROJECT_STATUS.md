@@ -1434,7 +1434,7 @@ Verification: `npm run lint`, `npm test -- --run` (33 tests across 11 files), `n
 
 Snapshot persistence now commits the temporary app-owned history file with Windows `MoveFileExW` replacement and write-through flags, instead of relying on `std::fs::rename` to replace an existing destination. This prevents a valid second snapshot from failing merely because the history file already exists; the destination is not removed first. Non-Windows keeps the native rename path.
 
-Verification: Rust fmt, `cargo check --locked`, clippy with `-D warnings`, and 43 library tests PASS. No user files, registry, permissions or production data were modified.
+Verification: Rust fmt, `cargo check --locked`, clippy with `-D warnings`, and 44 library tests PASS, including an isolated Windows replacement fixture. No user files, registry, permissions or production data were modified.
 
 ## Master Product Completion V3 — Q23 Android ARM64 candidate artifact — 2026-12-13
 

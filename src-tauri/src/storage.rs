@@ -939,6 +939,26 @@ mod tests {
     }
     #[test]
     #[cfg(windows)]
+    fn snapshot_commit_replaces_existing_app_owned_file() {
+        let root = std::env::temp_dir().join(format!(
+            "milan-snapshot-commit-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let destination = root.join("storage-snapshots.json");
+        let temporary = root.join("storage-snapshots.json.tmp");
+        std::fs::write(&temporary, b"first").unwrap();
+        commit_snapshot_file(&temporary, &destination).unwrap();
+        std::fs::write(&temporary, b"second").unwrap();
+        commit_snapshot_file(&temporary, &destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"second");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    #[cfg(windows)]
     fn fixture_completes_without_mutation_or_silent_timeout() {
         let fixture_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
