@@ -1436,6 +1436,10 @@ Snapshot persistence now commits the temporary app-owned history file with Windo
 
 Verification: Rust fmt, `cargo check --locked`, clippy with `-D warnings`, and 44 library tests PASS, including an isolated Windows replacement fixture. No user files, registry, permissions or production data were modified.
 
+## Master Product Completion V3 - Q26 regression gate - 2026-12-13
+
+The current checkpoint passed `npm audit --audit-level=moderate` with 0 vulnerabilities, `scripts/Test-MilanLauncher.ps1`, `scripts/Test-SafCore.ps1` with 11/11 JVM tests, and `scripts/Test-WindowsConfinement.ps1` with 7 PASS / 1 ignored fixture-dependent. The isolated synthetic fixtures remain under `D:\MilanTools\temp`; no user data was removed or modified.
+
 ## Master Product Completion V3 — Q23 Android ARM64 candidate artifact — 2026-12-13
 
 Source `10255ba` completed `npm.cmd run tauri android build -- --target aarch64 --split-per-abi --apk --ci`. The unsigned ARM64 APK was copied outside Git to `D:\MilanTools\artifacts\working-tree-10255ba\`; no APK installation or launch was performed.

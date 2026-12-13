@@ -4,6 +4,7 @@
 - Q24 verification: frontend lint, 33 tests across 11 files, production build and `git diff --check` PASS. Snapshot read/save failures now produce localized accessible alerts; raw paths and provider exceptions are not shown.
 - CI run `49059694549` for `76c7801` was `in_progress` at the last API poll; no result is inferred.
 - Q25 verification: Rust fmt, check, clippy with `-D warnings` and 44 library tests PASS. A Windows-only isolated fixture verifies replacement of an existing app-owned history file. Windows uses `MoveFileExW` replacement semantics; non-Windows retains rename semantics.
+- Q26 regression gate: `npm audit --audit-level=moderate` reports 0 vulnerabilities; launcher regression PASS; SAF JVM fixture 11/11 PASS; Windows confinement 7 PASS / 1 ignored fixture-dependent. Synthetic fixtures remain outside Git under `D:\MilanTools\temp`.
 
 - Session objective: Execute Master Product Completion V3 through all eligible read-only implementation, verification and readiness work.
 - Starting commit: `e3da7b6`.
