@@ -164,3 +164,4 @@ Verification: Rust fmt, clippy `-D warnings`, and 43 library tests PASS.
 The Overview assistant now exposes IPC/evidence read failures through an accessible alert instead of silently clearing the response. Successful read-only responses and safe navigation behavior are unchanged.
 
 Verification: frontend lint, 32 tests across 11 files, production build (33 modules), and `git diff --check` PASS.
+- Q38 transaction path validation hardening: cleanup plans and quarantine manifests now share fail-closed relative-path validation for drive-qualified paths, dot components, NUL/control characters, empty components and oversized paths. Rust fmt/check/clippy and 45 library tests PASS; frontend lint, 39 tests, build and diff check PASS. No executor or filesystem mutation was added.

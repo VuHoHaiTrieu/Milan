@@ -61,6 +61,25 @@ pub enum RestoreOutcome {
     Rejected { reason: String },
 }
 
+fn is_safe_relative_path(path: &str) -> bool {
+    if path.is_empty()
+        || path.len() > 4096
+        || path.starts_with('/')
+        || path.starts_with('\\')
+        || path.contains('\0')
+    {
+        return false;
+    }
+
+    path.split(['/', '\\']).all(|part| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && !part.contains(':')
+            && !part.chars().any(char::is_control)
+    })
+}
+
 pub fn validate_cleanup_plan(plan: &CleanupPlan, now_ms: u128) -> Result<(), &'static str> {
     if plan.schema_version != 1 {
         return Err("unsupported_plan_schema");
@@ -79,13 +98,7 @@ pub fn validate_cleanup_plan(plan: &CleanupPlan, now_ms: u128) -> Result<(), &'s
         {
             return Err("missing_item_identity");
         }
-        if item.relative_path.starts_with('/')
-            || item.relative_path.starts_with('\\')
-            || item
-                .relative_path
-                .split(['/', '\\'])
-                .any(|part| part.is_empty() || part == "..")
-        {
+        if !is_safe_relative_path(&item.relative_path) {
             return Err("unsafe_relative_path");
         }
         if !target_ids.insert(&item.target_id) {
@@ -199,7 +212,7 @@ pub fn validate_restore(plan: &RestorePlan, manifest: &QuarantineManifest) -> Re
         || manifest.items.iter().any(|item| {
             item.target_id.is_empty()
                 || item.immutable_identity.is_empty()
-                || item.relative_path.is_empty()
+                || !is_safe_relative_path(&item.relative_path)
         })
         || manifest
             .items
@@ -293,6 +306,21 @@ mod tests {
             validate_cleanup_plan(&escaped, 10),
             Err("unsafe_relative_path")
         );
+
+        for path in [
+            "C:\\outside",
+            ".\\item.tmp",
+            "safe/./item.tmp",
+            "safe\0item.tmp",
+        ] {
+            let mut invalid = escaped.clone();
+            invalid.items[0].relative_path = path.into();
+            assert_eq!(
+                validate_cleanup_plan(&invalid, 10),
+                Err("unsafe_relative_path"),
+                "path should remain relative and canonical: {path:?}"
+            );
+        }
     }
 
     #[test]
@@ -307,6 +335,21 @@ mod tests {
         assert!(
             matches!(validate_restore(&p, &m), RestoreOutcome::Rejected { reason } if reason == "invalid_manifest_items")
         );
+    }
+
+    #[test]
+    fn restore_rejects_manifest_path_escape() {
+        let mut m = manifest();
+        m.items[0].relative_path = "C:\\outside".into();
+        let p = RestorePlan {
+            transaction_id: "tx".into(),
+            item_ids: vec!["a".into()],
+            manifest_digest: "d".into(),
+        };
+        assert!(matches!(
+            validate_restore(&p, &m),
+            RestoreOutcome::Rejected { reason } if reason == "invalid_manifest_items"
+        ));
     }
     #[test]
     fn restore_rejects_changed_manifest() {

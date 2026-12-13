@@ -95,3 +95,10 @@ Recommendations are descriptive only. Each typed recommendation records its read
 Automation evaluations are typed, versioned and evidence-backed descriptions only. They do not execute commands, schedule work, grant permissions, or create a background service. Missing metrics and unsupported/permission-gated capabilities remain explicit statuses rather than being treated as healthy or actionable.
 
 Storage snapshot history is app-owned aggregate metadata with a fixed retention limit. Reads reject unknown schema fields, unsupported schema versions, malformed identities and duplicate snapshot IDs; corruption is surfaced as an error and is not silently repaired, deleted or reinterpreted. Snapshots contain no file contents or path lists.
+## Transaction path validation hardening — 2026-12-13
+
+Cleanup plans and quarantine manifests now share a fail-closed relative-path
+validator. It rejects drive-qualified paths, dot/dot-dot components, empty
+components, NUL/control characters and oversized paths in addition to rooted
+paths. This remains pure validation only; no cleanup, quarantine or restore
+executor is exposed.
