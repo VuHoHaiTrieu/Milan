@@ -93,6 +93,7 @@ export function getDiagnosticReport(): Promise<DiagnosticReport> { return invoke
 export type AssistantStepStatus = "completed" | "partial" | "unavailable" | "failed" | "unsupported" | "requiresScope" | "blocked" | "requiresApproval" | "cancelled" | "requiresInput";
 export type LocalChange = "themeDark" | "themeLight" | "themeSystem" | "languageVi" | "languageEn" | "pauseMonitoring" | "resumeMonitoring";
 export interface LocalPreview { id: string; change: LocalChange; expiresInSeconds: number; }
+export interface NativeNavigationPreview { target: string; effect: string; }
 export type AssistantDestination = "overview" | "resources" | "battery" | "storage" | "applications" | "optimization";
 export interface AssistantStep {
   actionId: string;
@@ -102,10 +103,12 @@ export interface AssistantStep {
   collectedAtMs: number | null;
   evidence: string[];
   preview: LocalPreview | null;
+  nativePreview: NativeNavigationPreview | null;
 }
 export interface AssistantRequest { query: string; language: "vi" | "en"; }
 export interface AssistantResponse {
   schemaVersion: 2;
+  disposition: "planned" | "clarification" | "blocked";
   title: string;
   explanation: string;
   steps: AssistantStep[];

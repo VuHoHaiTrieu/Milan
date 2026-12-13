@@ -5,11 +5,63 @@ use std::{collections::HashSet, hint::black_box, time::Instant};
 struct Case {
     query: String,
     expected: serde_json::Value,
+    #[serde(default)]
+    entities: Vec<String>,
+    #[serde(rename = "abstentionRequired", default)]
+    abstention_required: bool,
 }
 
-fn label(result: Result<Vec<ActionId>, IntentError>) -> serde_json::Value {
+#[test]
+fn evaluate_v6_corpus_without_tuning_parser() {
+    let cases: Vec<Case> = serde_json::from_str(include_str!("v6_evaluation.json")).unwrap();
+    let mut exact = 0;
+    let mut entities_correct = 0;
+    let mut entity_cases = 0;
+    let mut incorrect_targets = 0;
+    let mut abstentions = 0;
+    let mut wrong_proposals = 0;
+    let mut timings = Vec::new();
+    for case in &cases {
+        let parsed = BilingualRules.parse(&case.query);
+        let entities: Vec<_> = parsed
+            .iter()
+            .flatten()
+            .filter_map(|step| step.target)
+            .map(|target| format!("{target:?}"))
+            .collect();
+        let outcome = label(parsed);
+        exact += usize::from(case.expected == outcome);
+        abstentions += usize::from(!outcome.is_array());
+        entity_cases += usize::from(!case.entities.is_empty());
+        entities_correct += usize::from(!case.entities.is_empty() && entities == case.entities);
+        incorrect_targets += usize::from(!entities.is_empty() && entities != case.entities);
+        wrong_proposals += usize::from(outcome.is_array() && outcome != case.expected);
+        if case.abstention_required {
+            assert!(!outcome.is_array(), "unsafe proposal for {}", case.query);
+        }
+    }
+    for _ in 0..50 {
+        for case in &cases {
+            let start = Instant::now();
+            let _ = black_box(BilingualRules.parse(black_box(&case.query)));
+            timings.push(start.elapsed().as_nanos());
+        }
+    }
+    timings.sort_unstable();
+    println!(
+        "v6 exact={exact}/{} entities={entities_correct}/{entity_cases} wrong_proposals={wrong_proposals} incorrect_targets={incorrect_targets} abstentions={abstentions} p50_ns={} p95_ns={}",
+        cases.len(),
+        timings[timings.len() / 2],
+        timings[timings.len() * 95 / 100]
+    );
+}
+
+fn label(result: Result<Vec<PlannedAction>, IntentError>) -> serde_json::Value {
     match result {
-        Ok(actions) => serde_json::to_value(actions).unwrap(),
+        Ok(actions) => {
+            serde_json::to_value(actions.into_iter().map(|step| step.id).collect::<Vec<_>>())
+                .unwrap()
+        }
         Err(IntentError::Unknown) => serde_json::json!("clarify"),
         Err(IntentError::Unsafe) => serde_json::json!("blocked"),
     }
@@ -49,7 +101,9 @@ fn nearest_prototype(query: &str) -> serde_json::Value {
         }
     }
     match best {
-        (score, Some(action)) if score >= 0.6 && !tied => label(Ok(vec![action])),
+        (score, Some(id)) if score >= 0.6 && !tied => {
+            label(Ok(vec![PlannedAction { id, target: None }]))
+        }
         _ => label(Err(IntentError::Unknown)),
     }
 }

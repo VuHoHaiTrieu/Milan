@@ -4,8 +4,41 @@ import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { evaluateMilanSignal, type SignalCondition, type SignalKind, type SignalObservation } from "../../app/device";
 import { startResourcePolling } from "../resources/resourcePolling";
 
-const kinds: SignalKind[] = ["memoryHigh", "batteryLow", "storageLow"];
-const defaults: Record<SignalKind, number> = { memoryHigh: 85, batteryLow: 20, storageLow: 15 };
+const limits = {
+  memoryHigh: { initial: 85, min: 60, max: 95 },
+  batteryLow: { initial: 20, min: 5, max: 40 },
+  storageLow: { initial: 15, min: 5, max: 40 },
+} satisfies Record<SignalKind, { initial: number; min: number; max: number }>;
+const kinds = Object.keys(limits) as SignalKind[];
+const draftKey = "milan.automation.draft.v1";
+const defaultDraft: SignalCondition = { kind: "memoryHigh", threshold: limits.memoryHigh.initial };
+
+function validThreshold(kind: SignalKind, threshold: number): boolean {
+  return Number.isInteger(threshold) && threshold >= limits[kind].min && threshold <= limits[kind].max;
+}
+
+export function parseSignalDraft(raw: string | null): SignalCondition {
+  if (!raw || raw.length > 256) return defaultDraft;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value === "object" && value !== null && Object.keys(value).length === 2 &&
+        "kind" in value && "threshold" in value && typeof value.threshold === "number") {
+      const kind = kinds.find(candidate => candidate === value.kind);
+      if (kind && validThreshold(kind, value.threshold)) return { kind, threshold: value.threshold };
+    }
+  } catch {
+    return defaultDraft;
+  }
+  return defaultDraft;
+}
+
+function loadDraft(): SignalCondition {
+  try {
+    return parseSignalDraft(window.localStorage.getItem(draftKey));
+  } catch {
+    return defaultDraft;
+  }
+}
 
 type SignalValue = Pick<SignalObservation, "matched" | "collectedAtMs">;
 type SignalHistory = { lastSample: number; lastNotice: number | null; streak: number };
@@ -33,6 +66,8 @@ const copy = {
     reading: "Đang đọc mẫu…", matched: "Đạt điều kiện", clear: "Chưa đạt điều kiện",
     unavailable: "Thiếu dữ liệu", failed: "Không đọc được mẫu. Có thể thử lại.",
     dry: "Kết quả chạy thử", observed: "Mẫu gần nhất", hint: "Chỉ ghi tín hiệu trong mục Hoạt động.",
+    draft: "Milan lưu bản nháp trên thiết bị. Mỗi phiên cần bật lại quy tắc.",
+    draftError: "Không lưu được bản nháp. Bạn vẫn có thể thử quy tắc trong phiên này.",
   },
   en: {
     heading: "Session automation", condition: "Condition", threshold: "Threshold (%)",
@@ -44,6 +79,8 @@ const copy = {
     matched: "Condition met", clear: "Condition not met", unavailable: "Evidence unavailable",
     failed: "Milan could not read a sample. You can retry.", dry: "Dry-run result",
     observed: "Latest sample", hint: "Signals are recorded in Activity.",
+    draft: "Milan saves the draft on this device. Enable the rule again in each session.",
+    draftError: "The draft could not be saved. You can still try the rule in this session.",
   },
 } as const;
 
@@ -52,7 +89,8 @@ export default function AutomationView({ active, monitoringPaused, language, onA
   onActivity: (action: ActivityAction, outcome: ActivityOutcome) => void;
 }) {
   const t = copy[language];
-  const [condition, setCondition] = useState<SignalCondition>({ kind: "memoryHigh", threshold: 85 });
+  const [condition, setCondition] = useState(loadDraft);
+  const [draftError, setDraftError] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,9 +101,20 @@ export default function AutomationView({ active, monitoringPaused, language, onA
   const native = useRef<Promise<SignalObservation> | null>(null);
   const streak = useRef(initialSignal);
   const alive = useRef(true);
-  const minimum = condition.kind === "memoryHigh" ? 60 : 5;
-  const maximum = condition.kind === "memoryHigh" ? 95 : 40;
-  const valid = Number.isInteger(condition.threshold) && condition.threshold >= minimum && condition.threshold <= maximum;
+  const { min, max } = limits[condition.kind];
+  const valid = validThreshold(condition.kind, condition.threshold);
+
+  function updateDraft(next: SignalCondition) {
+    setCondition(next);
+    setResult(null);
+    if (!validThreshold(next.kind, next.threshold)) return;
+    try {
+      window.localStorage.setItem(draftKey, JSON.stringify(next));
+      setDraftError(false);
+    } catch {
+      setDraftError(true);
+    }
+  }
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; epoch.current++; }; }, []);
 
@@ -87,7 +136,10 @@ export default function AutomationView({ active, monitoringPaused, language, onA
         if (outcome.notify) onActivity("signal", "matched");
       }
     } catch {
-      if (alive.current && generation === epoch.current) setError(true);
+      if (alive.current && generation === epoch.current) {
+        if (!dry) streak.current = { ...streak.current, streak: 0 };
+        setError(true);
+      }
     } finally {
       inFlight.current = false;
       if (alive.current) setBusy(false);
@@ -116,19 +168,19 @@ export default function AutomationView({ active, monitoringPaused, language, onA
   return <section className="panel automation-editor" hidden={!active} aria-labelledby="automation-heading">
     <h1 id="automation-heading">{t.heading}</h1>
     <p className="muted">{t.description} {t.hint}</p>
+    <p className="muted">{t.draft}</p>
+    {draftError && <p role="alert">{t.draftError}</p>}
     <div className="automation-fields">
       <label>{t.condition}
         <select disabled={authorized || busy} value={condition.kind} onChange={event => {
           const kind = kinds.find(item => item === event.target.value);
-          if (kind) { setCondition({ kind, threshold: defaults[kind] }); setResult(null); }
+          if (kind) updateDraft({ kind, threshold: limits[kind].initial });
         }}>{kinds.map(kind => <option key={kind} value={kind}>{t[kind]}</option>)}</select>
       </label>
       <label>{t.threshold}
-        <input type="number" disabled={authorized || busy} min={minimum} max={maximum} step="1"
-          value={condition.threshold} onChange={event => {
-            setCondition({ ...condition, threshold: Number(event.target.value) });
-            setResult(null);
-          }} />
+        <input type="number" disabled={authorized || busy} min={min} max={max} step="1"
+          aria-invalid={!valid} value={condition.threshold}
+          onChange={event => updateDraft({ ...condition, threshold: Number(event.target.value) })} />
       </label>
     </div>
     <div className="settings-actions">

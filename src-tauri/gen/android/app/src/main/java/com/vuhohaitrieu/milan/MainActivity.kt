@@ -1,10 +1,14 @@
 package com.vuhohaitrieu.milan
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.Settings
 import androidx.annotation.Keep
 import androidx.activity.enableEdgeToEdge
 import org.json.JSONArray
@@ -14,6 +18,73 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : TauriActivity() {
   private val picker = SafPickerState()
   private val jobs = SafJobs()
+
+  private data class NativeDestination(val intent: Intent, val identity: String)
+
+  @Suppress("DEPRECATION")
+  private fun nativeDestination(code: String): NativeDestination? {
+    val appPackage = when (code) {
+      "chrome" -> "com.android.chrome"
+      "calculator" -> "com.google.android.calculator"
+      else -> null
+    }
+    val intent: Intent
+    val component: ComponentName
+    if (appPackage != null) {
+      intent = packageManager.getLaunchIntentForPackage(appPackage) ?: return null
+      component = intent.component?.takeIf { it.packageName == appPackage } ?: return null
+    } else {
+      val action = when (code) {
+        "wifi" -> Settings.ACTION_WIFI_SETTINGS
+        "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+        "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+        "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+        "display" -> Settings.ACTION_DISPLAY_SETTINGS
+        "milanAppDetails" -> Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+        "network" -> Settings.ACTION_WIRELESS_SETTINGS
+        else -> return null
+      }
+      intent = Intent(action)
+      if (code == "milanAppDetails") {
+        intent.data = Uri.fromParts("package", packageName, null)
+      }
+      val candidates = packageManager.queryIntentActivities(
+        intent, PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY
+      )
+      val systemPage = candidates.singleOrNull()?.activityInfo ?: return null
+      component = ComponentName(systemPage.packageName, systemPage.name)
+    }
+    val activity = packageManager.getActivityInfo(component, 0)
+    if (!activity.exported || !activity.enabled || !activity.applicationInfo.enabled) return null
+    val installed = packageManager.getPackageInfo(component.packageName, 0)
+    val identity = "${component.flattenToString()}|${installed.firstInstallTime}|${installed.lastUpdateTime}"
+    return NativeDestination(intent.setComponent(component), identity)
+  }
+
+  @Keep private fun resolveMilanNativeTarget(code: String): String? = try {
+    nativeDestination(code)?.identity
+  } catch (_: PackageManager.NameNotFoundException) {
+    null
+  } catch (_: SecurityException) {
+    null
+  }
+
+  // JNI only. The Rust adapter has no registered activation command while gated.
+  @Keep private fun dispatchMilanNativeTarget(code: String, identity: String): Boolean = try {
+    val target = nativeDestination(code)
+    if (target == null || target.identity != identity || isFinishing || isDestroyed) {
+      false
+    } else {
+      startActivity(target.intent)
+      true
+    }
+  } catch (_: PackageManager.NameNotFoundException) {
+    false
+  } catch (_: ActivityNotFoundException) {
+    false
+  } catch (_: SecurityException) {
+    false
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()

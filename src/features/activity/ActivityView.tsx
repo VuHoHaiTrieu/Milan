@@ -7,6 +7,7 @@ const words = {
     assistant: "Yêu cầu Trợ lý", signal: "Quy tắc theo dõi",
     applied: "Đã áp dụng", declined: "Đã bỏ qua", unavailable: "Chưa có kết quả",
     completed: "Đã xử lý yêu cầu", cancelled: "Đã dừng bước còn lại", blocked: "Bị chặn",
+    partial: "Có kết quả một phần", needsReview: "Cần bạn xem lại",
     matched: "Đạt ngưỡng", clearSignal: "Chưa đạt ngưỡng", revoked: "Đã thu hồi",
   },
   en: {
@@ -15,6 +16,7 @@ const words = {
     assistant: "Assistant request", signal: "Monitoring rule",
     applied: "Applied", declined: "Skipped", unavailable: "Result unavailable",
     completed: "Request processed", cancelled: "Remaining steps stopped", blocked: "Blocked",
+    partial: "Partial result", needsReview: "Your review is needed",
     matched: "Threshold met", clearSignal: "Threshold not met", revoked: "Revoked",
   },
 } as const;

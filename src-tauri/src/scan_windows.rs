@@ -48,6 +48,11 @@ pub fn open_metadata(path: &Path) -> Result<File, String> {
         .custom_flags(0x00200000 | 0x02000000) // OPEN_REPARSE_POINT | BACKUP_SEMANTICS
         .open(path)
         .map_err(|_| "inaccessible_entry".to_string())?;
+    check_attributes(&file)?;
+    Ok(file)
+}
+
+pub fn check_attributes(file: &File) -> Result<(), String> {
     let attributes = file
         .metadata()
         .map_err(|_| "metadata_error")?
@@ -56,19 +61,29 @@ pub fn open_metadata(path: &Path) -> Result<File, String> {
     if attributes & (0x400 | 0x1000 | 0x40000 | 0x400000) != 0 {
         return Err("unsafe_link_or_placeholder".into());
     }
-    Ok(file)
+    Ok(())
 }
 
-pub fn identity(file: &File) -> Result<Identity, String> {
+fn handle_info(file: &File) -> Result<HandleInfo, String> {
     let mut info = HandleInfo::default();
     // SAFETY: File owns a live Windows HANDLE; info is correctly laid out writable storage.
     if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
         return Err("identity_unavailable".into());
     }
+    Ok(info)
+}
+
+pub fn identity(file: &File) -> Result<Identity, String> {
+    let info = handle_info(file)?;
     Ok(Identity(
         info.volume,
         ((info.index_high as u64) << 32) | info.index_low as u64,
     ))
+}
+
+#[cfg(test)]
+pub fn single_link(file: &File) -> Result<bool, String> {
+    Ok(handle_info(file)?.links == 1)
 }
 
 pub fn pin(path: &Path) -> Result<PinnedPath, String> {

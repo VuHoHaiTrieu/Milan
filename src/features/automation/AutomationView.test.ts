@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { admitSignal } from "./AutomationView";
+import { admitSignal, parseSignalDraft } from "./AutomationView";
 import { recordActivity, type ActivityEntry } from "../../app/activity";
 
 describe("session automation", () => {
   const initial = { lastSample: 0, lastNotice: null, streak: 0 };
+  it("accepts only a bounded condition and rejects stored grants", () => {
+    expect(parseSignalDraft('{"kind":"batteryLow","threshold":25}')).toEqual({ kind: "batteryLow", threshold: 25 });
+    for (const raw of ['{"kind":"batteryLow","threshold":100}', '{"kind":"batteryLow","threshold":25,"authorized":true}',
+      '{"kind":"runCommand","threshold":25}', "}", " ".repeat(257)]) {
+      expect(parseSignalDraft(raw)).toEqual({ kind: "memoryHigh", threshold: 85 });
+    }
+  });
   it("requires two fresh matching samples and does not duplicate a sustained signal", () => {
     const one = admitSignal(initial, { collectedAtMs: 10_000, matched: true });
     expect(one.notify).toBe(false);

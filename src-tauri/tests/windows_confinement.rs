@@ -49,6 +49,31 @@ fn pinned_directory_prevents_replacement_and_identity_detects_stale_scope() {
     std::fs::remove_dir(root).unwrap();
     std::fs::remove_dir(moved).unwrap();
 }
+
+#[test]
+fn metadata_distinguishes_hard_link_aliases_from_separate_files() {
+    let root = fixture();
+    let original = root.join("original.bin");
+    let alias = root.join("alias.bin");
+    std::fs::write(&original, b"test-owned content").unwrap();
+    {
+        let handle = scan_windows::open_metadata(&original).unwrap();
+        assert!(scan_windows::single_link(&handle).unwrap());
+    }
+    std::fs::hard_link(&original, &alias).unwrap();
+    {
+        let original = scan_windows::open_metadata(&original).unwrap();
+        let alias = scan_windows::open_metadata(&alias).unwrap();
+        assert!(!scan_windows::single_link(&original).unwrap());
+        assert_eq!(
+            scan_windows::identity(&original),
+            scan_windows::identity(&alias)
+        );
+    }
+    std::fs::remove_file(alias).unwrap();
+    std::fs::remove_file(original).unwrap();
+    std::fs::remove_dir(root).unwrap();
+}
 #[test]
 fn unicode_long_paths_and_busy_file_fail_closed() {
     use std::os::windows::fs::OpenOptionsExt;

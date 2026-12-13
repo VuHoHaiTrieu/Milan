@@ -1,6 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import AssistantView, { appendExchange, assistantInputFits } from "./AssistantView";
+import AssistantView, { appendExchange, assistantInputFits, assistantOutcome } from "./AssistantView";
+import type { AssistantResponse, AssistantStepStatus } from "../../app/device";
+
+function responseWith(disposition: AssistantResponse["disposition"], ...statuses: AssistantStepStatus[]): AssistantResponse {
+  return {
+    schemaVersion: 2, disposition, title: "", explanation: "",
+    steps: statuses.map(status => ({
+      actionId: "fixture", title: "", status, relatedView: null, collectedAtMs: null,
+      evidence: [], preview: null, nativePreview: null,
+    })),
+  };
+}
 
 describe("Milan Assistant", () => {
   it("matches the backend byte limit for multilingual requests", () => {
@@ -8,12 +19,21 @@ describe("Milan Assistant", () => {
     expect(assistantInputFits("ệ".repeat(171))).toBe(false);
   });
   it("keeps only the latest twelve exchanges", () => {
-    const response = { schemaVersion: 2 as const, title: "", explanation: "", steps: [] };
+    const response = responseWith("planned");
     let history: Parameters<typeof appendExchange>[0] = [];
     for (let id = 0; id < 16; id++) history = appendExchange(history, { id, query: "Fixture", response });
     expect(history).toHaveLength(12);
     expect(history[0].id).toBe(15);
     expect(history[11].id).toBe(4);
+  });
+  it("records policy refusal, approval and partial collection without claiming completion", () => {
+    expect(assistantOutcome(responseWith("blocked"))).toBe("blocked");
+    expect(assistantOutcome(responseWith("clarification"))).toBe("needsReview");
+    expect(assistantOutcome(responseWith("planned", "requiresApproval"))).toBe("needsReview");
+    expect(assistantOutcome(responseWith("planned", "unavailable", "failed"))).toBe("unavailable");
+    expect(assistantOutcome(responseWith("planned", "completed", "failed"))).toBe("partial");
+    expect(assistantOutcome(responseWith("planned", "completed", "cancelled"))).toBe("cancelled");
+    expect(assistantOutcome(responseWith("planned", "completed"))).toBe("completed");
   });
   it("provides a labeled input and a visible entry point in both languages", () => {
     for (const language of ["vi", "en"] as const) {

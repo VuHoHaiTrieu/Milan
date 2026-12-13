@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 mod benchmark;
 pub mod evidence;
 pub mod local_actions;
+pub mod native;
 use local_actions::{LocalChange, LocalPreview};
+use native::{NativeAvailability, NativeTarget};
 
 const MAX_QUERY_BYTES: usize = 512;
 const MAX_STEPS: usize = 6;
@@ -284,12 +286,22 @@ struct ActionStep {
     collected_at_ms: Option<u128>,
     evidence: Vec<String>,
     preview: Option<LocalPreview>,
+    native_preview: Option<native::NativePreview>,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Disposition {
+    Planned,
+    Clarification,
+    Blocked,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssistantResponse {
     schema_version: u8,
+    disposition: Disposition,
     title: &'static str,
     explanation: &'static str,
     steps: Vec<ActionStep>,
@@ -297,7 +309,13 @@ pub struct AssistantResponse {
 
 pub struct ActionPlan {
     language: Language,
-    actions: Vec<ActionId>,
+    actions: Vec<PlannedAction>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PlannedAction {
+    id: ActionId,
+    target: Option<NativeTarget>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -307,13 +325,13 @@ enum IntentError {
 }
 
 trait IntentProvider {
-    fn parse(&self, query: &str) -> Result<Vec<ActionId>, IntentError>;
+    fn parse(&self, query: &str) -> Result<Vec<PlannedAction>, IntentError>;
 }
 
 struct BilingualRules;
 
 impl IntentProvider for BilingualRules {
-    fn parse(&self, query: &str) -> Result<Vec<ActionId>, IntentError> {
+    fn parse(&self, query: &str) -> Result<Vec<PlannedAction>, IntentError> {
         let normalized = normalize(query);
         // Whole words and phrases only. The parser has no route to invoke native APIs.
         if [
@@ -352,12 +370,23 @@ impl IntentProvider for BilingualRules {
             .replace(" va ", "|");
         let mut actions = Vec::new();
         for clause in clauses.split('|') {
-            for &action in intent(clause.trim()).ok_or(IntentError::Unknown)? {
+            let clause = clause.trim();
+            let native_target = NativeTarget::parse(clause);
+            let ids = match native_target {
+                Some(NativeTarget::App(_)) => &[ActionId::Launch][..],
+                Some(_) => &[ActionId::SystemSettings][..],
+                None => intent(clause).ok_or(IntentError::Unknown)?,
+            };
+            for &id in ids {
+                let action = PlannedAction {
+                    id,
+                    target: native_target,
+                };
                 if !actions.contains(&action) {
-                    if let Policy::Confirm(change) = action.definition(Language::En).policy
-                        && actions.iter().any(|existing: &ActionId| {
+                    if let Policy::Confirm(change) = id.definition(Language::En).policy
+                        && actions.iter().any(|existing: &PlannedAction| {
                             matches!(
-                                existing.definition(Language::En).policy,
+                                existing.id.definition(Language::En).policy,
                                 Policy::Confirm(previous) if previous.target() == change.target()
                             )
                         })
@@ -377,7 +406,10 @@ impl IntentProvider for BilingualRules {
 
 fn contains_phrase(text: &str, phrase: &str) -> bool {
     let count = phrase.split_whitespace().count();
-    let words: Vec<_> = text.split_whitespace().collect();
+    let words: Vec<_> = text
+        .split(|ch: char| ch.is_whitespace() || ch == '|')
+        .filter(|word| !word.is_empty())
+        .collect();
     words
         .windows(count)
         .any(|window| window.iter().copied().eq(phrase.split_whitespace()))
@@ -513,24 +545,18 @@ fn intent(clause: &str) -> Option<&'static [ActionId]> {
         "tiep tuc theo doi" | "resume monitoring" | "resume resource monitoring" => {
             &[ResumeMonitoring]
         }
-        "mo cai dat pin"
-        | "open battery settings"
-        | "mo cai dat he thong"
-        | "open system settings" => &[SystemSettings],
-        value
-            if value.starts_with("mo ung dung ")
-                || value.starts_with("open app ")
-                || value.starts_with("launch ") =>
-        {
-            &[Launch]
-        }
         _ => return None,
     })
 }
 
-fn message(title: &'static str, explanation: &'static str) -> AssistantResponse {
+fn message(
+    disposition: Disposition,
+    title: &'static str,
+    explanation: &'static str,
+) -> AssistantResponse {
     AssistantResponse {
         schema_version: 2,
+        disposition,
         title,
         explanation,
         steps: Vec::new(),
@@ -543,6 +569,7 @@ pub fn prepare(request: AssistantRequest) -> Result<ActionPlan, AssistantRespons
         "en" => Language::En,
         _ => {
             return Err(message(
+                Disposition::Clarification,
                 "Language unavailable",
                 "Choose Vietnamese or English in Milan.",
             ));
@@ -550,6 +577,7 @@ pub fn prepare(request: AssistantRequest) -> Result<ActionPlan, AssistantRespons
     };
     if request.query.len() > MAX_QUERY_BYTES {
         return Err(message(
+            Disposition::Clarification,
             language.text("Yêu cầu quá dài", "Request too long"),
             language.text(
                 "Hãy rút gọn câu hỏi rồi thử lại.",
@@ -558,12 +586,12 @@ pub fn prepare(request: AssistantRequest) -> Result<ActionPlan, AssistantRespons
         ));
     }
     let actions = BilingualRules.parse(request.query.trim()).map_err(|error| match error {
-        IntentError::Unsafe => message(language.text("Yêu cầu bị chặn", "Request blocked"),
+        IntentError::Unsafe => message(Disposition::Blocked, language.text("Yêu cầu bị chặn", "Request blocked"),
             language.text("Milan không cho phép lệnh hệ thống, thao tác phá hủy hoặc thay đổi bảo mật qua trò chuyện.",
                 "Milan blocks system commands, destructive operations and security changes from chat.")),
-        IntentError::Unknown => message(language.text("Cần làm rõ yêu cầu", "Clarification needed"),
-            language.text("Hãy chọn gợi ý hoặc hỏi cụ thể về thiết bị, RAM, pin, dung lượng hay thư mục.",
-                "Choose a suggestion or ask specifically about the device, memory, battery, capacity or a folder.")),
+        IntentError::Unknown => message(Disposition::Clarification, language.text("Cần làm rõ yêu cầu", "Clarification needed"),
+            language.text("Hãy chọn gợi ý hoặc nêu rõ thông tin, ứng dụng hay trang cài đặt bạn muốn.",
+                "Choose a suggestion or name the information, app or settings page you want.")),
     })?;
     Ok(ActionPlan { language, actions })
 }
@@ -571,16 +599,16 @@ pub fn prepare(request: AssistantRequest) -> Result<ActionPlan, AssistantRespons
 fn blocked_reason(action: ActionId, l: Language) -> &'static str {
     match action {
         ActionId::Launch => l.text(
-            "Chưa có bộ mở ứng dụng đã xác minh cho mục tiêu này.",
-            "Milan has no verified launch adapter for this target.",
+            "Hãy nêu tên cụ thể, ví dụ Chrome hoặc Máy tính. Milan cần xác minh ứng dụng đích.",
+            "Name the app, such as Chrome or Calculator. Milan needs to verify the target.",
         ),
         ActionId::Schedule => l.text(
             "Milan chỉ đánh giá tín hiệu theo yêu cầu. Lịch chạy nền chưa khả dụng.",
             "Milan evaluates signals on demand. Background schedules are unavailable.",
         ),
         ActionId::SystemSettings => l.text(
-            "Cần phê duyệt bộ mở cài đặt cho nền tảng này.",
-            "Opening system settings needs an approved adapter for this platform.",
+            "Hãy nêu trang bạn muốn mở, ví dụ Wi-Fi, pin hoặc màn hình.",
+            "Name the page you want to open, such as Wi-Fi, battery or display.",
         ),
         _ => l.text(
             "Thao tác này đang bị khóa cho đến khi hoàn tất nghiệm thu an toàn và có phê duyệt.",
@@ -594,14 +622,21 @@ pub fn execute(
     windows: bool,
     cancelled: impl Fn() -> bool,
     mut issue: impl FnMut(LocalChange) -> Option<LocalPreview>,
+    mut resolve: impl FnMut(NativeTarget, Language) -> (NativeAvailability, native::NativePreview),
     mut collect: impl FnMut(ActionId, Language) -> Result<Observation, ()>,
 ) -> AssistantResponse {
     let l = plan.language;
-    let steps = plan.actions.into_iter().map(|action_id| {
+    let steps = plan.actions.into_iter().map(|PlannedAction { id: action_id, target }| {
         let action = action_id.definition(l);
         let mut preview = None;
+        let mut native_preview = None;
         let (status, collected_at_ms, evidence) = if cancelled() {
             (StepStatus::Cancelled, None, vec![l.text("Bước chưa bắt đầu.", "This step did not start.").into()])
+        } else if let Some(target) = target {
+            let (availability, target_preview) = resolve(target, l);
+            let (status, reason) = availability.status(l);
+            native_preview = Some(target_preview);
+            (status, None, vec![reason.into()])
         } else { match action.policy {
             Policy::Read | Policy::WindowsRead if action.policy == Policy::Read || windows => {
                 match collect(action_id, l) {
@@ -635,12 +670,20 @@ pub fn execute(
                         "Milan could not create a new confirmation. Try again shortly.").into()])
                 }
             }
-            Policy::Deny => (StepStatus::Blocked, None, vec![blocked_reason(action_id, l).into()]),
+            Policy::Deny => {
+                let status = if matches!(action_id, ActionId::Launch | ActionId::SystemSettings) {
+                    StepStatus::RequiresInput
+                } else {
+                    StepStatus::Blocked
+                };
+                (status, None, vec![blocked_reason(action_id, l).into()])
+            }
         }};
-        ActionStep { action_id, title: action.title, status, related_view: action.view, collected_at_ms, evidence, preview }
+        ActionStep { action_id, title: action.title, status, related_view: action.view, collected_at_ms, evidence, preview, native_preview }
     }).collect();
     AssistantResponse {
         schema_version: 2,
+        disposition: Disposition::Planned,
         title: l.text("Kết quả yêu cầu", "Request results"),
         explanation: l.text(
             "Xem bằng chứng và trạng thái của từng bước.",
@@ -654,6 +697,17 @@ pub fn execute(
 mod tests {
     use super::*;
 
+    fn ids(plan: ActionPlan) -> Vec<ActionId> {
+        plan.actions.into_iter().map(|action| action.id).collect()
+    }
+
+    fn native_fixture(
+        target: NativeTarget,
+        l: Language,
+    ) -> (NativeAvailability, native::NativePreview) {
+        (NativeAvailability::Resolved, target.preview(l))
+    }
+
     fn plan(query: &str) -> ActionPlan {
         prepare(AssistantRequest {
             query: query.into(),
@@ -666,12 +720,12 @@ mod tests {
     #[test]
     fn bounded_bilingual_plans_use_whole_clauses() {
         assert_eq!(
-            plan("Kiểm tra RAM và pin, diagnostic report").actions,
+            ids(plan("Kiểm tra RAM và pin, diagnostic report")),
             vec![ActionId::Memory, ActionId::Battery, ActionId::Report]
         );
-        assert_eq!(plan("Kiểm tra thiết bị").actions, vec![ActionId::Health]);
+        assert_eq!(ids(plan("Kiểm tra thiết bị")), vec![ActionId::Health]);
         assert_eq!(
-            plan("Máy tôi chậm, kiểm tra và tối ưu giúp tôi").actions,
+            ids(plan("Máy tôi chậm, kiểm tra và tối ưu giúp tôi")),
             vec![
                 ActionId::Cpu,
                 ActionId::Memory,
@@ -709,6 +763,7 @@ mod tests {
             false,
             || false,
             |_| None,
+            native_fixture,
             |_, _| panic!("only permitted observations may collect"),
         );
         assert_eq!(
@@ -733,6 +788,7 @@ mod tests {
             true,
             || false,
             |_| None,
+            native_fixture,
             |id, _| match id {
                 ActionId::Memory => Err(()),
                 ActionId::Battery => Ok(Observation {
@@ -757,6 +813,7 @@ mod tests {
             true,
             || stopped.get(),
             |_| panic!("cancelled plans cannot issue approvals"),
+            |_, _| panic!("cancelled plans cannot resolve targets"),
             |id, _| {
                 assert_eq!(id, ActionId::Memory);
                 stopped.set(true);
@@ -779,9 +836,38 @@ mod tests {
             Err(IntentError::Unknown)
         );
         assert_eq!(
-            plan("Đổi sang tiếng Anh rồi tạm dừng theo dõi").actions,
+            ids(plan("Đổi sang tiếng Anh rồi tạm dừng theo dõi")),
             [ActionId::English, ActionId::PauseMonitoring]
         );
+    }
+
+    #[test]
+    fn native_target_is_carried_for_each_clause_without_authorizing_dispatch() {
+        let response = execute(
+            plan("Mở Chrome rồi mở ứng dụng Máy tính và mở cài đặt pin"),
+            true,
+            || false,
+            |_| panic!("OS requests cannot issue a Milan-owned approval"),
+            native_fixture,
+            |_, _| panic!("native previews cannot trigger a collector"),
+        );
+        assert_eq!(response.steps.len(), 3);
+        assert!(
+            response
+                .steps
+                .iter()
+                .all(|step| step.status == StepStatus::Blocked)
+        );
+        let values = serde_json::to_value(response).unwrap();
+        assert_eq!(
+            values["steps"][0]["nativePreview"]["target"],
+            "Google Chrome"
+        );
+        assert_eq!(values["steps"][1]["nativePreview"]["target"], "Máy tính");
+        assert_eq!(values["steps"][2]["nativePreview"]["target"], "Cài đặt pin");
+        for query in ["Mở ứng dụng tôi vừa chọn", "open app C:\\tools\\random.exe"] {
+            assert_eq!(BilingualRules.parse(query), Err(IntentError::Unknown));
+        }
     }
 
     #[test]

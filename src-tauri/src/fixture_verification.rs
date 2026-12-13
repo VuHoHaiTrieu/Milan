@@ -1,6 +1,4 @@
-//! Windows tests for V5. Paths come only from fixtures this module creates.
-//! A shared host can still change files in the gap between handle check and
-//! path-based rename. The test cannot authorize a production adapter.
+//! Windows-only tests. All moved or read files belong to exclusive fixtures.
 use crate::{scan_windows, transaction};
 use std::{
     cell::RefCell,
@@ -8,17 +6,27 @@ use std::{
     fs::{self, File, OpenOptions},
     hash::Hasher,
     io::{self, Read, Seek, SeekFrom, Write},
-    os::windows::ffi::OsStrExt,
+    mem::{offset_of, size_of},
+    os::windows::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, OpenOptionsExt},
+        io::AsRawHandle,
+    },
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
-use windows::{
-    Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW},
-    core::PCWSTR,
+use windows::Win32::{
+    Foundation::HANDLE,
+    Storage::FileSystem::{
+        DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+        FILE_READ_DATA, FILE_RENAME_INFO, FILE_SHARE_READ, FILE_SHARE_WRITE, FileRenameInfo,
+        SetFileInformationByHandle,
+    },
 };
 
 pub struct Fixture {
     root: PathBuf,
+    root_id: scan_windows::Identity,
     entries: RefCell<Vec<PathBuf>>,
 }
 
@@ -26,7 +34,7 @@ impl Fixture {
     pub fn new() -> Self {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
-            "milan-v5-{}-{}-{}",
+            "milan-fixture-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -36,6 +44,7 @@ impl Fixture {
         ));
         fs::create_dir(&root).expect("allocate exclusive fixture directory");
         Self {
+            root_id: scan_windows::pin(&root).unwrap().identity,
             root,
             entries: RefCell::new(Vec::new()),
         }
@@ -48,6 +57,8 @@ impl Fixture {
     fn slot(&self, name: &str) -> PathBuf {
         assert!(
             !name.is_empty()
+                && name.len() < 128
+                && !name.ends_with('.')
                 && name
                     .bytes()
                     .all(|ch| ch.is_ascii_alphanumeric() || b"-_.".contains(&ch))
@@ -80,30 +91,116 @@ impl Fixture {
         destination: &Path,
         expected: scan_windows::Identity,
     ) -> Result<(), &'static str> {
-        if !self.owns(source) || !self.owns(destination) {
+        self.begin_rename(source, destination, expected)?.rename()
+    }
+
+    fn begin_rename<'a>(
+        &self,
+        source: &Path,
+        destination: &'a Path,
+        expected: scan_windows::Identity,
+    ) -> Result<RenameSource<'a>, &'static str> {
+        if source == destination || !self.owns(source) || !self.owns(destination) {
             return Err("outside_fixture");
         }
-        let root = scan_windows::pin(&self.root).map_err(|_| "scope_changed")?;
-        let handle = scan_windows::open_metadata(source).map_err(|_| "target_unavailable")?;
+        let ancestors = scan_windows::pin(self.root.parent().ok_or("scope_changed")?)
+            .map_err(|_| "scope_changed")?;
+        let path = ancestors
+            .path
+            .join(self.root.file_name().ok_or("scope_changed")?);
+        let directory = OpenOptions::new()
+            .access_mode((FILE_READ_ATTRIBUTES | FILE_READ_DATA).0)
+            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+            .custom_flags((FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS).0)
+            .open(&path)
+            .map_err(|_| "scope_changed")?;
+        scan_windows::check_attributes(&directory).map_err(|_| "scope_changed")?;
+        if scan_windows::identity(&directory).ok() != Some(self.root_id)
+            || self.root_id.0 != expected.0
+        {
+            return Err("scope_changed");
+        }
+        let handle = OpenOptions::new()
+            .access_mode((DELETE | FILE_READ_ATTRIBUTES | FILE_READ_DATA).0)
+            .share_mode(FILE_SHARE_READ.0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+            .open(path.join(source.file_name().ok_or("outside_fixture")?))
+            .map_err(|_| "target_unavailable")?;
+        scan_windows::check_attributes(&handle).map_err(|_| "unsafe_source")?;
+        if !scan_windows::single_link(&handle).unwrap_or(false) {
+            return Err("unsafe_source");
+        }
         if scan_windows::identity(&handle).ok() != Some(expected) {
             return Err("changed_target");
         }
-        // Opening with the metadata adapter denied DELETE sharing. Release it
-        // only in this isolated test adapter before the Win32 move.
-        drop(handle);
-        drop(root);
-        let from: Vec<u16> = source.as_os_str().encode_wide().chain([0]).collect();
-        let to: Vec<u16> = destination.as_os_str().encode_wide().chain([0]).collect();
-        // SAFETY: both inputs are live NUL-terminated UTF-16 fixture paths.
-        // Flags are zero, so Windows rejects overwrite and cross-volume copying.
+        Ok(RenameSource {
+            _ancestors: ancestors,
+            directory,
+            path,
+            handle,
+            destination,
+        })
+    }
+}
+
+struct RenameSource<'a> {
+    _ancestors: scan_windows::PinnedPath,
+    directory: File,
+    path: PathBuf,
+    handle: File,
+    destination: &'a Path,
+}
+
+#[repr(C)]
+struct RenameInfo {
+    flags: u32,
+    root: HANDLE,
+    name_length: u32,
+    name: [u16; 512],
+}
+
+const _: () = assert!(offset_of!(RenameInfo, name) == offset_of!(FILE_RENAME_INFO, FileName));
+
+impl RenameSource<'_> {
+    fn rename(self) -> Result<(), &'static str> {
+        scan_windows::check_attributes(&self.directory).map_err(|_| "scope_changed")?;
+        if !scan_windows::single_link(&self.handle).unwrap_or(false) {
+            return Err("unsafe_source");
+        }
+        let mut info = RenameInfo {
+            flags: 0, // ReplaceIfExists is false.
+            root: HANDLE::default(),
+            name_length: 0,
+            name: [0; 512],
+        };
+        let name: Vec<u16> = self
+            .path
+            .join(self.destination.file_name().ok_or("outside_fixture")?)
+            .as_os_str()
+            .encode_wide()
+            .collect();
+        if name.len() >= info.name.len() {
+            return Err("outside_fixture");
+        }
+        info.name[..name.len()].copy_from_slice(&name);
+        info.name_length = (name.len() * size_of::<u16>()) as u32;
+        // SAFETY: the source HANDLE with DELETE access and all destination
+        // ancestors stay pinned. The C buffer contains the scoped UTF-16 path.
         unsafe {
-            MoveFileExW(
-                PCWSTR(from.as_ptr()),
-                PCWSTR(to.as_ptr()),
-                MOVE_FILE_FLAGS(0),
+            SetFileInformationByHandle(
+                HANDLE(self.handle.as_raw_handle()),
+                FileRenameInfo,
+                (&raw const info).cast(),
+                size_of::<RenameInfo>() as u32,
             )
         }
-        .map_err(|_| "move_rejected")
+        .map_err(|error| {
+            eprintln!(
+                "fixture SetFileInformationByHandle rejected: {}",
+                error.code()
+            );
+            "move_rejected"
+        })
     }
 }
 
@@ -173,6 +270,198 @@ fn quarantine_and_restore_move_only_the_fixture_and_never_overwrite() {
     assert!(!quarantine.exists());
 }
 
+#[test]
+fn rename_pins_source_and_scope_and_rejects_a_late_destination() {
+    let fixture = Fixture::new();
+    let original = fixture.file("source.bin", b"owned bytes");
+    let destination = fixture.slot("quarantine.bin");
+    let other = Fixture::new();
+    let foreign = other.slot("foreign.bin");
+    let original_id = identity(&original);
+    assert_eq!(
+        fixture.rename_checked(&original, &foreign, original_id),
+        Err("outside_fixture")
+    );
+
+    let source = fixture
+        .begin_rename(&original, &destination, original_id)
+        .unwrap();
+    let rival = fixture.slot("rival.bin");
+    assert!(fs::rename(&original, &rival).is_err());
+    assert!(fs::rename(fixture.root(), other.root().join("unapproved-root")).is_err());
+    assert!(
+        fixture
+            .begin_rename(&original, &rival, original_id)
+            .is_err()
+    );
+    fixture.file("quarantine.bin", b"late entry");
+    assert_eq!(source.rename(), Err("move_rejected"));
+    assert_eq!(identity(&original), original_id);
+    assert_eq!(fs::read(&destination).unwrap(), b"late entry");
+    assert!(!rival.exists());
+
+    fs::hard_link(&original, &rival).unwrap();
+    assert_eq!(
+        fixture.rename_checked(&original, &destination, original_id),
+        Err("unsafe_source")
+    );
+    assert_eq!(identity(&rival), original_id);
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreparedMove {
+    scope: (u32, u64),
+    source: (u32, u64),
+}
+
+fn prepare_move(
+    fixture: &Fixture,
+    source: &Path,
+    journal: &mut File,
+) -> io::Result<scan_windows::Identity> {
+    let scope = fixture.root_id;
+    let id = identity(source);
+    serde_json::to_writer(
+        &mut *journal,
+        &PreparedMove {
+            scope: (scope.0, scope.1),
+            source: (id.0, id.1),
+        },
+    )?;
+    journal.sync_all()?;
+    Ok(id)
+}
+
+#[test]
+fn journal_write_failure_prevents_the_move() {
+    let fixture = Fixture::new();
+    let source = fixture.file("source.bin", b"owned bytes");
+    let destination = fixture.slot("quarantine.bin");
+    let journal = fixture.file("prepared.json", b"");
+    let outcome = prepare_move(&fixture, &source, &mut File::open(journal).unwrap())
+        .map(|id| fixture.rename_checked(&source, &destination, id));
+    assert!(outcome.is_err());
+    assert_eq!(fs::read(source).unwrap(), b"owned bytes");
+    assert!(!destination.exists());
+}
+
+#[test]
+#[ignore = "spawned in isolation by recovery_after_child_interruption"]
+fn crash_fixture_child() {
+    assert_eq!(
+        std::env::var("MILAN_FIXTURE_CRASH_CHILD").as_deref(),
+        Ok("v6")
+    );
+    let fixture = Fixture::new();
+    let source = fixture.file("source.bin", b"owned recovery bytes");
+    let destination = fixture.slot("quarantine.bin");
+    let prepared = fixture.slot("prepared.json");
+    let mut journal = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(prepared)
+        .unwrap();
+    let id = prepare_move(&fixture, &source, &mut journal).unwrap();
+    drop(journal);
+    fixture.rename_checked(&source, &destination, id).unwrap();
+    // Model a process exit after rename and before recording that it succeeded.
+    // No Drop runs, so a fresh process can reconcile the on-disk state.
+    println!(
+        "fixture-root={}",
+        fixture.root().file_name().unwrap().to_str().unwrap()
+    );
+    io::stdout().flush().unwrap();
+    std::process::exit(79);
+}
+
+fn reconcile_move(
+    fixture: &Fixture,
+    expected: scan_windows::Identity,
+) -> Result<bool, &'static str> {
+    let scope = scan_windows::pin(fixture.root()).map_err(|_| "scope_changed")?;
+    if scope.identity != fixture.root_id || scope.identity.0 != expected.0 {
+        return Err("scope_changed");
+    }
+    let read_slot = |name| {
+        let path = scope.path.join(name);
+        match fs::symlink_metadata(&path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err("target_unavailable"),
+            Ok(_) => scan_windows::open_metadata(&path)
+                .and_then(|handle| scan_windows::identity(&handle))
+                .map(Some)
+                .map_err(|_| "target_unavailable"),
+        }
+    };
+    match (read_slot("source.bin")?, read_slot("quarantine.bin")?) {
+        (Some(id), None) if id == expected => Ok(false),
+        (None, Some(id)) if id == expected => Ok(true),
+        _ => Err("recovery_required"),
+    }
+}
+
+#[test]
+fn recovery_after_child_interruption_is_idempotent_and_rechecks_identity() {
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "fixture_verification::crash_fixture_child",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env("MILAN_FIXTURE_CRASH_CHILD", "v6")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(79),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let response = String::from_utf8(output.stdout).unwrap();
+    let name = response
+        .lines()
+        .find_map(|line| line.strip_prefix("fixture-root="))
+        .unwrap();
+    let suffix = name.strip_prefix(&format!("milan-fixture-{pid}-")).unwrap();
+    assert!(
+        suffix.split('-').count() == 2
+            && suffix
+                .split('-')
+                .all(|part| { !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()) })
+    );
+    let root = std::env::temp_dir().join(name);
+    let pin = scan_windows::pin(&root).unwrap();
+    let journal = scan_windows::open_metadata(&pin.path.join("prepared.json")).unwrap();
+    let prepared: PreparedMove = serde_json::from_reader(journal.take(256)).unwrap();
+    let scope = scan_windows::Identity(prepared.scope.0, prepared.scope.1);
+    assert_eq!(pin.identity, scope);
+    drop(pin);
+    let fixture = Fixture {
+        root,
+        root_id: scope,
+        entries: RefCell::new(Vec::new()),
+    };
+    fixture.slot("prepared.json");
+    let source = fixture.slot("source.bin");
+    let quarantine = fixture.slot("quarantine.bin");
+    let expected = scan_windows::Identity(prepared.source.0, prepared.source.1);
+    assert_eq!(reconcile_move(&fixture, expected), Ok(true));
+    assert_eq!(reconcile_move(&fixture, expected), Ok(true));
+    assert_eq!(
+        fixture.rename_checked(&source, &quarantine, expected),
+        Err("target_unavailable")
+    );
+    fixture.file("source.bin", b"conflict");
+    assert_eq!(reconcile_move(&fixture, expected), Err("recovery_required"));
+    assert_eq!(fs::read(&quarantine).unwrap(), b"owned recovery bytes");
+}
+
 const MAX_CONTENT_BYTES: u64 = 2 * 1024 * 1024;
 const CHUNK: usize = 8192;
 
@@ -183,28 +472,151 @@ enum Comparison {
     SameIdentity,
     BudgetExceeded,
     Cancelled,
+    RequiresContentConsent,
+    Changed,
 }
 
-fn interrupted() -> io::Error {
-    io::Error::from(io::ErrorKind::Interrupted)
+#[derive(PartialEq, Eq)]
+struct FileVersion {
+    id: scan_windows::Identity,
+    bytes: u64,
+    written: u64,
 }
 
-// The hash is a fast rejection filter. Exact comparison is required on a match.
-fn fingerprint(file: &mut File, size: u64, cancelled: &impl Fn() -> bool) -> io::Result<u64> {
+impl FileVersion {
+    fn from_handle(file: &File) -> io::Result<Self> {
+        let metadata = file.metadata()?;
+        Ok(Self {
+            id: scan_windows::identity(file).map_err(io::Error::other)?,
+            bytes: metadata.len(),
+            written: metadata.last_write_time(),
+        })
+    }
+}
+
+struct DuplicatePlan<'a> {
+    fixture: &'a Fixture,
+    left: &'a Path,
+    right: &'a Path,
+    left_version: FileVersion,
+    right_version: FileVersion,
+}
+
+impl<'a> DuplicatePlan<'a> {
+    fn metadata(fixture: &'a Fixture, left: &'a Path, right: &'a Path) -> io::Result<Self> {
+        if !fixture.owns(left) || !fixture.owns(right) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let scope = scan_windows::pin(fixture.root()).map_err(io::Error::other)?;
+        if scope.identity != fixture.root_id {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let version = |path| {
+            let handle = scan_windows::open_metadata(path).map_err(io::Error::other)?;
+            FileVersion::from_handle(&handle)
+        };
+        Ok(Self {
+            fixture,
+            left,
+            right,
+            left_version: version(left)?,
+            right_version: version(right)?,
+        })
+    }
+
+    fn verify(
+        self,
+        content_allowed: bool,
+        budget: u64,
+        cancelled: impl Fn() -> bool,
+        mut progress: impl FnMut(u64),
+    ) -> io::Result<Comparison> {
+        if self.left_version.id == self.right_version.id {
+            return Ok(Comparison::SameIdentity);
+        }
+        let size = self.left_version.bytes;
+        if size != self.right_version.bytes {
+            return Ok(Comparison::Different);
+        }
+        if !content_allowed {
+            return Ok(Comparison::RequiresContentConsent);
+        }
+        // Reserve enough for two full filters and a possible exact comparison.
+        if size > MAX_CONTENT_BYTES || size.saturating_mul(4) > budget {
+            return Ok(Comparison::BudgetExceeded);
+        }
+        if cancelled() {
+            return Ok(Comparison::Cancelled);
+        }
+        let scope = scan_windows::pin(self.fixture.root()).map_err(io::Error::other)?;
+        if scope.identity != self.fixture.root_id {
+            return Ok(Comparison::Changed);
+        }
+        let mut left = scan_windows::open_metadata(self.left).map_err(io::Error::other)?;
+        let mut right = scan_windows::open_metadata(self.right).map_err(io::Error::other)?;
+        if FileVersion::from_handle(&left)? != self.left_version
+            || FileVersion::from_handle(&right)? != self.right_version
+        {
+            return Ok(Comparison::Changed);
+        }
+        let mut bytes_read = 0;
+        let mut read = |file: &mut File, buffer: &mut [u8]| -> io::Result<()> {
+            if cancelled() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            file.read_exact(buffer)?;
+            bytes_read += buffer.len() as u64;
+            progress(bytes_read);
+            Ok(())
+        };
+        match compare_bytes(&mut left, &mut right, size as usize, &mut read) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(Comparison::Cancelled),
+            result => result,
+        }
+    }
+}
+
+// Filter matches always need byte-equality verification.
+fn fingerprint(
+    file: &mut File,
+    size: usize,
+    read: &mut impl FnMut(&mut File, &mut [u8]) -> io::Result<()>,
+) -> io::Result<u64> {
     let mut hasher = DefaultHasher::new();
-    let mut remaining = size as usize;
+    let mut remaining = size;
     let mut buffer = [0u8; CHUNK];
     while remaining != 0 {
-        if cancelled() {
-            return Err(interrupted());
-        }
         let count = remaining.min(CHUNK);
-        file.read_exact(&mut buffer[..count])?;
+        read(file, &mut buffer[..count])?;
         hasher.write(&buffer[..count]);
         remaining -= count;
     }
     file.seek(SeekFrom::Start(0))?;
     Ok(hasher.finish())
+}
+
+fn compare_bytes(
+    left: &mut File,
+    right: &mut File,
+    size: usize,
+    read: &mut impl FnMut(&mut File, &mut [u8]) -> io::Result<()>,
+) -> io::Result<Comparison> {
+    if fingerprint(left, size, read)? != fingerprint(right, size, read)? {
+        return Ok(Comparison::Different);
+    }
+    let mut a = [0u8; CHUNK];
+    let mut b = [0u8; CHUNK];
+    let mut remaining = size;
+    while remaining > 0 {
+        let count = remaining.min(CHUNK);
+        read(left, &mut a[..count])?;
+        read(right, &mut b[..count])?;
+        if a[..count] != b[..count] {
+            return Ok(Comparison::Different);
+        }
+        remaining -= count;
+    }
+    Ok(Comparison::Identical)
 }
 
 fn compare_fixture(
@@ -213,49 +625,51 @@ fn compare_fixture(
     right: &Path,
     cancelled: impl Fn() -> bool,
 ) -> io::Result<Comparison> {
-    if !fixture.owns(left) || !fixture.owns(right) {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
-    let _root = scan_windows::pin(fixture.root()).map_err(io::Error::other)?;
-    let mut left = scan_windows::open_metadata(left).map_err(io::Error::other)?;
-    let mut right = scan_windows::open_metadata(right).map_err(io::Error::other)?;
-    if scan_windows::identity(&left).map_err(io::Error::other)?
-        == scan_windows::identity(&right).map_err(io::Error::other)?
-    {
-        return Ok(Comparison::SameIdentity);
-    }
-    let size = left.metadata()?.len();
-    if size != right.metadata()?.len() {
-        return Ok(Comparison::Different);
-    }
-    if size > MAX_CONTENT_BYTES {
-        return Ok(Comparison::BudgetExceeded);
-    }
-    let mut compare = || -> io::Result<Comparison> {
-        if fingerprint(&mut left, size, &cancelled)? != fingerprint(&mut right, size, &cancelled)? {
-            return Ok(Comparison::Different);
-        }
-        let mut a = [0u8; CHUNK];
-        let mut b = [0u8; CHUNK];
-        let mut remaining = size as usize;
-        while remaining > 0 {
-            if cancelled() {
-                return Err(interrupted());
-            }
-            let count = remaining.min(CHUNK);
-            left.read_exact(&mut a[..count])?;
-            right.read_exact(&mut b[..count])?;
-            if a[..count] != b[..count] {
-                return Ok(Comparison::Different);
-            }
-            remaining -= count;
-        }
-        Ok(Comparison::Identical)
-    };
-    match compare() {
-        Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(Comparison::Cancelled),
-        result => result,
-    }
+    DuplicatePlan::metadata(fixture, left, right)?.verify(
+        true,
+        4 * MAX_CONTENT_BYTES,
+        cancelled,
+        |_| {},
+    )
+}
+
+#[test]
+fn duplicate_consent_progress_and_changed_identity_are_checked_before_read() {
+    let fixture = Fixture::new();
+    let left = fixture.file("left.bin", b"same");
+    let right = fixture.file("right.bin", b"same");
+    let report = || DuplicatePlan::metadata(&fixture, &left, &right).unwrap();
+    assert_eq!(
+        report()
+            .verify(false, 16, || false, |_| panic!("permission missing"))
+            .unwrap(),
+        Comparison::RequiresContentConsent
+    );
+    assert_eq!(
+        report()
+            .verify(true, 15, || false, |_| panic!("budget missing"))
+            .unwrap(),
+        Comparison::BudgetExceeded
+    );
+    let mut progress = Vec::new();
+    assert_eq!(
+        report()
+            .verify(true, 16, || false, |done| progress.push(done))
+            .unwrap(),
+        Comparison::Identical
+    );
+    assert_eq!(progress, [4, 8, 12, 16]);
+    let pending = report();
+    fixture
+        .rename_checked(&right, &fixture.slot("old.bin"), identity(&right))
+        .unwrap();
+    fixture.file("right.bin", b"same");
+    assert_eq!(
+        pending
+            .verify(true, 16, || false, |_| panic!("identity changed"))
+            .unwrap(),
+        Comparison::Changed
+    );
 }
 
 #[test]

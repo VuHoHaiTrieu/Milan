@@ -32,6 +32,7 @@ pub async fn ask_device_assistant(
             cfg!(windows),
             || guard.cancelled(),
             |change| crate::assistant::local_actions::preview(&window, change),
+            |target, language| crate::assistant::native::preview(&app, target, language),
             |action, language| context.observe(action, language),
         );
         if std::env::var_os("MILAN_RUNTIME_TRACE").is_some() {

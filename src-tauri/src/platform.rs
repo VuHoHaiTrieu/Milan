@@ -417,9 +417,11 @@ fn collect_windows_battery_info() -> BatteryInfo {
 }
 
 #[cfg(target_os = "android")]
-fn run_android_bridge<T>(
+pub(crate) fn run_android_bridge<T>(
     app: &tauri::AppHandle,
-    reader: fn(&mut jni::JNIEnv<'_>, jni::objects::JObject<'_>) -> Result<T, String>,
+    reader: impl FnOnce(&mut jni::JNIEnv<'_>, jni::objects::JObject<'_>) -> Result<T, String>
+    + Send
+    + 'static,
 ) -> Result<T, String>
 where
     T: Send + 'static,

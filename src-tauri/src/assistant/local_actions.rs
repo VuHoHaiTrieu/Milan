@@ -52,7 +52,10 @@ struct ApprovalBook {
 
 impl ApprovalBook {
     fn issue(&mut self, window: &str, change: LocalChange, now: Instant) -> Option<LocalPreview> {
-        self.pending.retain(|entry| now < entry.expires);
+        self.pending.retain(|entry| {
+            now < entry.expires
+                && !(entry.window == window && entry.preview.change.target() == change.target())
+        });
         if self.pending.len() == MAX_PENDING {
             return None;
         }
@@ -124,7 +127,8 @@ mod tests {
             .issue("main", LocalChange::PauseMonitoring, now)
             .unwrap();
         for _ in 1..MAX_PENDING {
-            assert!(book.issue("main", LocalChange::ThemeLight, now).is_some());
+            let window = format!("fixture-{}", book.sequence);
+            assert!(book.issue(&window, LocalChange::ThemeLight, now).is_some());
         }
         assert!(book.issue("main", LocalChange::ThemeLight, now).is_none());
         let expired = now + LIFETIME;
@@ -132,6 +136,19 @@ mod tests {
         assert!(
             book.issue("main", LocalChange::ThemeLight, expired)
                 .is_some()
+        );
+    }
+
+    #[test]
+    fn newer_plan_for_same_setting_supersedes_old_approval() {
+        let mut book = ApprovalBook::default();
+        let now = Instant::now();
+        let old = book.issue("main", LocalChange::ThemeDark, now).unwrap();
+        let fresh = book.issue("main", LocalChange::ThemeLight, now).unwrap();
+        assert_eq!(book.consume("main", &old.id, now), None);
+        assert_eq!(
+            book.consume("main", &fresh.id, now),
+            Some(LocalChange::ThemeLight)
         );
     }
 }

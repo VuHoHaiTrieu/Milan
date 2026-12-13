@@ -74,6 +74,17 @@ export function assistantInputFits(query: string): boolean {
   return new TextEncoder().encode(query.trim()).length <= inputLimit;
 }
 
+export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
+  const statuses = response.steps.map(step => step.status);
+  if (statuses.includes("cancelled")) return "cancelled";
+  if (response.disposition === "blocked" || statuses.includes("blocked")) return "blocked";
+  if (response.disposition === "clarification" || statuses.some(status =>
+    status === "requiresScope" || status === "requiresApproval" || status === "requiresInput")) return "needsReview";
+  if (statuses.includes("partial")) return "partial";
+  if (statuses.includes("completed")) return statuses.every(status => status === "completed") ? "completed" : "partial";
+  return "unavailable";
+}
+
 export default function AssistantView({ active, language, onNavigate, onApply, onActivity }: {
   active: boolean;
   language: Language;
@@ -99,7 +110,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
 
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; };
+    return () => {
+      alive.current = false;
+      const current = requestId.current;
+      if (current) void cancelAssistantRequest(current).catch(() => false);
+    };
   }, []);
   useEffect(() => {
     if (active) heading.current?.focus();
@@ -108,7 +123,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submitted = query.trim();
-    if (!submitted || !fits || inFlight.current) return;
+    if (!submitted || !fits || inFlight.current || approvalInFlight.current) return;
     inFlight.current = true;
     const idForRequest = crypto.randomUUID();
     requestId.current = idForRequest;
@@ -120,8 +135,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest), 15_000, "assistant_timeout");
       if (!alive.current) return;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
-      const statuses = response.steps.map(step => step.status);
-      onActivity("assistant", statuses.includes("cancelled") ? "cancelled" : statuses.includes("blocked") ? "blocked" : statuses.length ? "completed" : "unavailable");
+      onActivity("assistant", assistantOutcome(response));
       setQuery(current => current.trim() === submitted ? "" : current);
     } catch (reason) {
       if (reason instanceof Error && reason.message === "assistant_timeout") {
@@ -150,7 +164,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setApproving(preview.id);
     let decision: Decision = "approvalUnavailable";
     try {
-      const change = await confirmMilanAction(preview.id, accept);
+      const change = await withTimeout(confirmMilanAction(preview.id, accept), 5_000);
       if (alive.current) {
         if (!accept && change === null) decision = "declined";
         if (accept && change === preview.change && onApply(change)) decision = "applied";
@@ -182,7 +196,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         <input ref={input} id="assistant-query" value={query} maxLength={inputLimit}
           placeholder={t.placeholder} aria-invalid={!fits} aria-describedby={!fits ? "assistant-limit" : undefined}
           onChange={event => setQuery(event.target.value)} />
-        <button type="submit" disabled={waiting || !query.trim() || !fits}>{t.send}</button>
+        <button type="submit" disabled={waiting || approving !== null || !query.trim() || !fits}>{t.send}</button>
       </div>
       {!fits && <p id="assistant-limit" className="muted">{t.limit}</p>}
       <div className="assistant-suggestions">
@@ -200,6 +214,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     <div className="assistant-history-heading">
       <div><h2>{t.history}</h2><small>{t.session}</small></div>
       <button type="button" disabled={waiting || approving !== null || history.length === 0} onClick={() => {
+        for (const entry of history) {
+          for (const { preview } of entry.response.steps) {
+            if (preview && !entry.decisions?.[preview.id]) void confirmMilanAction(preview.id, false).catch(() => null);
+          }
+        }
         input.current?.focus();
         setHistory([]);
       }}>{t.clear}</button>
@@ -211,7 +230,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           <h3>{response.title}</h3>
           <p>{response.explanation}</p>
           <ol className="assistant-steps">
-            {response.steps.map(step => <li key={step.actionId}>
+            {response.steps.map((step, index) => <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">
                 <h4>{step.title}</h4>
                 <span className="assistant-step-status" data-status={step.status}>{!step.preview || !decisions?.[step.preview.id] ? t.status[step.status] : t[decisions[step.preview.id]]}</span>
@@ -220,6 +239,10 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 {new Date(step.collectedAtMs).toLocaleString(language)}
               </time>}
               <ul>{step.evidence.map((item, index) => <li key={index} dir="auto">{item}</li>)}</ul>
+              {step.nativePreview && <div className="assistant-approval">
+                <strong>{step.nativePreview.target}</strong>
+                <p>{step.nativePreview.effect}</p>
+              </div>}
               {step.preview && !decisions?.[step.preview.id] && <fieldset className="assistant-approval" disabled={approving !== null}>
                 <legend>{t.approvalLabel}</legend>
                 <p>{t.scope}</p>
