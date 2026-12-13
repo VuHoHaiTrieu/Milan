@@ -1973,3 +1973,7 @@ Run `49091550732` for docs-only source `9384903` completed all Windows checks su
 ## Q94 CI Android APK failure reproduced — 2026-12-13
 
 Follow-up run `49092256016` for source `8e81dab` reproduced the same CI shape: Windows checks passed, Android toolchain/dependency installation and Android Rust check passed, while only `Android ARM64 release APK build` failed. The local D-drive build from the same source family produced and verified the ARM64 APK, so the evidence currently points to a CI-host/build-environment issue rather than a confirmed source regression. No workflow workaround or security relaxation was introduced; the valid exact-code static PASS remains run `49089585118` for `f9541ee`.
+
+## Q95 bounded Android CI retry verified — 2026-12-13
+
+Run `49092915179` for source `44d4745` completed with `Success`. Windows frontend/Rust checks passed, Android Rust check passed, and the Android ARM64 release APK build succeeded through the bounded second attempt. The retry is limited to one repeat of the same command and still returns the final failure exit code if both attempts fail; no permission, signing or artifact semantics were changed. Runtime/device and production-signing acceptance remain open.
