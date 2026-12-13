@@ -21,6 +21,7 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 - Local latest frontend verification: lint, 42 tests across 12 files, production build and `git diff --check` pass. Native Rust verification from Q66: fmt, clippy with `-D warnings`, and 48 library tests pass.
 - GitHub Actions run `49082197216` for `dac7f3e` was observed `in_progress` with both `checks` and `android-static` in progress; no remote conclusion is claimed yet.
 - Launcher regression suite `scripts/Test-MilanLauncher.ps1` PASS: fresh discovery, explicit valid root, config path with spaces, missing config fail-closed, invalid root fail-closed and repeated resolution.
+- Windows confinement fixture suite `scripts/Test-WindowsConfinement.ps1` PASS without elevation: isolated junction test `1 passed`; follow-up suite `7 passed, 1 ignored` because the junction test is intentionally environment-gated when its fixture variable is absent. The ignored test is therefore executable through the supplied safe harness, not an uninvestigated failure.
 - Windows EXE/MSI/NSIS and Android APK artifacts are candidate artifacts outside Git. Install, upgrade, uninstall, APK deployment, production signing and release publication are not performed.
 
 ## Explicit open gates

@@ -1850,3 +1850,7 @@ At review time GitHub Actions run `49082197216` for `dac7f3e` remained `in_progr
 Ran `powershell.exe -NoProfile -File .\scripts\Test-MilanLauncher.ps1`. All cases passed: fresh discovery without `MILAN_TOOLS_ROOT`, explicit valid root, local config path containing spaces, missing config fail-closed, invalid explicit root fail-closed and repeated resolution.
 
 The current remote CI run `49082470708` had frontend setup/build steps PASS, while Windows clippy and Android Rust check remained `in_progress` with no final conclusion at the time of this checkpoint. No CI result is inferred from local checks.
+
+## Q72 Windows confinement ignored-fixture investigation — 2026-12-13
+
+Ran `powershell.exe -NoProfile -File .\scripts\Test-WindowsConfinement.ps1` without elevation. The isolated junction test passed (`1 passed`), followed by the regular confinement suite (`7 passed, 1 ignored`). The ignored test is intentionally environment-gated when `MILAN_JUNCTION_FIXTURE` is absent; the supplied safe harness prepares the synthetic junction and executes it. No user files were accessed or removed; the synthetic fixture was created under `D:\MilanTools\temp`.
