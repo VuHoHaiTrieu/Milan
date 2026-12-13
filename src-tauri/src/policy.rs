@@ -276,7 +276,22 @@ pub fn discover(job_id: &str) -> Result<CandidateDiscovery, String> {
 pub fn create_preview(request: PreviewRequest) -> Result<CleanupPreview, String> {
     if request.session_id.is_empty()
         || request.session_id.len() > 128
+        || request.candidates.is_empty()
         || request.candidates.len() > MAX_CANDIDATES
+        || request
+            .candidates
+            .iter()
+            .map(|candidate| &candidate.candidate_id)
+            .collect::<HashSet<_>>()
+            .len()
+            != request.candidates.len()
+        || request
+            .candidates
+            .iter()
+            .map(|candidate| &candidate.target_identity)
+            .collect::<HashSet<_>>()
+            .len()
+            != request.candidates.len()
     {
         return Err("invalid_preview_request".into());
     }
@@ -284,6 +299,7 @@ pub fn create_preview(request: PreviewRequest) -> Result<CleanupPreview, String>
         c.scope_id != request.scope_id
             || c.classification != "candidate"
             || c.rule_id != "known-app-cache.v1"
+            || c.candidate_id.is_empty()
             || !is_safe_relative_path(&c.relative_path)
             || c.target_identity.is_empty()
     }) {
@@ -349,6 +365,18 @@ pub fn validate_approval(request: ApprovalRequest) -> ApprovalResult {
         reason: "invalid_preview".into(),
         mutation_enabled: false,
     };
+    if !unique_nonempty(&request.candidate_ids) || !unique_nonempty(&request.target_identities) {
+        result.reason = "duplicate_or_empty_request".into();
+        audit(
+            "approval_validation",
+            "denied",
+            &result.reason,
+            Some(request.scope_id),
+            Some(request.preview_id),
+            request.candidate_ids.len(),
+        );
+        return result;
+    }
     if let Ok(mut s) = state().lock()
         && let Some(stored) = s
             .previews
@@ -404,6 +432,12 @@ pub fn validate_approval(request: ApprovalRequest) -> ApprovalResult {
         request.candidate_ids.len(),
     );
     result
+}
+
+fn unique_nonempty(values: &[String]) -> bool {
+    !values.is_empty()
+        && values.iter().all(|value| !value.is_empty())
+        && values.iter().collect::<HashSet<_>>().len() == values.len()
 }
 
 pub fn audit_events() -> Vec<AuditEvent> {
@@ -550,5 +584,43 @@ mod tests {
                 "path should remain relative and canonical: {path:?}"
             );
         }
+    }
+
+    #[test]
+    fn preview_and_approval_reject_empty_or_duplicate_ids() {
+        assert_eq!(
+            create_preview(PreviewRequest {
+                scope_id: "scope-1".into(),
+                candidates: vec![],
+                session_id: "s".into()
+            })
+            .unwrap_err(),
+            "invalid_preview_request"
+        );
+
+        let first = candidate();
+        let mut second = candidate();
+        second.relative_path = "safe/other.tmp".into();
+        second.target_identity = "target-2".into();
+        second.candidate_id = first.candidate_id.clone();
+        assert_eq!(
+            create_preview(PreviewRequest {
+                scope_id: "scope-1".into(),
+                candidates: vec![first, second],
+                session_id: "s".into()
+            })
+            .unwrap_err(),
+            "invalid_preview_request"
+        );
+
+        let p = insert_test_preview();
+        let duplicate = validate_approval(ApprovalRequest {
+            preview_id: p.preview_id,
+            scope_id: "scope-1".into(),
+            session_id: "s".into(),
+            candidate_ids: vec!["c1".into(), "c1".into()],
+            target_identities: vec!["target-1".into()],
+        });
+        assert_eq!(duplicate.reason, "duplicate_or_empty_request");
     }
 }

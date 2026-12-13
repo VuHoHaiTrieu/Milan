@@ -1609,3 +1609,8 @@ Rebuilt candidate artifacts from exact source checkpoint `4366fb4`; outputs are 
 | Android ARM64 Android-Debug test-signed APK | 9,686,416 bytes | `7F3BD081AE6A15C3ABB3CAD24F15B13C99EE8F8859750CA988522B0724FF263C` |
 
 `apksigner` verified v2/v3 with certificate DN `C=US, O=Android, CN=Android Debug`; `zipalign` verification succeeded. No installer or APK was executed, installed, upgraded or uninstalled. Production signing, runtime, visual and device acceptance remain NOT RUN.
+## Master Product Completion V3 - Q45 preview and approval request hardening - 2026-12-13
+
+Phase 3 policy validation now rejects empty preview plans, duplicate candidate/target identities and empty candidate IDs. Approval validation rejects duplicate or empty request lists before immutable-set comparison, preventing a duplicate request from being treated as equivalent to the approved plan. Added regression coverage for empty previews and duplicate approval IDs.
+
+Verification: Rust fmt, clippy with `-D warnings`, and 47 Rust library tests PASS; `git diff --check` PASS. No cleanup or other filesystem mutation executor was added. Runtime/device acceptance remains NOT RUN.
