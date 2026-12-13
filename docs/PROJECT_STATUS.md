@@ -1362,6 +1362,12 @@ Implemented a bounded bilingual local assistant over the existing diagnostic rep
 
 Checks: `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` is clean after formatting; `cargo test --manifest-path src-tauri/Cargo.toml` passed 38 tests plus Windows confinement 7 passed / 1 ignored; `npm run lint`, `npm test -- --run` (25 tests), `npm run build`, and `git diff --check` passed. Runtime/visual acceptance remains NOT RUN. GitHub Actions run #39 for `b1fb312` passed; run #40 for documentation SHA `f088cbe` remained in progress at the last poll.
 
+## Master Product Completion V3 — Q07 storage comparison — 2026-12-13
+
+Storage Analyzer now compares the two latest complete aggregate snapshots for the selected scope and reports bounded byte/file deltas. Snapshot comparison rejects missing data, scope/schema mismatches, partial scans, invalid timestamps and non-positive intervals; it never reads contents or implies cleanup/reclaimable space. Added four rejection cases and a positive-delta test.
+
+Checks: `npm run lint`, `npm test -- --run` (30 tests across 10 files), `npm run build` (32 modules), and `git diff --check` PASS. Native/runtime acceptance remains NOT RUN.
+
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.
 
 `package.json` no longer requests `ExecutionPolicy Bypass`. `Start-Milan.ps1` has `-ValidateOnly` for safe fresh-session verification and still distinguishes native Tauri development from browser preview. Regression script `scripts/Test-MilanLauncher.ps1` passed missing-env discovery, valid explicit root, config path containing spaces, invalid-root failure, and repeated resolution. Fresh `powershell -NoProfile` execution of `npm run milan -- -ValidateOnly` PASS; actual native window launch remains NOT RUN in this session.

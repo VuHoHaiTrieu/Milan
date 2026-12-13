@@ -4,6 +4,7 @@ import { cancelStorageScan, getStorageScan, getStorageSnapshotHistory, pollAndro
   startStorageScan, type ScanJob, type ScanScope, type ScanStatus, type StorageSnapshot } from "../../app/device";
 import { poll } from "./poll";
 import { RankedFileList, StorageTreemap } from "../../components/visualization";
+import { compareStorageSnapshots } from "./snapshotComparison";
 
 const copy = {
   vi: {
@@ -78,6 +79,8 @@ export function ScanResultView({ job, language, snapshots = [] }: { job: ScanJob
   const totalPages = Math.max(1, Math.ceil(observed.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
   const visible = observed.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const scopeSnapshots = snapshots.filter(snapshot => snapshot.scopeId === job.result?.scope.scopeId).sort((a, b) => Number(a.createdAtMs) - Number(b.createdAtMs));
+  const comparison = compareStorageSnapshots(scopeSnapshots.length > 1 ? scopeSnapshots[scopeSnapshots.length - 2] : null, scopeSnapshots.length > 0 ? scopeSnapshots[scopeSnapshots.length - 1] : null);
   return <div className="scan-result">
     <p role="status" aria-live="polite"><strong>{t[job.status]}</strong> · {t.files}: {count(job.progress.filesProcessed)} · {t.dirs}: {count(job.progress.directoriesProcessed)}</p>
     <p>{t.bytes}: {bytes(job.progress.bytesKnown, language)} · {t.unknown}: {count(job.progress.unknownSizeEntries)} · {t.skipped}: {count(job.progress.inaccessibleEntries)}</p>
@@ -90,6 +93,7 @@ export function ScanResultView({ job, language, snapshots = [] }: { job: ScanJob
       <StorageTreemap entries={visible} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} />
       <RankedFileList entries={visible} emptyLabel={isEmptyComplete(job) ? t.empty : t.noResults} formatSize={value => value === null ? t.unknown : bytes(value, language)} />
       {snapshots.length > 0 && <div className="snapshot-history"><h3>{language === "vi" ? "Lịch sử snapshot aggregate" : "Aggregate snapshot history"}</h3><p className="muted">{language === "vi" ? "Chỉ lưu aggregate cục bộ; không lưu nội dung file hoặc danh sách đường dẫn." : "Local aggregates only; file contents and path lists are not stored."}</p><ul>{snapshots.slice(-5).reverse().map(snapshot => <li key={snapshot.snapshotId}><span>{new Date(Number(snapshot.createdAtMs)).toLocaleString(language)}</span><strong>{bytes(snapshot.bytesKnown, language)} · {snapshot.filesProcessed} files</strong></li>)}</ul></div>}
+      {comparison.comparable && <p className="muted" role="status">{language === "vi" ? "Thay đổi metadata từ snapshot trước" : "Metadata change since previous snapshot"}: {comparison.bytesDelta >= 0 ? "+" : ""}{bytes(comparison.bytesDelta, language)} · {comparison.filesDelta >= 0 ? "+" : ""}{comparison.filesDelta} files</p>}
       <div className="pagination" aria-label="Pagination"><span>{count(observed.length)} {language === "vi" ? "mục phù hợp" : "matching entries"}</span><button type="button" disabled={safePage === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>←</button><span>{safePage + 1}/{totalPages}</span><button type="button" disabled={safePage >= totalPages - 1} onClick={() => setPage(value => Math.min(totalPages - 1, value + 1))}>→</button></div>
       {job.result.largestDirectories.length > 0 && <div className="folder-breakdown"><h3>{language === "vi" ? "Thư mục lớn nhất đã quan sát" : "Largest observed folders"}</h3><ul>{job.result.largestDirectories.map(folder => <li key={folder.relativePath}><span>{folder.relativePath}</span><strong>{folder.sizeBytes === null ? t.unknown : bytes(folder.sizeBytes, language)}</strong></li>)}</ul></div>}
       {job.result.errors.length > 0 && <details><summary>{t.errors} ({count(job.result.errors.length)}; {language === "vi" ? "giữ tối đa 100" : "up to 100 retained"})</summary><ul>{job.result.errors.map((e, i) => <li key={i}>{e.relativePath && <span dir="auto">{e.relativePath} · </span>}{errorText(e.code, language)}</li>)}</ul></details>}

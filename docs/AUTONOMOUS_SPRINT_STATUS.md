@@ -64,3 +64,9 @@ CI follow-up: run #39 for exact source SHA `b1fb312` completed successfully. Run
 ## Next exact action
 
 Poll CI run #40, then perform H01/H02 capability/readiness review before selecting another implementation slice.
+
+## V3 Q07 storage snapshot comparison — 2026-12-13
+
+Added a pure aggregate-snapshot comparison contract and integrated it into the Storage Analyzer. Comparisons require the same scope identity and schema, complete snapshots, and a strictly positive finite time interval; otherwise no growth claim is produced. The UI reports only bounded metadata deltas and continues to avoid file-content reads or cleanup actions.
+
+Verification: frontend lint, 30 tests across 10 files, production build (32 modules), and `git diff --check` PASS. Native/runtime acceptance remains NOT RUN.
