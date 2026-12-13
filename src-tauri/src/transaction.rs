@@ -91,6 +91,11 @@ pub fn transition(from: TransactionState, to: TransactionState) -> bool {
             | (TransactionState::Executing, TransactionState::Completed)
             | (TransactionState::Executing, TransactionState::Failed)
             | (TransactionState::Approved, TransactionState::Cancelled)
+            | (
+                TransactionState::Executing,
+                TransactionState::RecoveryRequired
+            )
+            | (TransactionState::Failed, TransactionState::RecoveryRequired)
             | (TransactionState::Completed, TransactionState::Restorable)
             | (
                 TransactionState::Completed,
@@ -140,6 +145,11 @@ pub fn simulate_recovery(item_count: usize, fault: SimulationFault) -> RecoveryS
 }
 
 pub fn validate_restore(plan: &RestorePlan, manifest: &QuarantineManifest) -> RestoreOutcome {
+    if plan.transaction_id.is_empty() || manifest.transaction_id.is_empty() {
+        return RestoreOutcome::Rejected {
+            reason: "missing_transaction_id".into(),
+        };
+    }
     if plan.transaction_id != manifest.transaction_id {
         return RestoreOutcome::Rejected {
             reason: "transaction_id_mismatch".into(),
@@ -148,6 +158,21 @@ pub fn validate_restore(plan: &RestorePlan, manifest: &QuarantineManifest) -> Re
     if plan.manifest_digest != manifest.integrity_digest {
         return RestoreOutcome::Rejected {
             reason: "manifest_integrity_mismatch".into(),
+        };
+    }
+    if plan.item_ids.is_empty() {
+        return RestoreOutcome::Rejected {
+            reason: "empty_restore_selection".into(),
+        };
+    }
+    let mut unique_ids = std::collections::HashSet::new();
+    if plan
+        .item_ids
+        .iter()
+        .any(|id| id.is_empty() || !unique_ids.insert(id))
+    {
+        return RestoreOutcome::Rejected {
+            reason: "duplicate_or_empty_item".into(),
         };
     }
     if plan
@@ -196,6 +221,42 @@ mod tests {
         assert!(matches!(
             validate_restore(&p, &m),
             RestoreOutcome::Rejected { .. }
+        ));
+    }
+
+    #[test]
+    fn restore_rejects_empty_or_duplicate_selection() {
+        let m = manifest();
+        let empty = RestorePlan {
+            transaction_id: "tx".into(),
+            item_ids: vec![],
+            manifest_digest: "d".into(),
+        };
+        assert!(matches!(
+            validate_restore(&empty, &m),
+            RestoreOutcome::Rejected { reason } if reason == "empty_restore_selection"
+        ));
+
+        let duplicate = RestorePlan {
+            transaction_id: "tx".into(),
+            item_ids: vec!["a".into(), "a".into()],
+            manifest_digest: "d".into(),
+        };
+        assert!(matches!(
+            validate_restore(&duplicate, &m),
+            RestoreOutcome::Rejected { reason } if reason == "duplicate_or_empty_item"
+        ));
+    }
+
+    #[test]
+    fn interrupted_execution_can_enter_recovery_without_filesystem_access() {
+        assert!(transition(
+            TransactionState::Executing,
+            TransactionState::RecoveryRequired
+        ));
+        assert!(transition(
+            TransactionState::Failed,
+            TransactionState::RecoveryRequired
         ));
     }
 

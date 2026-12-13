@@ -1345,3 +1345,9 @@ Verification: Rust `cargo fmt --check`, `cargo check --locked`, `cargo clippy --
 Extracted the Overview health section into `src/features/overview/OverviewHealthPanel.tsx`. Overview now presents status and coverage, findings, evidence-based recommendations, bounded device summaries behind progressive disclosure, and direct navigation to Resources, Storage, Applications and Battery. The component uses one diagnostic report request per mount and ignores late responses after unmount. Added presentation tests for explicit insufficient-data, warning and critical states.
 
 Verification: frontend lint PASS, 25 tests across 9 files PASS, production build PASS (31 modules), Rust check/clippy/tests PASS (34 library tests; Windows confinement 7 PASS / 1 ignored), Android ARM64 check/clippy PASS, `npm audit --audit-level=high` PASS, and diff check PASS. One initial full Rust run had a transient Windows OS error 32 in the confinement fixture; the focused rerun and subsequent full suite both passed. Native runtime/visual acceptance remains NOT RUN.
+
+## Autonomous M05 safe transaction foundation refinement — 2026-12-13
+
+Extended pure transaction validation without exposing a filesystem executor. State transitions now explicitly permit `Executing` or `Failed` to enter `RecoveryRequired`. Restore validation rejects missing transaction IDs, empty selections, empty/duplicate item IDs, mismatched transaction IDs, manifest digests and unknown targets. Added regression tests for interrupted recovery transitions and duplicate/empty restore selections.
+
+Verification: Rust formatting/check/clippy/tests PASS with 36 library tests; Windows confinement 7 PASS / 1 ignored. No filesystem, registry or user-data mutation was performed. M05 remains safe-foundation implementation evidence only; real cleanup/restore and independent manual safety review remain required gates.

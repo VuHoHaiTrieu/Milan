@@ -17,6 +17,7 @@
 - Native Windows release compile PASS; EXE and NSIS provenance copied outside the repository. MSI bundling remains blocked by WiX path error `LGHT0001` in the Unicode user environment.
 - A04 refinement: recommendations now carry read-only capability requirements and safety classification; recommendation strings are deterministic and deduplicated.
 - A06 implementation is complete at source level: Overview uses `OverviewHealthPanel` for progressive disclosure and direct navigation; runtime/visual acceptance is still open.
+- M05 refinement: recovery transitions and restore selection validation now fail closed for interrupted/failed flows, missing IDs and duplicate/empty selections; pure tests only.
 
 ## Active queue
 
