@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assistantSuggestions, diagnosticReadErrorMessage, healthStatus } from "./OverviewHealthPanel";
+import { assistantSuggestions, diagnosticReadErrorMessage, formatBytes, healthStatus } from "./OverviewHealthPanel";
 
 describe("Overview health presentation", () => {
   it("keeps insufficient evidence explicit in both languages", () => {
@@ -24,5 +24,11 @@ describe("Overview health presentation", () => {
     expect(en).toHaveLength(4);
     expect(en.join(" ")).toContain("memory");
     expect(en.join(" ").toLowerCase()).not.toContain("delete");
+  });
+
+  it("formats diagnostic sizes without fabricating invalid values", () => {
+    expect(formatBytes(1024 * 1024)).toBe("1.0 MB");
+    expect(formatBytes(Number.NaN)).toBe("—");
+    expect(formatBytes(-1)).toBe("—");
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { askDeviceAssistant, getDiagnosticReport, type AssistantResponse, type HealthAssessment, type Metric, type PlatformCapability } from "../../app/device";
+import { askDeviceAssistant, getDiagnosticReport, type AssistantResponse, type DiagnosticReport, type HealthAssessment, type Metric, type PlatformCapability } from "../../app/device";
 
 export type OverviewView = "resources" | "storage" | "applications" | "battery";
 type Language = "vi" | "en";
@@ -85,6 +85,7 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
       <SummaryRow label={vi ? "Ứng dụng" : "Applications"} value={`${report.applicationSummary.returnedCount}/${report.applicationSummary.observedCount}`} openLabel={vi ? "Mở ứng dụng" : "Open applications"} onOpen={() => onNavigate("applications")} />
       <SummaryRow label={labels.storage} value={metricText(report.storageSummary.availableBytes, " bytes", labels.unavailable)} openLabel={vi ? "Mở lưu trữ" : "Open storage"} onOpen={() => onNavigate("storage")} />
     </div></details>}
+    {report && <DiagnosticDetails report={report} language={language} unavailable={labels.unavailable} />}
     <div className="capability-list">{capabilities?.map((capability, index) => <div className="capability-row" key={`${capability.id}-${index}`}><strong>{capability.id}</strong><span>{capability.status}</span><small>{capability.evidence}</small></div>) ?? <p className="muted">{labels.loading}</p>}</div>
     <div className="assistant-box" aria-labelledby="assistant-title">
       <h3 id="assistant-title">{vi ? "Trợ lý thiết bị chỉ-đọc" : "Read-only device assistant"}</h3>
@@ -102,6 +103,51 @@ export default function OverviewHealthPanel({ language, onNavigate, labels }: Ov
       {assistantResponse && <div className="assistant-response" role="status"><strong>{assistantResponse.title}</strong><p>{assistantResponse.explanation}</p><ul>{assistantResponse.evidence.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>{assistantResponse.relatedView && ["resources", "storage", "applications", "battery"].includes(assistantResponse.relatedView) && <button type="button" onClick={() => onNavigate(assistantResponse.relatedView as OverviewView)}>{vi ? "Mở khu vực liên quan" : "Open related view"}</button>}</div>}
     </div>
   </section>;
+}
+
+function DiagnosticDetails({ report, language, unavailable }: { report: DiagnosticReport; language: Language; unavailable: string }) {
+  const vi = language === "vi";
+  const process = report.processSummary;
+  const limitationCount = report.capabilities.filter(item => item.status !== "supported").length;
+  return <details className="diagnostic-details">
+    <summary>{vi ? "Báo cáo chẩn đoán chi tiết" : "Detailed diagnostic report"} · v{report.schemaVersion}</summary>
+    <p className="muted">{vi ? "Tạo lúc" : "Generated"}: {new Date(Number(report.generatedAtMs)).toLocaleString(language)} · {vi ? "Độ bao phủ sức khỏe" : "Health coverage"}: {report.health.coveragePercent}%</p>
+    <div className="diagnostic-report-grid">
+      <ReportFact label={vi ? "Hệ điều hành" : "Operating system"} value={metricValue(report.snapshot.operatingSystem.name, unavailable)} />
+      <ReportFact label="CPU" value={`${metricValue(report.snapshot.cpu.brand, unavailable)} · ${metricValue(report.snapshot.cpu.usagePercent, unavailable, value => `${value.toFixed(1)}%`)}`} />
+      <ReportFact label="RAM" value={`${metricValue(report.snapshot.memory.usedBytes, unavailable, formatBytes)} / ${metricValue(report.snapshot.memory.totalBytes, unavailable, formatBytes)}`} />
+      <ReportFact label={vi ? "Lưu trữ" : "Storage"} value={`${report.storageSummary.volumeCount} ${vi ? "ổ" : "volumes"} · ${metricValue(report.storageSummary.availableBytes, unavailable, formatBytes)} ${vi ? "khả dụng" : "available"}`} />
+      <ReportFact label={vi ? "Pin" : "Battery"} value={`${metricValue(report.batterySummary.levelPercent, unavailable, value => `${value.toFixed(0)}%`)} · ${metricValue(report.batterySummary.healthStatus, unavailable)}`} />
+      <ReportFact label={vi ? "Mạng" : "Network"} value={`${report.networkSummary.interfaceCount} ${vi ? "giao diện" : "interfaces"} · ${metricValue(report.networkSummary.receiveBytesPerSecond, unavailable, value => `${formatBytes(value)}/s ↓`)}`} />
+      <ReportFact label={vi ? "Ứng dụng" : "Applications"} value={`${report.applicationSummary.returnedCount}/${report.applicationSummary.observedCount}${report.applicationSummary.truncated ? " · truncated" : ""}`} />
+      <ReportFact label={vi ? "Tiến trình" : "Processes"} value={process ? `${process.returnedCount}/${process.observedCount}${process.truncated ? " · truncated" : ""}` : unavailable} />
+    </div>
+    <h4>{vi ? "Giới hạn và khả năng" : "Capabilities and limitations"}</h4>
+    <p className="muted">{limitationCount === 0 ? (vi ? "Không có giới hạn được báo cáo." : "No limitations reported.") : (vi ? `${limitationCount} khả năng không được hỗ trợ đầy đủ.` : `${limitationCount} capabilities are not fully supported.`)}</p>
+    <ul className="audit-list">{report.capabilities.map((capability, index) => <li key={`${capability.id}-${index}`}><strong>{capability.id}</strong><span>{capability.status} · {capability.evidence}{capability.reason ? ` · ${capability.reason}` : ""}</span></li>)}</ul>
+  </details>;
+}
+
+function ReportFact({ label, value }: { label: string; value: string }) {
+  return <div className="report-fact"><strong>{label}</strong><span>{value}</span></div>;
+}
+
+function metricValue<T>(metric: Metric<T>, unavailable: string, format: (value: T) => string = value => String(value)) {
+  return metric.value === null ? unavailable : format(metric.value);
+}
+
+export function formatBytes(value: number) {
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (value < 1024) return `${value} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let scaled = value;
+  let unit = "B";
+  for (const next of units) {
+    scaled /= 1024;
+    unit = next;
+    if (scaled < 1024 || next === "TB") break;
+  }
+  return `${scaled.toFixed(scaled >= 10 ? 0 : 1)} ${unit}`;
 }
 
 function SummaryRow({ label, value, openLabel, onOpen }: { label: string; value: string; openLabel: string; onOpen: () => void }) {

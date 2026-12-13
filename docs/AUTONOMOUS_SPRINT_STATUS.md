@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q67 diagnostic reporting UI — 2026-12-13: Overview now exposes an expandable read-only diagnostic report with schema version, generation timestamp, health coverage, CPU/RAM/storage/battery/network/application/process observations, and capability/limitation evidence. No export, upload, filesystem permission or mutation was added. Frontend lint, 41 tests across 12 files, production build and `git diff --check` PASS. Native runtime/device/visual acceptance remains open.
+
 - Q66 completion audit — 2026-12-13: capability review found only `core:default` and `dialog:default`; no shell capability, remote command server, or arbitrary process execution is exposed. Source review found filesystem writes limited to app-owned snapshot/history persistence, with typed policy authorization for history clearing. Local verification PASS: frontend lint, 40 tests across 12 files, production build; Rust fmt, clippy with `-D warnings`, and 48 library tests. GitHub Actions run `49081257659` for docs checkpoint `54e9928` was still `in_progress` at audit time; source checkpoint `bd65cb6` run `49080254601` is PASS. No code change or new permission was required; runtime/device/visual acceptance remains open.
 
 - Latest checkpoint: `bd65cb6` pushed to `feat/android-foundation`; Q65 exact-source native artifacts rebuilt and verified.
