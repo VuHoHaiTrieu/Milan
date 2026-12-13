@@ -111,4 +111,20 @@ jobs:
         run: cargo check --target aarch64-linux-android
 
       - name: Android ARM64 release APK build
-        run: npm run tauri android build -- --target aarch64 --split-per-abi --apk --ci
+        shell: bash
+        run: |
+          set -u
+          for attempt in 1 2; do
+            echo "Android ARM64 APK build attempt ${attempt}/2"
+            if npm run tauri android build -- --target aarch64 --split-per-abi --apk --ci; then
+              exit 0
+            else
+              exit_code=$?
+            fi
+            echo "Android ARM64 APK build attempt ${attempt} failed with exit code ${exit_code}" >&2
+            if [ "${attempt}" -eq 2 ]; then
+              exit "${exit_code}"
+            fi
+            echo "Retrying the same bounded build once for transient runner/toolchain failures..." >&2
+            sleep 10
+          done
