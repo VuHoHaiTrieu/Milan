@@ -1506,6 +1506,12 @@ Optimization selection summaries now distinguish known logical bytes from unknow
 
 Verification: `npm run lint`, `npm test -- --run` (38 tests across 11 files), `npm run build`, and `git diff --check` PASS. No cleanup or mutation was executed.
 
+## Master Product Completion V3 - Q36 settings and privacy experience - 2026-12-13
+
+Added a navigable Settings view in desktop and mobile navigation. It exposes the existing persisted VI/EN and light/dark/system preferences, and documents local-only processing, read-only product boundaries and bounded aggregate/in-memory history retention. It does not add telemetry, account, external persistence or destructive history deletion.
+
+Verification: `npm run lint`, `npm test -- --run` (39 tests across 12 files), `npm run build`, and `git diff --check` PASS. Runtime/visual acceptance remains NOT RUN.
+
 ## Master Product Completion V3 - Q34 diagnostic retry lifecycle - 2026-12-13
 
 Overview diagnostic read failures now provide an explicit localized retry button. Retry is user-triggered and bounded to one new request per activation; successful data clears the error, and the existing unmount guard prevents stale responses from updating the panel.
