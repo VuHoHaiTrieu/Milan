@@ -1,6 +1,6 @@
 # Milan Autonomous Engineering Ledger
 
-- Latest checkpoint: `3297d86` pushed to `feat/android-foundation`; Q28 polling lifecycle is implemented and verified.
+- Latest checkpoint: `6abd74f` pushed to `feat/android-foundation`; Q30 diagnostic error visibility is implemented and verified.
 - Q24 verification: frontend lint, 33 tests across 11 files, production build and `git diff --check` PASS. Snapshot read/save failures now produce localized accessible alerts; raw paths and provider exceptions are not shown.
 - CI run `49059694549` for `76c7801` was `in_progress` at the last API poll; no result is inferred.
 - Q25 verification: Rust fmt, check, clippy with `-D warnings` and 44 library tests PASS. A Windows-only isolated fixture verifies replacement of an existing app-owned history file. Windows uses `MoveFileExW` replacement semantics; non-Windows retains rename semantics.
@@ -8,6 +8,9 @@
 - Q27 current native artifacts: source `4e3f72b` built Windows EXE/MSI/NSIS and Android ARM64 unsigned APK. Android Debug test-signing verified v2/v3 and zipalign; no installer/APK was executed.
 - Q28 polling lifecycle: Overview system-snapshot polling now stops outside Overview and restarts on return; regression coverage added. Frontend lint, 34 tests across 11 files, production build and `git diff --check` PASS.
 - Q30 diagnostic error visibility: Overview now renders a localized accessible alert when the diagnostic report read fails instead of leaving capability data in an indefinite loading state. Frontend lint, 35 tests across 11 files, production build and `git diff --check` PASS.
+- Q31 rebuilt current artifacts from source `6abd74f`: Windows EXE/MSI/NSIS and Android ARM64 unsigned/test-signed APK. `apksigner` v2/v3 and `zipalign` PASS; no installer/APK execution.
+
+Current artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-6abd74f\` — EXE 5,274,624 bytes SHA-256 `9A760E2377E644B498457DAF8D62568BE000CE3DA42A2BBBDBBDC811E512C703`; MSI 2,502,656 bytes SHA-256 `FFCC6CE472C913D899C00C445CDA335ABDB7E457C5BEE4A03CC9C6F9B46E9AE0`; NSIS 1,719,311 bytes SHA-256 `3430039D4FBFE58E043896A164A06AD01C8C5C962822309489FDCC1E61970C57`; unsigned ARM64 APK 9,623,693 bytes SHA-256 `F79D7B102ECE195FCD1ACE1EBA7F4DF404C7E90FFA16187C521794E915B1C8C6`; Android Debug test-signed APK 9,686,416 bytes SHA-256 `A38A21ED93140170850EBD95AF6BF7764D4C1EE8D3B8B70653BE54E3C4978FC9`.
 - Q29 rebuilt current artifacts from source `3297d86`: Windows EXE/MSI/NSIS and Android ARM64 unsigned/test-signed APK. Signature and alignment verification PASS; no installer/APK execution.
 
 Current artifact provenance outside Git: `D:\MilanTools\artifacts\working-tree-3297d86\` — EXE 5,274,624 bytes SHA-256 `AC29DC2783527D343623653A5D77ED0017468FEB49159250DDEDDE36220FF243`; MSI 2,502,656 bytes SHA-256 `3B0EA1B56CB8995C8EC7E668F76A13893A2BBDB2494F14C29FFD7205490C314F`; NSIS 1,718,847 bytes SHA-256 `A232C920948DE42560764A55CD8AF36E4A88E7E25BFE519746E8B278B52B0A22`; unsigned ARM64 APK 9,623,693 bytes SHA-256 `C7AC4A3FCE792AD75807FBD5FBB1C8EB90C4199D822002B7C55AA45F26977C65`; Android Debug test-signed APK 9,686,416 bytes SHA-256 `16B40A81F24FB87A34A8B33365A7703AD45ED84A749EB0D4A91496396448C9F9`.
@@ -18,7 +21,7 @@ Android artifact provenance in the same directory: unsigned ARM64 APK 9,623,629 
 
 - Session objective: Execute Master Product Completion V3 through all eligible read-only implementation, verification and readiness work.
 - Starting commit: `e3da7b6`.
-- Current source checkpoint: `3297d86` (pushed to `feat/android-foundation`).
+- Current source checkpoint: `6abd74f` (pushed to `feat/android-foundation`).
 - Current documentation checkpoint: Q25 Windows snapshot replacement hardening and isolated regression verification recorded.
 - Branch: `feat/android-foundation`.
 - Working tree at ledger creation: clean.
