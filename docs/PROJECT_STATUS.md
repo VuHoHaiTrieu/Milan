@@ -1,5 +1,21 @@
 # Trạng thái dự án
 
+## Q57 exact-source native artifact checkpoint — 2026-12-13
+
+Source checkpoint `a741fe6` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.
+
+Artifacts are outside Git under `D:\MilanTools\artifacts\working-tree-a741fe6\`:
+
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5,283,328 | `D73E6F2A2FAAD926D23E41E000285FC015469617CD5282D2317DF28D1169F645` |
+| `Milan_0.2.0_x64_en-US.msi` | 2,506,752 | `2A01738A25F7F8B11A6ABFF54584DD7499EE7CA14B188553C9381E95A8250635` |
+| `Milan_0.2.0_x64-setup.exe` | 1,722,646 | `E0CA2CCF5E3910DBA0D0E130880BC22CBDCC8E70EF9FAD4E13D9CF30C9A56158` |
+| `milan-arm64-unsigned.apk` | 9,633,101 | `3BFC421DF06BAB66EDBAF15B9040D1BFADB4CE38043D351BFD98496640DED6CD` |
+| `milan-arm64-debug-signed.apk` | 9,694,608 | `D369A966DC22A245D22E508F3DCF2A8D5F427F140752DBA688B6B54CD89F6088` |
+
+The APK test signature uses the local Android Debug certificate (`C=US, O=Android, CN=Android Debug`) and is not a production release signature.
+
 ## Q56 App shell localized accessible names — 2026-12-13
 
 The App shell language and theme toggle buttons now expose localized accessible names in both Vietnamese and English. No state, IPC, permission, or native behavior changed.
