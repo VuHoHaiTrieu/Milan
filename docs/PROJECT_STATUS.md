@@ -1920,3 +1920,7 @@ Source `c0ffc8c` built Windows and Android candidate artifacts through the D-dri
 | `milan-arm64-debug-signed.apk` | 9,698,704 | `AC9DB7A8D63A2AC5B0F3569AD3A24B536CF5DA2B4E6B6449B821577BEF1A4F00` |
 
 The signed APK uses the existing Android Debug certificate only; `apksigner` v2/v3 and `zipalign` verification passed. No installer or APK was executed, installed or published; runtime, visual, production-signing and store acceptance remain NOT RUN.
+
+## Q85 CI verification after current-source static/artifact checkpoint — 2026-12-13
+
+GitHub Actions run `49086381319` for source `c0ffc8c` completed with `Success`, covering the Windows checks and Android static workflow including the ARM64 release APK build. A later docs-only run `49088096222` was cancelled by the configured same-branch concurrency policy when the next checkpoint superseded it; run `49088141760` for source `7ad5952` was still `In progress` at this audit. No conclusion is inferred for that pending run.
