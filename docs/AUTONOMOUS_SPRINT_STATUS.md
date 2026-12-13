@@ -1,5 +1,7 @@
 # Milan Autonomous Engineering Ledger
 
+- Q97 Runtime Recovery V3 and product design: source `988f987` fixes the remaining StrictMode lifecycle guard defect found in actual Tauri capture, adds shared design tokens/control states, responsive overflow fixes and bilingual enum presentation. Runtime trace completed snapshot collection in 427 ms initially and 129–146 ms after hot reload; captures show live Overview and all requested desktop screen routes. Frontend lint, 51 tests/14 files and build pass. Visual/accessibility/device acceptance remains open.
+
 - Q96 Runtime Recovery: source `4b6ce5b` fixes the Overview StrictMode request-sequence race, adds an 8-second IPC deadline/error-retry path and opt-in collector stage tracing. D-drive trace showed the native snapshot collector completed in 583 ms; frontend lint, 48 tests/13 files, build, Rust checks and confinement passed. No visual PASS is claimed.
 
 - Q88 checkpoint source: `ded3b87` (`test: cover duplicate candidates in windows fixture`) is pushed to `feat/android-foundation`; the isolated Windows fixture verifies bounded same-size metadata candidates without reading file contents or mutating files.
