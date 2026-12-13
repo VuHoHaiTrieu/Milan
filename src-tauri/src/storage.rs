@@ -1,7 +1,7 @@
 use crate::{
     domain::{
-        AgeSummary, CategorySummary, ScanEntry, ScanIssue, ScanJob, ScanProgress, ScanRequest,
-        ScanResult, ScanScope, ScanStatus,
+        AgeSummary, CategorySummary, MetadataDuplicateGroup, ScanEntry, ScanIssue, ScanJob,
+        ScanProgress, ScanRequest, ScanResult, ScanScope, ScanStatus,
     },
     platform,
     scan_limits::*,
@@ -496,10 +496,13 @@ fn publish(c: &JobControl, p: &ScanProgress) {
         j.progress = p.clone();
     }
 }
+#[allow(clippy::too_many_arguments)]
 fn finish(
     scope: ScanScope,
     progress: ScanProgress,
     files: Vec<ScanEntry>,
+    duplicate_candidates: Vec<MetadataDuplicateGroup>,
+    duplicate_candidates_truncated: bool,
     errors: Vec<ScanIssue>,
     cancelled: bool,
     failure: Option<String>,
@@ -512,6 +515,8 @@ fn finish(
         vec![],
         vec![],
         vec![],
+        duplicate_candidates,
+        duplicate_candidates_truncated,
         errors,
         cancelled,
         failure,
@@ -527,6 +532,8 @@ fn finish_with_analysis(
     directories: Vec<ScanEntry>,
     categories: Vec<CategorySummary>,
     ages: Vec<AgeSummary>,
+    duplicate_candidates: Vec<MetadataDuplicateGroup>,
+    duplicate_candidates_truncated: bool,
     errors: Vec<ScanIssue>,
     cancelled: bool,
     failure: Option<String>,
@@ -539,6 +546,8 @@ fn finish_with_analysis(
         largest_directories: directories,
         categories,
         ages,
+        duplicate_candidates,
+        duplicate_candidates_truncated,
         partial: cancelled
             || failure.is_some()
             || !errors.is_empty()
@@ -557,6 +566,66 @@ fn finish_with_analysis(
         } else {
             ScanStatus::Completed
         };
+    }
+}
+
+struct DuplicateTracker {
+    groups: HashMap<u64, Vec<ScanEntry>>,
+    entries: usize,
+    truncated: bool,
+}
+
+impl DuplicateTracker {
+    fn new() -> Self {
+        Self {
+            groups: HashMap::new(),
+            entries: 0,
+            truncated: false,
+        }
+    }
+
+    fn observe(&mut self, entry: ScanEntry) {
+        let Some(size) = entry.size_bytes else { return };
+        if size == 0 || self.entries >= MAX_DUPLICATE_ENTRIES {
+            if self.entries >= MAX_DUPLICATE_ENTRIES {
+                self.truncated = true;
+            }
+            return;
+        }
+        if !self.groups.contains_key(&size) && self.groups.len() >= MAX_DUPLICATE_BUCKETS {
+            self.truncated = true;
+            return;
+        }
+        let group = self.groups.entry(size).or_default();
+        group.push(entry);
+        self.entries += 1;
+    }
+
+    fn finish(mut self) -> (Vec<MetadataDuplicateGroup>, bool) {
+        let mut groups: Vec<_> = self
+            .groups
+            .drain()
+            .filter_map(|(size, entries)| (entries.len() > 1).then_some((size, entries)))
+            .collect();
+        groups.sort_by(|(left_size, left), (right_size, right)| {
+            right_size
+                .saturating_mul(right.len().saturating_sub(1) as u64)
+                .cmp(&left_size.saturating_mul(left.len().saturating_sub(1) as u64))
+                .then_with(|| right_size.cmp(left_size))
+        });
+        let truncated = self.truncated || groups.len() > MAX_DUPLICATE_GROUPS;
+        groups.truncate(MAX_DUPLICATE_GROUPS);
+        (
+            groups
+                .into_iter()
+                .map(|(logical_size_bytes, entries)| MetadataDuplicateGroup {
+                    logical_size_bytes,
+                    entries,
+                    content_hash_verified: false,
+                })
+                .collect(),
+            truncated,
+        )
     }
 }
 #[cfg(windows)]
@@ -586,6 +655,7 @@ fn run_windows(
     let mut categories = std::collections::HashMap::<String, (u64, u64)>::new();
     let mut ages = std::collections::HashMap::<String, (u64, u64)>::new();
     let mut directory_sizes = std::collections::HashMap::<String, u64>::new();
+    let mut duplicate_tracker = DuplicateTracker::new();
     let scan_now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -695,6 +765,13 @@ fn run_windows(
                     .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_millis());
                 let category = classify_extension(&path).to_string();
+                duplicate_tracker.observe(ScanEntry {
+                    relative_path: relative.clone(),
+                    is_directory: false,
+                    size_bytes: Some(size),
+                    category: Some(category.clone()),
+                    modified_at_ms,
+                });
                 let entry = categories.entry(category.clone()).or_default();
                 entry.0 = entry.0.saturating_add(1);
                 entry.1 = entry.1.saturating_add(size);
@@ -764,6 +841,7 @@ fn run_windows(
             logical_bytes,
         })
         .collect();
+    let (duplicate_candidates, duplicate_candidates_truncated) = duplicate_tracker.finish();
     finish_with_analysis(
         scope,
         p,
@@ -771,6 +849,8 @@ fn run_windows(
         directories,
         categories,
         ages,
+        duplicate_candidates,
+        duplicate_candidates_truncated,
         errors,
         c.cancel.load(Ordering::Acquire),
         root_failed.then(|| "permission_denied".into()),
@@ -783,6 +863,10 @@ fn run_windows(
 struct AndroidPayload {
     progress: ScanProgress,
     largest_files: Vec<ScanEntry>,
+    #[serde(default)]
+    duplicate_candidates: Vec<MetadataDuplicateGroup>,
+    #[serde(default)]
+    duplicate_candidates_truncated: bool,
     errors: Vec<ScanIssue>,
     cancelled: bool,
     failure: Option<String>,
@@ -798,6 +882,8 @@ fn finish_android(scope: ScanScope, payload: Result<String, String>, c: &JobCont
             scope,
             p.progress,
             p.largest_files,
+            p.duplicate_candidates,
+            p.duplicate_candidates_truncated,
             p.errors,
             p.cancelled || c.cancel.load(Ordering::Acquire),
             p.failure,
@@ -816,6 +902,30 @@ mod tests {
             display_name: "fixture".into(),
             platform: "test".into(),
         }
+    }
+    #[test]
+    fn metadata_duplicate_tracker_only_reports_unverified_same_size_candidates() {
+        let mut tracker = DuplicateTracker::new();
+        for (path, size) in [
+            ("a.bin", 10),
+            ("b.bin", 10),
+            ("single.bin", 20),
+            ("empty", 0),
+        ] {
+            tracker.observe(ScanEntry {
+                relative_path: path.into(),
+                is_directory: false,
+                size_bytes: Some(size),
+                category: None,
+                modified_at_ms: None,
+            });
+        }
+        let (groups, truncated) = tracker.finish();
+        assert!(!truncated);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].logical_size_bytes, 10);
+        assert_eq!(groups[0].entries.len(), 2);
+        assert!(!groups[0].content_hash_verified);
     }
     fn snapshot(schema_version: u16, snapshot_id: &str) -> StorageSnapshot {
         StorageSnapshot {
@@ -882,7 +992,7 @@ mod tests {
         publish(&c, &p);
         assert_eq!(c.state.lock().unwrap().progress.files_processed, 42);
         assert!(!terminal(&c.state.lock().unwrap().status));
-        finish(scope(), p, vec![], errors, true, None, &c);
+        finish(scope(), p, vec![], vec![], false, errors, true, None, &c);
         let j = c.state.lock().unwrap();
         assert!(matches!(j.status, ScanStatus::Cancelled));
         assert!(j.result.as_ref().unwrap().partial);

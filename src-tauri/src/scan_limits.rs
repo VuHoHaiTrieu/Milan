@@ -9,6 +9,9 @@ pub const MAX_ENTRIES: u64 = 100_000;
 pub const MAX_PATH: usize = 2048;
 pub const MAX_ERRORS: usize = 100;
 pub const MAX_TOP_N: usize = 100;
+pub const MAX_DUPLICATE_BUCKETS: usize = 4096;
+pub const MAX_DUPLICATE_ENTRIES: usize = 512;
+pub const MAX_DUPLICATE_GROUPS: usize = 100;
 
 #[cfg(any(windows, test))]
 pub fn retain_largest<T: Ord>(items: &mut Vec<T>, value: T, limit: usize) {

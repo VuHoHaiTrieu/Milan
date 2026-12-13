@@ -117,7 +117,8 @@ export type ScanStatus = "pending" | "running" | "cancelling" | "completed" | "c
 export interface ScanEntry { relativePath: string; isDirectory: boolean; sizeBytes: number | null; category?: string | null; modifiedAtMs?: number | null; }
 export interface CategorySummary { category: string; fileCount: number; logicalBytes: number; }
 export interface AgeSummary { bucket: string; fileCount: number; logicalBytes: number; }
-export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; categories?: CategorySummary[]; ages?: AgeSummary[]; errors: Array<{ code: string; relativePath: string | null }>; partial: boolean } | null; error: string | null; }
+export interface MetadataDuplicateGroup { logicalSizeBytes: number; entries: ScanEntry[]; contentHashVerified: boolean; }
+export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; categories?: CategorySummary[]; ages?: AgeSummary[]; duplicateCandidates?: MetadataDuplicateGroup[]; duplicateCandidatesTruncated?: boolean; errors: Array<{ code: string; relativePath: string | null }>; partial: boolean } | null; error: string | null; }
 export function registerScanScope(path: string): Promise<ScanScope> { return invoke<ScanScope>("register_scan_scope", { path }); }
 export function requestAndroidScanScope(): Promise<void> { return invoke<void>("request_android_scan_scope"); }
 export interface PickerOutcome { status: "idle" | "pending" | "selected" | "cancelled" | "error"; scope: ScanScope | null; }

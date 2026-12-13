@@ -43,6 +43,17 @@ describe("scan result states (render tests, not native runtime)", () => {
     expect(html).toContain("documents"); expect(html).toContain("365d+"); expect(html).toContain("docs");
     expect(html).not.toContain("report contents");
   });
+  it("labels same-size groups as unverified metadata candidates", () => {
+    const job = fixture();
+    job.result!.duplicateCandidates = [{ logicalSizeBytes: 2048, contentHashVerified: false, entries: [
+      { relativePath: "one.bin", sizeBytes: 2048, isDirectory: false },
+      { relativePath: "two.bin", sizeBytes: 2048, isDirectory: false },
+    ] }];
+    const html = renderToStaticMarkup(<ScanResultView job={job} language="en" />);
+    expect(html).toContain("Metadata duplicate candidates");
+    expect(html).toContain("content was not read or hashed");
+    expect(html).toContain("one.bin");
+  });
 });
 describe("serial IPC polling", () => {
   it("never overlaps requests and suppresses late results on unmount", async () => {

@@ -456,6 +456,14 @@ pub struct AgeSummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MetadataDuplicateGroup {
+    pub logical_size_bytes: u64,
+    pub entries: Vec<ScanEntry>,
+    pub content_hash_verified: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScanIssue {
     pub code: String,
     pub relative_path: Option<String>,
@@ -472,6 +480,10 @@ pub struct ScanResult {
     pub categories: Vec<CategorySummary>,
     #[serde(default)]
     pub ages: Vec<AgeSummary>,
+    #[serde(default)]
+    pub duplicate_candidates: Vec<MetadataDuplicateGroup>,
+    #[serde(default)]
+    pub duplicate_candidates_truncated: bool,
     pub errors: Vec<ScanIssue>,
     pub partial: bool,
 }

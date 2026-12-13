@@ -1924,3 +1924,9 @@ The signed APK uses the existing Android Debug certificate only; `apksigner` v2/
 ## Q85 CI verification after current-source static/artifact checkpoint — 2026-12-13
 
 GitHub Actions run `49086381319` for source `c0ffc8c` completed with `Success`, covering the Windows checks and Android static workflow including the ARM64 release APK build. A later docs-only run `49088096222` was cancelled by the configured same-branch concurrency policy when the next checkpoint superseded it; run `49088141760` for source `7ad5952` was still `In progress` at this audit. No conclusion is inferred for that pending run.
+
+## Q86 bounded metadata duplicate candidates — 2026-12-13
+
+Storage scans now retain a bounded report of files sharing the same positive logical size (`MAX_DUPLICATE_ENTRIES=512`, `MAX_DUPLICATE_BUCKETS=4096`, `MAX_DUPLICATE_GROUPS=100`). Results are explicitly metadata candidates: content is neither read nor hashed, `contentHashVerified` remains false, limits are surfaced, and no cleanup/delete action is connected. Android provider payloads default to an empty report unless a future adapter supplies equivalent evidence.
+
+Verification: Rust fmt/check/clippy `-D warnings` and full `cargo test --locked` (50 library tests; confinement 7 passed/1 ignored) PASS. Frontend lint, 45 tests across 12 files, build and `git diff --check` PASS. No mutation or permission change.
