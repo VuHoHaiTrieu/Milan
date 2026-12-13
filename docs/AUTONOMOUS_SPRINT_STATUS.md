@@ -2,8 +2,8 @@
 
 - Session objective: Continue read-only autonomous product advancement from M04.
 - Starting commit: `e3da7b6`.
-- Current source checkpoint: `2c24d2c` (pushed to `feat/android-foundation`).
-- Current documentation checkpoint: `2c24d2c`.
+- Current source checkpoint: `8de57ed` (pushed to `feat/android-foundation`).
+- Current documentation checkpoint: pending artifact follow-up checkpoint.
 - Branch: `feat/android-foundation`.
 - Working tree at ledger creation: clean.
 - Push status: source and documentation pushed.
@@ -21,9 +21,8 @@
 
 ## Active queue
 
-1. H01/H02: platform capability and runtime-readiness review; no unsupported parity claims.
-2. M05 safe transaction foundation audit and pure recovery/validation coverage.
-3. Stable checkpoint verification and artifact decision; no native runtime claim without observation.
+1. H01/H02: capability/readiness review and honest platform status.
+2. M06/M07 safe product-quality work that remains read-only and independently verifiable.
 
 ## Deferred or blocked
 
@@ -32,6 +31,7 @@
 - B-wave filesystem mutation/recovery execution: locked by unattended-session security boundaries; only pure contracts/simulations are permitted.
 - E/F external AI/automation: not started; no network or external AI API.
 - Native artifact limitation: no MSI artifact for `0066a75`; no runtime launch/device validation was performed.
+- Artifact checkpoint for `8de57ed`: Android ARM64 unsigned/test-signed, Windows EXE and NSIS were verified outside the repository; MSI remains blocked by WiX `LGHT0001`. No runtime installation or launch was performed.
 
 ## Security invariants
 
@@ -41,4 +41,4 @@
 
 ## Next exact action
 
-Audit M05 transaction/recovery contracts for missing pure validation cases, then implement the smallest safe regression coverage before the next checkpoint.
+Review platform capability documentation against the current source/artifact evidence, then select the next independent read-only M06/M07 quality package.
