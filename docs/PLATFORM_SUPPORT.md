@@ -29,3 +29,5 @@ GitHub Pages hỗ trợ đọc tài liệu trên thiết bị có browser; khôn
 ## Trợ lý V4
 
 Windows và Android chia sẻ parser VI/EN, registry và UI. Windows đã chạy luồng hỏi–đọc dữ liệu và quét fixture qua Tauri. Android dùng collector JNI và cơ chế SAF hiện có với gate runtime riêng. Đọc [ma trận hành động](ACTION_CAPABILITY_MATRIX.md) để xem mức hỗ trợ và yêu cầu xác nhận theo từng thao tác.
+
+V5 dùng chung tầng xác nhận và trạng thái Milan trên hai nền tảng. Tự động hóa chỉ đọc metrics nền tảng đang cung cấp cho phiên. Settings và activation app ngoài Milan cần phê duyệt đích, adapter chính thức và kiểm thử runtime riêng theo nền tảng.

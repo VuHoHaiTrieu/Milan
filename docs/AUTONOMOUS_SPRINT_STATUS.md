@@ -1,5 +1,18 @@
 # Milan Autonomous Engineering Ledger
 
+## Master Directive V5 — 2026-12-13
+
+Baseline `1ad5da6`, source `21b171b`. Thứ tự dưới đây nhóm work package theo phụ thuộc.
+
+| Gói | Kết quả checkpoint và phụ thuộc còn mở |
+| --- | --- |
+| Q01–Q02, Q03–Q04, Q07 | CI #150 baseline PASS. Registry xác nhận thay đổi app-owned bằng plan dùng một lần. Worker Trợ lý dừng bước chưa bắt đầu theo request ID. |
+| Q05–Q06, Q13 | Chuẩn bị hồ sơ adapter cài đặt/activation theo API chính thức. Triển khai adapter OS và định danh mở app cần gate P6. |
+| Q08–Q09 | Production giữ default-deny. Fixture có provenance qua preview. Windows test move/restore, stale identity, va chạm đích và trùng byte có hủy. Crash durability và đọc nội dung thật cần gate riêng. |
+| Q10–Q11 | Corpus 46 câu và benchmark Jaccard so với rule parser. Giữ provider xác định. Contextual follow-up và benchmark model cụ thể còn mở. |
+| Q12, Q14–Q17, Q19 | Màn Tự động, Hoạt động, enable/pause/revoke trong phiên, giới hạn timer/rule, tách lần chạy thử với quyền chạy. Xác nhận nằm ngoài nội dung câu hỏi. |
+| Q18, Q20–Q26 | Release Windows xác minh các hành động V5, thực hiện sáu lượt startup V4/V5. Năm artifact đúng SHA `21b171b`, CI #151 PASS. Android runtime và vòng đời installer cần môi trường được phép. Xem [hồ sơ V5](ASSISTANT_V5_ACCEPTANCE.md) để tiếp tục các phần phụ thuộc quyền và môi trường. |
+
 ## Master Directive V4 — 2026-12-13
 
 Baseline `a0104ca`. Source checkpoint `6fbc4b1` trên `feat/android-foundation`.

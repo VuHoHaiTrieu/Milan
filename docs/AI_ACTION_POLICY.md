@@ -23,3 +23,9 @@ Không expose Action Registry, IPC hoặc local AI endpoint ra GitHub Pages. Web
 Lịch sử lưu trong RAM của phiên và giới hạn 12 lượt. Deadline UI 15 giây chỉ dừng chờ kết quả. Backend giữ một worker đến lúc collector kết thúc. Người dùng hủy công việc quét qua Storage Analyzer. Trạng thái của từng bước được trả theo kết quả quan sát, bao gồm dữ liệu một phần, thiếu quyền chọn phạm vi và bị chặn.
 
 Đọc [ma trận hành động](ACTION_CAPABILITY_MATRIX.md) để đối chiếu quyền, nền tảng và kiểm thử.
+
+## V5. Hành động giới hạn trong Milan
+
+Registry chỉ phát preview cho theme, ngôn ngữ và pause/resume theo dõi của Milan. Bộ duyệt Rust dùng ID preview một lần, ràng buộc cửa sổ, giá trị cố định và hạn 120 giây. Người dùng xác nhận hoặc bỏ qua ở UI riêng. IPC xác nhận trả đúng hiệu lực đã lưu. Preview tối đa 16 mục còn hiệu lực. Hủy request cụ thể ngăn bước chưa bắt đầu, không ngắt OS collector đang chạy.
+
+Tự động hóa trong phiên đánh giá điều kiện typed trên dữ liệu local và chỉ ghi tín hiệu. Chạy thử không bật quy tắc. Người dùng có nút bật, tạm dừng, tiếp tục và thu hồi. Hoạt động giới hạn 40 sự kiện trong RAM, tách khỏi nội dung hội thoại.

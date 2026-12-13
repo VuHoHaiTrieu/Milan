@@ -2077,3 +2077,43 @@ Artifacts của `6fbc4b1` nằm tại `D:\MilanTools\artifacts\working-tree-6fbc
 Windows Authenticode báo `NotSigned`. APK package `com.vuhohaitrieu.milan`, ABI `arm64-v8a`, version `0.2.0`/2000. `apksigner` v2/v3 và `zipalign -c 4` PASS bằng chứng chỉ Android Debug đã có, digest chứng chỉ SHA-256 `9615ac2a80c02136ba5249884c949986525819735df766ed495326f13adc51af`.
 
 [CI #149](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49107534989) hoàn tất `success` cho SHA `6fbc4b1d6667b2ee206173f0232f1b60c66ef281`. Job Windows `checks` và Android `android-static` đều `success`.
+
+## V5. Xác nhận hành động trong Milan — 2026-12-13
+
+Baseline `1ad5da6d8e46a0478ea5558167d533269b7f4977`, CI #150 PASS. Mã nguồn V5 `21b171b9f38d9f2ee904ba37aba99fcefa93141b` trên `feat/android-foundation`. Trợ lý có chuẩn bị đổi theme, đổi ngôn ngữ và bật/tắt theo dõi của Milan. Rust xác nhận đúng preview một lần, WebView áp dụng vào trạng thái app-owned. Hủy theo ID request dừng các bước còn lại. Lệnh quét và hủy quét dẫn sang Lưu trữ để người dùng xác nhận scope và job.
+
+Màn Tự động có điều kiện ngưỡng RAM, pin hoặc dung lượng, chạy thử, bật, pause/resume và revoke. Màn Hoạt động giữ tối đa 40 mục tóm tắt trong phiên. Source policy production vẫn trả không có rule đủ provenance. Windows fixture đi qua positive preview, thử cách ly/khôi phục có kiểm tra identity/no-overwrite và xác minh trùng bằng nội dung. Phần move và byte reading chỉ biên dịch trong test.
+
+Kiểm tra cục bộ PASS gồm lint, 62 frontend test, production frontend build, npm audit 0 kết quả, Rust fmt/check/clippy, 62 library test (benchmark chạy riêng), Windows confinement 7 pass và junction chạy riêng, launcher, 11 SAF test, Android ARM64 check/clippy. Bundle V5 JS 321,49 kB gzip 97,69 kB và CSS 28,76 kB gzip 6,34 kB. Corpus, phương pháp đo parser và ma trận quyền ở [hồ sơ V5](ASSISTANT_V5_ACCEPTANCE.md).
+
+### Nghiệm thu trên Windows
+
+Probe chạy EXE đóng gói với WebView profile tạm. Lần đổi theme đầu tiên giữ giao diện hệ thống cho tới nút xác nhận, rồi đọc lại đúng giá trị dark. Bỏ qua preview chuyển light giữ nguyên dark. Đổi sang tiếng Anh cập nhật nhãn UI. Pause và resume thay đổi công tắc phiên và trạng thái Tài nguyên. Yêu cầu mở cài đặt pin bị chặn, yêu cầu hủy quét đưa người dùng đi duyệt job trong Lưu trữ. Ca hủy Trợ lý giữ báo cáo đã đọc và đánh dấu bốn bước sau là cancelled.
+
+Thao tác chạy thử, bật, pause, resume và revoke quy tắc đã qua UI thật và ghi vào Hoạt động. Probe kiểm tra Tab từ tiêu đề vào ô nhập cùng layout của Trợ lý, Tự động và Hoạt động ở 360/390/412/1280/1920 CSS px. Ảnh xác nhận 390 px tại `D:\MilanTools\artifacts\milan-v5-approval-390.png`. Thiết bị/chẩn đoán chậm lần lượt 163 và 361 ms đến UI trong một lượt có build APK chạy nền. Các preview app-owned quan sát được 50–71 ms đến UI trong lượt này. Dev launcher phát hiện cổng Vite đã có ứng dụng Milan khác giữ. Phiên đang chạy của chủ dự án được giữ nguyên.
+
+### Đo startup V4/V5 trên Windows
+
+Chạy xen kẽ ba lượt mỗi EXE với profile WebView tạm mới sau khi build native hoàn tất. Mốc Overview là khi phần nhận diện thiết bị xuất hiện trong DOM. Đọc working set sau thêm 500 ms. WebView là tổng sáu process con và có thể tính trùng trang chia sẻ. Mẫu gốc tại `D:\MilanTools\artifacts\milan-v5-startup-samples.json`.
+
+| Đại lượng | V4 | V5 |
+| --- | ---: | ---: |
+| Overview theo từng lượt | 1.022 / 1.054 / 1.307 ms | 1.060 / 1.014 / 1.148 ms |
+| Median Overview | 1.054 ms | 1.060 ms |
+| Median working set Milan | 34,4 MiB | 34,4 MiB |
+| Median tổng working set WebView | 341,5 MiB | 342,7 MiB |
+| Median CPU Milan tích lũy tới lúc lấy mẫu | 0,484 s | 0,469 s |
+
+### Artifacts và CI
+
+Đầu ra tại `D:\MilanTools\artifacts\working-tree-21b171b\`. Windows EXE/MSI/NSIS có trạng thái Authenticode `NotSigned`. APK `com.vuhohaitrieu.milan` 0.2.0/2000, ABI `arm64-v8a`. Bản test-signed đạt v2/v3 và zipalign 4. Chứng chỉ `C=US, O=Android, CN=Android Debug`, SHA-256 `9615ac2a80c02136ba5249884c949986525819735df766ed495326f13adc51af`.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5.370.880 | `D77B8459E017502BEF455B5DA8B24F936C09C70F7E88D03502116B94722C41EF` |
+| `Milan_0.2.0_x64_en-US.msi` | 2.551.808 | `EA43A82BEF0F0B6050841783791204DB087129D1D7B26398E1A91D4EE6EC0782` |
+| `Milan_0.2.0_x64-setup.exe` | 1.758.910 | `059F3303E522DE8ADB2B85E3E275FE2F368BE8C8711A06049408896246950F4D` |
+| `milan-arm64-release-unsigned.apk` | 9.731.981 | `B6FB823708B2079831C32140CDF1079E7B6C5F31C475066C17037E9F315478DC` |
+| `milan-arm64-release-debug-signed.apk` | 9.792.912 | `BCFCFA69847672B979CB1C35C3F5AD17D2C5F0FA76D3B26E7CCA919F36656578` |
+
+[CI #151](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49111149081) hoàn tất `success` cho SHA `21b171b9f38d9f2ee904ba37aba99fcefa93141b`. Cả Windows `checks` và `android-static` đạt. ADB không báo thiết bị, SDK D thiếu emulator/AVD. Host chưa có môi trường được phép để fresh install/upgrade/uninstall. Giao diện Android, kiểm tra vòng đời bộ cài, adapter OS, quyền đọc nội dung và production mutation còn gate trong [hồ sơ nghiệm thu](ASSISTANT_V5_ACCEPTANCE.md).

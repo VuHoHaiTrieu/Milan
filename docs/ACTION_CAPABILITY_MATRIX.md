@@ -1,4 +1,4 @@
-# Khả năng thực thi của Milan Assistant V4
+# Khả năng thực thi của Milan Assistant V5
 
 Ngày kiểm tra 2026-12-13. Thứ tự tier trong tài liệu V4 độc lập với Phase chính thức trong `DEVELOPMENT_PLAN.md`.
 
@@ -13,8 +13,13 @@ Ngày kiểm tra 2026-12-13. Thứ tự tier trong tài liệu V4 độc lập v
 | `storage.scan`, `storage.large_files`, `storage.duplicate_candidates` | 0 | Trợ lý mở Lưu trữ. Người dùng chọn thư mục và bấm quét. | Cùng luồng, bắt buộc SAF read grant | Scope backend hoặc SAF read grant. Nút hủy của công việc quét. | Fixture Windows có 2 ứng viên cùng kích thước và nội dung khác. Android SAF tương tác còn mở. |
 | `cleanup.preview` | 0 | Trợ lý dẫn đến luồng quét và Tối ưu hóa | Cùng luồng UI theo capability quét | Backend đọc lại job và resolve ID ứng viên. Catalog hiện tắt toàn bộ. | Tauri Windows xác nhận không có ứng viên được phép. Preview có ứng viên thực cần quy tắc provenance được duyệt. |
 | Điều hướng nội bộ bằng nút kết quả | 1 | Hoạt động | Dùng chung UI | Người dùng bấm đến màn hình cố định | Tauri Windows đã xác minh luồng Trợ lý → Lưu trữ. |
+| `milan.appearance.*`, `milan.language.*` | 1 | Đổi theme và ngôn ngữ thật trên EXE | Dùng chung kho preference và UI. APK cần runtime | Xác nhận riêng từng preview trong cùng cửa sổ, hạn 120 giây | Probe đọc lại localStorage sau khi xác nhận và kiểm tra bỏ qua. Có thể đổi lại trong Cài đặt. |
+| `milan.monitoring.pause`, `milan.monitoring.resume` | 1 | Công tắc áp dụng các màn có timer. Probe EXE qua pause/resume. | Dùng chung timer UI. APK cần runtime | Xác nhận một lần theo giá trị. Hiệu lực trong phiên | Timer tự dừng khi màn ẩn, pause hoặc dispose. Resume có thể đảo kết quả. |
+| `storage.scan.cancel` | 0 | Mở màn Lưu trữ để hủy job hiện tại | Cùng UI, SAF hủy giữa các bước provider | Job và scope hiện tại của Milan. Người dùng bấm Hủy. | Windows đã có ca hủy native trên fixture ở V4. Cần kiểm thử SAF trên thiết bị. |
+| `evaluate_milan_signal` | 0 | Đọc ngưỡng RAM, pin hoặc dung lượng | Giới hạn theo dữ liệu bộ thu Android | Một lần chạy thử, hoặc bật rõ ràng cho màn Tự động trong phiên | Probe EXE đọc mẫu thật và đi qua bật, pause/resume, thu hồi. Chỉ ghi tín hiệu ở Hoạt động. |
 | `applications.launch`, mở cài đặt OS | 1 | API nền tảng có thể hỗ trợ, adapter Milan chưa triển khai | Tùy Intent/package visibility, adapter Milan chưa triển khai | Danh sách đích được duyệt, định danh OS và xác minh mở ứng dụng. Rà soát quyền và threat model P6. | Trợ lý trả bị chặn cho yêu cầu mở app. Cần chứng minh định danh và kiểm thử native hai nền tảng. |
-| `cleanup.execute`, `recovery.restore` | 2 | Khóa. Có mô phỏng Rust thuần. | Khóa. SAF chưa được nghiệm thu. | Phase 3 được chấp thuận, review độc lập, VM, xác nhận riêng gắn kế hoạch và mục tiêu | Gate còn mở gồm provenance, journal bền vững, khôi phục crash, TOCTOU, link, no-overwrite và kiểm tra lại quyền. |
+| `cleanup.execute`, `recovery.restore` | 2 | Khóa production. Move/restore fixture thật trong Windows Rust tests. | Khóa. SAF chưa được nghiệm thu. | Phase 3 được chấp thuận, review độc lập, VM, xác nhận riêng gắn kế hoạch và mục tiêu | Fixture qua no-overwrite, stale identity và journal mẫu. Cần adapter giảm TOCTOU, journal bền vững, khôi phục crash và kiểm tra lại quyền. |
+| Xác minh nội dung tệp cùng kích thước | 0 | Chỉ fixture Rust. User flow dừng ở metadata. | Chưa có adapter đọc nội dung | Phải có scope và quyền đọc nội dung riêng | Test hash lọc, đối chiếu byte, hủy, trùng hard link và quá ngân sách. |
 | Đóng app, quản lý app, cập nhật cài đặt thiết bị, power control | 2 | Chưa triển khai | Chưa triển khai | Threat model và approval riêng, scope hẹp và xác minh mục tiêu | Không có adapter thực thi trong Trợ lý. |
 | `automation.schedule` | 2 | Chưa triển khai | Chưa triển khai | Phase 7, phê duyệt quy tắc có thể thu hồi, xác thực lifecycle và mức pin | Trợ lý trả bị chặn. Đánh giá một lần có sẵn qua `automation.evaluate`. |
 | `shell.execute`, leo quyền, bypass bảo mật, xóa không thể phục hồi | 3 | Từ chối | Từ chối | Không đăng ký executable action | IPC chỉ nhận query và ngôn ngữ. Test từ chối yêu cầu shell và params do client chèn. |

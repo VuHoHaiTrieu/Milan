@@ -118,3 +118,9 @@ unknown IPC requests fail closed before storage access.
 - IPC của Trợ lý chỉ nhận query và ngôn ngữ. Chuỗi metadata trả về đi vào phần bằng chứng sau khi quyết định hành động. Các trường target/action tự thêm bị schema từ chối. Một worker đồng thời và sáu bước tối đa cho mỗi request giới hạn chi phí. Trace tùy chọn chỉ ghi thời lượng.
 - Preview resolve candidate ID dựa trên job có sẵn trong Rust rồi đối chiếu rule được bật và scope. Approval kiểm tra thứ tự chính xác của cặp candidate–identity, session, thời hạn và replay. Audit từ chối bỏ qua selector chưa xác minh. Catalog hiện tắt tất cả rule. `mutationEnabled` luôn là `false`.
 - Quyền native cũ tiếp tục áp dụng. Trợ lý hỗ trợ chuyển người dùng tới UI cấp scope, báo cáo và đánh giá tín hiệu theo yêu cầu. Xem [ma trận hành động](docs/ACTION_CAPABILITY_MATRIX.md) cho các gate còn mở.
+
+## Milan V5 — 2026-12-13
+
+- Loại hiệu lực duy nhất trong `confirm_milan_action` là thay đổi bảy lựa chọn app-owned đã ghi trong plan. Bộ xác nhận nhận ID, quyết định và cửa sổ hiện tại. Plan nhập từ IPC, câu shell, đường dẫn và giá trị thay thế không được chuyển tới adapter. Test bao phủ sai cửa sổ, hết hạn, quota và replay.
+- Activity không lưu câu hỏi, đường dẫn, process arguments hoặc nội dung file. Rule signal chỉ đọc một bộ snapshot tại một thời điểm, có giới hạn ngưỡng và epoch hủy trước khi xuất kết quả vào lịch sử. Lịch trong phiên dùng màn đang hiển thị làm phạm vi chạy.
+- Verification file bytes và move/restore thực chỉ được biên dịch trong Windows Rust tests. Test giữ nguyên file đích khi trùng tên và từ chối stale identity. Adapter fixture có khoảng giữa release pin và rename. Gate production yêu cầu thiết kế handle-based, revalidation và independent review.

@@ -42,3 +42,7 @@ Recommendation refinement in the same implementation boundary adds explicit capa
 ### V4. Parser xác định và hành động chỉ đọc — 2026-12-13
 
 `IntentProvider` là điểm thay thế parser trong Rust. Registry định kiểu lựa chọn bộ thu cục bộ và gate của mỗi hành động. Snapshot được dùng lại trong một yêu cầu nhiều bước. UI chuyển sang các màn hình cố định khi người dùng chọn bước tiếp theo. Phạm vi quét, preview và approval tiếp tục thuộc các use case hiện có. Đây là ghi chú triển khai trong biên ADR-005. Các adapter mở ứng dụng, scheduler và model cần chấp thuận theo Phase tương ứng. Xem [nghiên cứu và tiêu chí benchmark](ASSISTANT_V4_RESEARCH.md).
+
+### V5. Xác nhận thay đổi app-owned và quy tắc trong phiên
+
+Rust giữ plan typed, thời hạn và quyền quyết định trên preview ID. WebView sử dụng cùng kho preferences và công tắc của UI hiện hành. Cách này giữ tương thích dữ liệu V4 và cho phép xác minh localStorage. Tự động hóa đăng ký một rule trong bộ nhớ màn hoạt động với điều kiện đã được Rust kiểm tra. Tài liệu [nghiệm thu và quyền thực thi V5](ASSISTANT_V5_ACCEPTANCE.md) ghi lựa chọn provider, giới hạn fixture và các gate.
