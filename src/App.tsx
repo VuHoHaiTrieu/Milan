@@ -13,7 +13,8 @@ import { RadialGauge, StorageDonut } from "./components/visualization";
 import { loadPreferences, savePreferences } from "./app/preferences";
 
 type Language = "vi" | "en";
-type View = "overview" | "resources" | "storage" | "applications" | "battery" | "optimization";
+export type View = "overview" | "resources" | "storage" | "applications" | "battery" | "optimization";
+export const shouldPollOverview = (view: View): boolean => view === "overview";
 const copy = {
   vi: { overview: "Tổng quan", resources: "Tài nguyên", storage: "Lưu trữ", optimization: "Tối ưu hóa", title: "Tổng quan thiết bị", atlas: "DEVICE ATLAS / 01", current: "THIẾT BỊ HIỆN TẠI", hardware: "Thông tin phần cứng", warning: "Lưu trữ gần đầy", warningHint: "Kiểm tra dung lượng còn trống", cpu: "CPU", memory: "RAM", disks: "Lưu trữ", explore: "Khám phá lưu trữ", refresh: "Làm mới", loading: "Đang đọc thông tin thiết bị…", error: "Không thể đọc thông tin thiết bị", stale: "Dữ liệu cũ", live: "Dữ liệu hiện tại", unavailable: "Không khả dụng", metricError: "Không thể đọc chỉ số này", os: "Hệ điều hành", total: "Tổng", available: "Còn trống", free: "trống", used: "Đã dùng", nearlyFull: "Ổ đĩa gần đầy", local: "Dữ liệu chỉ được xử lý cục bộ trên thiết bị.", gpu: "Đồ họa", battery: "Pin", manufacturer: "Nhà sản xuất", model: "Model", api: "Android API", abi: "ABI hỗ trợ", gpuUnavailable: "Chưa có dữ liệu đồ họa", batteryUnavailable: "Chưa có dữ liệu pin", health: "Sức khỏe thiết bị", coverage: "Độ phủ dữ liệu", capabilities: "Khả năng nền tảng", noFindings: "Chưa phát hiện cảnh báo", network: "Mạng", processes: "Tiến trình", unavailableData: "Dữ liệu chưa khả dụng" },
   en: { overview: "Overview", resources: "Resources", storage: "Storage", optimization: "Optimization", title: "Device overview", atlas: "DEVICE ATLAS / 01", current: "CURRENT DEVICE", hardware: "Hardware details", warning: "Storage nearly full", warningHint: "Check available space", cpu: "CPU", memory: "RAM", disks: "Storage", explore: "Explore storage", refresh: "Refresh", loading: "Reading device information…", error: "Unable to read device information", stale: "Stale data", live: "Current data", unavailable: "Unavailable", metricError: "This metric could not be read", os: "Operating system", total: "Total", available: "Available", free: "free", used: "Used", nearlyFull: "Drive nearly full", local: "Data is processed locally on this device.", gpu: "Graphics", battery: "Battery", manufacturer: "Manufacturer", model: "Model", api: "Android API", abi: "Supported ABI", gpuUnavailable: "Graphics data unavailable", batteryUnavailable: "Battery data unavailable", health: "Device health", coverage: "Data coverage", capabilities: "Platform capabilities", noFindings: "No warnings detected", network: "Network", processes: "Processes", unavailableData: "Data unavailable" },
@@ -33,7 +34,12 @@ function App() {
   const android = /Android/i.test(navigator.userAgent);
   const refresh = useCallback(async () => { setLoading(true); setError(null); try { setSnapshot(await getSystemSnapshot()); } catch { setError(t.error); } finally { setLoading(false); } }, [t.error]);
   useEffect(() => { savePreferences(preferences); }, [preferences]);
-  useEffect(() => { void refresh(); const timer = window.setInterval(() => void refresh(), 5000); return () => window.clearInterval(timer); }, [refresh]);
+  useEffect(() => {
+    if (!shouldPollOverview(view)) return;
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 5000);
+    return () => window.clearInterval(timer);
+  }, [refresh, view]);
   const stale = snapshot !== null && Date.now() - snapshot.collectedAtMs > 15000;
   return <main className="app-shell" data-theme={theme}>
     <header className="topbar"><button className="brand" type="button" onClick={() => setView("overview")} aria-label={t.overview}><img src={mark} alt="" /><strong>milan.</strong></button><div className="topbar-actions"><button type="button" onClick={() => setPreferences(current => ({ ...current, language: language === "vi" ? "en" : "vi" }))} aria-label="Change language">{language === "vi" ? "VI" : "EN"}</button><button type="button" onClick={() => setPreferences(current => ({ ...current, theme: theme === "system" ? "dark" : theme === "dark" ? "light" : "system" }))} aria-label="Change theme">{theme === "system" ? "◐" : theme === "dark" ? "☾" : "☀"}</button></div></header>

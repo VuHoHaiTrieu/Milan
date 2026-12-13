@@ -1454,6 +1454,12 @@ Source `4e3f72b` was rebuilt through the D-drive environment. Artifacts are outs
 
 `apksigner` verified v2/v3 and `zipalign` verification succeeded for the test-signed copy. This is artifact evidence only; production signing, native runtime, visual, install/upgrade/uninstall and device acceptance remain NOT RUN.
 
+## Master Product Completion V3 - Q28 overview polling lifecycle - 2026-12-13
+
+The app shell now polls the real system snapshot only while the Overview view is visible. Leaving Overview clears the timer; returning triggers an immediate refresh and resumes the five-second interval. Added regression coverage for every navigation destination, reducing redundant native IPC while preserving current-data behavior on Overview.
+
+Verification: `npm run lint`, `npm test -- --run` (34 tests across 11 files), `npm run build`, and `git diff --check` PASS. Runtime/visual acceptance remains NOT RUN.
+
 ## Master Product Completion V3 — Q23 Android ARM64 candidate artifact — 2026-12-13
 
 Source `10255ba` completed `npm.cmd run tauri android build -- --target aarch64 --split-per-abi --apk --ci`. The unsigned ARM64 APK was copied outside Git to `D:\MilanTools\artifacts\working-tree-10255ba\`; no APK installation or launch was performed.
