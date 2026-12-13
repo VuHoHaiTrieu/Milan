@@ -23,6 +23,7 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 - Launcher regression suite `scripts/Test-MilanLauncher.ps1` PASS: fresh discovery, explicit valid root, config path with spaces, missing config fail-closed, invalid root fail-closed and repeated resolution.
 - Windows confinement fixture suite `scripts/Test-WindowsConfinement.ps1` PASS without elevation: isolated junction test `1 passed`; follow-up suite `7 passed, 1 ignored` because the junction test is intentionally environment-gated when its fixture variable is absent. The ignored test is therefore executable through the supplied safe harness, not an uninvestigated failure.
 - Windows EXE/MSI/NSIS and Android APK artifacts are candidate artifacts outside Git. Install, upgrade, uninstall, APK deployment, production signing and release publication are not performed.
+- Local performance observation on 2026-12-13: `npm run build` completed in 6.984 seconds in the current Windows/D-drive environment; largest emitted JS asset was 300,066 bytes and CSS asset 21,539 bytes. This is a single local observation, not a benchmark or release SLA.
 
 ## Explicit open gates
 

@@ -1854,3 +1854,7 @@ The current remote CI run `49082470708` had frontend setup/build steps PASS, whi
 ## Q72 Windows confinement ignored-fixture investigation — 2026-12-13
 
 Ran `powershell.exe -NoProfile -File .\scripts\Test-WindowsConfinement.ps1` without elevation. The isolated junction test passed (`1 passed`), followed by the regular confinement suite (`7 passed, 1 ignored`). The ignored test is intentionally environment-gated when `MILAN_JUNCTION_FIXTURE` is absent; the supplied safe harness prepares the synthetic junction and executes it. No user files were accessed or removed; the synthetic fixture was created under `D:\MilanTools\temp`.
+
+## Q73 local build performance observation — 2026-12-13
+
+Measured one `npm run build` in the current Windows/D-drive environment: 6.984 seconds wall time. The largest emitted assets were JavaScript 300,066 bytes and CSS 21,539 bytes. This is an observation only, not a benchmark or release SLA.
