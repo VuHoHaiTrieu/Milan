@@ -1870,3 +1870,9 @@ Upgraded `.github/workflows/ci.yml` from deprecated Node20-based action majors t
 ## Q76 CI action-runtime verification — 2026-12-13
 
 Fresh GitHub Actions run `49084129674` for source `6414166` completed successfully after the action-major maintenance. Windows checks and Android static checks passed, including frontend lint/typecheck/tests/build, Rust fmt/clippy/tests, Android Rust check and the ARM64 release APK build. The APK was built by CI only; it was not installed or launched, and this result does not establish Android runtime, visual, signing or store acceptance.
+
+## Q77 Resource polling lifecycle refinement — 2026-12-13
+
+Resource Center now exposes the in-flight polling state to the Refresh control, so the button is disabled and labeled as loading during the actual request. The existing ref-based guard still prevents duplicate requests, while the state update is suppressed after unmount. No polling interval, IPC contract, permission or device data semantics changed.
+
+Verification: `npm run lint`, `npm test -- --run` (42 tests across 12 files), `npm run build` and `git diff --check` PASS. Native runtime and visual acceptance remain NOT RUN.
