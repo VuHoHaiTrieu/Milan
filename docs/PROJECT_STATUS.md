@@ -1882,3 +1882,7 @@ Verification: `npm run lint`, `npm test -- --run` (42 tests across 12 files), `n
 The app shell now prevents overlapping Overview snapshot requests and rejects stale or disposed responses using an in-flight guard plus sequence/lifecycle validation. Switching away from Overview invalidates the active response before the next view is entered. Added regression coverage for stale and disposed response policy. No IPC, permission, metric or mutation behavior changed.
 
 Verification: `npm run lint`, `npm test -- --run` (43 tests across 12 files), `npm run build` and `git diff --check` PASS. Native runtime and visual acceptance remain NOT RUN.
+
+## Q79 stable checkpoint verification — 2026-12-13
+
+On source `39a3ed4`, the D-drive environment passed `cargo fmt --check`, `cargo check --locked`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked` (48 library tests; confinement integration `7 passed, 1 ignored`). `Test-MilanLauncher.ps1` passed all fresh/explicit/config/fail-closed/repeated cases. The confinement harness had one transient code-32 sharing violation when run concurrently with other checks; an independent rerun passed the junction check and the regular suite. No source defect was reproduced and no elevation or user-file mutation was used.
