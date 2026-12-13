@@ -1099,6 +1099,7 @@ mod tests {
         ));
         std::fs::create_dir_all(root.join("Unicode-越南")).unwrap();
         std::fs::write(root.join("Unicode-越南/data.txt"), b"milan").unwrap();
+        std::fs::write(root.join("Unicode-越南/data-copy.txt"), b"milan").unwrap();
         let scope = register_scope(root.to_string_lossy().into_owned()).unwrap();
         let job = start_scan(
             ScanRequest {
@@ -1122,7 +1123,11 @@ mod tests {
             "{:?}",
             result.error
         );
-        assert_eq!(result.result.unwrap().progress.files_processed, 1);
+        let scan_result = result.result.unwrap();
+        assert_eq!(scan_result.progress.files_processed, 2);
+        assert_eq!(scan_result.duplicate_candidates.len(), 1);
+        assert_eq!(scan_result.duplicate_candidates[0].entries.len(), 2);
+        assert!(!scan_result.duplicate_candidates[0].content_hash_verified);
         assert_eq!(
             std::fs::read(root.join("Unicode-越南/data.txt")).unwrap(),
             b"milan"

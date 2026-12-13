@@ -1934,3 +1934,7 @@ Verification: Rust fmt/check/clippy `-D warnings` and full `cargo test --locked`
 ## Q87 Android warning cleanup for duplicate tracker — 2026-12-13
 
 Windows-only duplicate tracking constants and implementation are now conditionally compiled only for Windows/tests; Android still deserializes the shared report schema with empty defaults without dead-code warnings. Current Android ARM64 `cargo check --locked` is clean, and Windows fmt/clippy/tests remain clean.
+
+## Q88 duplicate candidate Windows integration fixture — 2026-12-13
+
+The isolated Windows storage fixture now includes two equal-size files and verifies the real traversal returns one two-entry metadata candidate group with `content_hash_verified=false`, while file contents remain unchanged. Targeted `cargo test --locked storage::tests::fixture_completes_without_mutation_or_silent_timeout` PASS.
