@@ -1838,3 +1838,9 @@ Fresh `npm run milan` resolved `D:\MilanTools` without manual `MILAN_TOOLS_ROOT`
 Overview capability rows now localize common capability IDs and all typed capability statuses in VI/EN while preserving backend evidence and status semantics. Added regression coverage for localized status mapping. No IPC, permission or mutation change.
 
 Verification: frontend lint, 42 tests across 12 files, production build and `git diff --check` PASS. Native runtime, device and visual acceptance remain NOT RUN.
+
+## Q70 full Phase completion matrix — 2026-12-13
+
+Added `docs/COMPLETION_MATRIX.md` to reconcile P0-P7 and Android Foundation A0-A6 against implementation evidence, automated checks, runtime/owner gates and explicit open work. The matrix records duplicate reporting as open, keeps Phase 4 mutation disabled, and does not convert build or signing evidence into runtime acceptance.
+
+At review time GitHub Actions run `49082197216` for `dac7f3e` remained `in_progress` with both jobs active; no remote conclusion is claimed.

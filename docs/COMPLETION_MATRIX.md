@@ -1,0 +1,31 @@
+# Milan completion matrix
+
+Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, không thay thế nghiệm thu thủ công.
+
+| Phase / track | Implementation evidence | Automated evidence | Runtime / owner gate | Status |
+|---|---|---|---|---|
+| P0 app shell and launcher | Tauri/React/Rust shell; `npm run milan` resolves the D-drive environment in a fresh session | Frontend/Rust checks and launcher regression script pass | Windows visual/release lifecycle acceptance remains separate | Implementation complete; acceptance partial |
+| P1 dashboard, settings, VI/EN, metrics | Real read-only device/resource/battery/network/application/process reports; unavailable states | Frontend and Rust tests pass; Windows startup smoke pass | Visual, accessibility and device review remain open | Implementation complete; acceptance partial |
+| P2 read-only storage analyzer | Scoped scan, progress/cancel, bounded results, errors, snapshots and comparison | Fixture/unit tests pass, including cancellation and confinement cases | Windows/Android interactive permission and visual review remain open | Implementation complete; acceptance partial |
+| P3 policy and preview | Rule catalog, candidate discovery, immutable preview, approval validation and audit contracts; default deny | Path escape, stale, duplicate, replay and authorization tests pass | No real cleanup executor; independent safety review required | Read-only foundation complete; not accepted |
+| P4 recoverable cleanup/restore | Pure transaction and recovery simulation only | State-machine, manifest and failure simulation tests pass | Mutation, quarantine/restore, VM tests and manual safety approval are intentionally not run | Preparation only |
+| P5 assistant and duplicate reporting | Deterministic bilingual read-only assistant with typed intents and evidence | Injection, ambiguity, mutation and stale-report tests pass | Duplicate content hashing/report workflow is not implemented; no auto-delete | Assistant partial; duplicate reporting open |
+| P6 application/process management and Android feasibility | Windows read-only app/process views; Android capability boundaries and ARM64 build path | Rust/frontend checks and Android static build workflow | Android emulator/device runtime, SAF/TalkBack and permission review remain open | Implementation partial; acceptance open |
+| P7 local AI, automation and other OS | Bounded deterministic automation signals; no remote/cloud AI dependency | Automation contract tests pass | Local AI capability/benchmark and additional OS work require separate approval/capabilities | Foundation only |
+| Android Foundation A0-A6 | Tauri Android project, shared contracts, read-only adapters, mobile UI and candidate APK artifacts | Android static checks/build and APK signature/zipalign verification where recorded | Real device/emulator runtime acceptance is not run | Implementation partial; gate open |
+
+## Cross-cutting evidence
+
+- Latest pushed source: `dac7f3e` on `feat/android-foundation`; working tree must remain clean at handoff.
+- Fresh Windows startup smoke after the latest UI checkpoint: Vite and the real Rust/Tauri executable started; Ctrl-C left no Milan process or port 1420.
+- Local latest frontend verification: lint, 42 tests across 12 files, production build and `git diff --check` pass. Native Rust verification from Q66: fmt, clippy with `-D warnings`, and 48 library tests pass.
+- GitHub Actions run `49082197216` for `dac7f3e` was observed `in_progress` with both `checks` and `android-static` in progress; no remote conclusion is claimed yet.
+- Windows EXE/MSI/NSIS and Android APK artifacts are candidate artifacts outside Git. Install, upgrade, uninstall, APK deployment, production signing and release publication are not performed.
+
+## Explicit open gates
+
+1. Complete GitHub Actions verification for the latest source, then investigate any failed job from its logs.
+2. Perform owner-controlled Windows visual/accessibility acceptance.
+3. Perform authorized Android emulator/device runtime and SAF/permission acceptance.
+4. Keep Phase 4 mutation disabled until Phase 3 acceptance and the independent safety review are complete.
+5. Decide whether duplicate reporting is approved for a content-reading/hash workflow; do not infer duplicates from size alone.
