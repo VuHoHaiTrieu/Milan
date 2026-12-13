@@ -1573,3 +1573,8 @@ Verification: frontend lint, `npm test -- --run` (40 tests across 12 files), pro
 Application and Battery views now guard in-flight native reads with a component-lifetime ref. Late success, error and loading-finally callbacks are ignored after navigation/unmount, preventing stale state updates without changing polling, permissions or read-only semantics.
 
 Verification: frontend lint, `npm test -- --run` (40 tests across 12 files), production build and `git diff --check` PASS. Runtime/visual/device acceptance remains NOT RUN.
+## Master Product Completion V3 - Q41 policy preview path hardening - 2026-12-13
+
+The Phase 3 preview validator now shares the same fail-closed path semantics as the transaction and restore validators. Candidate preview requests reject drive-qualified paths, dot/dot-dot components, empty components, NUL/control characters and oversized paths. Added regression coverage for all newly rejected path forms.
+
+Verification: Rust fmt, clippy with `-D warnings`, and 45 Rust library tests PASS. No cleanup, quarantine, restore or other filesystem mutation executor was added; runtime/device acceptance remains NOT RUN.

@@ -153,6 +153,25 @@ fn now_ms() -> u128 {
         .as_millis()
 }
 
+fn is_safe_relative_path(path: &str) -> bool {
+    if path.is_empty()
+        || path.len() > 4096
+        || path.starts_with('/')
+        || path.starts_with('\\')
+        || path.contains('\0')
+    {
+        return false;
+    }
+
+    path.split(['/', '\\']).all(|part| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && !part.contains(':')
+            && !part.chars().any(char::is_control)
+    })
+}
+
 fn audit(
     kind: &str,
     outcome: &str,
@@ -284,13 +303,7 @@ pub fn create_preview(request: PreviewRequest) -> Result<CleanupPreview, String>
         c.scope_id != request.scope_id
             || c.classification != "candidate"
             || c.rule_id != "known-app-cache.v1"
-            || c.relative_path.is_empty()
-            || c.relative_path.len() > 2048
-            || c.relative_path.starts_with('/')
-            || c.relative_path.starts_with('\\')
-            || c.relative_path
-                .split(['/', '\\'])
-                .any(|part| part == ".." || part.is_empty())
+            || !is_safe_relative_path(&c.relative_path)
             || c.target_identity.is_empty()
     }) {
         audit(
@@ -536,5 +549,25 @@ mod tests {
             .unwrap_err(),
             "candidate_not_authorized"
         );
+
+        for path in [
+            "C:\\outside",
+            ".\\item.tmp",
+            "safe/./item.tmp",
+            "safe\0item.tmp",
+        ] {
+            let mut invalid = candidate();
+            invalid.relative_path = path.into();
+            assert_eq!(
+                create_preview(PreviewRequest {
+                    scope_id: "scope-1".into(),
+                    candidates: vec![invalid],
+                    session_id: "s".into()
+                })
+                .unwrap_err(),
+                "candidate_not_authorized",
+                "path should remain relative and canonical: {path:?}"
+            );
+        }
     }
 }
