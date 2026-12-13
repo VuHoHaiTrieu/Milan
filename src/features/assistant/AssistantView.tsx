@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
-import { askDeviceAssistant, assistantModelConfigured, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
+import { askDeviceAssistant, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import "./assistant.css";
 
 type Language = "vi" | "en";
@@ -18,13 +18,16 @@ const copy = {
     placeholder: "Ví dụ: Kiểm tra RAM và pin",
     send: "Gửi yêu cầu",
     pending: "Đang xử lý yêu cầu…",
+    loading: "Đang kiểm tra và nạp mô hình trên ổ D…",
     planning: "Đang lập hoặc xem lại kế hoạch…",
     modelOption: "Dùng mô hình cục bộ trong phiên này",
-    modelPrivacy: "Runtime trên máy nhận câu hỏi và trạng thái các bước.",
+    modelPrivacy: "Milan nạp mô hình khi cần và giải phóng bộ nhớ sau khi không dùng.",
+    stopModel: "Dừng mô hình",
+    modelStatus: { unsupported: "Dùng quy tắc VI/EN trên thiết bị này.", missingRuntime: "Chưa có llama.cpp trên ổ D.", missingModel: "Chưa có Qwen trên ổ D.", lowMemory: "RAM khả dụng chưa đủ để nạp mô hình.", available: "Qwen sẵn sàng nạp khi cần.", running: "Qwen đang nằm trong bộ nhớ." },
     finished: "Bước đã xử lý",
     goal: "Mục tiêu",
     providers: { rules: "Quy tắc VI/EN", localModel: "Mô hình cục bộ", fallback: "Quy tắc dự phòng", context: "Ngữ cảnh cuộc trò chuyện" },
-    notices: { modelUnavailable: "Chưa kết nối được với mô hình cục bộ.", invalidPlan: "Kế hoạch không qua kiểm tra. Milan đã dừng.", limit: "Đã đến giới hạn thời gian hoặc số bước.", stopped: "Đã dừng các bước còn lại.", unsupported: "Các công cụ hiện có chưa đáp ứng được yêu cầu này." },
+    notices: { modelUnavailable: "Milan chưa khởi động được mô hình tại chỗ.", inferenceFailed: "Lượt suy luận gặp lỗi hoặc hết thời gian.", lowMemory: "RAM khả dụng chưa đủ để nạp mô hình.", invalidPlan: "Kế hoạch không qua kiểm tra. Milan đã dừng.", limit: "Đã đến giới hạn thời gian hoặc số bước.", stopped: "Đã dừng các bước còn lại.", unsupported: "Các công cụ hiện có chưa đáp ứng được yêu cầu này." },
     history: "Cuộc trò chuyện",
     clear: "Xóa cuộc trò chuyện",
     session: "Lịch sử chỉ giữ trong phiên này.",
@@ -49,13 +52,16 @@ const copy = {
     placeholder: "Example: Check memory and battery",
     send: "Send request",
     pending: "Processing your request…",
+    loading: "Checking and loading the model from drive D…",
     planning: "Planning or reviewing the next steps…",
     modelOption: "Use the local model for this session",
-    modelPrivacy: "The runtime on this device receives the question and step statuses.",
+    modelPrivacy: "Milan loads the model on demand and releases memory when idle.",
+    stopModel: "Stop model",
+    modelStatus: { unsupported: "This device uses VI/EN rules.", missingRuntime: "llama.cpp is missing on drive D.", missingModel: "Qwen is missing on drive D.", lowMemory: "Available memory is too low to load the model.", available: "Qwen is available to load on demand.", running: "Qwen is loaded in memory." },
     finished: "Steps processed",
     goal: "Goal",
     providers: { rules: "VI/EN rules", localModel: "Local model", fallback: "Fallback rules", context: "Recent conversation context" },
-    notices: { modelUnavailable: "The local model could not be reached.", invalidPlan: "Milan stopped when the plan failed validation.", limit: "The time or step limit was reached.", stopped: "The remaining steps were stopped.", unsupported: "The available tools cannot satisfy this request." },
+    notices: { modelUnavailable: "Milan could not start the local model.", inferenceFailed: "Inference failed or timed out.", lowMemory: "Available memory is too low to load the model.", invalidPlan: "Milan stopped when the plan failed validation.", limit: "The time or step limit was reached.", stopped: "The remaining steps were stopped.", unsupported: "The available tools cannot satisfy this request." },
     history: "Conversation",
     clear: "Clear conversation",
     session: "History stays in this session.",
@@ -75,7 +81,8 @@ const copy = {
   },
 } satisfies Record<Language, {
   title: string; subtitle: string; prompt: string; placeholder: string; send: string; pending: string;
-  planning: string; modelOption: string; modelPrivacy: string; finished: string; goal: string;
+  planning: string; loading: string; modelOption: string; modelPrivacy: string; stopModel: string; finished: string; goal: string;
+  modelStatus: Record<AssistantModelStatus, string>;
   providers: Record<AssistantProvider, string>; notices: Record<AssistantNotice, string>;
   history: string; clear: string; session: string; error: string; busy: string; timeout: string; limit: string;
   stop: string; stopping: string; stopUnavailable: string; approve: string; decline: string;
@@ -95,7 +102,10 @@ export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
   const statuses = response.steps.map(step => step.status);
   if (statuses.includes("cancelled") || response.agent?.notice === "stopped") return "cancelled";
   if (response.agent?.notice === "invalidPlan") return statuses.includes("completed") ? "partial" : "blocked";
-  if (response.agent?.notice === "limit" || response.agent?.notice === "unsupported") return statuses.includes("completed") ? "partial" : "unavailable";
+  if (response.agent?.notice === "limit" || response.agent?.notice === "unsupported"
+    || (response.agent?.notice === "inferenceFailed" && response.agent.provider === "localModel")) {
+    return statuses.some(status => status === "completed" || status === "partial") ? "partial" : "unavailable";
+  }
   if (response.disposition === "blocked" || statuses.includes("blocked")) return "blocked";
   if (response.disposition === "clarification" || statuses.some(status =>
     status === "requiresScope" || status === "requiresApproval" || status === "requiresInput")) return "needsReview";
@@ -115,7 +125,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<Exchange[]>([]);
   const [waiting, setWaiting] = useState(false);
-  const [configured, setConfigured] = useState(false);
+  const [modelStatus, setModelStatus] = useState<AssistantModelStatus | null>(null);
   const [useModel, setUseModel] = useState(false);
   const [progress, setProgress] = useState<AssistantProgress["progress"] | null>(null);
   const [clearing, setClearing] = useState(false);
@@ -130,12 +140,12 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const fits = assistantInputFits(query);
+  const canUseModel = modelStatus === "available" || modelStatus === "running";
 
   useEffect(() => {
     alive.current = true;
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void assistantModelConfigured().then(enabled => { if (!disposed) setConfigured(enabled); }).catch(() => {});
     void listen<AssistantProgress>("milan-assistant-progress", ({ payload }) => {
       if (!disposed && payload.requestId === requestId.current) setProgress(payload.progress);
     }).then(stopListening => {
@@ -153,6 +163,16 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   useEffect(() => {
     if (active) heading.current?.focus();
   }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    let disposed = false;
+    const refresh = () => void getAssistantModelStatus().then(status => {
+      if (!disposed) setModelStatus(status);
+    }).catch(() => {});
+    refresh();
+    const id = window.setInterval(refresh, 3500);
+    return () => { disposed = true; window.clearInterval(id); };
+  }, [active, waiting]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -167,7 +187,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setStopState(null);
     setProgress(null);
     try {
-      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useModel), useModel ? 42_000 : 15_000, "assistant_timeout");
+      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useModel), useModel ? 55_000 : 15_000, "assistant_timeout");
       if (!alive.current) return;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
       onActivity("assistant", assistantOutcome(response));
@@ -183,6 +203,15 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       inFlight.current = false;
       requestId.current = null;
       if (alive.current) setWaiting(false);
+    }
+  }
+
+  async function unloadModel() {
+    try {
+      await withTimeout(stopAssistantModel(), 3000);
+      if (alive.current) setModelStatus(await getAssistantModelStatus());
+    } catch {
+      if (alive.current) setError("error");
     }
   }
 
@@ -251,9 +280,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         <button type="submit" disabled={clearing || waiting || approving !== null || !query.trim() || !fits}>{t.send}</button>
       </div>
       {!fits && <p id="assistant-limit" className="muted">{t.limit}</p>}
-      {configured && <div className="assistant-model">
-        <label><input type="checkbox" checked={useModel} disabled={waiting} onChange={event => setUseModel(event.target.checked)} />{t.modelOption}</label>
-        <small>{t.modelPrivacy}</small>
+      {modelStatus && <div className="assistant-model">
+        {canUseModel && <label><input type="checkbox" checked={useModel} disabled={waiting} onChange={event => {
+          setUseModel(event.target.checked);
+          if (!event.target.checked && modelStatus === "running") void unloadModel();
+        }} />{t.modelOption}</label>}
+        <small>{t.modelStatus[modelStatus]}{canUseModel && <> {t.modelPrivacy}</>}</small>
+        {modelStatus === "running" && !waiting && <button type="button" onClick={() => void unloadModel()}>{t.stopModel}</button>}
       </div>}
       <div className="assistant-suggestions">
         {t.suggestions.map(suggestion => <button key={suggestion} type="button" onClick={() => {
@@ -263,7 +296,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       </div>
     </form>
     {waiting && <div className="notice assistant-waiting">
-      <span role="status">{stopState ? t[stopState] : progress?.title ?? (progress?.stage === "planning" ? t.planning : t.pending)}
+      <span role="status">{stopState ? t[stopState] : progress?.title ?? (progress?.stage === "planning" ? t.planning : progress?.stage === "loading" ? t.loading : t.pending)}
         {progress && <small> · {t.finished} {progress.completed}</small>}</span>
       <button type="button" disabled={stopState !== null} onClick={() => void stop()}>{t.stop}</button>
     </div>}

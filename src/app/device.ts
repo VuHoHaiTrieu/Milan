@@ -107,10 +107,11 @@ export interface AssistantStep {
 }
 export interface AssistantRequest { query: string; language: "vi" | "en"; }
 export type AssistantProvider = "rules" | "localModel" | "fallback" | "context";
-export type AssistantNotice = "modelUnavailable" | "invalidPlan" | "limit" | "stopped" | "unsupported";
+export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemory" | "invalidPlan" | "limit" | "stopped" | "unsupported";
+export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
 export interface AssistantProgress {
   requestId: string;
-  progress: { stage: "planning" | "collecting"; title: string | null; completed: number };
+  progress: { stage: "loading" | "planning" | "collecting"; title: string | null; completed: number };
 }
 export interface AssistantResponse {
   schemaVersion: 2;
@@ -123,7 +124,8 @@ export interface AssistantResponse {
 export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false): Promise<AssistantResponse> {
   return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel });
 }
-export function assistantModelConfigured(): Promise<boolean> { return invoke("assistant_model_configured"); }
+export function getAssistantModelStatus(): Promise<AssistantModelStatus> { return invoke("assistant_model_status"); }
+export function stopAssistantModel(): Promise<boolean> { return invoke("stop_assistant_model"); }
 export function clearAssistantContext(): Promise<void> { return invoke("clear_assistant_context"); }
 export function cancelAssistantRequest(requestId: string): Promise<boolean> {
   return invoke<boolean>("cancel_assistant_request", { requestId });

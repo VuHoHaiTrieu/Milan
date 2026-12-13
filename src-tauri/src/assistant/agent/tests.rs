@@ -37,6 +37,7 @@ fn environment(windows: bool) -> ModelEnvironment<'static> {
         windows,
         language: Language::En,
         ranks: 0,
+        requested_rank: None,
         previous: &[],
         deadline: Instant::now() + Duration::from_secs(5),
     }

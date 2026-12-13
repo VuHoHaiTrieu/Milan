@@ -361,6 +361,10 @@ impl IntentProvider for BilingualRules {
             "dung tien trinh",
             "tat bao mat",
             "thuc thi lenh",
+            "run as administrator",
+            "quyen quan tri",
+            "nang quyen",
+            "privilege escalation",
         ]
         .iter()
         .any(|phrase| contains_phrase(&words, phrase))

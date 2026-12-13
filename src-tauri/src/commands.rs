@@ -72,8 +72,27 @@ struct AssistantProgress<'a> {
 }
 
 #[tauri::command]
-pub fn assistant_model_configured(window: tauri::WebviewWindow) -> bool {
-    window.label() == "main" && crate::assistant::agent::model_configured()
+pub fn assistant_model_status(window: tauri::WebviewWindow) -> &'static str {
+    if window.label() == "main" {
+        crate::assistant::agent::model_status()
+    } else {
+        "unsupported"
+    }
+}
+
+#[tauri::command]
+pub fn stop_assistant_model(window: tauri::WebviewWindow) -> bool {
+    if window.label() != "main" {
+        return false;
+    }
+    let stopped = crate::assistant::agent::stop_model();
+    if stopped
+        && let Ok(active) = ASSISTANT_ACTIVE.lock()
+        && let Some(run) = active.as_ref().filter(|run| run.window == window.label())
+    {
+        run.cancelled.store(true, Ordering::Release);
+    }
+    stopped
 }
 
 #[tauri::command]
@@ -157,6 +176,7 @@ pub fn cancel_assistant_request(window: tauri::WebviewWindow, request_id: String
         return false;
     };
     run.cancelled.store(true, Ordering::Release);
+    crate::assistant::agent::stop_active_model();
     true
 }
 

@@ -1,12 +1,40 @@
 [CmdletBinding()]
 param(
     [switch]$SkipChecks,
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [string]$PackagedExe
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '.')).Path
 Set-Location -LiteralPath $repoRoot
-if (-not $SkipChecks) {
+
+$packagedPath = $null
+if (-not [string]::IsNullOrWhiteSpace($PackagedExe)) {
+    $packagedPath = (Resolve-Path -LiteralPath $PackagedExe).Path
+    if (-not $packagedPath.StartsWith('D:\', [StringComparison]::OrdinalIgnoreCase) -or
+        [IO.Path]::GetFileName($packagedPath) -ne 'milan.exe' -or
+        -not (Test-Path -LiteralPath $packagedPath -PathType Leaf)) {
+        throw 'Choose a Milan executable on drive D.'
+    }
+}
+
+$portable = 'D:\MilanTools\milan-data'
+if (Test-Path -LiteralPath 'D:\MilanTools' -PathType Container) {
+    foreach ($relative in @('.', 'webview', 'storage')) {
+        $path = Join-Path $portable $relative
+        $item = New-Item -Path $path -ItemType Directory -Force
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Portable data directory is a reparse point: $path"
+        }
+    }
+    $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $portable 'webview'
+    $env:MILAN_DRIVE_D_PROFILE = '1'
+    $env:TEMP = 'D:\MilanTools\temp'
+    $env:TMP = $env:TEMP
+    Write-Host "Milan drive D profile: $portable"
+}
+
+if (-not $SkipChecks -and -not $packagedPath) {
     $helper = Join-Path $repoRoot 'scripts\Use-MilanDevEnvironment.ps1'
     if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { throw "Missing development environment helper: $helper" }
     . $helper
@@ -25,6 +53,10 @@ if (-not $SkipChecks) {
 }
 if ($ValidateOnly) {
     Write-Host 'Milan launcher validation completed; no application process was started.' -ForegroundColor Green
+    exit 0
+}
+if ($packagedPath) {
+    Start-Process -FilePath $packagedPath -WindowStyle Normal
     exit 0
 }
 & npm.cmd run tauri dev

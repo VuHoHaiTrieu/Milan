@@ -331,12 +331,32 @@ pub struct StorageSnapshot {
 
 const MAX_SNAPSHOTS: usize = 20;
 
-fn snapshot_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "app_data_unavailable")?
-        .join("storage-snapshots.json"))
+struct SnapshotLocation {
+    path: std::path::PathBuf,
+    #[cfg(windows)]
+    _pin: Option<crate::scan_windows::PinnedPath>,
+}
+
+fn snapshot_location(app: &tauri::AppHandle) -> Result<SnapshotLocation, String> {
+    #[cfg(windows)]
+    if std::env::var("MILAN_DRIVE_D_PROFILE").as_deref() == Ok("1") {
+        let dir =
+            crate::scan_windows::pin(std::path::Path::new(r"D:\MilanTools\milan-data\storage"))
+                .map_err(|_| "app_data_unavailable")?;
+        return Ok(SnapshotLocation {
+            path: dir.path.join("storage-snapshots.json"),
+            _pin: Some(dir),
+        });
+    }
+    Ok(SnapshotLocation {
+        path: app
+            .path()
+            .app_data_dir()
+            .map_err(|_| "app_data_unavailable")?
+            .join("storage-snapshots.json"),
+        #[cfg(windows)]
+        _pin: None,
+    })
 }
 
 pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnapshot, String> {
@@ -357,25 +377,37 @@ pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnap
         partial: result.partial,
         categories: result.categories,
     };
-    let path = snapshot_path(app)?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|_| "snapshot_storage_unavailable")?;
-    }
-    let mut history = read_snapshot_history(app)?;
+    let location = snapshot_location(app)?;
+    let mut history = read_snapshot_history(&location.path)?;
     history.push(snapshot.clone());
     if history.len() > MAX_SNAPSHOTS {
         history.drain(..history.len() - MAX_SNAPSHOTS);
     }
     let text = serde_json::to_vec(&history).map_err(|_| "snapshot_encode_error")?;
-    let temp = path.with_extension("json.tmp");
-    std::fs::write(&temp, text).map_err(|_| "snapshot_write_error")?;
-    commit_snapshot_file(&temp, &path)?;
+    write_snapshot_file(&location.path, &text)?;
     Ok(snapshot)
 }
 
-fn read_snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, String> {
-    let path = snapshot_path(app)?;
-    match std::fs::read(&path) {
+fn read_snapshot_history(path: &std::path::Path) -> Result<Vec<StorageSnapshot>, String> {
+    #[cfg(windows)]
+    let data = {
+        use std::io::Read;
+        match std::fs::symlink_metadata(path) {
+            Ok(_) => {
+                let mut file =
+                    crate::scan_windows::open_metadata(path).map_err(|_| "snapshot_read_error")?;
+                if !crate::scan_windows::single_link(&file).unwrap_or(false) {
+                    return Err("snapshot_read_error".into());
+                }
+                let mut bytes = Vec::new();
+                file.read_to_end(&mut bytes).map(|_| bytes)
+            }
+            Err(error) => Err(error),
+        }
+    };
+    #[cfg(not(windows))]
+    let data = std::fs::read(path);
+    match data {
         Ok(bytes) => {
             let history: Vec<StorageSnapshot> =
                 serde_json::from_slice(&bytes).map_err(|_| "snapshot_decode_error")?;
@@ -446,19 +478,41 @@ fn validate_snapshot_history(history: &[StorageSnapshot]) -> Result<(), String> 
 }
 
 pub fn snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, String> {
-    read_snapshot_history(app)
+    let location = snapshot_location(app)?;
+    read_snapshot_history(&location.path)
 }
 
 /// Clear only Milan's app-owned aggregate snapshot history through the same
 /// atomic replacement path used for normal snapshot commits.
 pub fn clear_snapshot_history(app: &tauri::AppHandle) -> Result<(), String> {
-    let path = snapshot_path(app)?;
+    let location = snapshot_location(app)?;
+    write_snapshot_file(&location.path, b"[]")
+}
+
+fn write_snapshot_file(path: &std::path::Path, data: &[u8]) -> Result<(), String> {
+    use std::{
+        io::Write,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|_| "snapshot_storage_unavailable")?;
     }
-    let temp = path.with_extension("json.tmp");
-    std::fs::write(&temp, b"[]").map_err(|_| "snapshot_write_error")?;
-    commit_snapshot_file(&temp, &path)
+    let temp = path.with_extension(format!(
+        "{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|_| "snapshot_write_error")?;
+    file.write_all(data)
+        .and_then(|_| file.sync_all())
+        .map_err(|_| "snapshot_write_error")?;
+    drop(file);
+    commit_snapshot_file(&temp, path)
 }
 fn fail(c: &JobControl, error: &str) {
     if let Ok(mut j) = c.state.lock() {

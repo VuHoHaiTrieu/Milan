@@ -1,0 +1,576 @@
+//! Only Milan's verified portable llama.cpp child is supervised here.
+use crate::scan_windows::{self, PinnedPath};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    io::Read,
+    net::{Ipv4Addr, TcpListener},
+    os::windows::{
+        ffi::OsStrExt,
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    },
+    path::{Path, PathBuf},
+    sync::{Arc, Condvar, Mutex, OnceLock},
+    thread,
+    time::{Duration, Instant},
+};
+use windows::{
+    Win32::{
+        Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE, WAIT_TIMEOUT},
+        NetworkManagement::IpHelper::{
+            GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
+        },
+        Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom},
+        System::{
+            JobObjects::{
+                AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+                SetInformationJobObject, TerminateJobObject,
+            },
+            SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
+            Threading::{
+                CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
+                PROCESS_INFORMATION, ResumeThread, STARTUPINFOW, TerminateProcess,
+                WaitForSingleObject,
+            },
+        },
+    },
+    core::{PCWSTR, PWSTR},
+};
+
+const ROOT: &str = r"D:\MilanTools\ai";
+const RUNTIME: &str = r"D:\MilanTools\ai\runtime\llama-b13171-win-cpu-x64";
+const MODEL_FILE: &str = r"D:\MilanTools\ai\models\qwen2.5-1.5b-instruct-q4_k_m.gguf";
+const MODEL_BYTES: u64 = 1_117_320_736;
+const MODEL_SHA256: &str = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e";
+const RUNTIME_SHA256: &str = include_str!("llama-b13171.sha256");
+pub(super) const MODEL_ALIAS: &str = "milan-qwen";
+const IDLE: Duration = Duration::from_secs(40);
+const MIB: u64 = 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StartError {
+    Unavailable,
+    LowMemory,
+    Cancelled,
+}
+
+#[derive(Default)]
+struct State {
+    child: Option<Arc<Child>>,
+    leased: bool,
+    idle_at: Option<Instant>,
+}
+
+static STATE: Mutex<State> = Mutex::new(State {
+    child: None,
+    leased: false,
+    idle_at: None,
+});
+static CHANGED: Condvar = Condvar::new();
+static WATCHDOG: OnceLock<bool> = OnceLock::new();
+
+pub(super) struct Lease(Arc<Child>);
+
+pub(super) struct Child {
+    job: OwnedHandle,
+    process: OwnedHandle,
+    pid: u32,
+    pub(super) port: u16,
+    pub(super) key: String,
+    _assets: Assets,
+}
+
+impl Lease {
+    pub(super) fn child(&self) -> &Child {
+        &self.0
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        if let Ok(mut state) = STATE.lock()
+            && state
+                .child
+                .as_ref()
+                .is_some_and(|child| Arc::ptr_eq(child, &self.0))
+        {
+            state.leased = false;
+            state.idle_at = Some(Instant::now() + IDLE);
+            CHANGED.notify_one();
+        }
+    }
+}
+
+impl Child {
+    pub(super) fn alive(&self) -> bool {
+        // SAFETY: the handle refers to the child retained by this instance.
+        unsafe { WaitForSingleObject(raw(&self.process), 0) == WAIT_TIMEOUT }
+    }
+
+    fn stop(&self) {
+        // SAFETY: the unnamed job contains only the child we created suspended.
+        let _ = unsafe { TerminateJobObject(raw(&self.job), 1) };
+    }
+
+    pub(super) fn owns_listener(&self) -> bool {
+        self.alive() && listener_owner(self.port) == Some(self.pid)
+    }
+}
+
+fn raw(handle: &OwnedHandle) -> HANDLE {
+    HANDLE(handle.as_raw_handle())
+}
+
+fn stop(only_leased: bool) -> bool {
+    let child = if let Ok(mut state) = STATE.lock() {
+        if only_leased && !state.leased {
+            return false;
+        }
+        state.leased = false;
+        state.idle_at = None;
+        CHANGED.notify_one();
+        state.child.take()
+    } else {
+        None
+    };
+    if let Some(child) = child {
+        child.stop();
+        true
+    } else {
+        false
+    }
+}
+
+pub(super) fn stop_active() {
+    stop(true);
+}
+pub(super) fn stop_all() -> bool {
+    stop(false)
+}
+
+pub(super) fn status() -> &'static str {
+    if !supported_cpu() || !Path::new(RUNTIME).join("llama-server.exe").is_file() {
+        "missingRuntime"
+    } else if !Path::new(MODEL_FILE).is_file() {
+        "missingModel"
+    } else if STATE
+        .lock()
+        .is_ok_and(|state| state.child.as_ref().is_some_and(|child| child.alive()))
+    {
+        "running"
+    } else if !enough_memory(2_700 * MIB) {
+        "lowMemory"
+    } else {
+        "available"
+    }
+}
+
+fn supported_cpu() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return std::is_x86_feature_detected!("avx2");
+    #[cfg(not(target_arch = "x86_64"))]
+    false
+}
+
+fn enough_memory(required: u64) -> bool {
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: a writable, correctly sized MEMORYSTATUSEX out parameter.
+    unsafe { GlobalMemoryStatusEx(&mut status) }.is_ok()
+        && status.ullAvailPhys >= required
+        && status.ullAvailPageFile >= required
+}
+
+fn watchdog() {
+    let Ok(mut state) = STATE.lock() else { return };
+    loop {
+        match state.idle_at {
+            Some(due) if Instant::now() >= due && !state.leased => {
+                let child = state.child.take();
+                state.idle_at = None;
+                drop(state);
+                if let Some(child) = child {
+                    child.stop();
+                }
+                let Ok(next) = STATE.lock() else { return };
+                state = next;
+            }
+            Some(due) => {
+                let Ok((next, _)) =
+                    CHANGED.wait_timeout(state, due.saturating_duration_since(Instant::now()))
+                else {
+                    return;
+                };
+                state = next;
+            }
+            None => {
+                let Ok(next) = CHANGED.wait(state) else {
+                    return;
+                };
+                state = next;
+            }
+        }
+    }
+}
+
+pub(super) fn checkout(cancelled: &impl Fn() -> bool) -> Result<Lease, StartError> {
+    if cancelled() {
+        return Err(StartError::Cancelled);
+    }
+    if !*WATCHDOG.get_or_init(|| {
+        thread::Builder::new()
+            .name("milan-ai-idle".into())
+            .spawn(watchdog)
+            .is_ok()
+    }) {
+        return Err(StartError::Unavailable);
+    }
+    {
+        let mut state = STATE.lock().map_err(|_| StartError::Unavailable)?;
+        if state.leased {
+            return Err(StartError::Unavailable);
+        }
+        if let Some(child) = state.child.clone().filter(|child| child.owns_listener()) {
+            if !enough_memory(768 * MIB) {
+                drop(state);
+                stop_all();
+                return Err(StartError::LowMemory);
+            }
+            state.leased = true;
+            state.idle_at = None;
+            CHANGED.notify_one();
+            return Ok(Lease(child));
+        }
+    }
+    stop_all();
+    match status() {
+        "lowMemory" => return Err(StartError::LowMemory),
+        "available" => {}
+        _ => return Err(StartError::Unavailable),
+    }
+    let assets = Assets::check(cancelled)?;
+    if !enough_memory(2_700 * MIB) {
+        return Err(StartError::LowMemory);
+    }
+    let mut state = STATE.lock().map_err(|_| StartError::Unavailable)?;
+    if cancelled() {
+        return Err(StartError::Cancelled);
+    }
+    let child = Arc::new(spawn(assets)?);
+    state.child = Some(child.clone());
+    state.leased = true;
+    CHANGED.notify_one();
+    Ok(Lease(child))
+}
+
+struct Assets {
+    _dirs: Vec<PinnedPath>,
+    _files: Vec<File>,
+}
+
+impl Assets {
+    fn check(cancelled: &impl Fn() -> bool) -> Result<Self, StartError> {
+        let fail = |_| StartError::Unavailable;
+        let mut dirs = Vec::new();
+        for dir in [
+            "runtime/llama-b13171-win-cpu-x64",
+            "models",
+            "temp",
+            "cache",
+        ] {
+            dirs.push(
+                scan_windows::pin(&Path::new(ROOT).join(dir))
+                    .map_err(|_| StartError::Unavailable)?,
+            );
+        }
+        let runtime = &dirs[0].path;
+        let expected: Vec<_> = RUNTIME_SHA256
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .collect();
+        for entry in fs::read_dir(runtime).map_err(fail)? {
+            let entry = entry.map_err(fail)?;
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if name.ends_with(".dll")
+                && !expected
+                    .iter()
+                    .any(|(_, file)| file.eq_ignore_ascii_case(&name))
+            {
+                return Err(StartError::Unavailable);
+            }
+        }
+        let mut files = Vec::new();
+        for (sha, name) in expected {
+            files.push(check_hash(&runtime.join(name), None, sha, cancelled)?);
+        }
+        let model_name = Path::new(MODEL_FILE)
+            .file_name()
+            .ok_or(StartError::Unavailable)?;
+        files.push(check_hash(
+            &dirs[1].path.join(model_name),
+            Some(MODEL_BYTES),
+            MODEL_SHA256,
+            cancelled,
+        )?);
+        Ok(Self {
+            _dirs: dirs,
+            _files: files,
+        })
+    }
+}
+
+fn check_hash(
+    path: &Path,
+    bytes: Option<u64>,
+    sha: &str,
+    cancelled: &impl Fn() -> bool,
+) -> Result<File, StartError> {
+    let mut file = scan_windows::open_metadata(path).map_err(|_| StartError::Unavailable)?;
+    let metadata = file.metadata().map_err(|_| StartError::Unavailable)?;
+    if !metadata.is_file() || bytes.is_some_and(|bytes| bytes != metadata.len()) {
+        return Err(StartError::Unavailable);
+    }
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 128 * 1024];
+    loop {
+        if cancelled() {
+            return Err(StartError::Cancelled);
+        }
+        let count = file
+            .read(&mut buffer)
+            .map_err(|_| StartError::Unavailable)?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+    }
+    if hex(&digest.finalize()) != sha {
+        return Err(StartError::Unavailable);
+    }
+    Ok(file)
+}
+
+fn wide(value: impl AsRef<Path>) -> Vec<u16> {
+    value
+        .as_ref()
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut result = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(result, "{byte:02x}");
+    }
+    result
+}
+
+fn spawn(assets: Assets) -> Result<Child, StartError> {
+    let fail = |_| StartError::Unavailable;
+    let reserved =
+        TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| StartError::Unavailable)?;
+    let port = reserved
+        .local_addr()
+        .map_err(|_| StartError::Unavailable)?
+        .port();
+    let mut random = [0; 32];
+    // SAFETY: the system RNG writes into the supplied byte slice.
+    unsafe { BCryptGenRandom(None, &mut random, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }
+        .ok()
+        .map_err(fail)?;
+    let key = hex(&random);
+    let system = std::env::var("SystemRoot").map_err(|_| StartError::Unavailable)?;
+    let vars = BTreeMap::from([
+        ("LLAMA_API_KEY", key.clone()),
+        ("LLAMA_CACHE", format!(r"{ROOT}\cache")),
+        ("PATH", format!(r"{RUNTIME};{system}\System32")),
+        ("SYSTEMROOT", system.clone()),
+        ("TEMP", format!(r"{ROOT}\temp")),
+        ("TMP", format!(r"{ROOT}\temp")),
+        ("WINDIR", system),
+    ]);
+    let mut environment: Vec<u16> = vars
+        .into_iter()
+        .flat_map(|(name, value)| {
+            format!("{name}={value}\0")
+                .encode_utf16()
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    environment.push(0);
+
+    let executable = PathBuf::from(RUNTIME).join("llama-server.exe");
+    let application = wide(&executable);
+    let directory = wide(RUNTIME);
+    // The only interpolated values are static paths, the fixed alias and a local u16 port.
+    let mut command = wide(format!(
+        "\"{}\" --offline --host 127.0.0.1 --port {port} --model \"{MODEL_FILE}\" --alias {MODEL_ALIAS} \
+         --ctx-size 3072 --threads 4 --threads-batch 4 --batch-size 128 --ubatch-size 128 --parallel 1 \
+         --threads-http 2 --n-gpu-layers 0 --no-agent --no-webui --log-disable",
+        executable.display()
+    ));
+    // SAFETY: an unnamed job does not expose a reusable process-control handle to IPC.
+    let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(fail)?;
+    let job = unsafe { OwnedHandle::from_raw_handle(job.0) };
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+        | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    limits.ProcessMemoryLimit = (3 * 1024 * MIB) as usize;
+    unsafe {
+        SetInformationJobObject(
+            raw(&job),
+            JobObjectExtendedLimitInformation,
+            (&raw const limits).cast(),
+            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+    }
+    .map_err(fail)?;
+
+    let startup = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut info = PROCESS_INFORMATION::default();
+    // SAFETY: buffers live for CreateProcessW. The child starts suspended, without inherited
+    // handles, and only resumes once the job accepts it.
+    unsafe {
+        CreateProcessW(
+            PCWSTR(application.as_ptr()),
+            Some(PWSTR(command.as_mut_ptr())),
+            None,
+            None,
+            false,
+            CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+            Some(environment.as_ptr().cast()),
+            PCWSTR(directory.as_ptr()),
+            &startup,
+            &mut info,
+        )
+    }
+    .map_err(fail)?;
+    let process = unsafe { OwnedHandle::from_raw_handle(info.hProcess.0) };
+    let primary = unsafe { OwnedHandle::from_raw_handle(info.hThread.0) };
+    if unsafe { AssignProcessToJobObject(raw(&job), raw(&process)) }.is_err() {
+        // This particular handle was just returned by CreateProcessW and has never run.
+        let _ = unsafe { TerminateProcess(raw(&process), 1) };
+        return Err(StartError::Unavailable);
+    }
+    drop(reserved);
+    if unsafe { ResumeThread(raw(&primary)) } == u32::MAX {
+        return Err(StartError::Unavailable);
+    }
+    Ok(Child {
+        job,
+        process,
+        pid: info.dwProcessId,
+        port,
+        key,
+        _assets: assets,
+    })
+}
+
+fn listener_owner(port: u16) -> Option<u32> {
+    let mut len = 0u32;
+    // SAFETY: AF_INET is 2; the first call only queries the number of bytes.
+    let outcome =
+        unsafe { GetExtendedTcpTable(None, &mut len, false, 2, TCP_TABLE_OWNER_PID_LISTENER, 0) };
+    if outcome != ERROR_INSUFFICIENT_BUFFER.0 || !(4..=1024 * 1024).contains(&len) {
+        return None;
+    }
+    let mut data = vec![0u8; len as usize];
+    let outcome = unsafe {
+        GetExtendedTcpTable(
+            Some(data.as_mut_ptr().cast()),
+            &mut len,
+            false,
+            2,
+            TCP_TABLE_OWNER_PID_LISTENER,
+            0,
+        )
+    };
+    if outcome != 0 || len as usize > data.len() {
+        return None;
+    }
+    parse_listener_rows(&data[..len as usize], port)
+}
+
+fn parse_listener_rows(data: &[u8], port: u16) -> Option<u32> {
+    let (header, rows) = data.split_at_checked(4)?;
+    let count = u32::from_ne_bytes(header.try_into().ok()?) as usize;
+    let row_size = size_of::<MIB_TCPROW_OWNER_PID>();
+    let rows = rows.get(..count.checked_mul(row_size)?)?;
+    let mut owner = None;
+    for bytes in rows.chunks_exact(row_size) {
+        // SAFETY: a complete C row of integer fields; the byte buffer need not be aligned.
+        let row = unsafe {
+            bytes
+                .as_ptr()
+                .cast::<MIB_TCPROW_OWNER_PID>()
+                .read_unaligned()
+        };
+        if u16::from_be(row.dwLocalPort as u16) != port {
+            continue;
+        }
+        if row.dwLocalAddr.to_ne_bytes() != Ipv4Addr::LOCALHOST.octets() || owner.is_some() {
+            return None;
+        }
+        owner = Some(row.dwOwningPid);
+    }
+    owner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listener_identity_requires_one_exact_ipv4_loopback_owner() {
+        let row = |address: [u8; 4], pid: u32| {
+            [
+                2,
+                u32::from_ne_bytes(address),
+                u32::from(9931u16.to_be()),
+                0,
+                0,
+                pid,
+            ]
+            .into_iter()
+            .flat_map(u32::to_ne_bytes)
+            .collect::<Vec<_>>()
+        };
+        let mut table = 1u32.to_ne_bytes().to_vec();
+        table.extend(row([127, 0, 0, 1], 42));
+        assert_eq!(parse_listener_rows(&table, 9931), Some(42));
+        assert_eq!(parse_listener_rows(&table, 9932), None);
+        assert_eq!(parse_listener_rows(&table[..table.len() - 1], 9931), None);
+        let mut table = 2u32.to_ne_bytes().to_vec();
+        table.extend(row([127, 0, 0, 1], 42));
+        table.extend(row([0, 0, 0, 0], 43));
+        assert_eq!(parse_listener_rows(&table, 9931), None);
+    }
+
+    #[test]
+    fn runtime_pins_complete_hashes_for_portable_executable_and_libraries() {
+        let lines: Vec<_> = RUNTIME_SHA256.lines().collect();
+        assert!(lines.iter().any(|line| line.ends_with(" llama-server.exe")));
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.ends_with(" llama-server-impl.dll"))
+        );
+        assert!(lines.iter().all(|line| {
+            line.split_once(' ')
+                .is_some_and(|(digest, _)| digest.len() == 64)
+        }));
+    }
+}

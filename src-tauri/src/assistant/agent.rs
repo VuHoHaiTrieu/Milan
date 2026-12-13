@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 mod local_model;
+#[cfg(windows)]
+mod runtime;
 #[cfg(test)]
 mod tests;
 #[cfg(not(windows))]
@@ -25,13 +27,13 @@ mod local_model {
         }
     }
 
-    pub(super) fn configuration() -> Option<Model> {
-        None
+    pub(super) fn start(_: &impl Fn() -> bool, _: Instant) -> Result<Model, Notice> {
+        Err(Notice::ModelUnavailable)
     }
 }
 
 const CONTEXT_TTL: Duration = Duration::from_secs(120);
-const TURN_TIME: Duration = Duration::from_secs(34);
+const TURN_TIME: Duration = Duration::from_secs(48);
 const MAX_MODEL_CALLS: usize = 3;
 const BATCH_SIZE: usize = 3;
 
@@ -83,15 +85,15 @@ impl Tool {
 
     fn description(self) -> &'static str {
         match self {
-            Self::InspectDevice => "Current device health and coverage",
+            Self::InspectDevice => "Overall device health / sức khỏe toàn thiết bị",
             Self::InspectCpu => "Current processor utilization",
-            Self::InspectMemory => "Current RAM used and total",
+            Self::InspectMemory => "RAM used and total / bộ nhớ RAM, not disk or a process list",
             Self::InspectBattery => "Battery level and charging evidence",
             Self::InspectNetwork => "Local network interface count",
             Self::InspectApplications => "Counts of observed installed applications",
-            Self::InspectProcesses => "Top three processes by RAM among observed processes",
-            Self::InspectCapacity => "Local volume capacity, no file access",
-            Self::GenerateReport => "Diagnostic summary across several device subsystems",
+            Self::InspectProcesses => "Top processes by RAM / tiến trình nào dùng RAM nhiều",
+            Self::InspectCapacity => "Total and free disk space / ổ đĩa còn trống, no file access",
+            Self::GenerateReport => "Diagnostic report / báo cáo chẩn đoán toàn thiết bị",
             Self::EvaluateAutomation => "Evaluate existing read-only health signals once",
             Self::InspectRankedProcess => "Recheck a numbered result from a recent process list",
         }
@@ -138,17 +140,6 @@ enum Goal {
 }
 
 impl Goal {
-    #[cfg(windows)]
-    const ALL: [Self; 7] = [
-        Self::Device,
-        Self::Resources,
-        Self::Battery,
-        Self::Storage,
-        Self::Report,
-        Self::Process,
-        Self::Other,
-    ];
-
     fn label(self, language: Language) -> &'static str {
         match self {
             Self::Device => language.text("Kiểm tra thiết bị", "Check the device"),
@@ -190,6 +181,7 @@ struct PlanningInput<'a> {
     language: &'static str,
     tools: Vec<ToolOffer>,
     ranks: u8,
+    requested_rank: Option<u8>,
     previous: &'a [Receipt],
     observed: &'a [Receipt],
 }
@@ -222,6 +214,9 @@ enum Source {
 #[serde(rename_all = "camelCase")]
 enum Notice {
     ModelUnavailable,
+    InferenceFailed,
+    #[cfg(windows)]
+    LowMemory,
     InvalidPlan,
     Limit,
     Stopped,
@@ -247,6 +242,7 @@ pub struct Progress {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Stage {
+    Loading,
     Planning,
     Collecting,
 }
@@ -312,8 +308,23 @@ fn follow_up(query: &str) -> Option<Reference> {
     rank.map(|index| Reference::Explain(index as u8 + 1))
 }
 
-pub fn model_configured() -> bool {
-    local_model::configuration().is_some()
+pub fn model_status() -> &'static str {
+    #[cfg(windows)]
+    return runtime::status();
+    #[cfg(not(windows))]
+    "unsupported"
+}
+
+pub fn stop_active_model() {
+    #[cfg(windows)]
+    runtime::stop_active();
+}
+
+pub fn stop_model() -> bool {
+    #[cfg(windows)]
+    return runtime::stop_all();
+    #[cfg(not(windows))]
+    false
 }
 
 fn valid_proposal(
@@ -404,6 +415,7 @@ impl ModelRun {
                     })
                     .collect(),
                 ranks,
+                requested_rank: environment.requested_rank,
                 previous: environment.previous,
                 observed: &run.receipts,
             };
@@ -413,11 +425,19 @@ impl ModelRun {
                 return run;
             }
             let proposal = match proposal {
-                Ok(proposal) if valid_proposal(&proposal, &input.tools, &run.receipts, ranks) => {
+                Ok(proposal)
+                    if valid_proposal(&proposal, &input.tools, &run.receipts, ranks)
+                        && proposal.tools.iter().all(|call| {
+                            call.tool != Tool::InspectRankedProcess
+                                || environment
+                                    .requested_rank
+                                    .is_none_or(|rank| rank == call.rank)
+                        }) =>
+                {
                     proposal
                 }
                 Err(ProviderError::Unavailable) => {
-                    run.notice = Some(Notice::ModelUnavailable);
+                    run.notice = Some(Notice::InferenceFailed);
                     return run;
                 }
                 _ => {
@@ -425,7 +445,9 @@ impl ModelRun {
                     return run;
                 }
             };
-            run.goal = Some(proposal.goal);
+            if proposal.goal != Goal::Other || run.goal.is_none() {
+                run.goal = Some(proposal.goal);
+            }
             match proposal.decision {
                 Decision::Done => return run,
                 Decision::Clarify => {
@@ -481,6 +503,7 @@ struct ModelEnvironment<'a> {
     windows: bool,
     language: Language,
     ranks: u8,
+    requested_rank: Option<u8>,
     previous: &'a [Receipt],
     deadline: Instant,
 }
@@ -599,9 +622,14 @@ pub fn run(
     let query = request.query.clone();
     let fallback = super::prepare(request);
     let mut device = DeviceContext::new(app);
-    if valid_request
-        && !cancelled()
-        && let Some(reference) = follow_up(&query)
+    let reference = valid_request.then(|| follow_up(&query)).flatten();
+    let requested_rank = match &reference {
+        Some(Reference::Explain(rank)) => Some(*rank),
+        _ => None,
+    };
+    if !cancelled()
+        && (!use_model || matches!(reference, Some(Reference::Open)))
+        && let Some(reference) = reference
     {
         let mut response = match reference {
             Reference::Explain(rank) => {
@@ -639,15 +667,24 @@ pub fn run(
             }),
             Err(response) => matches!(response.disposition, Disposition::Clarification),
         };
-    let mut fallback_notice = if use_model && model_allowed {
-        Some(Notice::ModelUnavailable)
+    let mut fallback_notice = None;
+    let local = if use_model && model_allowed && !cancelled() {
+        progress(Progress {
+            stage: Stage::Loading,
+            title: None,
+            completed: 0,
+        });
+        match local_model::start(&cancelled, deadline) {
+            Ok(planner) => Some(planner),
+            Err(reason) => {
+                fallback_notice = Some(reason);
+                None
+            }
+        }
     } else {
         None
     };
-    if use_model
-        && model_allowed
-        && let Some(mut planner) = local_model::configuration()
-    {
+    if let Some(mut planner) = local {
         let previous = conversation.previous.clone();
         let mut agent = ModelRun::turn(
             &mut planner,
@@ -656,6 +693,7 @@ pub fn run(
                 windows: cfg!(windows),
                 language,
                 ranks: conversation.ranks.len() as u8,
+                requested_rank,
                 previous: &previous,
                 deadline,
             },
@@ -684,7 +722,7 @@ pub fn run(
                 (step, conversation.ranks.len() as u8, percent)
             },
         );
-        if agent.notice == Some(Notice::ModelUnavailable) && agent.steps.is_empty() {
+        if agent.notice == Some(Notice::InferenceFailed) && agent.steps.is_empty() {
             fallback_notice = agent.notice;
         } else {
             if let Some(id) = agent.storage_handoff {
@@ -723,6 +761,15 @@ pub fn run(
         }
     }
     let mut response = match fallback {
+        Err(_) if requested_rank.is_some() && !cancelled() => result(
+            language,
+            vec![ranked_step(
+                requested_rank.unwrap_or_default(),
+                language,
+                conversation,
+                &mut device,
+            )],
+        ),
         Ok(plan) => {
             let mut steps = Vec::new();
             let mut receipts = Vec::new();

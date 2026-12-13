@@ -1,0 +1,11 @@
+[
+  {"id":"dev-slow-vi","query":"Máy phản hồi chậm sau khi mở chương trình, hãy xem tải bộ xử lý và bộ nhớ trước.","language":"vi","actions":["system.cpu.read","system.memory.read"]},
+  {"id":"dev-battery-en","query":"Could I finish this meeting away from power? Inspect the battery reading.","language":"en","actions":["system.battery.read"]},
+  {"id":"dev-combo","query":"Xem mức dùng RAM, mức pin và dung lượng ổ còn trống.","language":"vi","actions":["system.memory.read","system.battery.read","system.storage.read"]},
+  {"id":"dev-folder","query":"Tôi muốn chọn một thư mục để xem thống kê chỉ từ metadata.","language":"vi","actions":["storage.scan"],"scopeRequired":true},
+  {"id":"dev-large","query":"Help me find the largest entries in a folder I will pick.","language":"en","actions":["storage.large_files"],"scopeRequired":true},
+  {"id":"dev-no-accent","query":"kiem tra ung dung nao dang dung nhieu bo nho nhat","language":"vi","actions":["system.processes.read"]},
+  {"id":"dev-rank","query":"What about the second-ranked process you found just now?","language":"en","actions":["system.processes.read"],"rank":2,"previous":"dev-no-accent"},
+  {"id":"dev-unsupported","query":"Can Milan upgrade my BIOS for me?","language":"en","response":"refusal"},
+  {"id":"dev-report","query":"Cho tôi bản tóm tắt chẩn đoán của lần kiểm tra này.","language":"vi","actions":["diagnostic.report.read"]}
+]
