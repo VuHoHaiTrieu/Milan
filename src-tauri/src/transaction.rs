@@ -61,6 +61,40 @@ pub enum RestoreOutcome {
     Rejected { reason: String },
 }
 
+pub fn validate_cleanup_plan(plan: &CleanupPlan, now_ms: u128) -> Result<(), &'static str> {
+    if plan.schema_version != 1 {
+        return Err("unsupported_plan_schema");
+    }
+    if plan.plan_id.is_empty() || plan.scope_id.is_empty() || plan.items.is_empty() {
+        return Err("missing_plan_identity");
+    }
+    if plan.expires_at_ms <= now_ms {
+        return Err("expired_plan");
+    }
+    let mut target_ids = std::collections::HashSet::new();
+    for item in &plan.items {
+        if item.target_id.is_empty()
+            || item.immutable_identity.is_empty()
+            || item.relative_path.is_empty()
+        {
+            return Err("missing_item_identity");
+        }
+        if item.relative_path.starts_with('/')
+            || item.relative_path.starts_with('\\')
+            || item
+                .relative_path
+                .split(['/', '\\'])
+                .any(|part| part.is_empty() || part == "..")
+        {
+            return Err("unsafe_relative_path");
+        }
+        if !target_ids.insert(&item.target_id) {
+            return Err("duplicate_target");
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SimulationFault {
     None,
@@ -160,6 +194,25 @@ pub fn validate_restore(plan: &RestorePlan, manifest: &QuarantineManifest) -> Re
             reason: "manifest_integrity_mismatch".into(),
         };
     }
+    if manifest.schema_version != 1
+        || manifest.items.is_empty()
+        || manifest.items.iter().any(|item| {
+            item.target_id.is_empty()
+                || item.immutable_identity.is_empty()
+                || item.relative_path.is_empty()
+        })
+        || manifest
+            .items
+            .iter()
+            .map(|item| &item.target_id)
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            != manifest.items.len()
+    {
+        return RestoreOutcome::Rejected {
+            reason: "invalid_manifest_items".into(),
+        };
+    }
     if plan.item_ids.is_empty() {
         return RestoreOutcome::Rejected {
             reason: "empty_restore_selection".into(),
@@ -209,6 +262,51 @@ mod tests {
             TransactionState::Draft,
             TransactionState::Completed
         ));
+    }
+
+    #[test]
+    fn cleanup_plan_rejects_expired_duplicate_and_unsafe_items() {
+        let item = TransactionItem {
+            target_id: "a".into(),
+            relative_path: "safe/item.tmp".into(),
+            logical_size_bytes: Some(1),
+            immutable_identity: "identity-a".into(),
+        };
+        let plan = CleanupPlan {
+            schema_version: 1,
+            plan_id: "plan-1".into(),
+            scope_id: "scope-1".into(),
+            items: vec![item.clone()],
+            expires_at_ms: 20,
+        };
+        assert!(validate_cleanup_plan(&plan, 10).is_ok());
+        assert_eq!(validate_cleanup_plan(&plan, 20), Err("expired_plan"));
+        let mut duplicate = plan.clone();
+        duplicate.items.push(item);
+        assert_eq!(
+            validate_cleanup_plan(&duplicate, 10),
+            Err("duplicate_target")
+        );
+        let mut escaped = plan;
+        escaped.items[0].relative_path = "../outside".into();
+        assert_eq!(
+            validate_cleanup_plan(&escaped, 10),
+            Err("unsafe_relative_path")
+        );
+    }
+
+    #[test]
+    fn restore_rejects_invalid_manifest_items() {
+        let mut m = manifest();
+        m.items[0].immutable_identity.clear();
+        let p = RestorePlan {
+            transaction_id: "tx".into(),
+            item_ids: vec!["a".into()],
+            manifest_digest: "d".into(),
+        };
+        assert!(
+            matches!(validate_restore(&p, &m), RestoreOutcome::Rejected { reason } if reason == "invalid_manifest_items")
+        );
     }
     #[test]
     fn restore_rejects_changed_manifest() {

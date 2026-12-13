@@ -1368,6 +1368,12 @@ Storage Analyzer now compares the two latest complete aggregate snapshots for th
 
 Checks: `npm run lint`, `npm test -- --run` (30 tests across 10 files), `npm run build` (32 modules), and `git diff --check` PASS. Native/runtime acceptance remains NOT RUN.
 
+## Master Product Completion V3 — Q08 transaction invariants — 2026-12-13
+
+`CleanupPlan` now has a pure fail-closed validator for schema, identity, expiry, duplicate target IDs and unsafe relative paths. `QuarantineManifest` restore validation rejects invalid item identity, unsupported schema and duplicate target IDs. These checks prepare the recovery foundation without exposing a filesystem executor or mutation IPC.
+
+Checks: `cargo fmt --manifest-path src-tauri/Cargo.toml`, `cargo test --manifest-path src-tauri/Cargo.toml --lib` (40 tests), and `git diff --check` PASS. Runtime cleanup/restore remains intentionally NOT RUN.
+
 Root cause: `scripts/Use-MilanDevEnvironment.ps1` previously required `MILAN_TOOLS_ROOT` and threw before `Start-Milan.ps1` could validate tools. The helper now resolves, in order, an explicit valid root, a machine-local `%LOCALAPPDATA%\Milan\dev-environment.json`, the validated `D:\MilanTools` layout, or a standard process environment. Invalid explicit roots fail closed with an actionable message. Configuration is process-only and never writes machine/user environment state.
 
 `package.json` no longer requests `ExecutionPolicy Bypass`. `Start-Milan.ps1` has `-ValidateOnly` for safe fresh-session verification and still distinguishes native Tauri development from browser preview. Regression script `scripts/Test-MilanLauncher.ps1` passed missing-env discovery, valid explicit root, config path containing spaces, invalid-root failure, and repeated resolution. Fresh `powershell -NoProfile` execution of `npm run milan -- -ValidateOnly` PASS; actual native window launch remains NOT RUN in this session.

@@ -70,3 +70,9 @@ Poll CI run #40, then perform H01/H02 capability/readiness review before selecti
 Added a pure aggregate-snapshot comparison contract and integrated it into the Storage Analyzer. Comparisons require the same scope identity and schema, complete snapshots, and a strictly positive finite time interval; otherwise no growth claim is produced. The UI reports only bounded metadata deltas and continues to avoid file-content reads or cleanup actions.
 
 Verification: frontend lint, 30 tests across 10 files, production build (32 modules), and `git diff --check` PASS. Native/runtime acceptance remains NOT RUN.
+
+## V3 Q08 transaction invariant hardening — 2026-12-13
+
+Added pure validation for `CleanupPlan` schema, identity, expiry, duplicate targets and unsafe relative paths. Restore validation now rejects unsupported/empty/duplicate manifest items before any future executor could use them. Added regression tests; no filesystem mutation or production execution path was introduced.
+
+Verification: Rust format and 40 library tests PASS. Run #41 for `d66f562` was cancelled by the newer push (expected concurrency behavior); run #42 for `09df4ab` was in progress at the last poll.
