@@ -11,6 +11,11 @@ export function batteryMetricText<T>(metric: { value: T | null; status: MetricSt
   return metric.status === "available" && metric.value !== null ? (render ? render(metric.value) : String(metric.value)) : fallback;
 }
 
+export function batteryHistoryBarHeight(metric: { value: number | null; status: MetricStatus }): number | null {
+  if (metric.status !== "available" || metric.value === null || !Number.isFinite(metric.value)) return null;
+  return Math.max(0, Math.min(100, metric.value));
+}
+
 function value<T>(metric: { value: T | null; status: MetricStatus }, fallback: string, render?: (value: T) => string) {
   return batteryMetricText(metric, fallback, render);
 }
@@ -38,7 +43,7 @@ export default function BatteryCenter({ language }: { language: Language }) {
       <MetricCard label={t.temperature} value={value(battery.temperatureCelsius, t.unavailable, v => `${v.toFixed(1)} °C`)} />
       <MetricCard label={t.voltage} value={value(battery.voltageMillivolts, t.unavailable, v => `${v} mV`)} />
     </div>
-    <section className="panel battery-history"><h3>{t.history}</h3>{report.history.length === 0 ? <p className="muted">{t.unavailable}</p> : <div className="battery-history-bars" aria-label={t.history}>{report.history.map((sample, index) => <span key={`${sample.collectedAtMs}-${index}`} style={{ height: `${sample.levelPercent.value ?? 0}%` }} title={value(sample.levelPercent, t.unavailable, v => `${v.toFixed(0)}%`)} />)}</div>}</section>
+    <section className="panel battery-history"><h3>{t.history}</h3>{report.history.length === 0 ? <p className="muted">{t.unavailable}</p> : <div className="battery-history-bars" aria-label={t.history}>{report.history.map((sample, index) => { const height = batteryHistoryBarHeight(sample.levelPercent); return <span className={height === null ? "unavailable" : undefined} key={`${sample.collectedAtMs}-${index}`} style={height === null ? undefined : { height: `${height}%` }} title={value(sample.levelPercent, t.unavailable, v => `${v.toFixed(0)}%`)} />; })}</div>}</section>
     <div className="battery-detail-grid"><section className="panel"><h3>{t.capabilities}</h3>{report.capabilities.map(item => <div className="capability-row" key={item.id}><strong>{item.id}</strong><span>{item.status}</span><small>{item.reason ?? item.evidence}</small></div>)}</section><section className="panel"><h3>{t.recommendations}</h3>{report.recommendations.length ? <ul className="audit-list">{report.recommendations.map(item => <li key={item}><span>{item}</span></li>)}</ul> : <p className="muted">{t.noRecommendations}</p>}</section></div>
   </section>;
 }
