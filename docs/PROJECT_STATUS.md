@@ -1858,3 +1858,7 @@ Ran `powershell.exe -NoProfile -File .\scripts\Test-WindowsConfinement.ps1` with
 ## Q73 local build performance observation — 2026-12-13
 
 Measured one `npm run build` in the current Windows/D-drive environment: 6.984 seconds wall time. The largest emitted assets were JavaScript 300,066 bytes and CSS 21,539 bytes. This is an observation only, not a benchmark or release SLA.
+
+## Q74 CI Android transient failure and successful rerun — 2026-12-13
+
+GitHub Actions run `49082784808` failed at `android-static` → `Android ARM64 release APK build` with exit code 1 after Windows checks and Android Rust check had passed. The identical local D-drive command `npm run tauri android build -- --target aarch64 --split-per-abi --apk --ci` completed successfully and produced `src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk`. Follow-up run `49083389708` for source `2edf459` completed successfully in 6m8s. No reproducible source or workflow defect was established; no blind CI change was made.
