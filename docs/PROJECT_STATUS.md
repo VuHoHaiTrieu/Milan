@@ -1898,3 +1898,7 @@ Verification: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D wa
 Storage Analyzer now explains typed fail-closed snapshot comparison states in Vietnamese and English, including missing history, scope/schema mismatch, incomplete snapshots and invalid time ordering. It distinguishes “not enough valid evidence” from a measured metadata delta; no snapshot data schema or persistence behavior changed.
 
 Verification: `npm run lint`, `npm test -- --run` (44 tests across 12 files), `npm run build` and `git diff --check` PASS. Native runtime and visual acceptance remain NOT RUN.
+
+## Q82 full native regression after battery validation — 2026-12-13
+
+The current source passed `cargo test --locked`: 49 library tests, 7 Windows confinement integration tests and 1 intentional environment-gated ignore; doc tests had no cases. The Android battery normalization regression is included in the full suite. No native runtime/device acceptance or user-file mutation was performed.
