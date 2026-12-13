@@ -20,7 +20,7 @@ The APK test signature uses the local Android Debug certificate (`C=US, O=Androi
 
 On source `81add3f`, a fresh `npm run milan` session resolved the configured D-drive environment, started Vite and launched a responsive real `D:\MilanTools\cargo-target\debug\milan.exe`. No duplicate-key warning appeared after the Q58 remediation. The smoke process was stopped with Ctrl-C; no Milan process or port 1420 listener remains. A WebView shutdown unregister warning appeared during Ctrl-C cleanup and is not treated as startup failure.
 
-This is startup evidence only; no screenshot, installer lifecycle, Android runtime or device acceptance was performed. The last native artifacts remain the Q59 exact-source set until a new candidate rebuild.
+This is startup evidence only; no screenshot, installer lifecycle, Android runtime or device acceptance was performed. The current native artifacts are recorded in Q62 and correspond to the last code checkpoint `81add3f`.
 
 ## Q60 Shared visualization localization — 2026-12-13
 
