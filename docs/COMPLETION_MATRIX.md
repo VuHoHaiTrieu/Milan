@@ -16,7 +16,7 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 
 ## Cross-cutting evidence
 
-- Latest pushed source before this documentation checkpoint: `cb5842d` on `feat/android-foundation`; working tree is clean at this checkpoint.
+- Latest pushed source before this documentation checkpoint: `49d772b` on `feat/android-foundation`; working tree is clean at this checkpoint.
 - Fresh Windows startup smoke after the latest UI checkpoint: Vite and the real Rust/Tauri executable started; Ctrl-C left no Milan process or port 1420.
 - Local latest frontend verification: lint, 44 tests across 12 files, production build and `git diff --check` pass, including Q77–Q81 lifecycle and evidence UX refinements. Native Rust verification at Q79/Q80/Q82/Q83: fmt, check, clippy with `-D warnings`, full 49-library test suite and Android ARM64 check pass; Windows confinement passes in the independent fixture run. `npm audit` reports 0 vulnerabilities. Android battery runtime remains unverified.
 - GitHub Actions run `49084129674` for source `6414166` completed successfully after the action-runtime maintenance. Windows checks and Android static checks, including the ARM64 release APK build, passed. This is CI/static evidence only; runtime, visual and device acceptance remain separate.
@@ -24,7 +24,7 @@ Ngày rà soát: 2026-12-13. Đây là ma trận trạng thái thực tế, khô
 - CI maintenance checkpoint `3cff092` upgrades the workflow actions to Node24-based `checkout@v5`, `setup-node@v5`, `setup-java@v5` and `setup-android@v4`, addressing the deprecation warnings without changing job permissions, tool versions or build commands.
 - Launcher regression suite `scripts/Test-MilanLauncher.ps1` PASS: fresh discovery, explicit valid root, config path with spaces, missing config fail-closed, invalid root fail-closed and repeated resolution.
 - Windows confinement fixture suite `scripts/Test-WindowsConfinement.ps1` PASS without elevation: isolated junction test `1 passed`; follow-up suite `7 passed, 1 ignored` because the junction test is intentionally environment-gated when its fixture variable is absent. The ignored test is therefore executable through the supplied safe harness, not an uninvestigated failure.
-- Windows EXE/MSI/NSIS and Android APK artifacts are candidate artifacts outside Git. Install, upgrade, uninstall, APK deployment, production signing and release publication are not performed.
+- Q84 exact-source artifacts for `c0ffc8c` include Windows EXE/MSI/NSIS and Android ARM64 unsigned/debug-signed APKs outside Git; hashes are recorded in `PROJECT_STATUS.md`. Install, upgrade, uninstall, APK deployment, production signing and release publication are not performed.
 - Local performance observation on 2026-12-13: `npm run build` completed in 6.984 seconds in the current Windows/D-drive environment; largest emitted JS asset was 300,066 bytes and CSS asset 21,539 bytes. This is a single local observation, not a benchmark or release SLA.
 
 ## Explicit open gates
