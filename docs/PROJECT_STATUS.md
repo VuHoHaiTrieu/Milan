@@ -1902,3 +1902,7 @@ Verification: `npm run lint`, `npm test -- --run` (44 tests across 12 files), `n
 ## Q82 full native regression after battery validation — 2026-12-13
 
 The current source passed `cargo test --locked`: 49 library tests, 7 Windows confinement integration tests and 1 intentional environment-gated ignore; doc tests had no cases. The Android battery normalization regression is included in the full suite. No native runtime/device acceptance or user-file mutation was performed.
+
+## Q83 dependency and Android static verification — 2026-12-13
+
+`npm audit --audit-level=moderate` reported 0 vulnerabilities. The current source also passed `cargo check --locked --target aarch64-linux-android` in the authorized D-drive Android toolchain. This is static cross-target evidence only; no APK was installed, launched or connected to a device.
