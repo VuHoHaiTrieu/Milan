@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ScanResultView, isEmptyComplete, isTerminal } from "./StorageAnalyzer";
+import { ScanResultView, isEmptyComplete, isTerminal, snapshotPersistenceMessage } from "./StorageAnalyzer";
 import { poll } from "./poll";
 import type { ScanJob } from "../../app/device";
 
@@ -10,6 +10,11 @@ function fixture(): ScanJob {
 }
 afterEach(() => vi.useRealTimers());
 describe("scan result states (render tests, not native runtime)", () => {
+  it("localizes snapshot persistence failures without exposing paths", () => {
+    expect(snapshotPersistenceMessage("read", "en")).toContain("could not be read");
+    expect(snapshotPersistenceMessage("save", "vi")).toContain("chỉ có trong phiên hiện tại");
+    expect(snapshotPersistenceMessage("read", "en")).not.toContain("storage-snapshots.json");
+  });
   it("does not call a failed or partial result empty", () => {
     const job = fixture(); expect(isEmptyComplete(job)).toBe(true);
     job.result!.partial = true; expect(isEmptyComplete(job)).toBe(false);

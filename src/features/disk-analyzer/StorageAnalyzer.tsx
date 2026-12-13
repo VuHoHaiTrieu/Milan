@@ -31,6 +31,10 @@ const copy = {
   },
 } as const;
 type Language = keyof typeof copy;
+export function snapshotPersistenceMessage(kind: "read" | "save", language: Language): string {
+  if (kind === "read") return language === "vi" ? "Không thể đọc lịch sử snapshot cục bộ; dữ liệu mới chưa được so sánh." : "Local snapshot history could not be read; new data will not be compared.";
+  return language === "vi" ? "Không thể lưu snapshot cục bộ; kết quả scan vẫn chỉ có trong phiên hiện tại." : "Local snapshot could not be saved; scan results remain available only in this session.";
+}
 export const isTerminal = (status: ScanStatus) => ["completed", "cancelled", "failed"].includes(status);
 export function isEmptyComplete(job: ScanJob): boolean {
   return job.status === "completed" && job.result !== null && !job.result.partial && !job.error && job.result.errors.length === 0 && job.progress.filesProcessed === 0;
@@ -120,13 +124,18 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
   const android = /Android/i.test(navigator.userAgent);
   const [path, setPath] = useState(""); const [scope, setScope] = useState<ScanScope | null>(null);
   const [job, setJob] = useState<ScanJob | null>(null); const [error, setError] = useState<string | null>(null);
+  const [snapshotError, setSnapshotError] = useState<"read" | "save" | null>(null);
   const [busy, setBusy] = useState(false); const [picking, setPicking] = useState(false); const [pickerCancelled, setPickerCancelled] = useState(false);
   const [pollEpoch, setPollEpoch] = useState(0);
   const [snapshots, setSnapshots] = useState<StorageSnapshot[]>([]);
   const alive = useRef(true);
   const publishJob = (value: ScanJob) => { setJob(value); onJobChange?.(value); };
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { void getStorageSnapshotHistory().then(value => { if (alive.current) setSnapshots(value); }).catch(() => undefined); }, []);
+  useEffect(() => {
+    void getStorageSnapshotHistory()
+      .then(value => { if (alive.current) setSnapshots(value); })
+      .catch(() => { if (alive.current) setSnapshotError("read"); });
+  }, []);
   useEffect(() => {
     if (!android) return;
     let disposed = false;
@@ -152,7 +161,15 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
   const jobId = job?.jobId; const terminal = job ? isTerminal(job.status) : true;
   useEffect(() => {
     if (!jobId || terminal) return;
-    return poll(() => getStorageScan(jobId), value => { publishJob(value); if (value.status === "completed") void saveStorageSnapshot(value.jobId).then(snapshot => { if (alive.current) setSnapshots(current => [...current, snapshot].slice(-20)); }).catch(() => undefined); return isTerminal(value.status); }, () => setError("poll_error"));
+    return poll(() => getStorageScan(jobId), value => {
+      publishJob(value);
+      if (value.status === "completed") {
+        void saveStorageSnapshot(value.jobId)
+          .then(snapshot => { if (alive.current) setSnapshots(current => [...current, snapshot].slice(-20)); })
+          .catch(() => { if (alive.current) setSnapshotError("save"); });
+      }
+      return isTerminal(value.status);
+    }, () => setError("poll_error"));
   }, [jobId, terminal, pollEpoch]);
   const choose = async () => {
     setBusy(true); setError(null); setPickerCancelled(false);
@@ -196,6 +213,7 @@ export default function StorageAnalyzer({ language, onJobChange }: { language: L
     </div>
     {picking && <p role="status">{t.picking}</p>}{pickerCancelled && <p role="status">{t.pickerCancelled}</p>}
     {error && <div role="alert"><p>{errorText(error, language)}</p>{job && !terminal && <button type="button" onClick={() => { setError(null); setPollEpoch(value => value + 1); }}>{language === "vi" ? "Đọc lại trạng thái" : "Retry status query"}</button>}</div>}
+    {snapshotError && <div role="alert"><p>{snapshotPersistenceMessage(snapshotError, language)}</p></div>}
     {job && <ScanResultView job={job} language={language} snapshots={snapshots} />}
   </section>;
 }

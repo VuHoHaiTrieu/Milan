@@ -1424,6 +1424,12 @@ Source `10255ba` was built through the D-drive development environment with `npm
 
 Runtime launch, installer lifecycle, visual inspection and Windows user acceptance remain NOT RUN.
 
+## Master Product Completion V3 - Q24 snapshot persistence error visibility - 2026-12-13
+
+Storage Analyzer now surfaces local snapshot-history read/save failures through localized accessible alerts instead of silently swallowing them. The scan result remains usable in the current session; comparison is not presented when history cannot be read, and raw paths/provider exceptions are not exposed. Added a pure localization regression test.
+
+Verification: `npm run lint`, `npm test -- --run` (33 tests across 11 files), `npm run build`, and `git diff --check` PASS. CI run `49059694549` for the preceding checkpoint was still in progress at the last API poll. Runtime/visual/device acceptance remains NOT RUN.
+
 ## Master Product Completion V3 — Q23 Android ARM64 candidate artifact — 2026-12-13
 
 Source `10255ba` completed `npm.cmd run tauri android build -- --target aarch64 --split-per-abi --apk --ci`. The unsigned ARM64 APK was copied outside Git to `D:\MilanTools\artifacts\working-tree-10255ba\`; no APK installation or launch was performed.
