@@ -1866,3 +1866,7 @@ GitHub Actions run `49082784808` failed at `android-static` → `Android ARM64 r
 ## Q75 CI action-runtime maintenance — 2026-12-13
 
 Upgraded `.github/workflows/ci.yml` from deprecated Node20-based action majors to `actions/checkout@v5`, `actions/setup-node@v5`, `actions/setup-java@v5` and `android-actions/setup-android@v4`. Job permissions, Node/Java/Rust/Android tool versions, timeout limits and build commands are unchanged. This addresses the deprecation warnings observed in run `49082784808`; the new checkpoint requires fresh CI verification.
+
+## Q76 CI action-runtime verification — 2026-12-13
+
+Fresh GitHub Actions run `49084129674` for source `6414166` completed successfully after the action-major maintenance. Windows checks and Android static checks passed, including frontend lint/typecheck/tests/build, Rust fmt/clippy/tests, Android Rust check and the ARM64 release APK build. The APK was built by CI only; it was not installed or launched, and this result does not establish Android runtime, visual, signing or store acceptance.
