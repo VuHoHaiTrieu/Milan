@@ -338,7 +338,7 @@ static SNAPSHOT_IO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 struct SnapshotLocation {
     path: std::path::PathBuf,
     #[cfg(windows)]
-    _pin: Option<crate::scan_windows::PinnedPath>,
+    pin: Option<crate::scan_windows::PinnedPath>,
 }
 
 #[cfg(windows)]
@@ -384,13 +384,13 @@ fn snapshot_location(app: &tauri::AppHandle) -> Result<SnapshotLocation, String>
         let dir = crate::scan_windows::pin(&directory).map_err(|_| "app_data_unavailable")?;
         return Ok(SnapshotLocation {
             path: dir.path.join("storage-snapshots.json"),
-            _pin: Some(dir),
+            pin: Some(dir),
         });
     }
     Ok(SnapshotLocation {
         path: directory.join("storage-snapshots.json"),
         #[cfg(windows)]
-        _pin: None,
+        pin: None,
     })
 }
 
@@ -431,7 +431,7 @@ pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnap
     let _write = SNAPSHOT_IO
         .lock()
         .map_err(|_| "snapshot_storage_unavailable")?;
-    let location = snapshot_location(app)?;
+    let mut location = snapshot_location(app)?;
     let mut history = read_snapshot_history(&location.path)?;
     let job_suffix = format!("-{job_id}");
     if let Some(existing) = history.iter().find(|entry| {
@@ -444,7 +444,7 @@ pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnap
         history.drain(..history.len() - MAX_SNAPSHOTS);
     }
     let text = serde_json::to_vec(&history).map_err(|_| "snapshot_encode_error")?;
-    write_snapshot_file(&location.path, &text)?;
+    write_snapshot_file(&mut location, &text)?;
     Ok(snapshot)
 }
 
@@ -528,6 +528,58 @@ fn commit_snapshot_file(
     })
 }
 
+#[cfg(windows)]
+fn commit_pinned_history(
+    file: &std::fs::File,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    use std::{
+        mem::{offset_of, size_of},
+        os::windows::{ffi::OsStrExt, io::AsRawHandle},
+    };
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{FILE_RENAME_INFO, FileRenameInfo, SetFileInformationByHandle},
+    };
+
+    #[repr(C)]
+    struct RenameInfo {
+        replace: u32,
+        root: HANDLE,
+        name_len: u32,
+        name: [u16; crate::scan_limits::MAX_PATH + 1],
+    }
+    const _: () = assert!(offset_of!(RenameInfo, name) == offset_of!(FILE_RENAME_INFO, FileName));
+    let name = destination.as_os_str().encode_wide().collect::<Vec<_>>();
+    let mut info = RenameInfo {
+        replace: 1,
+        root: HANDLE::default(),
+        name_len: 0,
+        name: [0; crate::scan_limits::MAX_PATH + 1],
+    };
+    if name.len() >= info.name.len() {
+        return Err("snapshot_commit_error".into());
+    }
+    info.name[..name.len()].copy_from_slice(&name);
+    info.name_len = (name.len() * size_of::<u16>()) as u32;
+    // SAFETY: the caller owns this CREATE_NEW file with DELETE access. The
+    // fixed destination has the same pinned parent, and the buffer is UTF-16.
+    unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileRenameInfo,
+            (&raw const info).cast(),
+            size_of::<RenameInfo>() as u32,
+        )
+    }
+    .map_err(|error| {
+        snapshot_io_error(
+            "snapshot_commit_error",
+            std::io::Error::from_raw_os_error(error.code().0 & 0xffff),
+        )
+    })
+}
+
 #[cfg(not(windows))]
 fn commit_snapshot_file(
     temp: &std::path::Path,
@@ -587,16 +639,17 @@ pub fn clear_snapshot_history(app: &tauri::AppHandle) -> Result<(), String> {
     let _write = SNAPSHOT_IO
         .lock()
         .map_err(|_| "snapshot_storage_unavailable")?;
-    let location = snapshot_location(app)?;
-    write_snapshot_file(&location.path, b"[]")
+    let mut location = snapshot_location(app)?;
+    write_snapshot_file(&mut location, b"[]")
 }
 
-fn write_snapshot_file(path: &std::path::Path, data: &[u8]) -> Result<(), String> {
+fn write_snapshot_file(location: &mut SnapshotLocation, data: &[u8]) -> Result<(), String> {
     use std::{
         io::Write,
         sync::atomic::{AtomicU64, Ordering},
     };
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = &location.path;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|error| snapshot_io_error("snapshot_storage_unavailable", error))?;
@@ -606,14 +659,27 @@ fn write_snapshot_file(path: &std::path::Path, data: &[u8]) -> Result<(), String
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(windows)]
+    if location.pin.is_some() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::{Foundation::GENERIC_WRITE, Storage::FileSystem::DELETE};
+        options
+            .access_mode(GENERIC_WRITE.0 | DELETE.0)
+            .share_mode(0);
+    }
+    let mut file = options
         .open(&temp)
         .map_err(|error| snapshot_io_error("snapshot_write_error", error))?;
     file.write_all(data)
         .and_then(|_| file.sync_all())
         .map_err(|error| snapshot_io_error("snapshot_write_error", error))?;
+    #[cfg(windows)]
+    if let Some(pin) = location.pin.as_mut() {
+        pin.allow_history_commit()?;
+        return commit_pinned_history(&file, path);
+    }
     drop(file);
     commit_snapshot_file(&temp, path)
 }
@@ -1340,13 +1406,19 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::create_dir(&root).unwrap();
-        let pin = crate::scan_windows::pin(&root).unwrap();
-        let destination = pin.path.join("storage-snapshots.json");
+        let location = || {
+            let pin = crate::scan_windows::pin(&root).unwrap();
+            SnapshotLocation {
+                path: pin.path.join("storage-snapshots.json"),
+                pin: Some(pin),
+            }
+        };
+        let destination = location().path;
         let first = serde_json::to_vec(&[snapshot(1, "first")]).unwrap();
         let second = serde_json::to_vec(&[snapshot(1, "second")]).unwrap();
-        write_snapshot_file(&destination, &first).unwrap();
+        write_snapshot_file(&mut location(), &first).unwrap();
         let reader = crate::scan_windows::open_metadata(&destination).unwrap();
-        let error = write_snapshot_file(&destination, &second).unwrap_err();
+        let error = write_snapshot_file(&mut location(), &second).unwrap_err();
         assert!(error.starts_with("snapshot_commit_error:"), "{error}");
         assert!(error.ends_with(":5") || error.ends_with(":32"), "{error}");
         eprintln!("snapshot fixture atomic replacement while a read handle is open: {error}");
@@ -1355,12 +1427,11 @@ mod tests {
             "first"
         );
         drop(reader);
-        write_snapshot_file(&destination, &second).unwrap();
+        write_snapshot_file(&mut location(), &second).unwrap();
         assert_eq!(
             read_snapshot_history(&destination).unwrap()[0].snapshot_id,
             "second"
         );
-        drop(pin);
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

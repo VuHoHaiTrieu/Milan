@@ -34,7 +34,7 @@ unsafe extern "system" {
 }
 
 pub struct PinnedPath {
-    _handles: Vec<File>,
+    handles: Vec<File>,
     pub path: PathBuf,
     pub identity: Identity,
 }
@@ -46,13 +46,34 @@ pub fn open_metadata(path: &Path) -> Result<File, String> {
 }
 
 pub(crate) fn open_read_handle(path: &Path) -> std::io::Result<File> {
+    open_shared_directory_handle(path, 1)
+}
+
+fn open_shared_directory_handle(path: &Path, share_mode: u32) -> std::io::Result<File> {
     std::fs::OpenOptions::new()
         // READ_ATTRIBUTES alone does not participate in Windows sharing checks.
         // Request READ_DATA/LIST_DIRECTORY to enforce the share lock, but never read content.
         .access_mode(0x81)
-        .share_mode(1) // FILE_SHARE_READ only. Busy/writable targets fail closed.
+        .share_mode(share_mode)
         .custom_flags(0x00200000 | 0x02000000) // OPEN_REPARSE_POINT | BACKUP_SEMANTICS
         .open(path)
+}
+
+impl PinnedPath {
+    /// Only used after Milan has created and opened a private history temp file.
+    /// The ancestor pins and the leaf's no-delete protection stay in force.
+    pub(crate) fn allow_history_commit(&mut self) -> Result<(), String> {
+        let handle = open_shared_directory_handle(&self.path, 1 | 2)
+            .map_err(|_| "app_data_unavailable".to_string())?;
+        check_attributes(&handle)?;
+        if !handle.metadata().map_err(|_| "metadata_error")?.is_dir()
+            || identity(&handle)? != self.identity
+        {
+            return Err("app_data_unavailable".into());
+        }
+        *self.handles.last_mut().ok_or("app_data_unavailable")? = handle;
+        Ok(())
+    }
 }
 
 pub fn check_attributes(file: &File) -> Result<(), String> {
@@ -129,7 +150,7 @@ pub fn pin(path: &Path) -> Result<PinnedPath, String> {
     }
     let id = identity(handles.last().ok_or("invalid_scope")?)?;
     Ok(PinnedPath {
-        _handles: handles,
+        handles,
         path: current,
         identity: id,
     })

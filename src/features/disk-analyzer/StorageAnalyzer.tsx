@@ -44,6 +44,7 @@ export function snapshotPersistenceMessage(kind: "read" | "save", language: Lang
   if (kind === "read") return vi ? "Không thể đọc lịch sử phân tích cục bộ." : "Local scan history could not be read.";
   const prefix = space ? (vi ? "Ổ lưu lịch sử đã hết chỗ." : "The history drive is full.")
     : busy ? (vi ? "Tệp lịch sử đang được sử dụng." : "The history file is in use.")
+    : code === "snapshot_commit_error:permission:5" ? (vi ? "Windows từ chối thay thế tệp lịch sử. Tệp có thể đang được dùng hoặc Milan thiếu quyền ghi." : "Windows denied the replacement. The history file may be in use or Milan may lack write access.")
     : permission ? (vi ? "Milan không có quyền ghi vào nơi lưu lịch sử." : "Milan does not have permission to write the history.")
     : code?.includes("decode") || code?.includes("schema") ? (vi ? "Tệp lịch sử không đọc được. Milan đã bảo toàn tệp." : "The history file is unreadable. Milan kept it intact.")
     : (vi ? "Không thể lưu bản phân tích cục bộ." : "The scan summary could not be saved locally.");

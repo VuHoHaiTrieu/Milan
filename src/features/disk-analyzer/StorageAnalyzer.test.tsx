@@ -13,7 +13,7 @@ describe("scan result states (render tests, not native runtime)", () => {
   it("localizes snapshot persistence failures without exposing paths", () => {
     expect(snapshotPersistenceMessage("read", "en")).toContain("could not be read");
     expect(snapshotPersistenceMessage("save", "vi", "snapshot_write_error:space:112")).toContain("đã hết chỗ");
-    expect(snapshotPersistenceMessage("save", "vi", "snapshot_commit_error:permission:5")).toContain("không có quyền ghi");
+    expect(snapshotPersistenceMessage("save", "vi", "snapshot_commit_error:permission:5")).toContain("Tệp có thể đang được dùng");
     expect(snapshotPersistenceMessage("save", "vi", "snapshot_decode_error")).toContain("chỉ có trong phiên hiện tại");
     expect(snapshotPersistenceMessage("read", "en")).not.toContain("storage-snapshots.json");
   });
