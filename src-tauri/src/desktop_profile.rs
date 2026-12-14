@@ -7,6 +7,7 @@ use std::{
 
 pub struct DesktopProfile {
     pub storage: PinnedPath,
+    pub webview: PathBuf,
     _webview: PinnedPath,
 }
 
@@ -44,9 +45,7 @@ fn profile_paths(root: &Path) -> Result<(PathBuf, PathBuf), &'static str> {
     Ok((root.join("webview"), root.join("storage")))
 }
 
-pub fn configure(
-    context: &mut tauri::Context<tauri::Wry>,
-) -> Result<Option<DesktopProfile>, &'static str> {
+pub fn load() -> Result<Option<DesktopProfile>, &'static str> {
     let Some(root) = configured_root()? else {
         return Ok(None);
     };
@@ -63,11 +62,9 @@ pub fn configure(
             return Err("profile_override_conflict");
         }
     }
-    for window in &mut context.config_mut().app.windows {
-        window.data_directory = Some(webview.clone());
-    }
     Ok(Some(DesktopProfile {
         storage,
+        webview,
         _webview: pinned_webview,
     }))
 }

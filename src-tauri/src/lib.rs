@@ -33,8 +33,31 @@ pub fn run() {
     #[cfg(windows)]
     let (builder, context) = {
         let mut context = context;
-        let builder = match desktop_profile::configure(&mut context) {
-            Ok(Some(profile)) => builder.manage(profile),
+        let builder = match desktop_profile::load() {
+            Ok(Some(profile)) => {
+                // Tauri interprets a WindowConfig data_directory as a relative
+                // path. Use the Rust builder for an absolute desktop profile.
+                let directory = profile.webview.clone();
+                let windows = context
+                    .config_mut()
+                    .app
+                    .windows
+                    .iter_mut()
+                    .filter(|window| window.create)
+                    .map(|window| {
+                        window.create = false;
+                        window.clone()
+                    })
+                    .collect::<Vec<_>>();
+                builder.manage(profile).setup(move |app| {
+                    for window in &windows {
+                        tauri::WebviewWindowBuilder::from_config(app, window)?
+                            .data_directory(directory.clone())
+                            .build()?;
+                    }
+                    Ok(())
+                })
+            }
             Ok(None) => builder,
             Err(reason) => {
                 desktop_profile::show_invalid_profile(reason);
