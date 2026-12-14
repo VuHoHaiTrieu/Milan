@@ -37,6 +37,7 @@
 .assistant-step-heading h4 svg { color: var(--accent); }
 .assistant-step-status { color: var(--muted); font-size: var(--fs-caption); }
 .assistant-step-status[data-status="partial"], .assistant-step-status[data-status="requiresApproval"] { color: var(--warning); }
+.assistant-step-status[data-status="applied"] { color: var(--accent); }
 .assistant-evidence { margin: .18rem 0 .35rem; }
 .assistant-first-fact { margin: .25rem 0 0 1.66rem; color: var(--text); }
 .assistant-evidence summary { color: var(--accent); }
@@ -50,6 +51,8 @@
 .assistant-waiting svg { color: var(--accent); }
 .assistant-dock { flex-shrink: 0; padding: .4rem 0 .45rem; background: var(--bg); position: relative; }
 .assistant-jump { position: absolute; inset: auto .75rem 100% auto; z-index: 1; }
+.assistant-timer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: .3rem .65rem; margin-block-end: .4rem; gap: .5rem; }
+.assistant-timer-count { display: inline-flex; align-items: center; gap: .45rem; color: var(--accent); font-variant-numeric: tabular-nums; }
 .assistant-composer { padding: .35rem .45rem; display: grid; gap: .2rem; background: var(--surface); border-color: var(--line-strong); }
 .assistant-composer:focus-within { border-color: var(--accent); }
 .assistant-composer textarea { width: 100%; overflow-y: auto; resize: none; border: 1px solid transparent; background: transparent; padding: .6rem .5rem; max-height: min(22dvh, 8rem); }
@@ -63,14 +66,4 @@
   .assistant-suggestions { grid-template-columns: minmax(0, 1fr); }
   .assistant-viewport .atlas-empty { align-content: start; }
   .assistant-approval fieldset, .assistant-page summary { min-height: 38px; }
-}
-.assistant-timer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem 0.75rem;
-  margin-block: 0.5rem;
-  gap: 0.5rem;
-  font-variant-numeric: tabular-nums;
 }

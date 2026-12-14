@@ -387,18 +387,6 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       stickToEnd.current = near;
       setAwayFromEnd(!near);
     }}>
-      {timer && <div className="assistant-timer atlas-card">
-        {timerReadFailed ? <>
-          <span role="status">{vi ? "Chưa đọc được bộ đếm giờ." : "Timer status is unavailable."}</span>
-          <Button onClick={() => setTimerReadFailed(false)}>{vi ? "Thử lại" : "Retry"}</Button>
-        </> : timer.elapsed ? <span role="status">{vi ? "Bộ đếm giờ đã hết." : "Timer finished."}</span> : <>
-          <span role="timer" aria-label={vi ? "Thời gian còn lại" : "Time remaining"}>{countdown(timer.remainingMs)}</span>
-          <Button disabled={waiting || approving !== null || clearing} onClick={() => {
-            setQuery(vi ? "Hủy bộ đếm giờ" : "Cancel the timer");
-            input.current?.focus();
-          }}>{vi ? "Yêu cầu hủy" : "Request cancellation"}</Button>
-        </>}
-      </div>}
       {!history.length && !waiting && <EmptyState icon="assistant" title={vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
         <p>{t.subtitle}</p>
         <div className="assistant-suggestions">{t.suggestions.slice(0, 4).map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
@@ -419,7 +407,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               return <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">
                 <h4><AtlasIcon name={step.status === "completed" ? "check" : step.status === "partial" || step.status === "failed" ? "warning" : "clock"} />{step.title}</h4>
-                <span className="assistant-step-status" data-status={step.status}>{decision ? t[decision] : t.status[step.status]}</span>
+                <span className="assistant-step-status" data-status={decision ?? step.status}>{decision ? t[decision] : t.status[step.status]}</span>
               </div>
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
               {step.evidence.length > 0 && <details className="assistant-evidence"><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
@@ -457,6 +445,20 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     </div>
     <div className="assistant-dock">
       {awayFromEnd && <Button className="assistant-jump" onClick={jumpToEnd}>{vi ? "Về cuối cuộc trò chuyện" : "Jump to latest"}</Button>}
+      {timer && <div className="assistant-timer atlas-card">
+        {timerReadFailed ? <>
+          <span role="status">{vi ? "Chưa đọc được bộ đếm giờ." : "Timer status is unavailable."}</span>
+          <Button onClick={() => setTimerReadFailed(false)}>{vi ? "Thử lại" : "Retry"}</Button>
+        </> : timer.elapsed ? <span role="status">{vi ? "Bộ đếm giờ đã hết." : "Timer finished."}</span> : <>
+          <span className="assistant-timer-count"><AtlasIcon name="clock" />
+            <span role="timer" aria-label={vi ? "Thời gian còn lại" : "Time remaining"}>{countdown(timer.remainingMs)}</span>
+          </span>
+          <Button disabled={waiting || approving !== null || clearing} onClick={() => {
+            setQuery(vi ? "Hủy bộ đếm giờ" : "Cancel the timer");
+            input.current?.focus();
+          }}>{vi ? "Yêu cầu hủy" : "Request cancellation"}</Button>
+        </>}
+      </div>}
       <form className="assistant-composer atlas-card" onSubmit={submit} aria-busy={waiting}>
         <label htmlFor="assistant-query" className="sr-only">{t.prompt}</label>
         <textarea ref={input} id="assistant-query" rows={1} value={query} maxLength={inputLimit} placeholder={t.placeholder}
