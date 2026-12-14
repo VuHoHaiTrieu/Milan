@@ -37,3 +37,7 @@ Parser chỉ đề xuất ứng dụng hoặc trang OS đã định kiểu. Đí
 ## V8. Provider lập kế hoạch và công cụ chỉ đọc
 
 Provider cục bộ thử nghiệm nhận schema và tập tool đã lọc theo nền tảng. Rust đối chiếu enum, phạm vi quan sát theo phiên, hạng, trạng thái thực thi, ngân sách và số lần gọi trước khi dùng collector. Handoff Lưu trữ vẫn đòi người dùng chọn thư mục và cấp quyền đọc nội dung riêng. Provider không được cấp token, đường dẫn, ID tiến trình hay quyền xác nhận. Các yêu cầu thay đổi app-owned đi qua preview và xác nhận độc lập. [Biên V8](V8_AGENT_ACCEPTANCE.md)
+
+## V9. Planner Qwen chạy thật trong phạm vi đọc
+
+Completer nhận danh mục đã thu hẹp, chọn một nhóm collector chỉ đọc hoặc một trạng thái kết thúc. Rust từ chối công cụ ngoài danh mục, replay và hạng thiếu bằng chứng. Các tài nguyên nêu rõ chỉ giới hạn tập công cụ. Khi quan sát yêu cầu đã có, Milan dừng. Lượt replan chỉ chọn công cụ còn thiếu trong phạm vi đã xác định hoặc bộ thu hẹp có thể thay cho một bước lỗi. App-owned preview, OS dispatch và xác minh nội dung tệp dùng cổng quyền riêng. [V9](V9_LOCAL_AI.md)

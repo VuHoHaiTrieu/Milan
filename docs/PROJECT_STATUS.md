@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Milan V9 · Qwen cục bộ trên Windows — 2026-12-14
+
+Source `c375fa9e9fb243d7c6b2ed25faace3de6bf83712` trên `feat/android-foundation`. V9 tích hợp Qwen2.5-1.5B-Instruct Q4_K_M và llama.cpp CPU portable từ ổ D. Thay đổi nằm ở `src-tauri/src/assistant/agent`, IPC và màn Trợ lý, cùng `Start-Milan.ps1`, storage profile, launcher test và hồ sơ bảo mật. Người dùng chủ động bật model theo phiên. Rust kiểm tool, scope, quota và xác nhận. Windows Job thu hồi đúng child khi Stop, idle hoặc app thoát.
+
+Tauri EXE nạp Qwen và đọc pin thật, chọn nhóm CPU/RAM và đọc liên tiếp pin/RAM/dung lượng. Ca tiếp nối bổ sung match PID và thời điểm khởi chạy. Lượt xác minh trùng qua picker và consent trên fixture đọc 0 byte khi bỏ qua, 108 byte sau khi cấp quyền. Câu hỏi held-out về trùng byte chọn sai công cụ. Benchmark qua EXE đạt V9 8/20 và V8 2/20, còn 3 ca held-out của V9 gọi collector ngoài kết quả mong đợi. Chế độ thử nghiệm tiếp tục opt-in. Ảnh và kiểm bàn phím Trợ lý đã qua WebView Windows ở viewport hẹp và desktop. [Hồ sơ V9](V9_LOCAL_AI.md)
+
+Local PASS gồm lint/typecheck, 67 Vitest, frontend build, Rust fmt và clippy, 92 test thư viện và ca inference thật chạy riêng, confinement, launcher, SAF JVM và Android ARM64. Audit npm có 0 lỗ hổng. OSV có một cảnh báo bảo trì Rust trong lockfile. CI #163 PASS trên Windows và Android static cùng source SHA. Windows EXE/MSI/NSIS và Android ARM64 APK đã build ở `D:\MilanTools\artifacts\working-tree-c375fa9`. APK test signature v2/v3 và căn chỉnh 16 KiB đạt. [GitHub Actions](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49180765801)
+
+Việc tiếp theo trong phạm vi V9 là nâng chất lượng chọn công cụ và hỏi lại khi mơ hồ, rồi chạy held-out mới. Nghiệm thu MSI/NSIS và Calculator chờ VM do chủ dự án chỉ định. Android runtime chờ thiết bị và phạm vi được cấp. Cleanup/restore production tiếp tục chờ các gate P3/P4 và review độc lập.
+
 ## Q65 exact-source native artifact checkpoint — 2026-12-13
 
 Source checkpoint `bd65cb6` was rebuilt through the external D-drive development environment. Windows EXE/MSI/NSIS and Android ARM64 APK generation completed. The unsigned APK was copied for provenance and a separate Android Debug-keystore test signature was verified with `apksigner` v2/v3 and `zipalign`. No installer or APK was executed or installed; runtime, device, visual and production-signing acceptance remain NOT RUN.

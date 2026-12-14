@@ -146,3 +146,9 @@ unknown IPC requests fail closed before storage access.
 - Adapter Windows có endpoint IPv4 loopback cố định, tắt proxy, redirect, cookie và xác thực tự động. Khóa runtime nằm trong môi trường tiến trình và không trả về WebView. Chế độ model tắt mặc định và cần tùy chọn trong phiên.
 - Prompt chỉ chứa câu hỏi, danh mục công cụ và quan sát rút gọn. Tên tệp, tên tiến trình, đường dẫn, PID và nội dung dữ liệu không đi vào quan sát của provider. Context giới hạn trong RAM, hết hạn sau 120 giây và đối chiếu lại PID/thời điểm mở tiến trình. Xóa cuộc trò chuyện thu hồi preview app-owned chưa dùng cùng cửa sổ.
 - Điều hướng OS, cleanup, restore và đọc nội dung file tiếp tục dùng các gate V7. [Thiết kế và nghiệm thu V8](docs/V8_AGENT_ACCEPTANCE.md)
+
+## Milan V9 — 2026-12-14
+
+- Runtime Windows do Milan khởi tạo từ đường dẫn D cố định. Rust kiểm hash GGUF và các binary/DLL pin theo gói phát hành. Model không thể chọn executable, tham số hay môi trường chạy. Job Object giữ một child đã tạo suspended, giới hạn commit và thu hồi đúng job khi hủy, rảnh hoặc app đóng.
+- Endpoint được xác minh là listener IPv4 loopback của PID có process handle thuộc Milan. Bearer key ngẫu nhiên chỉ trong bộ nhớ và môi trường của child. WinHTTP vẫn tắt proxy và redirect. Runtime chạy offline, tắt agent, Web UI và log trong ứng dụng. Milan không yêu cầu khóa cloud.
+- Tool call dùng schema có allowlist. Trạng thái kết thúc đi riêng. Rust dùng phạm vi đã nêu và quan sát thật để kiểm danh mục, hạng, kế hoạch và ngân sách. Các quyền đọc nội dung, hiệu lực OS và cleanup/restore có các gate riêng. WebView2 và storage snapshot có hồ sơ D tách dữ liệu cũ. File snapshot tạm được tạo mới, không ghi vào một đường dẫn tạm đã tồn tại. [V9](docs/V9_LOCAL_AI.md)

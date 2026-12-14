@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V9 — 2026-12-14
+
+Source `c375fa9` từ checkpoint `556b111`. Qwen và llama.cpp CPU portable đã xác minh provenance và SHA-256, chạy trên D bằng tài khoản thường. EXE dùng model thật chọn bộ thu pin, CPU/RAM, dung lượng và ngữ cảnh theo hạng. Vòng đời Cancel/Stop/idle/app exit và listener xác thực qua kiểm tra. UI Trợ lý qua kiểm focus và bàn phím trên WebView. Tập held-out V9 đạt 8/20 so với V8 2/20, tiếp tục opt-in vì còn ca mơ hồ và lệch tool. CI #163 đã qua Windows và Android static. EXE/MSI/NSIS và APK test-signed được lưu theo exact source SHA. Gate chất lượng, Android device, VM installer/Calculator và P3/P4 tiếp tục mở. [Hồ sơ V9](V9_LOCAL_AI.md)
+
 ## Milan V8 — 2026-12-14
 
 Source `0274d76` từ `d394047`. Vòng lập kế hoạch Rust và adapter WinHTTP có endpoint loopback, opt-in theo phiên, giới hạn lượt và kiểm schema độc lập. Windows EXE đã chạy nhiều bước, đối chiếu tiến trình theo hạng và clear context. WinHTTP được kiểm trên fixture với bộ thu thật, qua chặn shell và redirect. Duyệt tải Qwen2.5 và llama.cpp vào D vẫn mở. Chủ dự án chọn phương án chỉ định VM Calculator và vòng đời MSI/NSIS. ADB chưa có thiết bị. [Hồ sơ V8](V8_AGENT_ACCEPTANCE.md)

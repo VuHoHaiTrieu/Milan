@@ -60,3 +60,7 @@ Triển khai V7 mở rộng ranh giới chỉ đọc của ADR-012. Sau job meta
 ### V8. Provider lập kế hoạch local tùy chọn cho công cụ chỉ đọc
 
 V8 đưa đề xuất tool có schema, giới hạn lượt và quan sát rút gọn vào Rust. Adapter Windows dùng WinHTTP trên loopback, mặc định tắt và độc lập khỏi runtime ngoài ứng dụng. Chọn lại công cụ dựa trên quan sát từ collector. Phê duyệt hiện tại tiếp tục xử lý hiệu lực app-owned. Đánh giá model, runtime Android và phân phối runtime là các gate riêng. [Thiết kế và lựa chọn runtime](V8_AGENT_ACCEPTANCE.md)
+
+### V9. Milan quản lý runtime portable trên Windows
+
+Qwen GGUF và llama.cpp nằm ngoài installer. Rust khởi chạy runtime đã xác minh dưới Job Object khi người dùng bật AI và có yêu cầu đọc. WinHTTP chỉ gửi dữ liệu tới listener loopback thuộc child, xác thực bằng khóa phiên. Model có thể thay thế qua hợp đồng planner, còn registry và lớp phê duyệt giữ thẩm quyền. Hồ sơ WebView2 và snapshot ở D được chọn từ launcher theo phiên, không chuyển dữ liệu hiện có. [Thiết kế và kiểm chứng V9](V9_LOCAL_AI.md)

@@ -5,11 +5,18 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $helper = Join-Path $repoRoot 'scripts\Use-MilanDevEnvironment.ps1'
 $toolsRoot = 'D:\MilanTools'
-$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'Milan launcher regression space'
+$fixtureBase = Join-Path $toolsRoot 'temp'
+if (-not (Test-Path -LiteralPath $fixtureBase -PathType Container)) { throw "Missing Milan temp directory: $fixtureBase" }
+$fixtureBase = (Resolve-Path -LiteralPath $fixtureBase).Path
+if (-not $fixtureBase.StartsWith('D:\MilanTools\', [StringComparison]::OrdinalIgnoreCase) -or
+    ((Get-Item -LiteralPath $fixtureBase).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw "Unexpected launcher fixture directory: $fixtureBase"
+}
+$tempRoot = Join-Path $fixtureBase ('Milan launcher regression ' + [guid]::NewGuid().ToString('N'))
 $configPath = Join-Path $tempRoot 'dev-environment.json'
 
 if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { throw "Missing helper: $helper" }
-New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
+New-Item -ItemType Directory -Path $tempRoot | Out-Null
 try {
     $config = @{ toolsRoot = $toolsRoot } | ConvertTo-Json
     Set-Content -LiteralPath $configPath -Value $config -Encoding UTF8
@@ -38,7 +45,13 @@ $Body
     Invoke-LauncherCase -Name 'invalid explicit root fails closed' -Body "`$env:MILAN_TOOLS_ROOT='C:\missing-milan-tools'; try { . '$helper' -ResolveOnly; exit 1 } catch { Write-Host `$_.Exception.Message; exit 0 }"
     Invoke-LauncherCase -Name 'repeated resolution' -Body ". '$helper' -ResolveOnly; . '$helper' -ResolveOnly"
 } finally {
-    Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $configPath -PathType Leaf) {
+        Remove-Item -LiteralPath $configPath -ErrorAction SilentlyContinue
+    }
+    if ((Test-Path -LiteralPath $tempRoot -PathType Container) -and
+        @(Get-ChildItem -LiteralPath $tempRoot -Force).Count -eq 0) {
+        Remove-Item -LiteralPath $tempRoot -ErrorAction SilentlyContinue
+    }
 }
 
 Write-Host 'Milan launcher regression checks passed.' -ForegroundColor Green
