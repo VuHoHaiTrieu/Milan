@@ -38,6 +38,7 @@ fn environment(windows: bool) -> ModelEnvironment<'static> {
         language: Language::En,
         ranks: 0,
         requested_rank: None,
+        ranked_tool: Tool::InspectRankedProcess,
         requested_actions: &[],
         previous: &[],
         deadline: Instant::now() + Duration::from_secs(5),
@@ -281,7 +282,7 @@ fn resource_mentions_narrow_the_catalog_without_selecting_a_tool() {
 fn context_can_expire_and_folder_decisions_are_handoffs() {
     let now = Instant::now();
     let mut context = Conversation {
-        ranks: vec![None, None],
+        ranks: Some(RankedList::Processes(vec![None, None])),
         ranks_at: Some(now - CONTEXT_TTL),
         previous: vec![Receipt {
             call: ToolCall {
@@ -294,7 +295,7 @@ fn context_can_expire_and_folder_decisions_are_handoffs() {
         previous_at: Some(now - CONTEXT_TTL),
     };
     context.expire(now);
-    assert!(context.ranks.is_empty() && context.previous.is_empty());
+    assert!(context.ranks.is_none() && context.previous.is_empty());
     assert_eq!(
         follow_up("Giải thích thêm về ứng dụng thứ hai."),
         Some(Reference::Explain(2))
@@ -434,6 +435,32 @@ fn radio_toggle_requests_do_not_reach_the_model() {
         super::super::BilingualRules.parse("Check the battery, but do not switch off Wi-Fi."),
         Err(super::super::IntentError::Unsafe)
     ));
+}
+
+#[test]
+fn installed_app_context_and_process_context_use_different_collectors() {
+    assert!(wants_application_list(
+        "List the installed apps you can observe."
+    ));
+    assert!(!wants_application_list(
+        "Show me how many installed applications are visible."
+    ));
+    assert!(!wants_application_list(
+        "Which process is using the most memory?"
+    ));
+    let context = Conversation {
+        ranks: Some(RankedList::Processes(vec![None, None])),
+        ..Default::default()
+    };
+    assert_eq!(
+        context.rank_tool("Explain the second installed app."),
+        Tool::InspectRankedApplication
+    );
+    assert_eq!(context.rank_count(Tool::InspectRankedApplication), 0);
+    assert_eq!(
+        context.rank_tool("Tell me about the second process."),
+        Tool::InspectRankedProcess
+    );
 }
 
 #[derive(Deserialize)]

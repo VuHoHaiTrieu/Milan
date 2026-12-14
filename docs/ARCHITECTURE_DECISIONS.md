@@ -72,3 +72,5 @@ React và CSS dùng token chung, SVG nội tuyến, cuộn theo workspace và bi
 ### V10. Lựa chọn mô hình và bước chỉ đọc có điều kiện
 
 Triển khai trong biên kiến trúc V9. IPC nhận chế độ cố định, còn Rust chọn thông số CPU và tài sản ghim theo SHA-256, kiểm RAM và đợi xác nhận child cũ đã thoát trước khi chuyển model. Kết quả đọc của cùng lượt là nguồn để Rust kiểm điều kiện cho các bước phụ thuộc. Ngữ cảnh đưa vào model giới hạn ở trạng thái, hạng và số đo, còn xác minh danh tính tiến trình dùng dữ liệu backend. [Hồ sơ V10](V10_ADAPTIVE_LOCAL_AI.md)
+
+Lượt hoàn thiện rút mẫu phản hồi của model xuống danh sách bộ thu, còn Rust giữ điều kiện đã giải nghĩa từ yêu cầu. Khi có yêu cầu liệt kê ứng dụng đã cài, Rust giữ tối đa ba mục mẫu theo tên và xác minh lại nguồn, định danh, tên và phiên bản khi người dùng hỏi theo thứ tự. Mục đã chọn chỉ dùng để đọc metadata.

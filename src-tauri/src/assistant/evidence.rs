@@ -4,8 +4,8 @@ use crate::{
     automation::EvaluationStatus,
     commands,
     domain::{
-        DeviceSnapshot, DiagnosticReport, HealthStatus, Metric, MetricStatus, ProcessInfo,
-        ProcessReport,
+        ApplicationInfo, ApplicationReport, DeviceSnapshot, DiagnosticReport, HealthStatus, Metric,
+        MetricStatus, ProcessInfo, ProcessReport,
     },
     health, platform,
 };
@@ -16,6 +16,8 @@ pub struct DeviceContext<'a> {
     snapshot: OnceCell<Result<DeviceSnapshot, ()>>,
     report: OnceCell<Result<DiagnosticReport, ()>>,
     processes: OnceCell<Result<ProcessReport, ()>>,
+    applications: OnceCell<Result<ApplicationReport, ()>>,
+    list_applications: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -33,6 +35,36 @@ impl ProcessReference {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApplicationReference {
+    source: String,
+    identity: String,
+    name: String,
+    version: Option<String>,
+}
+
+impl ApplicationReference {
+    fn from_application(info: &ApplicationInfo) -> Option<Self> {
+        let name = available(&info.name)?;
+        if info.source.is_empty() || info.identity.is_empty() || display_text(name).is_empty() {
+            return None;
+        }
+        Some(Self {
+            source: info.source.clone(),
+            identity: info.identity.clone(),
+            name: name.clone(),
+            version: available(&info.version).cloned(),
+        })
+    }
+
+    fn matches(&self, info: &ApplicationInfo) -> bool {
+        self.identity == info.identity
+            && self.source == info.source
+            && available(&info.name) == Some(&self.name)
+            && available(&info.version) == self.version.as_ref()
+    }
+}
+
 fn ranked_processes(report: &ProcessReport) -> Vec<(&ProcessInfo, u64)> {
     let mut measured: Vec<_> = report
         .processes
@@ -45,14 +77,7 @@ fn ranked_processes(report: &ProcessReport) -> Vec<(&ProcessInfo, u64)> {
 }
 
 fn process_name(process: &ProcessInfo, language: Language) -> String {
-    let value: String = available(&process.name)
-        .into_iter()
-        .flat_map(|name| name.chars())
-        .filter(|ch| {
-            !ch.is_control() && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
-        .take(80)
-        .collect();
+    let value = available(&process.name).map_or_else(String::new, |name| display_text(name));
     if value.is_empty() {
         language.text("Tiến trình", "Process").into()
     } else {
@@ -60,13 +85,24 @@ fn process_name(process: &ProcessInfo, language: Language) -> String {
     }
 }
 
+fn display_text(text: &str) -> String {
+    text.chars()
+        .filter(|ch| {
+            !ch.is_control() && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .take(80)
+        .collect()
+}
+
 impl<'a> DeviceContext<'a> {
-    pub fn new(app: &'a tauri::AppHandle) -> Self {
+    pub fn new(app: &'a tauri::AppHandle, list_applications: bool) -> Self {
         Self {
             app,
             snapshot: OnceCell::new(),
             report: OnceCell::new(),
             processes: OnceCell::new(),
+            applications: OnceCell::new(),
+            list_applications,
         }
     }
 
@@ -75,6 +111,80 @@ impl<'a> DeviceContext<'a> {
             .get_or_init(|| platform::collect_process_report().map_err(|_| ()))
             .as_ref()
             .map_err(|_| ())
+    }
+
+    fn application_report(&self) -> Result<&ApplicationReport, ()> {
+        self.applications
+            .get_or_init(|| {
+                applications::collect_application_report(Some(self.app.clone())).map_err(|_| ())
+            })
+            .as_ref()
+            .map_err(|_| ())
+    }
+
+    pub fn listed_applications(&self) -> Option<Vec<ApplicationReference>> {
+        if !self.list_applications {
+            return None;
+        }
+        let report = self.applications.get()?.as_ref().ok()?;
+        let mut entries: Vec<_> = report
+            .applications
+            .iter()
+            .filter_map(ApplicationReference::from_application)
+            .collect();
+        entries.sort_by(|a, b| {
+            a.name
+                .cmp(&b.name)
+                .then(a.source.cmp(&b.source))
+                .then(a.identity.cmp(&b.identity))
+        });
+        entries.truncate(3);
+        Some(entries)
+    }
+
+    pub fn recheck_application(
+        &self,
+        reference: &ApplicationReference,
+        l: Language,
+    ) -> Option<Observation> {
+        let report = self.application_report().ok()?;
+        let mut matches = report
+            .applications
+            .iter()
+            .filter(|app| reference.matches(app));
+        let item = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        let version = available(&item.version).map(|value| display_text(value));
+        let publisher = available(&item.publisher).map(|value| display_text(value));
+        let missing = l.text("Chưa có dữ liệu", "Unavailable");
+        Some(Observation {
+            status: if version.is_some() && publisher.is_some() {
+                StepStatus::Completed
+            } else {
+                StepStatus::Partial
+            },
+            collected_at_ms: report.collected_at_ms,
+            evidence: vec![
+                display_text(&reference.name),
+                format!(
+                    "{} · {}",
+                    l.text("Phiên bản", "Version"),
+                    version.as_deref().unwrap_or(missing)
+                ),
+                format!(
+                    "{} · {}",
+                    l.text("Nhà phát hành", "Publisher"),
+                    publisher.as_deref().unwrap_or(missing)
+                ),
+                l.text(
+                    "Đã đối chiếu mục và phiên bản với danh sách trước.",
+                    "Matched the installed entry and version from the previous list.",
+                )
+                .into(),
+            ],
+        })
     }
 
     pub fn observed_percent(&self, action: ActionId) -> Option<u8> {
@@ -201,9 +311,29 @@ impl<'a> DeviceContext<'a> {
                 })
             }
             Applications => {
-                let report = applications::collect_application_report(Some(self.app.clone()))
-                    .map_err(|_| ())?;
+                let report = self.application_report()?;
                 let status = report_status(&report.status);
+                let mut evidence = vec![format!(
+                    "{}: {}/{}",
+                    l.text(
+                        "Ứng dụng hiển thị / quan sát",
+                        "Shown / observed applications"
+                    ),
+                    report.returned_count,
+                    report.observed_count
+                )];
+                if let Some(entries) = self
+                    .listed_applications()
+                    .filter(|entries| !entries.is_empty())
+                {
+                    evidence.push(
+                        l.text("Tối đa ba mục đầu theo tên", "First three entries by name")
+                            .into(),
+                    );
+                    evidence.extend(entries.into_iter().enumerate().map(|(index, entry)| {
+                        format!("{}. {}", index + 1, display_text(&entry.name))
+                    }));
+                }
                 Ok(Observation {
                     status: if status == StepStatus::Completed
                         && (report.truncated || report.inaccessible_count > 0)
@@ -213,15 +343,7 @@ impl<'a> DeviceContext<'a> {
                         status
                     },
                     collected_at_ms: report.collected_at_ms,
-                    evidence: vec![format!(
-                        "{}: {}/{}",
-                        l.text(
-                            "Ứng dụng hiển thị / quan sát",
-                            "Shown / observed applications"
-                        ),
-                        report.returned_count,
-                        report.observed_count
-                    )],
+                    evidence,
                 })
             }
             Report | Signals => {
@@ -455,4 +577,31 @@ fn size(bytes: u64) -> String {
         }
     }
     unreachable!()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ranked_app_must_still_match_its_source_identity_display_name_and_version() {
+        let mut app = ApplicationInfo {
+            identity: "fixture-application".into(),
+            name: Metric::available("Test application".into()),
+            version: Metric::available("2.0".into()),
+            publisher: Metric::unavailable("fixture"),
+            installed_size_bytes: Metric::unavailable("fixture"),
+            source: "fixture".into(),
+        };
+        let reference = ApplicationReference::from_application(&app).unwrap();
+        assert!(reference.matches(&app));
+        app.version = Metric::available("3.0".into());
+        assert!(!reference.matches(&app));
+        app.version = Metric::available("2.0".into());
+        app.source = "other-fixture".into();
+        assert!(!reference.matches(&app));
+        app.source = "fixture".into();
+        app.identity = "other-app".into();
+        assert!(!reference.matches(&app));
+    }
 }

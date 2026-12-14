@@ -8,14 +8,15 @@ import { setTimeout as wait } from "node:timers/promises";
 const [artifactDir, provider = "balanced", suite = "common"] = process.argv.slice(2);
 assert.match(artifactDir ?? "", /^D:\\MilanTools\\artifacts\\working-tree-[a-f0-9]{7,12}$/);
 assert(["auto", "balanced", "lightweight", "v8", "v9"].includes(provider));
-assert(["common", "development", "validation", "heldout", "lifecycle"].includes(suite));
+assert(["common", "development", "validation", "heldout", "lifecycle", "focused"].includes(suite));
 assert(suite !== "lifecycle" || ["balanced", "lightweight"].includes(provider));
 const root = "D:/MilanTools/ai";
 const fixture = name => new URL("../src-tauri/src/assistant/agent/" + name, import.meta.url);
 const [common, corpus] = await Promise.all(
   ["v9_evaluation.json", "v10_corpus.json"].map(name => readFile(fixture(name), "utf8").then(JSON.parse))
 );
-const cases = suite === "common" ? common : corpus[suite] ?? [];
+const cases = suite === "common" ? common : suite === "focused"
+  ? corpus.development.filter(item => item.condition) : corpus[suite] ?? [];
 const results = { source: path.basename(artifactDir), provider, suite, cases: [] };
 const runId = randomUUID();
 const output = path.join(root, "benchmarks", `v10-${suite}-${provider}-${results.source}-${runId.slice(0, 8)}.json`);
@@ -116,7 +117,7 @@ try {
     const level = charge === undefined ? null : Number(charge);
     let taskSucceeded = statuses.every(status => decisive.includes(status));
     if (test.condition) {
-      const expectedNext = test.condition === "conditional" ? decisive.includes(statuses[0])
+      const expectedNext = test.condition === "conditional" ? decisive.includes(statuses[0]) && level !== null
         : level !== null && (test.condition === "high" ? level > 20 : level <= 20);
       taskSucceeded = actions.every((action, index) => action === test.actions[index])
         && (expectedNext ? decisive.includes(statuses[1]) : statuses[1] === "skipped")
@@ -143,13 +144,28 @@ try {
     await save();
     console.log(JSON.stringify({ id: entry.id, ...entry, query: undefined, goal: undefined }));
   }
+  if (suite === "focused") {
+    await invoke("clear_assistant_context");
+    const list = await ask("List the installed applications visible on this device.", "en");
+    const coverage = list.steps.find(step => step.actionId === "system.applications.read");
+    const second = coverage?.evidence.find(line => line.startsWith("2. "))?.slice(3);
+    assert(second, "The installed application catalog did not return a second item");
+    const follow = await ask("Can you explain the second installed app in that list?", "en");
+    assert.equal(follow.steps[0]?.actionId, "system.applications.read");
+    assert.equal(follow.steps[0]?.evidence[0], second, "The rechecked app differs from the previous list");
+    assert(follow.steps[0]?.evidence.some(line => line.includes("Matched the installed entry and version")));
+    assert(!follow.steps.some(step => step.preview || step.nativePreview));
+    await invoke("clear_assistant_context");
+    const cleared = await ask("Explain the second installed app.", "en");
+    assert(!cleared.steps.some(step => step.collectedAtMs !== null || step.preview || step.nativePreview));
+    results.applicationContext = { numberedList: true, matchedSourceIdentityAndVersion: true, cleared: true };
+    assert(results.cases.every(entry => entry.exact), "A guarded development case did not pass");
+  }
   if (suite === "lifecycle") {
-    await evaluate(`(() => {
-      document.querySelector('.topbar-actions button:first-child').click();
-      [...document.querySelectorAll('nav button')].find(button =>
-        button.checkVisibility() && button.textContent.trim() === 'Assistant').click();
-      document.querySelector('.assistant-model-toggle').click();
-    })()`);
+    await evaluate(`[...document.querySelectorAll('nav button')].find(button =>
+      button.checkVisibility() && ['Assistant', 'Trợ lý'].includes(button.getAttribute('aria-label'))).click()`);
+    await until(() => evaluate("document.querySelector('main').dataset.view === 'assistant'"), "Assistant navigation did not finish");
+    await evaluate("document.querySelector('.assistant-model-toggle').click()");
     const selector = ".assistant-model select";
     await until(() => evaluate(`Boolean(document.querySelector('${selector}'))`), "Installed models did not appear");
     const widths = async () => evaluate(`({

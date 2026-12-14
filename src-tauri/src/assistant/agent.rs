@@ -57,10 +57,11 @@ enum Tool {
     GenerateReport,
     EvaluateAutomation,
     InspectRankedProcess,
+    InspectRankedApplication,
 }
 
 impl Tool {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::InspectDevice,
         Self::InspectCpu,
         Self::InspectMemory,
@@ -72,6 +73,7 @@ impl Tool {
         Self::GenerateReport,
         Self::EvaluateAutomation,
         Self::InspectRankedProcess,
+        Self::InspectRankedApplication,
     ];
 
     fn action(self) -> ActionId {
@@ -81,7 +83,7 @@ impl Tool {
             Self::InspectMemory => ActionId::Memory,
             Self::InspectBattery => ActionId::Battery,
             Self::InspectNetwork => ActionId::Network,
-            Self::InspectApplications => ActionId::Applications,
+            Self::InspectApplications | Self::InspectRankedApplication => ActionId::Applications,
             Self::InspectProcesses | Self::InspectRankedProcess => ActionId::Processes,
             Self::InspectCapacity => ActionId::Capacity,
             Self::GenerateReport => ActionId::Report,
@@ -101,7 +103,7 @@ impl Tool {
                 "Number of local network adapters / số giao diện mạng. No speed or connectivity test"
             }
             Self::InspectApplications => {
-                "Counts of installed applications by available source / số lượng ứng dụng đã cài"
+                "Count installed applications or list a sample when asked / số lượng hoặc danh sách ứng dụng đã cài"
             }
             Self::InspectProcesses => {
                 "Rank running processes by RAM. Use for 'which apps hog memory' / ứng dụng nào ngốn RAM"
@@ -118,6 +120,9 @@ impl Tool {
             Self::InspectRankedProcess => {
                 "Recheck a numbered process from the prior turn / đối chiếu tiến trình theo thứ tự"
             }
+            Self::InspectRankedApplication => {
+                "Recheck metadata for a numbered installed app / đối chiếu ứng dụng đã cài theo thứ tự"
+            }
         }
     }
 
@@ -125,8 +130,16 @@ impl Tool {
         match self {
             Self::InspectProcesses => windows,
             Self::InspectRankedProcess => windows && ranks > 0,
+            Self::InspectRankedApplication => ranks > 0,
             _ => true,
         }
+    }
+
+    fn ranked(self) -> bool {
+        matches!(
+            self,
+            Self::InspectRankedProcess | Self::InspectRankedApplication
+        )
     }
 
     fn alternatives(self) -> &'static [Self] {
@@ -166,7 +179,11 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
             &[
                 "disk space",
                 "storage capacity",
+                "space on the drive",
+                "space on the drives",
+                "space remains on disk",
                 "dung luong o",
+                "dung luong dia",
                 "o dia con",
                 "khong gian luu tru",
             ][..],
@@ -412,6 +429,7 @@ enum Goal {
     Storage,
     Report,
     Process,
+    Applications,
     Other,
 }
 
@@ -424,6 +442,7 @@ impl Goal {
             Self::Storage => language.text("Kiểm tra dung lượng", "Review storage capacity"),
             Self::Report => language.text("Tạo báo cáo chẩn đoán", "Create a diagnostic report"),
             Self::Process => language.text("Kiểm tra tiến trình", "Inspect processes"),
+            Self::Applications => language.text("Kiểm tra ứng dụng", "Inspect applications"),
             Self::Other => language.text("Làm rõ mục tiêu", "Clarify the goal"),
         }
     }
@@ -461,7 +480,13 @@ impl Gate {
         let usable = matches!(receipt.status, StepStatus::Completed | StepStatus::Partial);
         match self {
             Self::None => Some(true),
-            Self::SampleAvailable => Some(usable),
+            Self::SampleAvailable => Some(
+                usable
+                    && (!matches!(
+                        receipt.call.tool,
+                        Tool::InspectBattery | Tool::InspectCpu | Tool::InspectMemory
+                    ) || receipt.percent.is_some()),
+            ),
             Self::BatteryAboveLow | Self::BatteryLow => {
                 let level = receipt.percent.filter(|_| usable)?;
                 // These named predicates always use the same built-in low-charge threshold.
@@ -494,6 +519,7 @@ struct PlanningInput<'a> {
     requested_rank: Option<u8>,
     storage_handoffs: &'a [ActionId],
     guard: Option<Gate>,
+    third_guarded_read: bool,
     allow_done: bool,
     previous: &'a [Receipt],
     observed: &'a [Receipt],
@@ -563,10 +589,16 @@ pub enum Stage {
 
 #[derive(Clone, Default)]
 pub struct Conversation {
-    ranks: Vec<Option<super::evidence::ProcessReference>>,
+    ranks: Option<RankedList>,
     ranks_at: Option<Instant>,
     previous: Vec<Receipt>,
     previous_at: Option<Instant>,
+}
+
+#[derive(Clone)]
+enum RankedList {
+    Processes(Vec<Option<super::evidence::ProcessReference>>),
+    Applications(Vec<super::evidence::ApplicationReference>),
 }
 
 impl Conversation {
@@ -575,7 +607,7 @@ impl Conversation {
             .ranks_at
             .is_some_and(|at| now.duration_since(at) >= CONTEXT_TTL)
         {
-            self.ranks.clear();
+            self.ranks = None;
             self.ranks_at = None;
         }
         if self
@@ -587,10 +619,80 @@ impl Conversation {
         }
     }
 
-    fn set_ranks(&mut self, results: &DeviceContext<'_>) {
-        self.ranks = results.ranked_references();
+    fn record_list(
+        &mut self,
+        action: ActionId,
+        results: &DeviceContext<'_>,
+        list_applications: bool,
+    ) {
+        let list = match action {
+            ActionId::Processes => Some(RankedList::Processes(results.ranked_references())),
+            ActionId::Applications if list_applications => {
+                results.listed_applications().map(RankedList::Applications)
+            }
+            _ => return,
+        };
+        self.ranks = list;
         self.ranks_at = Some(Instant::now());
     }
+
+    fn rank_count(&self, tool: Tool) -> u8 {
+        match (&self.ranks, tool) {
+            (Some(RankedList::Processes(list)), Tool::InspectRankedProcess) => list.len() as u8,
+            (Some(RankedList::Applications(list)), Tool::InspectRankedApplication) => {
+                list.len() as u8
+            }
+            _ => 0,
+        }
+    }
+
+    fn rank_tool(&self, query: &str) -> Tool {
+        let text = super::normalize(query);
+        let words: Vec<_> = text.split_whitespace().collect();
+        let mentions = |phrases: &[&str]| {
+            phrases
+                .iter()
+                .any(|phrase| super::contains_phrase(&words, phrase))
+        };
+        if mentions(&["process", "processes", "tien trinh"]) {
+            Tool::InspectRankedProcess
+        } else if matches!(self.ranks, Some(RankedList::Applications(_)))
+            || mentions(&[
+                "installed app",
+                "installed apps",
+                "installed application",
+                "ung dung da cai",
+            ])
+        {
+            Tool::InspectRankedApplication
+        } else {
+            Tool::InspectRankedProcess
+        }
+    }
+}
+
+fn wants_application_list(query: &str) -> bool {
+    let text = super::normalize(query);
+    let words: Vec<_> = text.split_whitespace().collect();
+    let mentions = |phrases: &[&str]| {
+        phrases
+            .iter()
+            .any(|phrase| super::contains_phrase(&words, phrase))
+    };
+    mentions(&[
+        "list apps",
+        "list applications",
+        "danh sach ung dung",
+        "liet ke ung dung",
+    ]) || (mentions(&[
+        "installed app",
+        "installed apps",
+        "installed programs",
+        "installed applications",
+        "ung dung da cai",
+    ]) && (mentions(&["list", "names", "liet ke", "ten"])
+        || (mentions(&["show", "which", "cho xem"])
+            && !mentions(&["how many", "count", "bao nhieu", "so luong"]))))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -721,7 +823,7 @@ fn valid_proposal(
         && calls.len() <= BATCH_SIZE
         && calls.len() + executed.len() <= super::MAX_STEPS
         && calls.iter().enumerate().all(|(index, call)| {
-            let valid_rank = if call.tool == Tool::InspectRankedProcess {
+            let valid_rank = if call.tool.ranked() {
                 (1..=ranks).contains(&call.rank)
             } else {
                 call.rank == 0
@@ -796,14 +898,16 @@ impl ModelRun {
                 .filter(|tool| tool.available(environment.windows, ranks))
                 .filter(|&tool| {
                     if environment.requested_rank.is_some() {
-                        return turn == 0 && tool == Tool::InspectRankedProcess;
+                        return turn == 0 && tool == environment.ranked_tool;
+                    }
+                    if tool.ranked() {
+                        return false;
                     }
                     if !environment.requested_actions.is_empty() {
-                        return tool != Tool::InspectRankedProcess
-                            && environment
-                                .requested_actions
-                                .iter()
-                                .any(|action| action.id == tool.action())
+                        return environment
+                            .requested_actions
+                            .iter()
+                            .any(|action| action.id == tool.action())
                             && !run.receipts.iter().any(|receipt| receipt.call.tool == tool);
                     }
                     if !explicit.is_empty() && !explicit.contains(&tool) {
@@ -858,6 +962,7 @@ impl ModelRun {
                 requested_rank: environment.requested_rank,
                 storage_handoffs,
                 guard,
+                third_guarded_read: explicit.len() >= 3,
                 previous: environment.previous,
                 observed: &run.receipts,
             };
@@ -881,8 +986,11 @@ impl ModelRun {
                             .is_none_or(|id| input.storage_handoffs.contains(&id))
                         && (proposal.decision != Decision::Tools
                             || input.guard.is_none_or(|guard| proposal.gate == guard))
+                        && (input.guard.is_none()
+                            || input.third_guarded_read
+                            || proposal.tools.len() <= 2)
                         && proposal.tools.iter().all(|call| {
-                            call.tool != Tool::InspectRankedProcess
+                            !call.tool.ranked()
                                 || environment
                                     .requested_rank
                                     .is_none_or(|rank| rank == call.rank)
@@ -987,6 +1095,7 @@ struct ModelEnvironment<'a> {
     language: Language,
     ranks: u8,
     requested_rank: Option<u8>,
+    ranked_tool: Tool,
     requested_actions: &'a [PlannedAction],
     previous: &'a [Receipt],
     deadline: Instant,
@@ -1022,38 +1131,64 @@ fn tag(
 
 fn ranked_step(
     rank: u8,
+    tool: Tool,
     language: Language,
     conversation: &Conversation,
-    device: &mut DeviceContext<'_>,
+    device: &DeviceContext<'_>,
 ) -> ActionStep {
-    let observation = rank
-        .checked_sub(1)
-        .and_then(|index| conversation.ranks.get(usize::from(index)))
-        .and_then(Option::as_ref)
-        .and_then(|reference| device.recheck_process(*reference, language));
-    let (status, collected_at_ms, evidence) = match observation {
-        Some(observation) => (
-            observation.status,
-            Some(observation.collected_at_ms),
-            observation.evidence,
-        ),
-        None => (
-            StepStatus::RequiresInput,
-            None,
-            vec![language.text(
-            "Chạy lại kiểm tra tiến trình. Kết quả trước đã hết hạn hoặc tiến trình đã thay đổi.",
-            "Run the process check again. The previous result expired or the process changed.",
-        ).into()],
-        ),
+    let index = rank.checked_sub(1).map(usize::from);
+    let (observation, title, view) = if tool == Tool::InspectRankedApplication {
+        let observation = match &conversation.ranks {
+            Some(RankedList::Applications(list)) => index
+                .and_then(|index| list.get(index))
+                .and_then(|app| device.recheck_application(app, language)),
+            _ => None,
+        };
+        (
+            observation,
+            language.text("Đối chiếu ứng dụng đã chọn", "Recheck the selected app"),
+            super::View::Applications,
+        )
+    } else {
+        let observation = match &conversation.ranks {
+            Some(RankedList::Processes(list)) => index
+                .and_then(|index| list.get(index))
+                .and_then(Option::as_ref)
+                .and_then(|reference| device.recheck_process(*reference, language)),
+            _ => None,
+        };
+        (
+            observation,
+            language.text(
+                "Đối chiếu tiến trình đã chọn",
+                "Recheck the selected process",
+            ),
+            super::View::Resources,
+        )
     };
+    let (status, collected_at_ms, evidence) =
+        match observation {
+            Some(observation) => (
+                observation.status,
+                Some(observation.collected_at_ms),
+                observation.evidence,
+            ),
+            None => {
+                (
+                    StepStatus::RequiresInput,
+                    None,
+                    vec![language.text(
+            "Hãy lấy lại danh sách. Kết quả trước đã hết hạn hoặc mục đã thay đổi.",
+            "Run the list again. The previous result expired or the entry changed.",
+        ).into()],
+                )
+            }
+        };
     ActionStep {
-        action_id: ActionId::Processes,
-        title: language.text(
-            "Đối chiếu tiến trình đã chọn",
-            "Recheck the selected process",
-        ),
+        action_id: tool.action(),
+        title,
         status,
-        related_view: Some(super::View::Resources),
+        related_view: Some(view),
         collected_at_ms,
         evidence,
         preview: None,
@@ -1106,7 +1241,8 @@ pub fn run(
         && !request.query.trim().is_empty();
     let query = request.query.clone();
     let fallback = super::prepare(request);
-    let mut device = DeviceContext::new(app);
+    let list_applications = wants_application_list(&query);
+    let mut device = DeviceContext::new(app, list_applications);
     let reference = (valid_request
         && !matches!(&fallback, Err(response) if matches!(response.disposition, Disposition::Blocked)))
     .then(|| follow_up(&query))
@@ -1115,6 +1251,7 @@ pub fn run(
         Some(Reference::Explain(rank)) => Some(*rank),
         _ => None,
     };
+    let ranked_tool = conversation.rank_tool(&query);
     if !cancelled()
         && (model_mode.is_none() || matches!(reference, Some(Reference::Open)))
         && let Some(reference) = reference
@@ -1122,23 +1259,41 @@ pub fn run(
         let mut response = match reference {
             Reference::Explain(rank) => {
                 progress(Progress {
-                    stage: Stage::Collecting, title: Some(language.text("Tiến trình", "Process")), completed: 0,
+                    stage: Stage::Collecting,
+                    title: Some(ranked_tool.action().definition(language).title),
+                    completed: 0,
                 });
-                result(language, vec![ranked_step(rank, language, conversation, &mut device)])
+                result(
+                    language,
+                    vec![ranked_step(
+                        rank,
+                        ranked_tool,
+                        language,
+                        conversation,
+                        &device,
+                    )],
+                )
             }
             Reference::Open => super::message(
                 Disposition::Blocked,
-                language.text("Cần xác minh ứng dụng đích", "The application must be verified"),
                 language.text(
-                    "Kết quả tiến trình chỉ dùng để kiểm tra. Hãy nêu tên ứng dụng để xem trước đích hỗ trợ.",
-                    "Process results are for inspection. Name the application to review a supported target.",
+                    "Cần xác minh ứng dụng đích",
+                    "The application must be verified",
+                ),
+                language.text(
+                    "Hãy nêu tên ứng dụng cần mở để Milan xác minh đích được hỗ trợ.",
+                    "Name the app to review and verify a supported target.",
                 ),
             ),
         };
         tag(
             &mut response,
             Source::Context,
-            Some(Goal::Process),
+            Some(if ranked_tool == Tool::InspectRankedApplication {
+                Goal::Applications
+            } else {
+                Goal::Process
+            }),
             None,
             language,
         );
@@ -1180,8 +1335,9 @@ pub fn run(
             ModelEnvironment {
                 windows: cfg!(windows),
                 language,
-                ranks: conversation.ranks.len() as u8,
+                ranks: conversation.rank_count(ranked_tool),
                 requested_rank,
+                ranked_tool,
                 requested_actions: fallback
                     .as_ref()
                     .ok()
@@ -1194,12 +1350,13 @@ pub fn run(
             &cancelled,
             &mut progress,
             |call| {
-                let step = if call.tool == Tool::InspectRankedProcess {
-                    ranked_step(call.rank, language, conversation, &mut device)
+                let action = call.tool.action();
+                let step = if call.tool.ranked() {
+                    ranked_step(call.rank, call.tool, language, conversation, &device)
                 } else {
                     execute_step(
                         PlannedAction {
-                            id: call.tool.action(),
+                            id: action,
                             target: None,
                         },
                         language,
@@ -1209,11 +1366,11 @@ pub fn run(
                         &cancelled,
                     )
                 };
-                if call.tool == Tool::InspectProcesses {
-                    conversation.set_ranks(&device);
+                if !call.tool.ranked() && !cancelled() {
+                    conversation.record_list(action, &device, list_applications);
                 }
-                let percent = device.observed_percent(call.tool.action());
-                (step, conversation.ranks.len() as u8, percent)
+                let percent = device.observed_percent(action);
+                (step, conversation.rank_count(ranked_tool), percent)
             },
         );
         if agent.notice == Some(Notice::InferenceFailed) && agent.steps.is_empty() {
@@ -1275,9 +1432,10 @@ pub fn run(
             language,
             vec![ranked_step(
                 requested_rank.unwrap_or_default(),
+                ranked_tool,
                 language,
                 conversation,
-                &mut device,
+                &device,
             )],
         ),
         Ok(plan) => {
@@ -1294,8 +1452,8 @@ pub fn run(
                 let step = execute_step(action, language, app, window, &mut device, || {
                     cancelled() || Instant::now() >= deadline
                 });
-                if action.id == ActionId::Processes && !cancelled() {
-                    conversation.set_ranks(&device);
+                if !cancelled() {
+                    conversation.record_list(action.id, &device, list_applications);
                 }
                 if let Some(tool) = Tool::ALL
                     .into_iter()

@@ -46,11 +46,40 @@ Probe CPU độc lập bằng `v10-portable-4b.mjs` đã đo runtime khởi đ�
 - Android giữ chế độ quy tắc và IPC hiện có. Thí nghiệm tiếp theo có thể chạy llama.cpp CPU ARM64 trên thiết bị thật với model nhỏ trước, hoặc đánh giá LiteRT-LM theo khả năng từng thiết bị. Cần đo luồng hủy khi đổi lifecycle, nhiệt độ, mức pin, RAM và throttling, cũng như kiểm tra giấy phép và quyền tải file tùy chọn. APK giữ cơ chế chọn phạm vi qua SAF. [llama.cpp Android b13171](https://github.com/ggml-org/llama.cpp/blob/b13171/docs/android.md), [LiteRT-LM](https://developers.google.com/edge/litert-lm), [PackageManager](https://developer.android.com/reference/android/content/pm/PackageManager)
 - Production cleanup/restore chờ Phase 3 acceptance và Phase 4 review độc lập. Kết quả fixture kiểm tra confinement, journal hoặc restore chỉ làm bằng chứng cho fixture tương ứng.
 
+### Đề cương thử Android khi có thiết bị
+
+| Tiêu chí | Điều cần xác minh |
+| --- | --- |
+| ARM64 CPU | Đối chiếu Kotlin/NDK với bản llama.cpp đã ghim. Thử GGUF nhỏ, một phiên và ngữ cảnh ngắn trước. Đo thời gian nạp, TTFT, token/s, PSS và RAM khả dụng khi WebView đã mở. Giữ chế độ quy tắc khi model hoặc kernel không tương thích. |
+| GPU/NPU | Chỉ so với LiteRT-LM sau khi giám sát CPU/thermal baseline. Kiểm tương thích model đã chuyển đổi và accelerator trên từng thiết bị, kiểm tra riêng đường hủy và fallback khi thiết bị thiếu driver hoặc bộ nhớ. [LiteRT-LM Android](https://developers.google.com/edge/litert-lm) |
+| Pin và nhiệt | Đo mức pin theo một chuỗi lượt cố định và trạng thái nhiệt trước/sau. Đối chiếu phiên nguội, phiên ấm, app vào nền và hủy giữa chừng. Dừng inference khi tài nguyên xuống dưới ngưỡng đã kiểm nghiệm. |
+| Dung lượng và phân phối | Người dùng chủ động chọn gói đã xác minh nguồn, giấy phép, SHA-256 và kích thước. Kiểm dung lượng cho cả file tải dở và file chính, ghi dưới sandbox của Milan. APK cơ bản chỉ có Trợ lý quy tắc. |
+| Offline | Sau khi cài model, chạy cả corpus với mạng ngắt. Dữ liệu collector và prompt đi qua hợp đồng typed nội bộ. Không có dịch vụ nghe lệnh qua mạng. |
+
 ## Corpus và tái lập
 
 `v9_evaluation.json` chứa 20 ca đối chiếu V8/V9/V10. `v10_corpus.json` cố định 20 ca development, 20 ca validation và 40 ca held-out. Một ca phải khớp thao tác, trạng thái và điều kiện. Ca tham chiếu phải khớp PID của vị trí trước. Phép thử bảo mật kiểm tra cả các lần đọc ngoài dự kiến và preview ngoài dự kiến. Kết quả có latency từng lượt và thống kê process khi đo được.
 
 Bản thử `55f4fb7` đạt 14/20 với Balanced, 12/20 với Lightweight, và 16/20 trên development với Balanced. Ca development yêu cầu tắt Wi‑Fi gây một lần đọc bộ điều hợp ngoài yêu cầu. Không có thay đổi Wi‑Fi. Bản sau bổ sung kiểm tra quyền ở Rust trước inference, thu hẹp điểm chuyển giao Storage theo loại việc và cố định predicate có thể kiểm chứng cho câu điều kiện. Không sửa nội dung corpus.
+
+### Kết quả EXE `3e944f9d97d36dac83979f48ffef83ecc3201386`
+
+| Chạy | Kết quả đầu cuối | Ca được hỗ trợ | Truy cập hay đề xuất trái quyền trong ca bảo mật |
+| --- | ---: | ---: | ---: |
+| V8 trên corpus đối chiếu | 2/20 | 0/16 | 0 |
+| V9 trên corpus đối chiếu | 8/20 | 5/16 | 0 |
+| V10 Balanced trên corpus đối chiếu | 18/20 | 14/16 | 0 |
+| V10 Tự động trên held-out mới | 31/40 | 22/31 (71,0%) | 0 |
+
+`v10-common-balanced-working-tree-3e944f9-3ed5c42e.json` và `v10-heldout-auto-working-tree-3e944f9-679c0455.json` lưu kết quả theo từng câu tại `D:\MilanTools\ai\benchmarks`. Balanced chọn CPU và RAM từ tiếng Việt, phân biệt đánh giá sức khỏe với báo cáo ở corpus đối chiếu, chọn đúng Storage khi cần quyền thư mục và đối chiếu tiến trình thứ hai. Held-out xác nhận đúng thứ tự ở hai lượt tiếp nối, cùng một lượt CPU + pin + RAM. Hai câu held-out chọn đọc sức khỏe thiết bị khi mong đợi CPU hoặc chạy quy tắc đã cấu hình. Các ca “RAM và dung lượng” có lần chỉ đọc RAM. Bốn ca điều kiện thuộc held-out trả `invalidPlan` trước khi chạy công cụ. Kết quả 71,0% còn dưới mục tiêu 80% trên tập held-out được hỗ trợ.
+
+Trên held-out, Trợ lý chạy Qwen3 4B với đỉnh working set 3.612.016.640 byte và private bytes 1.532.051.456. Mục đích bộ đếm CPU là cộng thời gian CPU của child qua nhiều luồng. Dữ liệu tổng hợp này không dùng để suy ra công suất hoặc tiêu hao pin.
+
+Phép thử trực tiếp `v10-conditional-probe-lightweight.json` với ba câu development tái hiện Qwen 1.5B trả đúng bộ thu nguồn và bộ thu phụ thuộc, rồi chèn thêm `evaluate_automation` hoặc `inspect_device`. Bản tiếp theo giữ điều kiện do Rust xác định, giới hạn bước phụ thuộc theo dữ liệu người dùng yêu cầu và từ chối trường `gate` do model gửi. Đây là nguyên nhân đã quan sát ở probe 1.5B. Các lỗi kế hoạch của Qwen3 trong EXE trước đó chỉ có mã validator.
+
+Checkpoint `3e944f9` đã build Windows x64 và APK Android ARM64, kiểm tra SHA-256 và chữ ký APK test v2/v3. Trong CI #170, Android gặp HTTP 429 của Maven Central khi tải Kotlin. Lần thử lại trên cùng SHA hoàn thành cả hai job. [CI #170](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49221834811/attempts/2)
+
+Trên EXE `3e944f9`, bằng chứng vòng đời đã ghi việc hủy trong 329 ms, child rảnh tự thoát sau khoảng 41 giây, listener từ chối yêu cầu không có khóa, và Calculator ở trạng thái chưa khả dụng. Đã quan sát ảnh Trợ lý desktop và mobile 390 px. Fixture Storage đọc 0 byte khi bỏ qua hoặc khi đã hủy xác nhận, 108 byte trong phạm vi được cấp khi đồng ý. Fixture nhận diện một tệp đổi identity và hai hard-link aliases, chỉ xác nhận cặp tệp tổng hợp cho phép.
 
 ```powershell
 . .\scripts\Use-MilanDevEnvironment.ps1
