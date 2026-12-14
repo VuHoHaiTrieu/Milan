@@ -4,11 +4,17 @@ import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
+import { confirmMilanTask, getMilanTimer, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import "./assistant.css";
 
 type Language = "vi" | "en";
 type Decision = "applied" | "declined" | "approvalUnavailable";
 type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision> };
+function countdown(ms: number) {
+  const seconds = Math.ceil(ms / 1000);
+  const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  return (parts[0] ? parts : parts.slice(1)).map(value => String(value).padStart(2, "0")).join(":");
+}
 const historyLimit = 12;
 const inputLimit = 512;
 const copy = {
@@ -36,7 +42,7 @@ const copy = {
     busy: "Milan vẫn đang xử lý yêu cầu trước. Hãy thử lại sau.",
     timeout: "Đã hết thời gian chờ. Bộ thu có thể vẫn đang xử lý.",
     limit: "Câu hỏi vượt quá 512 byte. Hãy rút gọn rồi thử lại.",
-    suggestions: ["Kiểm tra thiết bị", "Tại sao máy chạy chậm?", "Kiểm tra RAM và pin", "Tìm tệp có khả năng trùng lặp", "Phân tích dữ liệu có thể tối ưu", "Mở báo cáo thiết bị"],
+    suggestions: ["Kiểm tra RAM và âm lượng", "Đặt bộ đếm giờ 5 phút", "Kiểm tra thiết bị", "Tìm tệp có khả năng trùng lặp"],
     status: { completed: "Đã đọc", partial: "Dữ liệu một phần", unavailable: "Chưa khả dụng", failed: "Không đọc được", unsupported: "Không hỗ trợ", requiresScope: "Cần chọn thư mục", blocked: "Bị chặn", requiresApproval: "Cần xác nhận", cancelled: "Đã dừng", requiresInput: "Bạn cần kiểm tra", skipped: "Đã bỏ qua theo điều kiện" },
     stop: "Dừng các bước tiếp theo", stopping: "Đã yêu cầu dừng sau bước hiện tại.",
     stopUnavailable: "Yêu cầu đã kết thúc hoặc chưa thể dừng. Đang chờ kết quả.",
@@ -70,7 +76,7 @@ const copy = {
     busy: "Milan is still processing the previous request. Try again shortly.",
     timeout: "The wait timed out. The collector may still be working.",
     limit: "The request is over 512 bytes. Shorten it and try again.",
-    suggestions: ["Check my device", "Why is my device slow?", "Check memory and battery", "Find potential duplicates", "Review optimization", "Open device report"],
+    suggestions: ["Check memory and volume", "Set a timer for 5 minutes", "Check my device", "Find potential duplicates"],
     status: { completed: "Read", partial: "Partial evidence", unavailable: "Unavailable", failed: "Read failed", unsupported: "Unsupported", requiresScope: "Choose a folder", blocked: "Blocked", requiresApproval: "Confirm change", cancelled: "Cancelled", requiresInput: "Your review is needed", skipped: "Skipped by condition" },
     stop: "Stop remaining steps", stopping: "Stop requested after the current step.",
     stopUnavailable: "This request has finished or cannot stop yet. Waiting for the result.",
@@ -145,6 +151,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [error, setError] = useState<"error" | "busy" | "timeout" | null>(null);
   const [stopState, setStopState] = useState<"stopping" | "stopUnavailable" | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
+  const [timer, setTimer] = useState<TimerSnapshot | null>(null);
+  const [timerReadFailed, setTimerReadFailed] = useState(false);
+  const timerVersion = useRef(0);
   const inFlight = useRef(false);
   const approvalInFlight = useRef(false);
   const requestId = useRef<string | null>(null);
@@ -273,23 +282,50 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     if (alive.current && requestId.current === current) setStopState(accepted ? "stopping" : "stopUnavailable");
   }
 
-  async function decide(exchangeId: number, preview: LocalPreview, accept: boolean) {
+  useEffect(() => {
+    if (!active || timer?.elapsed || timerReadFailed) return;
+    let disposed = false;
+    const version = timerVersion.current;
+    const id = window.setTimeout(() => {
+      void withTimeout(getMilanTimer(), 5_000).then(snapshot => {
+        if (!disposed && timerVersion.current === version) setTimer(snapshot);
+      }).catch(() => {
+        if (!disposed && timerVersion.current === version && timer) setTimerReadFailed(true);
+      });
+    }, timer ? Math.min(1000, Math.max(50, timer.remainingMs)) : 0);
+    return () => { disposed = true; window.clearTimeout(id); };
+  }, [active, timer, timerReadFailed]);
+
+  async function decide(exchangeId: number, preview: LocalPreview | TaskPreview, accept: boolean) {
     if (approvalInFlight.current) return;
     approvalInFlight.current = true;
     setApproving(preview.id);
     let decision: Decision = "approvalUnavailable";
     try {
-      const change = await withTimeout(confirmMilanAction(preview.id, accept), 5_000);
-      if (alive.current) {
-        if (!accept && change === null) decision = "declined";
-        if (accept && change === preview.change && onApply(change)) decision = "applied";
+      if ("operation" in preview) {
+        const receipt = await withTimeout(confirmMilanTask(preview.id, accept), 5_000);
+        if (alive.current) {
+          if (receipt.status === "declined") decision = "declined";
+          else {
+            timerVersion.current += 1;
+            setTimerReadFailed(false);
+            setTimer(receipt.status === "started" ? receipt.timer : null);
+            decision = "applied";
+          }
+        }
+      } else {
+        const change = await withTimeout(confirmMilanAction(preview.id, accept), 5_000);
+        if (alive.current) {
+          if (!accept && change === null) decision = "declined";
+          if (accept && change === preview.change && onApply(change)) decision = "applied";
+        }
       }
     } catch {
       decision = "approvalUnavailable";
     } finally {
       approvalInFlight.current = false;
       if (alive.current) {
-        const action = preview.change.startsWith("theme") ? "appearance"
+        const action = "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
           : preview.change.startsWith("language") ? "language" : "monitoring";
         onActivity(action, decision === "approvalUnavailable" ? "unavailable" : decision);
         setHistory(current => current.map(entry => entry.id === exchangeId ? {
@@ -351,6 +387,18 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       stickToEnd.current = near;
       setAwayFromEnd(!near);
     }}>
+      {timer && <div className="assistant-timer atlas-card">
+        {timerReadFailed ? <>
+          <span role="status">{vi ? "Chưa đọc được bộ đếm giờ." : "Timer status is unavailable."}</span>
+          <Button onClick={() => setTimerReadFailed(false)}>{vi ? "Thử lại" : "Retry"}</Button>
+        </> : timer.elapsed ? <span role="status">{vi ? "Bộ đếm giờ đã hết." : "Timer finished."}</span> : <>
+          <span role="timer" aria-label={vi ? "Thời gian còn lại" : "Time remaining"}>{countdown(timer.remainingMs)}</span>
+          <Button disabled={waiting || approving !== null || clearing} onClick={() => {
+            setQuery(vi ? "Hủy bộ đếm giờ" : "Cancel the timer");
+            input.current?.focus();
+          }}>{vi ? "Yêu cầu hủy" : "Request cancellation"}</Button>
+        </>}
+      </div>}
       {!history.length && !waiting && <EmptyState icon="assistant" title={vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
         <p>{t.subtitle}</p>
         <div className="assistant-suggestions">{t.suggestions.slice(0, 4).map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
@@ -365,10 +413,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {(!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.agent?.notice && <p role="status">{t.notices[response.agent.notice]}</p>}
           {response.steps.length > 0 && <ol className="assistant-steps atlas-card">
-            {response.steps.map((step, index) => <li key={`${step.actionId}-${index}`}>
+            {response.steps.map((step, index) => {
+              const preview = step.taskPreview ?? step.preview;
+              const decision = preview ? decisions?.[preview.id] : undefined;
+              return <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">
                 <h4><AtlasIcon name={step.status === "completed" ? "check" : step.status === "partial" || step.status === "failed" ? "warning" : "clock"} />{step.title}</h4>
-                <span className="assistant-step-status" data-status={step.status}>{!step.preview || !decisions?.[step.preview.id] ? t.status[step.status] : t[decisions[step.preview.id]]}</span>
+                <span className="assistant-step-status" data-status={step.status}>{decision ? t[decision] : t.status[step.status]}</span>
               </div>
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
               {step.evidence.length > 0 && <details className="assistant-evidence"><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
@@ -381,16 +432,17 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 <strong>{step.nativePreview.target}</strong>
                 <p>{step.nativePreview.effect}</p>
               </div>}
-              {step.preview && !decisions?.[step.preview.id] && <fieldset className="assistant-approval" disabled={approving !== null}>
+              {preview && !decision && <fieldset className="assistant-approval" disabled={approving !== null || waiting || clearing}>
                 <legend>{t.approvalLabel}</legend>
-                <p>{t.scope}</p><p>{vi ? `Có hiệu lực trong ${step.preview.expiresInSeconds} giây kể từ khi tạo.` : `Valid for ${step.preview.expiresInSeconds} seconds from creation.`}</p>
-                <div className="button-row"><Button tone="primary" onClick={() => void decide(id, step.preview!, true)}>{t.approve}</Button>
-                <Button onClick={() => void decide(id, step.preview!, false)}>{t.decline}</Button></div>
+                <p>{step.taskPreview ? step.evidence[0] : t.scope}</p>
+                <p>{vi ? `Có hiệu lực trong ${preview.expiresInSeconds} giây kể từ khi tạo.` : `Valid for ${preview.expiresInSeconds} seconds from creation.`}</p>
+                <div className="button-row"><Button tone="primary" onClick={() => void decide(id, preview, true)}>{t.approve}</Button>
+                <Button onClick={() => void decide(id, preview, false)}>{t.decline}</Button></div>
               </fieldset>}
               {step.relatedView && <Button onClick={() => {
                 if (step.relatedView) onNavigate(step.relatedView, step.actionId);
               }}>{t.destinations[step.relatedView]} <AtlasIcon name="arrow"/></Button>}
-            </li>)}
+            </li>; })}
           </ol>}
           {response.agent?.notice === "inferenceFailed" && <Button onClick={() => { setQuery(asked); input.current?.focus(); }}>{vi ? "Sửa để thử lại" : "Edit and retry"}</Button>}
         </article>

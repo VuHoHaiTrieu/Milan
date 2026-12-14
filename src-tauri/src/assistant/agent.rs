@@ -51,6 +51,8 @@ enum Tool {
     InspectMemory,
     InspectBattery,
     InspectNetwork,
+    InspectAudio,
+    InspectMilanForeground,
     InspectApplications,
     InspectProcesses,
     InspectCapacity,
@@ -61,12 +63,14 @@ enum Tool {
 }
 
 impl Tool {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 14] = [
         Self::InspectDevice,
         Self::InspectCpu,
         Self::InspectMemory,
         Self::InspectBattery,
         Self::InspectNetwork,
+        Self::InspectAudio,
+        Self::InspectMilanForeground,
         Self::InspectApplications,
         Self::InspectProcesses,
         Self::InspectCapacity,
@@ -83,6 +87,8 @@ impl Tool {
             Self::InspectMemory => ActionId::Memory,
             Self::InspectBattery => ActionId::Battery,
             Self::InspectNetwork => ActionId::Network,
+            Self::InspectAudio => ActionId::Audio,
+            Self::InspectMilanForeground => ActionId::MilanForeground,
             Self::InspectApplications | Self::InspectRankedApplication => ActionId::Applications,
             Self::InspectProcesses | Self::InspectRankedProcess => ActionId::Processes,
             Self::InspectCapacity => ActionId::Capacity,
@@ -101,6 +107,12 @@ impl Tool {
             }
             Self::InspectNetwork => {
                 "Number of local network adapters / số giao diện mạng. No speed or connectivity test"
+            }
+            Self::InspectAudio => {
+                "Read current playback volume and mute / đọc âm lượng và trạng thái tắt tiếng"
+            }
+            Self::InspectMilanForeground => {
+                "Check whether the Milan window is foreground / xem Milan có ở tiền cảnh"
             }
             Self::InspectApplications => {
                 "Count installed applications or list a sample when asked / số lượng hoặc danh sách ứng dụng đã cài"
@@ -128,7 +140,7 @@ impl Tool {
 
     fn available(self, windows: bool, ranks: u8) -> bool {
         match self {
-            Self::InspectProcesses => windows,
+            Self::InspectProcesses | Self::InspectMilanForeground => windows,
             Self::InspectRankedProcess => windows && ranks > 0,
             Self::InspectRankedApplication => ranks > 0,
             _ => true,
@@ -166,6 +178,16 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
         .collect();
     [
         (Tool::InspectCpu, &["cpu", "processor", "bo xu ly"][..]),
+        (Tool::InspectAudio, &["volume", "am luong"][..]),
+        (
+            Tool::InspectMilanForeground,
+            &[
+                "milan in the foreground",
+                "milan window focus",
+                "milan co dang o tien canh",
+                "cua so milan",
+            ][..],
+        ),
         (
             Tool::InspectMemory,
             &["ram", "physical memory", "memory usage", "bo nho ram"][..],
@@ -461,6 +483,36 @@ fn requested_gate(query: &str) -> Option<Gate> {
         }
     }
     None
+}
+
+fn observed_read_pair(query: &str) -> Option<(Tool, ActionId)> {
+    let normalized = super::normalize(query);
+    let (guard, action) = normalized.split_once('|')?;
+    let source = if let Some(english) = guard.trim().strip_prefix("if ") {
+        let subject = english.strip_suffix(" reading is available")?;
+        subject.strip_prefix("the ").unwrap_or(subject)
+    } else {
+        guard.trim().strip_prefix("neu doc duoc ")?
+    };
+    let (&[first], &[second]) = (
+        super::read_intent(source)?,
+        super::read_intent(action.trim())?,
+    ) else {
+        return None;
+    };
+    let readable = |id| {
+        matches!(
+            ActionId::definition(id, Language::En).policy,
+            super::Policy::Read | super::Policy::WindowsRead
+        )
+    };
+    if first == second || !readable(first) || !readable(second) {
+        return None;
+    }
+    Tool::ALL
+        .into_iter()
+        .find(|tool| !tool.ranked() && tool.action() == first)
+        .map(|tool| (tool, second))
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -1117,30 +1169,11 @@ impl ModelRun {
                     return run;
                 }
                 if index != 0 && gate_result != Some(true) {
-                    let definition = call.tool.action().definition(environment.language);
-                    run.steps.push(ActionStep {
-                        action_id: call.tool.action(),
-                        title: definition.title,
-                        status: StepStatus::Skipped,
-                        related_view: None,
-                        collected_at_ms: None,
-                        evidence: vec![
-                            if gate_result.is_none() {
-                                environment.language.text(
-                                    "Chưa có số đo để xác minh điều kiện.",
-                                    "The reading needed to verify the condition is unavailable.",
-                                )
-                            } else {
-                                environment.language.text(
-                                    "Kết quả bước đầu chưa thỏa điều kiện.",
-                                    "The first observation did not meet the condition.",
-                                )
-                            }
-                            .into(),
-                        ],
-                        preview: None,
-                        native_preview: None,
-                    });
+                    run.steps.push(skipped_step(
+                        call.tool.action(),
+                        environment.language,
+                        gate_result,
+                    ));
                     continue;
                 }
                 progress(Progress {
@@ -1275,6 +1308,7 @@ fn ranked_step(
         evidence,
         preview: None,
         native_preview: None,
+        task_preview: None,
     }
 }
 
@@ -1301,6 +1335,33 @@ fn execute_step(
     .remove(0)
 }
 
+fn skipped_step(action_id: ActionId, language: Language, condition: Option<bool>) -> ActionStep {
+    ActionStep {
+        action_id,
+        title: action_id.definition(language).title,
+        status: StepStatus::Skipped,
+        related_view: None,
+        collected_at_ms: None,
+        evidence: vec![
+            if condition.is_none() {
+                language.text(
+                    "Chưa có số đo để xác minh điều kiện.",
+                    "The reading needed to verify the condition is unavailable.",
+                )
+            } else {
+                language.text(
+                    "Kết quả bước đầu chưa thỏa điều kiện.",
+                    "The first observation did not meet the condition.",
+                )
+            }
+            .into(),
+        ],
+        preview: None,
+        native_preview: None,
+        task_preview: None,
+    }
+}
+
 pub fn run(
     request: AssistantRequest,
     model_mode: Option<ModelMode>,
@@ -1323,8 +1384,94 @@ pub fn run(
         && !request.query.trim().is_empty();
     let query = request.query.clone();
     let fallback = super::prepare(request);
+    if valid_request
+        && window == "main"
+        && !cancelled()
+        && !matches!(&fallback, Err(response) if matches!(response.disposition, Disposition::Blocked))
+        && let Some(response) = super::tasks::propose(&query, language)
+    {
+        return response;
+    }
     let list_applications = wants_application_list(&query);
     let mut device = DeviceContext::new(app, list_applications);
+    if valid_request
+        && !cancelled()
+        && !matches!(&fallback, Err(response) if matches!(response.disposition, Disposition::Blocked))
+        && let Some((source, dependent)) = observed_read_pair(&query)
+    {
+        let stopped = || cancelled() || Instant::now() >= deadline;
+        let source_id = source.action();
+        progress(Progress {
+            stage: Stage::Collecting,
+            title: Some(source_id.definition(language).title),
+            completed: 0,
+        });
+        let first = execute_step(
+            PlannedAction {
+                id: source_id,
+                target: None,
+            },
+            language,
+            app,
+            window,
+            &mut device,
+            stopped,
+        );
+        let first_receipt = Receipt {
+            call: ToolCall {
+                tool: source,
+                rank: 0,
+            },
+            status: first.status,
+            percent: device.observed_percent(source.action()),
+        };
+        let condition = matches!(first.status, StepStatus::Completed | StepStatus::Partial)
+            .then(|| Gate::SampleAvailable.allows(&first_receipt))
+            .flatten();
+        let second = if condition == Some(true) {
+            if !stopped() {
+                progress(Progress {
+                    stage: Stage::Collecting,
+                    title: Some(dependent.definition(language).title),
+                    completed: 1,
+                });
+            }
+            execute_step(
+                PlannedAction {
+                    id: dependent,
+                    target: None,
+                },
+                language,
+                app,
+                window,
+                &mut device,
+                stopped,
+            )
+        } else {
+            skipped_step(dependent, language, condition)
+        };
+        if !stopped() {
+            conversation.previous = vec![first_receipt];
+            conversation.previous_at = Some(Instant::now());
+            conversation.record_list(source.action(), &device, list_applications);
+            if matches!(second.status, StepStatus::Completed | StepStatus::Partial) {
+                conversation.record_list(dependent, &device, list_applications);
+                if let Some(tool) = Tool::ALL
+                    .into_iter()
+                    .find(|tool| tool.action() == dependent)
+                {
+                    conversation.previous.push(Receipt {
+                        call: ToolCall { tool, rank: 0 },
+                        status: second.status,
+                        percent: device.observed_percent(dependent),
+                    });
+                }
+            }
+        }
+        let mut response = result(language, vec![first, second]);
+        tag(&mut response, Source::Rules, None, None, language);
+        return response;
+    }
     let reference = (valid_request
         && !matches!(&fallback, Err(response) if matches!(response.disposition, Disposition::Blocked)))
     .then(|| follow_up(&query))

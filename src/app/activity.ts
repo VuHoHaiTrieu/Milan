@@ -1,4 +1,4 @@
-export type ActivityAction = "appearance" | "language" | "monitoring" | "assistant" | "signal" | "startupCheck";
+export type ActivityAction = "appearance" | "language" | "monitoring" | "assistant" | "signal" | "startupCheck" | "timer";
 export type ActivityOutcome = "applied" | "declined" | "unavailable" | "completed" | "partial" | "needsReview" | "cancelled" | "blocked" | "matched" | "clear" | "revoked";
 export type ActivityEntry = { action: ActivityAction; outcome: ActivityOutcome; at: number };
 

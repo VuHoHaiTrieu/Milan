@@ -133,6 +133,7 @@ pub fn clear_assistant_context(window: tauri::WebviewWindow) -> Result<(), &'sta
         return Err("assistant_busy");
     }
     crate::assistant::local_actions::clear_window(window.label())?;
+    crate::assistant::tasks::revoke()?;
     *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = None;
     Ok(())
 }

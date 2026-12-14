@@ -94,6 +94,13 @@ export type AssistantStepStatus = "completed" | "partial" | "unavailable" | "fai
 export type LocalChange = "themeDark" | "themeLight" | "themeSystem" | "languageVi" | "languageEn" | "pauseMonitoring" | "resumeMonitoring";
 export interface LocalPreview { id: string; change: LocalChange; expiresInSeconds: number; }
 export interface NativeNavigationPreview { target: string; effect: string; }
+export interface TimerSnapshot { id: number; remainingMs: number; elapsed: boolean; }
+export interface TaskPreview {
+  id: string;
+  operation: { kind: "start"; seconds: number } | { kind: "cancel"; timerId: number };
+  expiresInSeconds: number;
+}
+export type TaskReceipt = { status: "started"; timer: TimerSnapshot } | { status: "cancelled" } | { status: "declined" };
 export type AssistantDestination = "overview" | "resources" | "battery" | "storage" | "applications" | "optimization";
 export interface AssistantStep {
   actionId: string;
@@ -104,6 +111,7 @@ export interface AssistantStep {
   evidence: string[];
   preview: LocalPreview | null;
   nativePreview: NativeNavigationPreview | null;
+  taskPreview?: TaskPreview;
 }
 export interface AssistantRequest { query: string; language: "vi" | "en"; }
 export type AssistantProvider = "rules" | "localModel" | "fallback" | "context";
@@ -143,6 +151,12 @@ export function cancelAssistantRequest(requestId: string): Promise<boolean> {
 }
 export function confirmMilanAction(previewId: string, accepted: boolean): Promise<LocalChange | null> {
   return invoke<LocalChange | null>("confirm_milan_action", { previewId, accepted });
+}
+export function confirmMilanTask(previewId: string, accepted: boolean): Promise<TaskReceipt> {
+  return invoke("confirm_milan_task", { previewId, accepted });
+}
+export function getMilanTimer(): Promise<TimerSnapshot | null> {
+  return invoke("get_milan_timer");
 }
 export type SignalKind = "memoryHigh" | "batteryLow" | "storageLow";
 export interface SignalCondition { kind: SignalKind; threshold: number; }

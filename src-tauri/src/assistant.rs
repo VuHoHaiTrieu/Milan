@@ -6,6 +6,7 @@ mod benchmark;
 pub mod evidence;
 pub mod local_actions;
 pub mod native;
+pub(crate) mod tasks;
 use local_actions::{LocalChange, LocalPreview};
 use native::{NativeAvailability, NativeTarget};
 
@@ -49,6 +50,10 @@ pub enum ActionId {
     Capacity,
     #[serde(rename = "system.network.read")]
     Network,
+    #[serde(rename = "system.audio.volume.read")]
+    Audio,
+    #[serde(rename = "milan.window.foreground.read")]
+    MilanForeground,
     #[serde(rename = "system.processes.read")]
     Processes,
     #[serde(rename = "system.applications.read")]
@@ -91,6 +96,10 @@ pub enum ActionId {
     ResumeMonitoring,
     #[serde(rename = "settings.system.open")]
     SystemSettings,
+    #[serde(rename = "milan.timer.start")]
+    TimerStart,
+    #[serde(rename = "milan.timer.cancel")]
+    TimerCancel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +151,18 @@ impl ActionId {
                 l.text("Giao diện mạng", "Network interfaces"),
                 Some(View::Resources),
                 Policy::Read,
+            ),
+            Audio => (l.text("Âm lượng", "Volume"), None, Policy::Read),
+            MilanForeground => (l.text("Cửa sổ Milan", "Milan window"), None, Policy::Read),
+            TimerStart => (
+                l.text("Đặt bộ đếm giờ", "Start a timer"),
+                None,
+                Policy::Deny,
+            ),
+            TimerCancel => (
+                l.text("Hủy bộ đếm giờ", "Cancel the timer"),
+                None,
+                Policy::Deny,
             ),
             Processes => (
                 l.text(
@@ -289,6 +310,8 @@ struct ActionStep {
     evidence: Vec<String>,
     preview: Option<LocalPreview>,
     native_preview: Option<native::NativePreview>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    task_preview: Option<tasks::TaskPreview>,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -408,6 +431,33 @@ impl IntentProvider for BilingualRules {
                             )
                     })
             })
+        {
+            return Err(IntentError::Unsafe);
+        }
+        let audio_target = ["volume", "am luong"]
+            .iter()
+            .any(|phrase| contains_phrase(&words, phrase));
+        if audio_target
+            && [
+                "set",
+                "change",
+                "adjust",
+                "increase",
+                "decrease",
+                "mute",
+                "unmute",
+                "turn up",
+                "turn down",
+                "doi",
+                "chinh",
+                "tang",
+                "giam",
+                "dat",
+                "tat",
+                "bat",
+            ]
+            .iter()
+            .any(|phrase| contains_phrase(&words, phrase))
         {
             return Err(IntentError::Unsafe);
         }
@@ -558,6 +608,19 @@ fn read_intent(clause: &str) -> Option<&'static [ActionId]> {
         "mang" | "trang thai wifi" | "wi fi status" | "wifi status" | "network status" => {
             &[Network]
         }
+        "am luong"
+        | "am luong hien tai"
+        | "am luong hien tai la bao nhieu"
+        | "volume"
+        | "current volume"
+        | "master volume"
+        | "media volume"
+        | "what is my volume"
+        | "what is the volume" => &[Audio],
+        "milan co dang o tien canh khong"
+        | "trang thai cua so milan"
+        | "is milan in the foreground"
+        | "milan window focus" => &[MilanForeground],
         "apps"
         | "installed apps"
         | "installed applications"
@@ -849,7 +912,7 @@ pub fn execute(
                 (status, None, vec![blocked_reason(action_id, l).into()])
             }
         }};
-        ActionStep { action_id, title: action.title, status, related_view: action.view, collected_at_ms, evidence, preview, native_preview }
+        ActionStep { action_id, title: action.title, status, related_view: action.view, collected_at_ms, evidence, preview, native_preview, task_preview: None }
     }).collect();
     AssistantResponse {
         schema_version: 2,

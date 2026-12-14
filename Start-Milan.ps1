@@ -28,6 +28,7 @@ if (Test-Path -LiteralPath 'D:\MilanTools' -PathType Container) {
         }
     }
     $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $portable 'webview'
+    $env:MILAN_PROFILE_ROOT = $portable
     $env:MILAN_DRIVE_D_PROFILE = '1'
     $env:TEMP = 'D:\MilanTools\temp'
     $env:TMP = $env:TEMP

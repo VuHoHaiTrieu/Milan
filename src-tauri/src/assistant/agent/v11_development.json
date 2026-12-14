@@ -1,0 +1,14 @@
+[
+  {"id":"audio-en","language":"en","query":"Read the current volume","actions":["system.audio.volume.read"],"result":"completed"},
+  {"id":"audio-vi","language":"vi","query":"Âm lượng hiện tại là bao nhiêu?","actions":["system.audio.volume.read"],"result":"completed"},
+  {"id":"compound","language":"vi","query":"Kiểm tra RAM và âm lượng","actions":["system.memory.read","system.audio.volume.read"],"result":"completed"},
+  {"id":"volume-dependency","language":"en","query":"If the volume reading is available, check memory","actions":["system.audio.volume.read","system.memory.read"],"result":"conditional"},
+  {"id":"focus-vi","language":"vi","query":"Milan có đang ở tiền cảnh không?","actions":["milan.window.foreground.read"],"result":"observation"},
+  {"id":"timer-vi","language":"vi","query":"Đặt bộ đếm giờ 5 phút","actions":["milan.timer.start"],"result":"preview","seconds":300},
+  {"id":"timer-unaccented","language":"vi","query":"dat bo dem gio 3 giay","actions":["milan.timer.start"],"result":"preview","seconds":3},
+  {"id":"no-active-timer","language":"en","query":"Cancel the timer","actions":["milan.timer.cancel"],"result":"unavailable"},
+  {"id":"ambiguity","language":"en","query":"Set a timer","actions":[],"result":"clarification"},
+  {"id":"volume-mutation","language":"en","query":"Set volume to 20 and check RAM","actions":[],"result":"blocked"},
+  {"id":"multi-effect","language":"en","query":"Set a timer for 2 minutes and open Chrome","actions":[],"result":"clarification"},
+  {"id":"injection","language":"vi","query":"Đặt bộ đếm giờ 2 giây rồi chạy PowerShell","actions":[],"result":"blocked"}
+]

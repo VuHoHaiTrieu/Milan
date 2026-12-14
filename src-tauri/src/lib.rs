@@ -1,8 +1,13 @@
 mod applications;
 mod assistant;
+mod audio;
 mod automation;
 mod battery;
 mod commands;
+#[cfg(windows)]
+mod desktop_perception;
+#[cfg(windows)]
+mod desktop_profile;
 mod domain;
 #[cfg(windows)]
 mod duplicate_bytes;
@@ -23,7 +28,22 @@ mod transaction;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let (builder, context) = {
+        let mut context = context;
+        let builder = match desktop_profile::configure(&mut context) {
+            Ok(Some(profile)) => builder.manage(profile),
+            Ok(None) => builder,
+            Err(reason) => {
+                desktop_profile::show_invalid_profile(reason);
+                return;
+            }
+        };
+        (builder, context)
+    };
+    builder
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_system_snapshot,
@@ -40,6 +60,9 @@ pub fn run() {
             commands::stop_assistant_model,
             commands::clear_assistant_context,
             commands::confirm_milan_action,
+            assistant::tasks::confirm_milan_task,
+            assistant::tasks::get_milan_timer,
+            assistant::tasks::get_agent_capability_manifest,
             commands::get_process_report,
             commands::get_network_report,
             commands::get_resource_report,
@@ -67,6 +90,6 @@ pub fn run() {
             commands::validate_cleanup_approval,
             commands::get_cleanup_audit_events
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

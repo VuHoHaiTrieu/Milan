@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +21,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : TauriActivity() {
   private val picker = SafPickerState()
   private val jobs = SafJobs()
+
+  @Keep
+  fun milanReadMediaVolume(): IntArray {
+    val audio = getSystemService(AudioManager::class.java) ?: return intArrayOf(-1, -1, -1)
+    val stream = AudioManager.STREAM_MUSIC
+    return try {
+      intArrayOf(audio.getStreamVolume(stream), audio.getStreamMaxVolume(stream),
+        if (audio.isStreamMute(stream)) 1 else 0)
+    } catch (_: SecurityException) {
+      intArrayOf(-1, -1, -1)
+    }
+  }
 
   private data class NativeDestination(val intent: Intent, val identity: String)
 

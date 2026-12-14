@@ -366,6 +366,10 @@ fn drive_d_snapshot_directory(profile: &str) -> Result<Option<std::path::PathBuf
 
 fn snapshot_directory(app: &tauri::AppHandle) -> Result<(std::path::PathBuf, bool), String> {
     #[cfg(windows)]
+    if let Some(profile) = app.try_state::<crate::desktop_profile::DesktopProfile>() {
+        return Ok((profile.storage.path.clone(), true));
+    }
+    #[cfg(windows)]
     if let Some(directory) =
         drive_d_snapshot_directory(&std::env::var("MILAN_DRIVE_D_PROFILE").unwrap_or_default())?
     {

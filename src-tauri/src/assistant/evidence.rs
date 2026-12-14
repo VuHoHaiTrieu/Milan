@@ -267,6 +267,98 @@ impl<'a> DeviceContext<'a> {
                 let snapshot = self.snapshot()?;
                 Ok(snapshot_observation(action, snapshot, l))
             }
+            Audio => {
+                let level = crate::audio::read(self.app);
+                let timestamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|_| ())?
+                    .as_millis();
+                let (scope, value, muted) = match level {
+                    #[cfg(windows)]
+                    Some(crate::audio::AudioLevel::DefaultOutput { percent, muted }) => (
+                        l.text("Đầu ra mặc định", "Default output"),
+                        format!("{percent}%"),
+                        muted,
+                    ),
+                    #[cfg(target_os = "android")]
+                    Some(crate::audio::AudioLevel::Media {
+                        index,
+                        maximum,
+                        muted,
+                    }) => (
+                        l.text("Âm lượng media", "Media volume"),
+                        format!("{index}/{maximum}"),
+                        muted,
+                    ),
+                    None => {
+                        return Ok(Observation {
+                            status: StepStatus::Unavailable,
+                            collected_at_ms: timestamp,
+                            evidence: vec![
+                                l.text(
+                                    "Không đọc được đầu ra âm thanh.",
+                                    "The audio output could not be read.",
+                                )
+                                .into(),
+                            ],
+                        });
+                    }
+                };
+                Ok(Observation {
+                    status: StepStatus::Completed,
+                    collected_at_ms: timestamp,
+                    evidence: vec![
+                        format!("{scope}: {value}"),
+                        if muted {
+                            l.text("Đang tắt tiếng", "Muted")
+                        } else {
+                            l.text("Không tắt tiếng", "Not muted")
+                        }
+                        .into(),
+                    ],
+                })
+            }
+            MilanForeground => {
+                #[cfg(windows)]
+                let state = crate::desktop_perception::milan_is_foreground(self.app);
+                #[cfg(not(windows))]
+                let state: Option<bool> = None;
+                let (status, fact) = match state {
+                    Some(true) => (
+                        StepStatus::Completed,
+                        l.text("Milan đang ở tiền cảnh.", "Milan is in the foreground."),
+                    ),
+                    Some(false) => (
+                        StepStatus::Completed,
+                        l.text(
+                            "Milan không ở tiền cảnh.",
+                            "Milan is not in the foreground.",
+                        ),
+                    ),
+                    None if cfg!(windows) => (
+                        StepStatus::Unavailable,
+                        l.text(
+                            "Không xác minh được cửa sổ tiền cảnh.",
+                            "The foreground window could not be verified.",
+                        ),
+                    ),
+                    None => (
+                        StepStatus::Unsupported,
+                        l.text(
+                            "Phép đọc này hiện chỉ hỗ trợ Windows.",
+                            "This reading is available on Windows.",
+                        ),
+                    ),
+                };
+                Ok(Observation {
+                    status,
+                    collected_at_ms: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|_| ())?
+                        .as_millis(),
+                    evidence: vec![fact.into()],
+                })
+            }
             Network => {
                 let report = platform::collect_network_report().map_err(|_| ())?;
                 Ok(Observation {
@@ -421,7 +513,7 @@ impl<'a> DeviceContext<'a> {
             }
             Scan | CancelScan | Largest | Duplicates | Preview | Cleanup | Restore | Launch
             | Schedule | Dark | Light | SystemTheme | Vietnamese | English | PauseMonitoring
-            | ResumeMonitoring | SystemSettings => Err(()),
+            | ResumeMonitoring | SystemSettings | TimerStart | TimerCancel => Err(()),
         }
     }
 

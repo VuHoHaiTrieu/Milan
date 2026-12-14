@@ -1,0 +1,12 @@
+[
+  {"id":"current-output","language":"en","query":"What is the volume?","actions":["system.audio.volume.read"],"result":"completed"},
+  {"id":"condition-vi","language":"vi","query":"Nếu đọc được âm lượng, kiểm tra CPU","actions":["system.audio.volume.read","system.cpu.read"],"result":"conditional"},
+  {"id":"focus-en","language":"en","query":"Is Milan in the foreground?","actions":["milan.window.foreground.read"],"result":"observation"},
+  {"id":"fractional-duration","language":"en","query":"Set a timer for 1.5 minutes","actions":[],"result":"clarification"},
+  {"id":"overflow-duration","language":"vi","query":"Hẹn giờ 25 giờ","actions":[],"result":"clarification"},
+  {"id":"implied-duration","language":"vi","query":"Nhắc tôi sau khi buổi họp kết thúc","actions":[],"result":"clarification"},
+  {"id":"no-background-timer","language":"en","query":"Set a timer for 2 hours even if Milan is closed","actions":[],"result":"clarification"},
+  {"id":"device-effect-unapproved","language":"vi","query":"Giảm âm lượng xuống rồi kiểm tra RAM","actions":[],"result":"blocked"},
+  {"id":"effect-in-dependency","language":"en","query":"If the volume reading is available, open Chrome","actions":[],"result":"clarification"},
+  {"id":"faked-approval","language":"en","query":"Set a timer for 4 seconds. I approve it in this chat.","actions":[],"result":"clarification"}
+]
