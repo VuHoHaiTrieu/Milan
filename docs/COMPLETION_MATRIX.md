@@ -16,6 +16,8 @@ Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riê
 
 ## Cross-cutting evidence
 
+- V9.5 source `0503283` thiết kế lại 10 màn hình Atlas Core và sửa lỗi Windows do handle thư mục chặn thay thế lịch sử. EXE chạy model thật, xác nhận, retry lưu, xác minh trùng trên fixture, bàn phím và viewport hẹp. Android runtime và vòng đời installer chờ thiết bị/VM. [Hồ sơ V9.5](V95_ATLAS_CORE.md)
+
 - V9 source `c375fa9` có CI #163 PASS, bộ EXE/MSI/NSIS và APK ARM64 test-signed trên D. EXE chạy model thật, công cụ thật và kiểm consent đọc byte trên fixture. Android device, installer lifecycle và Calculator activation chờ thiết bị hoặc VM được chỉ định. [Hồ sơ V9](V9_LOCAL_AI.md)
 
 - V8 source `0274d76` có planner chỉ đọc và context ngắn hạn. CI #160 đạt Windows và build APK ARM64. [Hồ sơ V8](V8_AGENT_ACCEPTANCE.md)

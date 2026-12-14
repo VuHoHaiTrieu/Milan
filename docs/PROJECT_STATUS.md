@@ -1,5 +1,13 @@
 # Trạng thái dự án
 
+## Milan V9.5 · Atlas Core — 2026-12-14
+
+Source `050328311a818d3af9b348cbbfe6f2899ec1031a` trên `feat/android-foundation`. Cập nhật 10 trang, shell desktop/mobile, token và control HTML, điều hướng SVG, biểu đồ theo thời điểm, bảng phân trang, hội thoại và lưu lịch sử của Storage. Phần thay đổi nằm ở `src/atlas.css`, `src/App.tsx`, các component và feature React, metadata IPC và persistence `src-tauri/src/storage.rs`. [Hồ sơ V9.5](V95_ATLAS_CORE.md)
+
+Trên EXE Windows, đã quan sát 16 ảnh trước và 33 ảnh sau, Dark/Light/System, VI/EN, dialog nhận/trả focus, touch giả lập và bố cục 390 px. Qwen chọn bộ thu pin thật, thẻ xác nhận được bỏ qua, chính sách chặn yêu cầu shell. Hủy inference, idle shutdown, app exit và câu hỏi tiếp nối theo PID/start time đã kiểm lại. Trên fixture D, tái hiện Windows mã 32 khi pin thư mục chặn đổi tên lần ghi đầu. Bản mới lưu được bản đầu, bảo toàn lịch sử khi tệp bị giữ và thử lại thành công. Đã xác minh trùng byte qua consent native trên hai tệp tổng hợp.
+
+Frontend 69 test, lint/typecheck/build, audit npm, Rust fmt/check/clippy và 94 test thư viện PASS. Confinement 8 ca và junction riêng, launcher 6 ca, SAF JVM 11 ca PASS. CI #167 Windows và Android static PASS đúng SHA. EXE/MSI/NSIS cùng APK ARM64 unsigned và test-signed v2/v3 đã tạo và kiểm SHA-256 ở `D:\MilanTools\artifacts\working-tree-0503283`. Android runtime và vòng đời installer vẫn chờ thiết bị/VM đã chỉ định. Review bằng screen reader và touchpad thật chưa thực hiện. [CI #167](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49217231760)
+
 ## Milan V9 · Qwen cục bộ trên Windows — 2026-12-14
 
 Source `c375fa9e9fb243d7c6b2ed25faace3de6bf83712` trên `feat/android-foundation`. V9 tích hợp Qwen2.5-1.5B-Instruct Q4_K_M và llama.cpp CPU portable từ ổ D. Thay đổi nằm ở `src-tauri/src/assistant/agent`, IPC và màn Trợ lý, cùng `Start-Milan.ps1`, storage profile, launcher test và hồ sơ bảo mật. Người dùng chủ động bật model theo phiên. Rust kiểm tool, scope, quota và xác nhận. Windows Job thu hồi đúng child khi Stop, idle hoặc app thoát.

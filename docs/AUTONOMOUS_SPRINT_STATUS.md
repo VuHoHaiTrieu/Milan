@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V9.5 — 2026-12-14
+
+Baseline `c375fa9`, source `0503283`. Atlas Core cập nhật shell, cuộn, Trợ lý và các trang thiết bị/quản lý. Windows EXE đã được đối chiếu ảnh trước/sau và dùng dữ liệu thật. Sửa lỗi snapshot D trên commit theo handle và kiểm fixture gồm tệp đang bận, lịch sử được bảo toàn và thử lại. CI #167 Windows và Android static cùng SHA PASS. EXE/MSI/NSIS và APK test-signed đã kiểm SHA-256. Bằng chứng runtime, kích thước bundle và điều kiện Android/VM ghi trong hồ sơ. [Hồ sơ V9.5](V95_ATLAS_CORE.md)
+
 ## Milan V9 — 2026-12-14
 
 Source `c375fa9` từ checkpoint `556b111`. Qwen và llama.cpp CPU portable đã xác minh provenance và SHA-256, chạy trên D bằng tài khoản thường. EXE dùng model thật chọn bộ thu pin, CPU/RAM, dung lượng và ngữ cảnh theo hạng. Vòng đời Cancel/Stop/idle/app exit và listener xác thực qua kiểm tra. UI Trợ lý qua kiểm focus và bàn phím trên WebView. Tập held-out V9 đạt 8/20 so với V8 2/20, tiếp tục opt-in vì còn ca mơ hồ và lệch tool. CI #163 đã qua Windows và Android static. EXE/MSI/NSIS và APK test-signed được lưu theo exact source SHA. Gate chất lượng, Android device, VM installer/Calculator và P3/P4 tiếp tục mở. [Hồ sơ V9](V9_LOCAL_AI.md)
