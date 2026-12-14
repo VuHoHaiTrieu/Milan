@@ -384,6 +384,22 @@ pub fn model_status() -> &'static str {
     "unsupported"
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInstallation {
+    model: &'static str,
+    model_path: &'static str,
+    model_bytes: u64,
+    expected_runtime: Option<&'static str>,
+}
+
+pub fn model_installation() -> Option<ModelInstallation> {
+    #[cfg(windows)]
+    return runtime::model_installation();
+    #[cfg(not(windows))]
+    None
+}
+
 pub fn stop_active_model() {
     #[cfg(windows)]
     runtime::stop_active();

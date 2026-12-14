@@ -4,6 +4,8 @@ import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { evaluateMilanSignal, type SignalCondition, type SignalKind, type SignalObservation } from "../../app/device";
 import { startResourcePolling } from "../resources/resourcePolling";
 import { StartupCheckSetting } from "./StartupCheck";
+import { AtlasIcon, Badge, Button } from "../../components/atlas";
+import { formatTimestamp } from "../../app/format";
 
 const limits = {
   memoryHigh: { initial: 85, min: 60, max: 95 },
@@ -85,12 +87,14 @@ const copy = {
   },
 } as const;
 
-export default function AutomationView({ active, monitoringPaused, language, onActivity, onStartupDraftChange }: {
+export default function AutomationView({ active, monitoringPaused, language, onActivity, onStartupDraftChange, onOpenActivity }: {
   active: boolean; monitoringPaused: boolean; language: "vi" | "en";
   onActivity: (action: ActivityAction, outcome: ActivityOutcome) => void;
   onStartupDraftChange?: () => void;
+  onOpenActivity: () => void;
 }) {
   const t = copy[language];
+  const vi = language === "vi";
   const [condition, setCondition] = useState(loadDraft);
   const [draftError, setDraftError] = useState(false);
   const [authorized, setAuthorized] = useState(false);
@@ -167,9 +171,10 @@ export default function AutomationView({ active, monitoringPaused, language, onA
   }, [active, authorized, monitoringPaused, paused, sample]);
 
   const phase = !authorized ? t.inactive : paused || monitoringPaused ? t.paused : t.active;
-  return <section className="panel automation-editor" hidden={!active} aria-labelledby="automation-heading">
-    <h1 id="automation-heading">{t.heading}</h1>
-    <p className="muted">{t.description} {t.hint}</p>
+  return <section className="automation-editor" hidden={!active} aria-labelledby="automation-heading">
+    <header className="page-heading"><h1 id="automation-heading">{t.heading}</h1></header>
+    <div className="automation-layout"><section className="atlas-card">
+    <div className="panel-heading"><h2>{vi ? "Quy tắc theo dõi" : "Monitoring rule"}</h2><Badge state={authorized && !paused && !monitoringPaused ? "good" : "neutral"}>{phase}</Badge></div>
     <p className="muted">{t.draft}</p>
     {draftError && <p role="alert">{t.draftError}</p>}
     <div className="automation-fields">
@@ -185,25 +190,26 @@ export default function AutomationView({ active, monitoringPaused, language, onA
           onChange={event => updateDraft({ ...condition, threshold: Number(event.target.value) })} />
       </label>
     </div>
-    <div className="settings-actions">
-      <button type="button" disabled={busy || !valid} onClick={() => void sample(true)}>{t.preview}</button>
+    <div className="automation-action"><span className="atlas-tile"><AtlasIcon name="activity"/></span><div><strong>{vi ? "Ghi tín hiệu vào Hoạt động" : "Record a signal in Activity"}</strong><p>{t.description}</p></div></div>
+    <div className="button-row">
+      <Button disabled={busy || !valid} onClick={() => void sample(true)}>{t.preview}</Button>
       {authorized ? <>
-        <button type="button" onClick={() => { epoch.current++; setPaused(!paused); }}>{paused ? t.resume : t.pause}</button>
-        <button type="button" onClick={() => {
+        <Button onClick={() => { epoch.current++; setPaused(!paused); }}>{paused ? t.resume : t.pause}</Button>
+        <Button onClick={() => {
           epoch.current++;
           streak.current = initialSignal;
           setAuthorized(false);
           setPaused(false);
           onActivity("signal", "revoked");
-        }}>{t.revoke}</button>
-      </> : <button type="button" disabled={!valid || busy} onClick={() => setAuthorized(true)}>{t.grant}</button>}
+        }}>{t.revoke}</Button>
+      </> : <Button tone="primary" disabled={!valid || busy} onClick={() => setAuthorized(true)}>{t.grant}</Button>}
     </div>
-    <p role="status">{phase}{busy ? ` · ${t.reading}` : ""}</p>
-    {error && <p role="alert">{t.failed}</p>}
-    {result && <p role="status">
-      {result.dry ? t.dry : t.observed} · {result.observation.matched === null ? t.unavailable : result.observation.matched ? t.matched : t.clear}
-      {result.observation.percent === null ? "" : ` · ${result.observation.percent.toFixed(1)}%`}
-    </p>}
-    <StartupCheckSetting language={language} onChange={onStartupDraftChange} />
+    </section><div className="automation-side"><section className="atlas-card"><h2>{t.observed}</h2>
+      {busy && <p role="status">{t.reading}</p>}{error && <p className="notice error" role="alert">{t.failed}</p>}
+      {result ? <div role="status"><Badge>{result.dry ? t.dry : t.observed}</Badge><p>{result.observation.matched === null ? t.unavailable : result.observation.matched ? t.matched : t.clear}
+        {result.observation.percent === null ? "" : ` · ${result.observation.percent.toLocaleString(language, { maximumFractionDigits: 1 })}%`}</p><small>{formatTimestamp(Number(result.observation.collectedAtMs), language)}</small></div>
+        : <p className="muted">{vi ? "Chưa đọc mẫu trong phiên này." : "No sample has been collected in this session."}</p>}
+      <Button onClick={onOpenActivity}>{vi ? "Mở Hoạt động" : "Open Activity"}</Button>
+    </section><section className="atlas-card"><h2>{vi ? "Khi mở Milan" : "When Milan opens"}</h2><StartupCheckSetting language={language} onChange={onStartupDraftChange} /></section></div></div>
   </section>;
 }

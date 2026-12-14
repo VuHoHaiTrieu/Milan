@@ -40,16 +40,19 @@ pub struct PinnedPath {
 }
 
 pub fn open_metadata(path: &Path) -> Result<File, String> {
-    let file = std::fs::OpenOptions::new()
+    let file = open_read_handle(path).map_err(|_| "inaccessible_entry".to_string())?;
+    check_attributes(&file)?;
+    Ok(file)
+}
+
+pub(crate) fn open_read_handle(path: &Path) -> std::io::Result<File> {
+    std::fs::OpenOptions::new()
         // READ_ATTRIBUTES alone does not participate in Windows sharing checks.
         // Request READ_DATA/LIST_DIRECTORY to enforce the share lock, but never read content.
         .access_mode(0x81)
         .share_mode(1) // FILE_SHARE_READ only. Busy/writable targets fail closed.
         .custom_flags(0x00200000 | 0x02000000) // OPEN_REPARSE_POINT | BACKUP_SEMANTICS
         .open(path)
-        .map_err(|_| "inaccessible_entry".to_string())?;
-    check_attributes(&file)?;
-    Ok(file)
 }
 
 pub fn check_attributes(file: &File) -> Result<(), String> {

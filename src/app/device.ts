@@ -109,6 +109,8 @@ export interface AssistantRequest { query: string; language: "vi" | "en"; }
 export type AssistantProvider = "rules" | "localModel" | "fallback" | "context";
 export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemory" | "invalidPlan" | "limit" | "stopped" | "unsupported";
 export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
+export interface AssistantModelInstallation { model: string; modelPath: string; modelBytes: number; expectedRuntime: string | null; }
+export function getAssistantModelInstallation(): Promise<AssistantModelInstallation | null> { return invoke("assistant_model_installation"); }
 export interface AssistantProgress {
   requestId: string;
   progress: { stage: "loading" | "planning" | "collecting"; title: string | null; completed: number };
@@ -193,6 +195,8 @@ export function cancelDuplicateVerification(jobId: string): Promise<void> {
 export interface StorageSnapshot { schemaVersion: number; snapshotId: string; createdAtMs: number; scopeId: string; filesProcessed: number; directoriesProcessed: number; bytesKnown: number; partial: boolean; categories: CategorySummary[]; }
 export function saveStorageSnapshot(jobId: string): Promise<StorageSnapshot> { return invoke<StorageSnapshot>("save_storage_snapshot", { jobId }); }
 export function getStorageSnapshotHistory(): Promise<StorageSnapshot[]> { return invoke<StorageSnapshot[]>("get_storage_snapshot_history"); }
+export interface SnapshotStorageInfo { directory: string; retention: number; error: string | null; }
+export function getSnapshotStorageInfo(): Promise<SnapshotStorageInfo> { return invoke("snapshot_storage_info"); }
 export function clearStorageSnapshotHistory(): Promise<void> { return invoke("clear_storage_snapshot_history", { request: { actionId: "history.clear_app_owned", confirmation: "milan-app-owned-history-v1" } }); }
 export function cancelStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("cancel_storage_scan", { jobId }); }
 

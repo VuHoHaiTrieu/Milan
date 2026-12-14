@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
+import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import "./assistant.css";
 
@@ -98,6 +99,10 @@ export function assistantInputFits(query: string): boolean {
   return new TextEncoder().encode(query.trim()).length <= inputLimit;
 }
 
+export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: boolean, keyCode: number): boolean {
+  return key === "Enter" && !shiftKey && !isComposing && keyCode !== 229;
+}
+
 export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
   const statuses = response.steps.map(step => step.status);
   if (statuses.includes("cancelled") || response.agent?.notice === "stopped") return "cancelled";
@@ -114,19 +119,25 @@ export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
   return "unavailable";
 }
 
-export default function AssistantView({ active, language, onNavigate, onApply, onActivity }: {
+export default function AssistantView({ active, language, onNavigate, onApply, onActivity, useModel, onUseModel, modelStatus, onModelStatus }: {
   active: boolean;
   language: Language;
   onNavigate: (view: AssistantDestination, actionId: string) => void;
   onApply: (change: LocalChange) => boolean;
   onActivity: (action: ActivityAction, outcome: ActivityOutcome) => void;
+  useModel: boolean;
+  onUseModel: (enabled: boolean) => void;
+  modelStatus: AssistantModelStatus | null;
+  onModelStatus: (status: AssistantModelStatus) => void;
 }) {
   const t = copy[language];
+  const vi = language === "vi";
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<Exchange[]>([]);
   const [waiting, setWaiting] = useState(false);
-  const [modelStatus, setModelStatus] = useState<AssistantModelStatus | null>(null);
-  const [useModel, setUseModel] = useState(false);
+  const [pendingQuery, setPendingQuery] = useState<string | null>(null);
+  const [modelControls, setModelControls] = useState(false);
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
   const [progress, setProgress] = useState<AssistantProgress["progress"] | null>(null);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<"error" | "busy" | "timeout" | null>(null);
@@ -137,10 +148,32 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const requestId = useRef<string | null>(null);
   const alive = useRef(false);
   const nextId = useRef(0);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const conversation = useRef<HTMLDivElement>(null);
+  const stickToEnd = useRef(true);
+  const composing = useRef(false);
   const fits = assistantInputFits(query);
   const canUseModel = modelStatus === "available" || modelStatus === "running";
+  const blocked = clearing || waiting || approving !== null || !query.trim() || !fits;
+
+  function jumpToEnd() {
+    const viewport = conversation.current;
+    if (!viewport) return;
+    viewport.scrollTop = viewport.scrollHeight;
+    stickToEnd.current = true;
+    setAwayFromEnd(false);
+  }
+
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!active || !field) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  }, [active, query]);
+  useLayoutEffect(() => {
+    if (active && stickToEnd.current) jumpToEnd();
+  }, [active, history, pendingQuery, progress, error, stopState]);
 
   useEffect(() => {
     alive.current = true;
@@ -166,13 +199,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   useEffect(() => {
     if (!active) return;
     let disposed = false;
-    const refresh = () => void getAssistantModelStatus().then(status => {
-      if (!disposed) setModelStatus(status);
+    void getAssistantModelStatus().then(status => {
+      if (!disposed) onModelStatus(status);
     }).catch(() => {});
-    refresh();
-    const id = window.setInterval(refresh, 3500);
-    return () => { disposed = true; window.clearInterval(id); };
-  }, [active, waiting]);
+    return () => { disposed = true; };
+  }, [active, waiting, onModelStatus]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -183,6 +214,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     requestId.current = idForRequest;
     const id = ++nextId.current;
     setWaiting(true);
+    setPendingQuery(submitted);
     setError(null);
     setStopState(null);
     setProgress(null);
@@ -202,14 +234,17 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     } finally {
       inFlight.current = false;
       requestId.current = null;
-      if (alive.current) setWaiting(false);
+      if (alive.current) {
+        setWaiting(false);
+        setPendingQuery(null);
+      }
     }
   }
 
   async function unloadModel() {
     try {
       await withTimeout(stopAssistantModel(), 3000);
-      if (alive.current) setModelStatus(await getAssistantModelStatus());
+      if (alive.current) onModelStatus(await getAssistantModelStatus());
     } catch {
       if (alive.current) setError("error");
     }
@@ -266,80 +301,97 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     }
   }
 
+  const mode = useModel && canUseModel ? (vi ? "AI cục bộ · Qwen" : "Local AI · Qwen") : t.providers.rules;
   return <section className="assistant-page" hidden={!active} aria-labelledby="milan-assistant-title">
     <header className="assistant-heading">
-      <h1 id="milan-assistant-title" ref={heading} tabIndex={-1}>{t.title}</h1>
-      <p>{t.subtitle}</p>
+      <span className="atlas-tile"><AtlasIcon name="assistant" /></span>
+      <div><h1 id="milan-assistant-title" ref={heading} tabIndex={-1}>{t.title}</h1><p>{mode} <span aria-hidden="true">·</span> {vi ? "Riêng tư" : "Private"}</p></div>
+      <IconButton className="assistant-model-toggle" icon="filter" label={vi ? "Chế độ Trợ lý" : "Assistant mode"} aria-expanded={modelControls} aria-controls="assistant-mode" onClick={() => setModelControls(value => !value)} />
+      <IconButton icon="activity" label={t.clear} disabled={!history.length || clearing || waiting || approving !== null} onClick={() => void clearConversation()} />
     </header>
-    <form className="panel assistant-composer" onSubmit={submit} aria-busy={waiting}>
-      <label htmlFor="assistant-query">{t.prompt}</label>
-      <div className="assistant-field">
-        <input ref={input} id="assistant-query" value={query} maxLength={inputLimit}
-          placeholder={t.placeholder} aria-invalid={!fits} aria-describedby={!fits ? "assistant-limit" : undefined}
-          onChange={event => setQuery(event.target.value)} />
-        <button type="submit" disabled={clearing || waiting || approving !== null || !query.trim() || !fits}>{t.send}</button>
-      </div>
-      {!fits && <p id="assistant-limit" className="muted">{t.limit}</p>}
-      {modelStatus && <div className="assistant-model">
-        {canUseModel && <label><input type="checkbox" checked={useModel} disabled={waiting} onChange={event => {
-          setUseModel(event.target.checked);
-          if (!event.target.checked && modelStatus === "running") void unloadModel();
-        }} />{t.modelOption}</label>}
-        <small>{t.modelStatus[modelStatus]}{canUseModel && <> {t.modelPrivacy}</>}</small>
-        {modelStatus === "running" && !waiting && <button type="button" onClick={() => void unloadModel()}>{t.stopModel}</button>}
-      </div>}
-      <div className="assistant-suggestions">
-        {t.suggestions.map(suggestion => <button key={suggestion} type="button" onClick={() => {
-          setQuery(suggestion);
-          input.current?.focus();
-        }}>{suggestion}</button>)}
-      </div>
-    </form>
-    {waiting && <div className="notice assistant-waiting">
-      <span role="status">{stopState ? t[stopState] : progress?.title ?? (progress?.stage === "planning" ? t.planning : progress?.stage === "loading" ? t.loading : t.pending)}
-        {progress && <small> · {t.finished} {progress.completed}</small>}</span>
-      <button type="button" disabled={stopState !== null} onClick={() => void stop()}>{t.stop}</button>
-    </div>}
-    {error && <p className="notice error" role="alert">{t[error]}</p>}
-    <div className="assistant-history-heading">
-      <div><h2>{t.history}</h2><small>{t.session}</small></div>
-      <button type="button" disabled={clearing || waiting || approving !== null} onClick={() => void clearConversation()}>{t.clear}</button>
+    <div className="assistant-model atlas-card" id="assistant-mode" hidden={!modelControls}>
+      {canUseModel && <label><input type="checkbox" role="switch" checked={useModel} disabled={waiting} onChange={event => {
+        onUseModel(event.target.checked);
+        if (!event.target.checked && modelStatus === "running") void unloadModel();
+      }} />{t.modelOption}</label>}
+      <small>{modelStatus ? t.modelStatus[modelStatus] : t.pending} {canUseModel && t.modelPrivacy}</small>
+      {modelStatus === "running" && !waiting && <Button onClick={() => void unloadModel()}>{t.stopModel}</Button>}
     </div>
-    <ol className="assistant-history" aria-live="polite" aria-relevant="additions">
-      {history.map(({ id, query: asked, response, decisions }) => <li key={id}>
+    <div className="assistant-viewport" ref={conversation} tabIndex={0} aria-label={t.history} onScroll={event => {
+      const area = event.currentTarget;
+      const near = area.scrollHeight - area.scrollTop - area.clientHeight < 72;
+      stickToEnd.current = near;
+      setAwayFromEnd(!near);
+    }}>
+      {!history.length && !waiting && <EmptyState icon="assistant" title={vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
+        <p>{t.subtitle}</p>
+        <div className="assistant-suggestions">{t.suggestions.slice(0, 4).map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
+      </EmptyState>}
+      <ol className="assistant-history" aria-live="polite" aria-relevant="additions">
+      {[...history].reverse().map(({ id, query: asked, response, decisions }) => <li key={id}>
         <p className="assistant-question" dir="auto">{asked}</p>
-        <article className="panel assistant-answer">
+        <article className="assistant-answer">
+          <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}</header>
           <h3>{response.title}</h3>
-          {response.agent && <p>{t.providers[response.agent.provider]}{response.agent.goal && <> · {t.goal} {response.agent.goal}</>}</p>}
-          <p>{response.explanation}</p>
+          {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
+          {(!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.agent?.notice && <p role="status">{t.notices[response.agent.notice]}</p>}
-          <ol className="assistant-steps">
+          {response.steps.length > 0 && <ol className="assistant-steps atlas-card">
             {response.steps.map((step, index) => <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">
-                <h4>{step.title}</h4>
+                <h4><AtlasIcon name={step.status === "completed" ? "check" : step.status === "partial" || step.status === "failed" ? "warning" : "clock"} />{step.title}</h4>
                 <span className="assistant-step-status" data-status={step.status}>{!step.preview || !decisions?.[step.preview.id] ? t.status[step.status] : t[decisions[step.preview.id]]}</span>
               </div>
-              {step.collectedAtMs !== null && <time dateTime={new Date(step.collectedAtMs).toISOString()}>
+              {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
+              {step.evidence.length > 0 && <details className="assistant-evidence"><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
+                {step.collectedAtMs !== null && <time dateTime={new Date(step.collectedAtMs).toISOString()}>
                 {new Date(step.collectedAtMs).toLocaleString(language)}
-              </time>}
-              <ul>{step.evidence.map((item, index) => <li key={index} dir="auto">{item}</li>)}</ul>
+                </time>}
+                {(step.collectedAtMs === null || step.evidence.length > 1) && <ul>{step.evidence.slice(step.collectedAtMs === null ? 0 : 1).map((item, index) => <li key={index} dir="auto">{item}</li>)}</ul>}
+              </details>}
               {step.nativePreview && <div className="assistant-approval">
                 <strong>{step.nativePreview.target}</strong>
                 <p>{step.nativePreview.effect}</p>
               </div>}
               {step.preview && !decisions?.[step.preview.id] && <fieldset className="assistant-approval" disabled={approving !== null}>
                 <legend>{t.approvalLabel}</legend>
-                <p>{t.scope}</p>
-                <button type="button" onClick={() => void decide(id, step.preview!, true)}>{t.approve}</button>
-                <button type="button" onClick={() => void decide(id, step.preview!, false)}>{t.decline}</button>
+                <p>{t.scope}</p><p>{vi ? `Có hiệu lực trong ${step.preview.expiresInSeconds} giây kể từ khi tạo.` : `Valid for ${step.preview.expiresInSeconds} seconds from creation.`}</p>
+                <div className="button-row"><Button tone="primary" onClick={() => void decide(id, step.preview!, true)}>{t.approve}</Button>
+                <Button onClick={() => void decide(id, step.preview!, false)}>{t.decline}</Button></div>
               </fieldset>}
-              {step.relatedView && <button type="button" onClick={() => {
+              {step.relatedView && <Button onClick={() => {
                 if (step.relatedView) onNavigate(step.relatedView, step.actionId);
-              }}>{t.destinations[step.relatedView]}</button>}
+              }}>{t.destinations[step.relatedView]} <AtlasIcon name="arrow"/></Button>}
             </li>)}
-          </ol>
+          </ol>}
+          {response.agent?.notice === "inferenceFailed" && <Button onClick={() => { setQuery(asked); input.current?.focus(); }}>{vi ? "Sửa để thử lại" : "Edit and retry"}</Button>}
         </article>
       </li>)}
-    </ol>
+      </ol>
+      {waiting && <div className="assistant-pending">
+        {pendingQuery && <p className="assistant-question" dir="auto">{pendingQuery}</p>}
+        <div className="assistant-waiting" role="status"><AtlasIcon name="clock"/><span>{stopState ? t[stopState] : progress?.title ?? (progress?.stage === "planning" ? t.planning : progress?.stage === "loading" ? t.loading : t.pending)}
+          {progress && <small> · {t.finished} {progress.completed}</small>}</span></div>
+      </div>}
+      {error && <div className="notice error" role="alert">{t[error]}<Button onClick={() => input.current?.focus()}>{vi ? "Về ô nhập" : "Back to composer"}</Button></div>}
+    </div>
+    <div className="assistant-dock">
+      {awayFromEnd && <Button className="assistant-jump" onClick={jumpToEnd}>{vi ? "Về cuối cuộc trò chuyện" : "Jump to latest"}</Button>}
+      <form className="assistant-composer atlas-card" onSubmit={submit} aria-busy={waiting}>
+        <label htmlFor="assistant-query" className="sr-only">{t.prompt}</label>
+        <textarea ref={input} id="assistant-query" rows={1} value={query} maxLength={inputLimit} placeholder={t.placeholder}
+          aria-invalid={!fits} aria-describedby={!fits ? "assistant-limit" : undefined} onChange={event => setQuery(event.target.value)}
+          onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+          onKeyDown={event => {
+            if (!canSendOnEnter(event.key, event.shiftKey, composing.current || event.nativeEvent.isComposing, event.keyCode)) return;
+            event.preventDefault();
+            if (!blocked) event.currentTarget.form?.requestSubmit();
+          }} />
+        {!fits && <p id="assistant-limit" className="muted">{t.limit}</p>}
+        <div className="assistant-composer-bar"><span>{mode}</span>{waiting ? <IconButton icon="stop" label={t.stop} disabled={stopState !== null} onClick={() => void stop()} /> :
+          <Button type="submit" tone="primary" aria-label={t.send} title={t.send} disabled={blocked}><AtlasIcon name="up" /></Button>}</div>
+      </form>
+      <small className="assistant-session">{t.session}</small>
+    </div>
   </section>;
 }

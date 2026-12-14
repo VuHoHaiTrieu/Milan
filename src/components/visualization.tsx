@@ -1,5 +1,44 @@
 import type { ReactNode } from "react";
 
+export interface TimedSample { at: number; values: Array<number | null> }
+
+export function TimedChart({ title, samples, series, empty, language, maximum, unit = "%" }: {
+  title: string; samples: TimedSample[]; series: string[]; empty: string; language: "vi" | "en"; maximum?: number; unit?: string;
+}) {
+  const ordered = samples.filter(sample => Number.isFinite(sample.at)).slice().sort((a, b) => a.at - b.at);
+  const numbers = ordered.flatMap(sample => sample.values.filter((value): value is number => value !== null && Number.isFinite(value) && value >= 0));
+  const upper = maximum ?? (Math.ceil(Math.max(1, ...numbers) / 10) * 10);
+  const start = ordered[0]?.at ?? 0;
+  const end = ordered[ordered.length - 1]?.at ?? start;
+  const time = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const x = (at: number) => 45 + ((at - start) / Math.max(1, end - start)) * 342;
+  const y = (value: number) => 110 - Math.min(value, upper) * 98 / upper;
+  const paths = series.map((_, index) => {
+    let connected = false;
+    return ordered.map(sample => {
+      const value = sample.values[index];
+      if (value == null || !Number.isFinite(value) || value < 0) { connected = false; return ""; }
+      const command = connected ? "L" : "M";
+      connected = true;
+      return `${command}${x(sample.at).toFixed(2)} ${y(value).toFixed(2)}`;
+    }).join(" ");
+  });
+  const hasSeries = numbers.length > 0 && end > start;
+  return <section className="atlas-card atlas-chart" aria-label={title}>
+    <header><h2>{title}</h2>{series.length > 1 && <ul className="chart-legend" aria-label={language === "vi" ? "Chú giải" : "Legend"}>{series.map((item, index) => <li key={item} data-series={index}><i/>{item}</li>)}</ul>}</header>
+    {hasSeries ? <>
+      <svg viewBox="0 0 393 120" role="img" aria-label={`${title} · ${time.format(start)} – ${time.format(end)}`}>
+        {[upper, upper / 2, 0].map(value => <g key={value}><path className="chart-gridline" d={`M45 ${y(value)}h342`} /><text x="38" y={y(value) + 4} textAnchor="end">{`${value.toLocaleString(language, { maximumFractionDigits: 1 })}${unit === "%" ? unit : ""}`}</text></g>)}
+        {paths.map((line, index) => <path key={series[index]} data-series={index} className="chart-series" d={line} />)}
+        {ordered.map((sample, index) => <g key={`${sample.at}-${index}`}>
+          {sample.values.map((value, seriesIndex) => value !== null && Number.isFinite(value) && value >= 0 && <circle data-series={seriesIndex} key={seriesIndex} cx={x(sample.at)} cy={y(value)} r="2.3"><title>{`${time.format(sample.at)} · ${series[seriesIndex]} ${value.toLocaleString(language, { maximumFractionDigits: 1 })} ${unit}`}</title></circle>)}
+        </g>)}
+      </svg>
+      <div className="chart-axis"><time dateTime={new Date(start).toISOString()}>{time.format(start)}</time>{unit !== "%" && <span>{unit}</span>}<time dateTime={new Date(end).toISOString()}>{time.format(end)}</time></div>
+    </> : <p className="chart-empty">{empty}</p>}
+  </section>;
+}
+
 export function safePercent(value: number | null | undefined): number | null {
   if (value === null || value === undefined || !Number.isFinite(value)) return null;
   return Math.max(0, Math.min(100, value));

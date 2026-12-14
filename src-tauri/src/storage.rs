@@ -330,6 +330,10 @@ pub struct StorageSnapshot {
 }
 
 const MAX_SNAPSHOTS: usize = 20;
+const MAX_SNAPSHOT_HISTORY_BYTES: u64 = 512 * 1024;
+// Windows readers keep FILE_SHARE_DELETE disabled. Serialize the app's readers
+// with atomic replacement to avoid rejecting a commit because of our own handle.
+static SNAPSHOT_IO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 struct SnapshotLocation {
     path: std::path::PathBuf,
@@ -337,25 +341,72 @@ struct SnapshotLocation {
     _pin: Option<crate::scan_windows::PinnedPath>,
 }
 
-fn snapshot_location(app: &tauri::AppHandle) -> Result<SnapshotLocation, String> {
+#[cfg(windows)]
+fn drive_d_snapshot_directory(profile: &str) -> Result<Option<std::path::PathBuf>, String> {
+    use std::path::PathBuf;
+    if profile == "1" {
+        return Ok(Some(PathBuf::from(r"D:\MilanTools\milan-data\storage")));
+    }
+    let Some(id) = profile.strip_prefix("review-") else {
+        return Ok(None);
+    };
+    if id.len() != 32
+        || !id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err("app_data_unavailable".into());
+    }
+    Ok(Some(
+        PathBuf::from(r"D:\MilanTools\temp")
+            .join(format!("milan-ui-{id}"))
+            .join("storage"),
+    ))
+}
+
+fn snapshot_directory(app: &tauri::AppHandle) -> Result<(std::path::PathBuf, bool), String> {
     #[cfg(windows)]
-    if std::env::var("MILAN_DRIVE_D_PROFILE").as_deref() == Ok("1") {
-        let dir =
-            crate::scan_windows::pin(std::path::Path::new(r"D:\MilanTools\milan-data\storage"))
-                .map_err(|_| "app_data_unavailable")?;
+    if let Some(directory) =
+        drive_d_snapshot_directory(&std::env::var("MILAN_DRIVE_D_PROFILE").unwrap_or_default())?
+    {
+        return Ok((directory, true));
+    }
+    app.path()
+        .app_data_dir()
+        .map(|directory| (directory, false))
+        .map_err(|_| "app_data_unavailable".into())
+}
+
+fn snapshot_location(app: &tauri::AppHandle) -> Result<SnapshotLocation, String> {
+    let (directory, _portable) = snapshot_directory(app)?;
+    #[cfg(windows)]
+    if _portable {
+        let dir = crate::scan_windows::pin(&directory).map_err(|_| "app_data_unavailable")?;
         return Ok(SnapshotLocation {
             path: dir.path.join("storage-snapshots.json"),
             _pin: Some(dir),
         });
     }
     Ok(SnapshotLocation {
-        path: app
-            .path()
-            .app_data_dir()
-            .map_err(|_| "app_data_unavailable")?
-            .join("storage-snapshots.json"),
+        path: directory.join("storage-snapshots.json"),
         #[cfg(windows)]
         _pin: None,
+    })
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotStorageInfo {
+    directory: String,
+    retention: usize,
+    error: Option<String>,
+}
+
+pub fn snapshot_storage_info(app: &tauri::AppHandle) -> Result<SnapshotStorageInfo, String> {
+    Ok(SnapshotStorageInfo {
+        directory: snapshot_directory(app)?.0.to_string_lossy().into_owned(),
+        retention: MAX_SNAPSHOTS,
+        error: snapshot_history(app).err(),
     })
 }
 
@@ -377,8 +428,17 @@ pub fn save_snapshot(app: &tauri::AppHandle, job_id: &str) -> Result<StorageSnap
         partial: result.partial,
         categories: result.categories,
     };
+    let _write = SNAPSHOT_IO
+        .lock()
+        .map_err(|_| "snapshot_storage_unavailable")?;
     let location = snapshot_location(app)?;
     let mut history = read_snapshot_history(&location.path)?;
+    let job_suffix = format!("-{job_id}");
+    if let Some(existing) = history.iter().find(|entry| {
+        entry.scope_id == snapshot.scope_id && entry.snapshot_id.ends_with(&job_suffix)
+    }) {
+        return Ok(existing.clone());
+    }
     history.push(snapshot.clone());
     if history.len() > MAX_SNAPSHOTS {
         history.drain(..history.len() - MAX_SNAPSHOTS);
@@ -394,28 +454,43 @@ fn read_snapshot_history(path: &std::path::Path) -> Result<Vec<StorageSnapshot>,
         use std::io::Read;
         match std::fs::symlink_metadata(path) {
             Ok(_) => {
-                let mut file =
-                    crate::scan_windows::open_metadata(path).map_err(|_| "snapshot_read_error")?;
+                let file = crate::scan_windows::open_read_handle(path)
+                    .map_err(|error| snapshot_io_error("snapshot_read_error", error))?;
+                crate::scan_windows::check_attributes(&file)
+                    .map_err(|_| "snapshot_unsafe_history")?;
                 if !crate::scan_windows::single_link(&file).unwrap_or(false) {
                     return Err("snapshot_read_error".into());
                 }
                 let mut bytes = Vec::new();
-                file.read_to_end(&mut bytes).map(|_| bytes)
+                file.take(MAX_SNAPSHOT_HISTORY_BYTES + 1)
+                    .read_to_end(&mut bytes)
+                    .map(|_| bytes)
             }
             Err(error) => Err(error),
         }
     };
     #[cfg(not(windows))]
-    let data = std::fs::read(path);
+    let data = {
+        use std::io::Read;
+        std::fs::File::open(path).and_then(|file| {
+            let mut bytes = Vec::new();
+            file.take(MAX_SNAPSHOT_HISTORY_BYTES + 1)
+                .read_to_end(&mut bytes)
+                .map(|_| bytes)
+        })
+    };
     match data {
         Ok(bytes) => {
+            if bytes.len() as u64 > MAX_SNAPSHOT_HISTORY_BYTES {
+                return Err("snapshot_history_overflow".into());
+            }
             let history: Vec<StorageSnapshot> =
                 serde_json::from_slice(&bytes).map_err(|_| "snapshot_decode_error")?;
             validate_snapshot_history(&history)?;
             Ok(history)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(_) => Err("snapshot_read_error".into()),
+        Err(error) => Err(snapshot_io_error("snapshot_read_error", error)),
     }
 }
 
@@ -445,7 +520,12 @@ fn commit_snapshot_file(
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
     }
-    .map_err(|_| "snapshot_commit_error".to_string())
+    .map_err(|error| {
+        snapshot_io_error(
+            "snapshot_commit_error",
+            std::io::Error::from_raw_os_error(error.code().0 & 0xffff),
+        )
+    })
 }
 
 #[cfg(not(windows))]
@@ -453,7 +533,23 @@ fn commit_snapshot_file(
     temp: &std::path::Path,
     destination: &std::path::Path,
 ) -> Result<(), String> {
-    std::fs::rename(temp, destination).map_err(|_| "snapshot_commit_error".to_string())
+    std::fs::rename(temp, destination)
+        .map_err(|error| snapshot_io_error("snapshot_commit_error", error))
+}
+
+fn snapshot_io_error(stage: &str, error: std::io::Error) -> String {
+    use std::io::ErrorKind;
+    let reason = match error.kind() {
+        ErrorKind::StorageFull => "space",
+        ErrorKind::PermissionDenied => "permission",
+        ErrorKind::AlreadyExists => "occupied",
+        ErrorKind::NotFound => "missing",
+        _ => "io",
+    };
+    match error.raw_os_error() {
+        Some(code) => format!("{stage}:{reason}:{code}"),
+        None => format!("{stage}:{reason}"),
+    }
 }
 
 fn validate_snapshot_history(history: &[StorageSnapshot]) -> Result<(), String> {
@@ -478,6 +574,9 @@ fn validate_snapshot_history(history: &[StorageSnapshot]) -> Result<(), String> 
 }
 
 pub fn snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, String> {
+    let _read = SNAPSHOT_IO
+        .lock()
+        .map_err(|_| "snapshot_storage_unavailable")?;
     let location = snapshot_location(app)?;
     read_snapshot_history(&location.path)
 }
@@ -485,6 +584,9 @@ pub fn snapshot_history(app: &tauri::AppHandle) -> Result<Vec<StorageSnapshot>, 
 /// Clear only Milan's app-owned aggregate snapshot history through the same
 /// atomic replacement path used for normal snapshot commits.
 pub fn clear_snapshot_history(app: &tauri::AppHandle) -> Result<(), String> {
+    let _write = SNAPSHOT_IO
+        .lock()
+        .map_err(|_| "snapshot_storage_unavailable")?;
     let location = snapshot_location(app)?;
     write_snapshot_file(&location.path, b"[]")
 }
@@ -496,7 +598,8 @@ fn write_snapshot_file(path: &std::path::Path, data: &[u8]) -> Result<(), String
     };
     static NEXT: AtomicU64 = AtomicU64::new(0);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|_| "snapshot_storage_unavailable")?;
+        std::fs::create_dir_all(parent)
+            .map_err(|error| snapshot_io_error("snapshot_storage_unavailable", error))?;
     }
     let temp = path.with_extension(format!(
         "{}-{}.tmp",
@@ -507,10 +610,10 @@ fn write_snapshot_file(path: &std::path::Path, data: &[u8]) -> Result<(), String
         .write(true)
         .create_new(true)
         .open(&temp)
-        .map_err(|_| "snapshot_write_error")?;
+        .map_err(|error| snapshot_io_error("snapshot_write_error", error))?;
     file.write_all(data)
         .and_then(|_| file.sync_all())
-        .map_err(|_| "snapshot_write_error")?;
+        .map_err(|error| snapshot_io_error("snapshot_write_error", error))?;
     drop(file);
     commit_snapshot_file(&temp, path)
 }
@@ -1206,6 +1309,58 @@ mod tests {
         std::fs::write(&temporary, b"second").unwrap();
         commit_snapshot_file(&temporary, &destination).unwrap();
         assert_eq!(std::fs::read(&destination).unwrap(), b"second");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn review_profile_is_fixed_to_an_isolated_storage_directory() {
+        let good = drive_d_snapshot_directory("review-0123456789abcdef0123456789abcdef")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            good,
+            std::path::Path::new(
+                r"D:\MilanTools\temp\milan-ui-0123456789abcdef0123456789abcdef\storage"
+            )
+        );
+        assert!(drive_d_snapshot_directory(r"review-..\..\elsewhere").is_err());
+        assert!(drive_d_snapshot_directory("review-0123456789ABcdef0123456789abcdef").is_err());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn snapshot_commit_reports_a_busy_history_and_retries_on_the_same_volume() {
+        let root = std::env::temp_dir().join(format!(
+            "milan-history-sharing-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let pin = crate::scan_windows::pin(&root).unwrap();
+        let destination = pin.path.join("storage-snapshots.json");
+        let first = serde_json::to_vec(&[snapshot(1, "first")]).unwrap();
+        let second = serde_json::to_vec(&[snapshot(1, "second")]).unwrap();
+        write_snapshot_file(&destination, &first).unwrap();
+        let reader = crate::scan_windows::open_metadata(&destination).unwrap();
+        let error = write_snapshot_file(&destination, &second).unwrap_err();
+        assert!(error.starts_with("snapshot_commit_error:"), "{error}");
+        assert!(error.ends_with(":5") || error.ends_with(":32"), "{error}");
+        eprintln!("snapshot fixture atomic replacement while a read handle is open: {error}");
+        assert_eq!(
+            read_snapshot_history(&destination).unwrap()[0].snapshot_id,
+            "first"
+        );
+        drop(reader);
+        write_snapshot_file(&destination, &second).unwrap();
+        assert_eq!(
+            read_snapshot_history(&destination).unwrap()[0].snapshot_id,
+            "second"
+        );
+        drop(pin);
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

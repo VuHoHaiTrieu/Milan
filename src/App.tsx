@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import "./atlas.css";
 import "./App.css";
 import mark from "./assets/atlas-core.svg";
 import { clearStorageSnapshotHistory, createCleanupPreview, discoverCleanupCandidates, getCleanupAuditEvents, getCleanupRuleCatalog, getSystemSnapshot, getSystemSnapshotWithTimeout, validateCleanupApproval, type CandidateDiscovery, type CleanupCandidate, type CleanupPreview, type CleanupRule, type DeviceSnapshot, type Metric, type ScanJob } from "./app/device";
@@ -15,12 +16,14 @@ import { recordActivity, type ActivityAction, type ActivityEntry, type ActivityO
 import OverviewHealthPanel from "./features/overview/OverviewHealthPanel";
 import SettingsView from "./features/settings/SettingsView";
 import { calculateUsagePercent, formatBytes, formatTimestamp, isNearlyFull } from "./app/format";
-import { RadialGauge, StorageDonut } from "./components/visualization";
-import { presentPolicyValue } from "./app/presentation";
+import { AtlasIcon, Badge, Button, Dialog, IconButton, MetricCard } from "./components/atlas";
+import { TimedChart, type TimedSample } from "./components/visualization";
+import VolumeList from "./components/VolumeList";
+import { presentBatteryValue, presentFinding, presentPolicyValue, presentSeverity } from "./app/presentation";
 import { loadPreferences, savePreferences } from "./app/preferences";
 import { getOrCreateSharedRequest, type SharedRequestRef } from "./app/asyncRequest";
 import { startResourcePolling } from "./features/resources/resourcePolling";
-import type { DiagnosticReport, LocalChange } from "./app/device";
+import { getAssistantModelStatus, getHealthAssessment, getResourceReport, type AssistantModelStatus, type DiagnosticReport, type HealthAssessment, type LocalChange, type ResourceReport } from "./app/device";
 
 type Language = "vi" | "en";
 export type View = "assistant" | "overview" | "resources" | "storage" | "applications" | "battery" | "optimization" | "automation" | "activity" | "settings";
@@ -54,6 +57,14 @@ function App() {
   const language = preferences.language;
   const theme = preferences.theme;
   const [view, setView] = useState<View>("overview");
+  const [collapsed, setCollapsed] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [tip, setTip] = useState<{ label: string; x: number; y: number } | null>(null);
+  const [useModel, setUseModel] = useState(false);
+  const [modelStatus, setModelStatus] = useState<AssistantModelStatus | null>(null);
+  const main = useRef<HTMLElement>(null);
+  const positions = useRef<Partial<Record<View, number>>>({});
+  const navigated = useRef(false);
   const [showReport, setShowReport] = useState(false);
   const [startupReport, setStartupReport] = useState<DiagnosticReport | null>(null);
   const [startupReminderDismissed, dismissStartupReminder] = useState(false);
@@ -66,6 +77,7 @@ function App() {
   const overviewSequence = useRef(0);
   const overviewAlive = useRef(true);
   const t: Texts = copy[language];
+  const vi = language === "vi";
   const android = /Android/i.test(navigator.userAgent);
   const refresh = useCallback(async () => {
     if (overviewInFlight.current || !overviewAlive.current) return;
@@ -121,55 +133,128 @@ function App() {
   useEffect(() => {
     if (view === "overview" && monitoringPaused && !snapshot && !error) void refresh();
   }, [error, monitoringPaused, refresh, snapshot, view]);
-  const navigation = [
-    { id: "overview", icon: "overview", label: t.overview },
-    { id: "assistant", icon: "assistant", label: language === "vi" ? "Trợ lý" : "Assistant" },
-    { id: "resources", icon: "resources", label: t.resources },
-    { id: "storage", icon: "storage", label: t.storage },
-    { id: "applications", icon: "overview", label: language === "vi" ? "Ứng dụng" : "Apps" },
-    { id: "battery", icon: "resources", label: t.battery },
-    { id: "optimization", icon: "optimization", label: t.optimization },
-    { id: "automation", icon: "resources", label: language === "vi" ? "Tự động" : "Automation" },
-    { id: "activity", icon: "overview", label: language === "vi" ? "Hoạt động" : "Activity" },
-    { id: "settings", icon: "optimization", label: language === "vi" ? "Cài đặt" : "Settings" },
-  ] as const;
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+  useEffect(() => {
+    let disposed = false;
+    const read = () => void getAssistantModelStatus().then(status => {
+      if (!disposed) setModelStatus(status);
+    }).catch(() => { if (!disposed) setModelStatus(null); });
+    read();
+    const timer = window.setInterval(read, 4000);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, []);
+  const labels: Record<View, string> = {
+    overview: t.overview, assistant: vi ? "Trợ lý" : "Assistant", resources: t.resources, storage: t.storage,
+    applications: vi ? "Ứng dụng" : "Apps", battery: t.battery, optimization: t.optimization,
+    automation: vi ? "Tự động" : "Automation", activity: vi ? "Hoạt động" : "Activity", settings: vi ? "Cài đặt" : "Settings",
+  };
+  const groups: Array<{ label: string; views: View[] }> = [
+    { label: vi ? "Không gian làm việc" : "Workspace", views: ["overview", "assistant"] },
+    { label: vi ? "Thiết bị" : "Device", views: ["resources", "storage", "applications", "battery"] },
+    { label: vi ? "Quản lý" : "Management", views: ["optimization", "automation", "activity"] },
+    { label: vi ? "Hệ thống" : "System", views: ["settings"] },
+  ];
+  const mobileViews: View[] = ["overview", "assistant", "resources", "storage"];
+  const secondaryViews = groups.flatMap(group => group.views).filter(id => !mobileViews.includes(id));
   const navigate = (next: View, actionId?: string) => {
+    positions.current[view] = main.current?.scrollTop ?? 0;
+    navigated.current = next !== view;
+    if (actionId) positions.current[next] = 0;
     setStartupReport(null);
     setShowReport(actionId === "diagnostic.report.read" || actionId === "automation.evaluate");
+    setMoreOpen(false);
+    setTip(null);
     setView(next);
-    window.scrollTo(0, 0);
   };
-  const navLabel = language === "vi" ? "Điều hướng Milan" : "Milan navigation";
-  const navButtons = (mobile: boolean) => navigation.map(({ id, icon, label }) =>
-    <button key={id} type="button" className={`${mobile ? "" : "nav-item"} ${view === id ? "active" : ""}`.trim()}
-      aria-current={view === id ? "page" : undefined} onClick={() => navigate(id)}>
-      <Icon name={icon} /><span>{label}</span>
-    </button>
-  );
+  useLayoutEffect(() => {
+    const content = main.current;
+    if (!content) return;
+    if (navigated.current) {
+      const heading = Array.from(content.querySelectorAll<HTMLHeadingElement>("h1"))
+        .find(element => !element.closest("[hidden]"));
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      } else {
+        content.focus({ preventScroll: true });
+      }
+    }
+    content.scrollTop = positions.current[view] ?? 0;
+  }, [view]);
+  const navLabel = vi ? "Điều hướng Milan" : "Milan navigation";
+  const more = vi ? "Thêm" : "More";
+  const showTip = (id: View, button: HTMLButtonElement) => {
+    if (!collapsed || !button.closest(".sidebar")) return;
+    const box = button.getBoundingClientRect();
+    setTip({ label: labels[id], x: box.right + 8, y: box.top + box.height / 2 });
+  };
+  const navButton = (id: View) => <button key={id} type="button" className="nav-item"
+    aria-label={labels[id]} aria-current={view === id ? "page" : undefined} onClick={() => navigate(id)}
+    onMouseEnter={event => showTip(id, event.currentTarget)} onMouseLeave={() => setTip(null)}
+    onFocus={event => showTip(id, event.currentTarget)} onBlur={() => setTip(null)}>
+    <AtlasIcon name={id} /><span>{labels[id]}</span>
+  </button>;
+  const brand = (extraClass: string) => <button className={`brand ${extraClass}`} type="button" onClick={() => navigate("overview")} aria-label={`Milan · ${t.overview}`}><img src={mark} alt="" /><strong>milan.</strong></button>;
+  const modelReady = modelStatus === "available" || modelStatus === "running";
   const stale = snapshot !== null && Date.now() - snapshot.collectedAtMs > 15000;
-  return <main className="app-shell" data-theme={theme} data-monitoring={monitoringPaused ? "paused" : "running"}>
-    <header className="topbar"><button className="brand" type="button" onClick={() => setView("overview")} aria-label={t.overview}><img src={mark} alt="" /><strong>milan.</strong></button><div className="topbar-actions"><button type="button" onClick={() => setPreferences(current => ({ ...current, language: language === "vi" ? "en" : "vi" }))} aria-label={t.changeLanguage}>{language === "vi" ? "VI" : "EN"}</button><button type="button" onClick={() => setPreferences(current => ({ ...current, theme: theme === "system" ? "dark" : theme === "dark" ? "light" : "system" }))} aria-label={t.changeTheme}>{theme === "system" ? "◐" : theme === "dark" ? "☾" : "☀"}</button></div></header>
-    <aside className="sidebar"><nav aria-label={navLabel}>{navButtons(false)}</nav></aside>
-    <section className="content">
-      <AssistantView active={view === "assistant"} language={language} onNavigate={navigate} onApply={applyLocalChange} onActivity={onActivity} />
+  return <div className="app-shell" data-theme={theme} data-sidebar={collapsed ? "collapsed" : "expanded"} data-monitoring={monitoringPaused ? "paused" : "running"}>
+    <a href="#workspace" className="skip-link">{vi ? "Bỏ qua điều hướng" : "Skip navigation"}</a>
+    <aside className="sidebar">
+      <div className="sidebar-brand">{brand("desktop-brand")}</div>
+      <nav aria-label={navLabel} onScroll={() => setTip(null)}>{groups.map(group => <div className="nav-group" key={group.label}><span className="nav-group-label">{group.label}</span>{group.views.map(navButton)}</div>)}</nav>
+    </aside>
+    {tip && collapsed && <span className="sidebar-tip" aria-hidden="true" style={{ left: tip.x, top: tip.y }}>{tip.label}</span>}
+    <header className="topbar">
+      {brand("mobile-brand")}
+      <div className="topbar-location">
+        <IconButton icon="sidebar" className="sidebar-toggle" aria-expanded={!collapsed} label={collapsed ? (vi ? "Mở rộng thanh bên" : "Expand sidebar") : (vi ? "Thu gọn thanh bên" : "Collapse sidebar")} onClick={() => { setTip(null); setCollapsed(value => !value); }} />
+        <span>{vi ? "Thiết bị của tôi" : "My device"}</span>
+      </div>
+      <div className="topbar-actions">
+        {modelReady && <span className="topbar-model"><Badge state="good">{modelStatus === "running" ? (vi ? "AI đang chạy" : "AI running") : (vi ? "AI khả dụng" : "AI available")}</Badge></span>}
+        <Button tone="quiet" onClick={() => setPreferences(current => ({ ...current, language: vi ? "en" : "vi" }))} aria-label={t.changeLanguage}>{vi ? "VI" : "EN"}</Button>
+        <IconButton icon="theme" label={`${t.changeTheme} · ${theme === "system" ? (vi ? "Theo hệ thống" : "System") : theme === "dark" ? (vi ? "Tối" : "Dark") : (vi ? "Sáng" : "Light")}`} onClick={() => setPreferences(current => ({ ...current, theme: theme === "system" ? "dark" : theme === "dark" ? "light" : "system" }))} />
+      </div>
+    </header>
+    <main className="content" id="workspace" ref={main} tabIndex={-1} data-view={view} aria-label={labels[view]}>
+      <AssistantView active={view === "assistant"} language={language} onNavigate={navigate} onApply={applyLocalChange} onActivity={onActivity}
+        useModel={useModel} onUseModel={setUseModel} modelStatus={modelStatus} onModelStatus={setModelStatus} />
       <AutomationView active={view === "automation"} monitoringPaused={monitoringPaused} language={language} onActivity={onActivity}
-        onStartupDraftChange={() => dismissStartupReminder(true)} />
+        onStartupDraftChange={() => dismissStartupReminder(true)} onOpenActivity={() => navigate("activity")} />
       {!startupReminderDismissed && <StartupCheck active={view === "overview"} language={language} onActivity={onActivity} onReport={report => {
         setStartupReport(report);
         setShowReport(true);
       }} />}
-      {view === "assistant" || view === "automation" ? null : view === "activity" ? <ActivityView entries={activity} language={language} onClear={() => setActivity([])} /> : view === "overview" ? <><PageHeading eyebrow={t.atlas} title={t.title} /><button className="ask-milan" type="button" onClick={() => navigate("assistant")}>{language === "vi" ? "Hỏi Milan" : "Ask Milan"} <span aria-hidden="true">↗</span></button><>{loading && !snapshot && <div className="notice" role="status">{t.loading}</div>}{error && <div className="notice error" role="alert">{t.error}<button type="button" onClick={() => void refresh()}>{t.refresh}</button></div>}{snapshot && <><div className="snapshot-meta"><span className={stale ? "status-badge stale" : "status-badge"}><i />{stale ? t.stale : t.live}</span><span>{formatTimestamp(snapshot.collectedAtMs, language)}</span><button type="button" onClick={() => void refresh()} disabled={loading}>{t.refresh}</button></div><DeviceIdentity snapshot={snapshot} t={t} android={android} /><Attention snapshot={snapshot} t={t} /><ResourceOverview snapshot={snapshot} t={t} onExplore={() => setView("storage")} /><OverviewHealthPanel language={language} labels={t} onNavigate={navigate} showReport={showReport} suppliedReport={showReport ? startupReport : null} /></>}</></> : view === "resources" ? <><PageHeading eyebrow="DEVICE ATLAS / 02" title={t.resources} /><ResourceView language={language} paused={monitoringPaused} onPause={setMonitoringPaused} /></> : view === "applications" ? <><PageHeading eyebrow="DEVICE ATLAS / 04" title={language === "vi" ? "Ứng dụng" : "Applications"} /><ApplicationCenter language={language} /></> : view === "battery" ? <><PageHeading eyebrow="DEVICE ATLAS / 05" title={language === "vi" ? "Pin" : "Battery"} /><BatteryCenter language={language} /></> : view === "storage" ? <><PageHeading eyebrow="DEVICE ATLAS / 03" title={language === "vi" ? "Không gian lưu trữ" : "Storage space"} /><StorageAnalyzer language={language} initialJob={lastScan} onJobChange={setLastScan} /></> : view === "optimization" ? <><PageHeading eyebrow="DEVICE ATLAS / 06" title={t.optimization} /><OptimizationView language={language} jobId={lastScan?.result ? lastScan.jobId : null} /></> : <><PageHeading eyebrow="DEVICE ATLAS / 07" title={language === "vi" ? "Cài đặt" : "Settings"} /><SettingsView preferences={preferences} onChange={setPreferences} onClearHistory={clearHistory} /></>}
-      <footer className="content-footer">MILAN / YOUR DEVICE. YOUR CONTROL.</footer>
-    </section>
-    <nav className="mobile-nav" aria-label={navLabel}>{navButtons(true)}</nav>
-  </main>;
+      <div className="page-body" hidden={view === "assistant" || view === "automation"}>
+        {view === "overview" && <>
+          <PageHeading title={t.title} />
+          {loading && !snapshot && <div className="notice atlas-skeleton" role="status">{t.loading}</div>}
+          {error && <div className="notice error" role="alert">{t.error}<Button onClick={() => void refresh()}>{t.refresh}</Button></div>}
+          {snapshot && <>
+            <DeviceIdentity snapshot={snapshot} t={t} android={android} />
+            <div className="snapshot-meta"><Badge state={stale ? "warning" : "good"}>{stale ? t.stale : t.live}</Badge><span>{formatTimestamp(snapshot.collectedAtMs, language)}</span><Button onClick={() => void refresh()} disabled={loading}>{t.refresh}</Button></div>
+            <OverviewDashboard snapshot={snapshot} t={t} language={language} paused={monitoringPaused} onNavigate={navigate} />
+            <OverviewHealthPanel language={language} labels={t} onNavigate={navigate} showReport={showReport} suppliedReport={showReport ? startupReport : null} />
+          </>}
+        </>}
+        {view === "resources" && <><PageHeading title={t.resources} /><ResourceView language={language} paused={monitoringPaused} onPause={setMonitoringPaused} /></>}
+        {view === "applications" && <><PageHeading title={vi ? "Ứng dụng" : "Applications"} /><ApplicationCenter language={language} /></>}
+        {view === "battery" && <><PageHeading title={t.battery} /><BatteryCenter language={language} /></>}
+        {view === "storage" && <><PageHeading title={vi ? "Không gian lưu trữ" : "Storage space"} /><StorageAnalyzer language={language} initialJob={lastScan} onJobChange={setLastScan} volumes={snapshot?.storage ?? []} /></>}
+        {view === "optimization" && <><PageHeading title={t.optimization} /><OptimizationView language={language} jobId={lastScan?.result ? lastScan.jobId : null} onStorage={() => navigate("storage")} /></>}
+        {view === "activity" && <ActivityView entries={activity} language={language} onClear={() => setActivity([])} onAssistant={() => navigate("assistant")} />}
+        {view === "settings" && <><PageHeading title={labels.settings} /><SettingsView preferences={preferences} onChange={setPreferences} onClearHistory={clearHistory} modelStatus={modelStatus} useModel={useModel} onAssistant={() => navigate("assistant")} /></>}
+      </div>
+    </main>
+    <nav className="mobile-nav" aria-label={navLabel}>{mobileViews.map(navButton)}<button type="button" className="nav-item" aria-expanded={moreOpen} aria-current={secondaryViews.includes(view) ? "page" : undefined} onClick={() => setMoreOpen(true)}><AtlasIcon name="more"/><span>{more}</span></button></nav>
+    {moreOpen && <Dialog drawer label={more} closeLabel={vi ? "Đóng" : "Close"} onClose={() => setMoreOpen(false)}><nav className="more-links" aria-label={more}>{secondaryViews.map(navButton)}</nav></Dialog>}
+  </div>;
 }
 
-function PageHeading({ eyebrow, title }: { eyebrow: string; title: string }) { return <header className="page-heading"><p>{eyebrow}</p><h1>{title}</h1></header>; }
-function Icon({ name }: { name: "overview" | "resources" | "storage" | "optimization" | "assistant" }) {
-  if (name === "assistant") return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4zM8 10h8M8 13h5" /></svg>;
-  return name === "overview" ? <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h3" /></svg> : name === "resources" ? <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18V6M4 18h16M7 15l3-4 3 2 5-7" /></svg> : name === "storage" ? <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16v10H4zM7 4h10M7 20h10M8 10h8M8 14h5" /></svg> : <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.2 5.1L20 10l-5.8 1.9L12 17l-2.2-5.1L4 10l5.8-1.9zM18 16v5M15.5 18.5h5" /></svg>; }
-function OptimizationView({ language, jobId }: { language: Language; jobId: string | null }) {
+function PageHeading({ title }: { title: string }) { return <header className="page-heading"><h1>{title}</h1></header>; }
+function OptimizationView({ language, jobId, onStorage }: { language: Language; jobId: string | null; onStorage: () => void }) {
   const [rules, setRules] = useState<CleanupRule[] | null>(null);
   const [discovery, setDiscovery] = useState<CandidateDiscovery | null>(null);
   const [audit, setAudit] = useState<Array<{ kind: string; outcome: string; reason: string; atMs: number }>>([]);
@@ -179,6 +264,8 @@ function OptimizationView({ language, jobId }: { language: Language; jobId: stri
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deviceHealth, setDeviceHealth] = useState<HealthAssessment | null>(null);
+  const [healthError, setHealthError] = useState(false);
   const alive = useRef(true);
   const actionInFlight = useRef(false);
   const rulesRequest: SharedRequestRef<CleanupRule[]> = useRef(null);
@@ -190,6 +277,12 @@ function OptimizationView({ language, jobId }: { language: Language; jobId: stri
     let disposed = false;
     void getOrCreateSharedRequest(rulesRequest, getCleanupRuleCatalog).then(value => { if (!disposed && alive.current) setRules(value); }).catch(() => { if (!disposed && alive.current) setError("policy"); });
     void getOrCreateSharedRequest(auditRequest, getCleanupAuditEvents).then(value => { if (!disposed && alive.current) setAudit(value); }).catch(() => { if (!disposed && alive.current) setError("audit"); });
+    return () => { disposed = true; };
+  }, []);
+  useEffect(() => {
+    let disposed = false;
+    void getHealthAssessment().then(value => { if (!disposed) setDeviceHealth(value); })
+      .catch(() => { if (!disposed) setHealthError(true); });
     return () => { disposed = true; };
   }, []);
   const discover = async () => {
@@ -227,32 +320,93 @@ function OptimizationView({ language, jobId }: { language: Language; jobId: stri
       setApproval(next); setAudit(await getCleanupAuditEvents());
     } catch { if (alive.current) setError("approval"); } finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
-  return <section className="panel optimization-view" aria-labelledby="optimization-title">
-    <div className="panel-heading"><h2 id="optimization-title">{vi ? "Trung tâm phân tích an toàn" : "Safe optimization center"}</h2><span>RO</span></div>
-    <p className="muted">{vi ? "Chỉ đọc metadata trong scope đã cấp quyền. Không có thao tác xóa, di chuyển, đổi tên hoặc ghi dữ liệu." : "Metadata-only within the granted scope. No delete, move, rename or write operation is available."}</p>
-    <div className="optimization-controls"><span>{jobId ? (vi ? "Có kết quả Storage Analyzer" : "Storage scan result available") : (vi ? "Hãy chạy Storage Analyzer trước" : "Run Storage Analyzer first")}</span><button type="button" disabled={!jobId || busy} onClick={() => void discover()}>{busy ? (vi ? "Đang đọc…" : "Reading…") : (vi ? "Bắt đầu phân tích" : "Analyze optimization")}</button></div>
+  return <section className="optimization-view" aria-labelledby="optimization-title">
+    <div className="optimization-layout">
+      <section className="atlas-card"><h2 id="optimization-title">{vi ? "Phát hiện trên thiết bị" : "Device findings"}</h2>
+        {healthError && <p className="notice error" role="alert">{vi ? "Chưa đọc được tình trạng thiết bị." : "Device findings could not be read."}</p>}
+        {!deviceHealth && !healthError && <p className="muted" role="status">{vi ? "Đang kiểm tra thiết bị…" : "Checking device…"}</p>}
+        {deviceHealth && (deviceHealth.findings.length > 0 ? <ul className="finding-list">{deviceHealth.findings.map(finding => {
+          const item = presentFinding(finding, language);
+          return <li key={finding.id}><Badge state="warning">{presentSeverity(finding.severity, language)}</Badge><strong>{item.title} · {item.evidence}</strong>{item.action && <p>{item.action}</p>}</li>;
+        })}</ul> : <p className="muted">{vi ? "Chưa có cảnh báo từ các chỉ số đọc được." : "No warnings from the metrics that were read."}</p>)}
+      </section>
+      <section className="atlas-card"><h2>{vi ? "Xem xét dung lượng" : "Review storage"}</h2><p className="muted">{vi ? "Chọn và phân tích thư mục trong Lưu trữ. Milan chỉ xem xét các mục trong thư mục đã được cấp quyền." : "Select and scan a folder in Storage. Milan reviews only entries in the folder you grant access to."}</p>
+        <Badge>{vi ? "Dọn dẹp chưa khả dụng" : "Cleanup unavailable"}</Badge>
+        <div className="button-row optimization-buttons"><Button onClick={onStorage}>{vi ? "Mở Lưu trữ" : "Open Storage"}</Button><Button tone="primary" disabled={!jobId || busy} onClick={() => void discover()}>{busy ? (vi ? "Đang đọc…" : "Reading…") : (vi ? "Xem kết quả phân tích" : "Review scan results")}</Button></div>
+      </section>
+    </div>
     {discovery && <>
-      <div className="optimization-summary"><strong>{discovery.candidates.length}</strong> {vi ? "candidate đủ điều kiện" : "eligible candidates"} · <strong>{discovery.excludedCount}</strong> {vi ? "mục bị loại trừ" : "excluded"} · <strong>{discovery.unknownCount}</strong> {vi ? "mục chưa biết kích thước" : "unknown size"}</div>
-      <div className="result-toolbar explorer-filters"><input value={query} onChange={event => setQuery(event.target.value)} placeholder={vi ? "Tìm candidate" : "Search candidates"} aria-label={vi ? "Tìm candidate" : "Search candidates"} /><button type="button" disabled={candidates.length === 0} onClick={selectAll}>{vi ? "Chọn tất cả trong scope" : "Select all in scope"}</button></div>
+      <div className="optimization-summary"><strong>{discovery.candidates.length}</strong> {vi ? "mục đủ điều kiện" : "eligible entries"} · <strong>{discovery.excludedCount}</strong> {vi ? "mục bị loại trừ" : "excluded"} · <strong>{discovery.unknownCount}</strong> {vi ? "mục chưa biết kích thước" : "unknown size"}</div>
+      <div className="result-toolbar explorer-filters"><input value={query} onChange={event => setQuery(event.target.value)} placeholder={vi ? "Tìm mục" : "Search entries"} aria-label={vi ? "Tìm mục" : "Search entries"} /><button type="button" disabled={candidates.length === 0} onClick={selectAll}>{vi ? "Chọn tất cả kết quả" : "Select all results"}</button></div>
       {candidates.length === 0 ? <div className="notice">{vi ? "Không có mục được ủy quyền. Chính sách hiện mặc định từ chối vì chưa có nguồn gốc an toàn." : "No authorized candidates. Policy remains default-deny because safe provenance is not available."}</div> : <ul className="candidate-list">{candidates.map(candidate => <li key={candidate.candidateId}><label><input type="checkbox" checked={selected.has(candidate.candidateId)} onChange={() => toggle(candidate)} /><span><strong>{candidate.relativePath}</strong><small>{presentPolicyValue(candidate.reason, language)} · {presentPolicyValue(candidate.risk, language)} · {candidate.logicalSizeBytes === null ? (vi ? "không rõ kích thước" : "unknown size") : `${candidate.logicalSizeBytes} bytes`}</small></span></label></li>)}</ul>}
       {discovery.exclusions.length > 0 && <details><summary>{vi ? `Mục bị loại trừ (${discovery.exclusions.length})` : `Excluded entries (${discovery.exclusions.length})`}</summary><ul className="audit-list">{discovery.exclusions.slice(0, 20).map(item => <li key={item.relativePath}><strong>{item.relativePath}</strong><span>{presentPolicyValue(item.reason, language)}</span></li>)}</ul></details>}
-      <div className="optimization-summary">{vi ? "Đã chọn" : "Selected"}: <strong>{selectedCandidates.length}</strong> · {vi ? "byte logic đã biết" : "known logical bytes"}: <strong>{selectedSummary.knownBytes}</strong>{selectedSummary.unknownCount > 0 && <span> · {selectedSummary.unknownCount} {vi ? "mục chưa biết kích thước" : "unknown-size items"}</span>}<button type="button" disabled={busy || selectedCandidates.length === 0} onClick={() => void makePreview()}>{vi ? "Tạo preview bất biến" : "Generate immutable preview"}</button></div>
+      <div className="optimization-summary">{vi ? "Đã chọn" : "Selected"} <strong>{selectedCandidates.length}</strong> · {vi ? "Kích thước tệp đã biết" : "Known file sizes"} <strong>{formatBytes(selectedSummary.knownBytes)}</strong>{selectedSummary.unknownCount > 0 && <span> · {selectedSummary.unknownCount} {vi ? "mục chưa biết kích thước" : "unknown-size items"}</span>}<Button disabled={busy || selectedCandidates.length === 0} onClick={() => void makePreview()}>{vi ? "Xem trước kế hoạch" : "Preview the plan"}</Button></div>
     </>}
-    {preview && <div className="preview-card"><h3>{vi ? "Preview bất biến" : "Immutable preview"}</h3><p>{preview.previewId} · {vi ? "hết hạn" : "expires"}: {new Date(Number(preview.expiresAtMs)).toLocaleString()}</p><p>Scope: {preview.scopeId} · Rule: {preview.ruleVersion}</p><p>{preview.mutationEnabled ? "Mutation enabled" : (vi ? "Chỉ xác minh read-only; chưa thực hiện dọn dẹp dữ liệu." : "Read-only validation only; no cleanup has been executed.")}</p><button type="button" disabled={busy} onClick={() => void validate()}>{vi ? "Xác minh approval read-only" : "Validate read-only approval"}</button></div>}
-    {approval && <div className={approval.approved ? "notice" : "notice error"} role="status">{approval.approved ? (vi ? "Đã xác minh kế hoạch. Chưa thực hiện dọn dẹp dữ liệu." : "Plan verified. No data cleanup has been executed.") : `${vi ? "Approval bị từ chối" : "Approval denied"}: ${approval.reason}`}</div>}
-    {!discovery && <div className="notice">{vi ? "Chạy phân tích để tạo báo cáo candidate thực tế. Không có dữ liệu mẫu." : "Run analysis to create a real candidate report. No sample data is used."}</div>}
-    {error && <p role="alert">{vi ? `Không thể hoàn tất bước: ${error}.` : `Unable to complete step: ${error}.`}</p>}
-    <h3>{vi ? "Danh mục chính sách" : "Policy catalog"}</h3>{rules?.map(rule => <div className="rule-row" key={rule.stableId}><strong>{presentPolicyValue(rule.stableId, language)}</strong><span>{rule.enabled ? (vi ? "Đã bật" : "Enabled") : (vi ? "Mặc định từ chối" : "Default deny")}</span><small>{rule.provenance}</small></div>)}
-    <h3>{vi ? "Nhật ký audit" : "Audit journal"}</h3>{audit.length === 0 ? <p className="muted">{vi ? "Chưa có sự kiện." : "No events yet."}</p> : <ul className="audit-list">{audit.slice(-10).map((event, index) => <li key={`${event.atMs}-${index}`}><strong>{event.kind}</strong><span>{event.outcome} · {event.reason}</span></li>)}</ul>}
+    {preview && <div className="preview-card"><h3>{vi ? "Kế hoạch xem trước" : "Plan preview"}</h3><p>{vi ? "Hết hạn" : "Expires"} · {new Date(Number(preview.expiresAtMs)).toLocaleString(language)}</p><details><summary>{vi ? "Chi tiết kỹ thuật" : "Technical details"}</summary><p>{preview.previewId} · {preview.scopeId} · {preview.ruleVersion}</p></details><Button disabled={busy} onClick={() => void validate()}>{vi ? "Xác minh kế hoạch" : "Validate plan"}</Button></div>}
+    {approval && <div className={approval.approved ? "notice" : "notice error"} role="status">{approval.approved ? (vi ? "Đã xác minh kế hoạch." : "Plan verified.") : (vi ? "Không thể xác minh kế hoạch." : "Plan verification failed.")}</div>}
+    {error && <p className="notice error" role="alert">{vi ? "Không thể hoàn tất bước kiểm tra này." : "Milan could not complete this check."}</p>}
+    <details className="atlas-card optimization-advanced"><summary>{vi ? "Chi tiết nâng cao" : "Advanced details"}</summary>
+      <h3>{vi ? "Danh mục chính sách" : "Policy catalog"}</h3>{rules?.map(rule => <div className="rule-row" key={rule.stableId}><strong>{presentPolicyValue(rule.stableId, language)}</strong><span>{rule.enabled ? (vi ? "Đã bật" : "Enabled") : (vi ? "Chưa cho phép" : "Disallowed")}</span><small>{vi ? "Quy tắc dùng nguồn xác minh và phạm vi chỉ định." : rule.description}</small><code>{rule.stableId}</code></div>)}
+      <h3>{vi ? "Nhật ký kiểm tra" : "Audit journal"}</h3>{audit.length === 0 ? <p className="muted">{vi ? "Chưa có sự kiện." : "No events yet."}</p> : <ul className="audit-list">{audit.slice(-10).map((event, index) => <li key={`${event.atMs}-${index}`}><strong>{event.kind}</strong><span>{event.outcome} · {event.reason}</span></li>)}</ul>}
+    </details>
   </section>;
 }
 function metricText<T>(metric: Metric<T>, t: { unavailable: string; metricError: string }, render: (value: T) => string = String): string { return metric.status === "available" && metric.value !== null ? render(metric.value) : metric.status === "error" ? t.metricError : t.unavailable; }
-function DeviceIdentity({ snapshot, t, android }: { snapshot: DeviceSnapshot; t: Texts; android: boolean }) { const title = metricText(snapshot.operatingSystem.name, t); const model = metricText(snapshot.device.model, t); return <section className="identity-panel" aria-labelledby="identity-title"><div><p className="section-kicker">{t.current}</p><h2 id="identity-title">{title}</h2><p className="identity-detail">{metricText(snapshot.cpu.brand, t)}</p><p className="identity-link">{t.hardware} <span aria-hidden="true">↗</span></p><div className="identity-meta"><span>{t.os}: {metricText(snapshot.operatingSystem.version, t)}</span>{model !== t.unavailable && <span>{t.model}: {model}</span>}{android && <span>{t.api}: {metricText(snapshot.device.androidApiLevel, t)}</span>}</div></div><DeviceIllustration android={android} /></section>; }
-function DeviceIllustration({ android }: { android: boolean }) { return <svg className="device-illustration" viewBox="0 0 220 150" aria-label={android ? "Android device illustration" : "Computer device illustration"} role="img"><circle cx="110" cy="72" r="62" /><circle cx="110" cy="72" r="48" strokeDasharray="3 6" /><rect x={android ? 90 : 58} y={android ? 25 : 37} width={android ? 40 : 104} height={android ? 94 : 62} rx={android ? 9 : 5} /><path d={android ? "M100 32h20M100 112h20" : "M58 99 42 113h136l-16-14M42 113v6h136v-6"} /><rect x="101" y="63" width="18" height="18" rx="2" /><path d="M105 67h10v10h-10z" /></svg>; }
-function Attention({ snapshot, t }: { snapshot: DeviceSnapshot; t: Texts }) { const full = snapshot.storage.some((drive) => isNearlyFull(calculateUsagePercent(drive.totalBytes.value !== null && drive.availableBytes.value !== null ? drive.totalBytes.value - drive.availableBytes.value : null, drive.totalBytes.value))); return full ? <div className="attention" role="status"><strong>{t.warning}</strong><span>{t.warningHint}</span></div> : null; }
-function ResourceOverview({ snapshot, t, onExplore }: { snapshot: DeviceSnapshot; t: Texts; onExplore: () => void }) { return <section className="overview-data"><div className="gauge-grid"><RadialGauge label={t.cpu} value={snapshot.cpu.usagePercent.value} detail={`${metricText(snapshot.cpu.brand, t)} · ${metricText(snapshot.cpu.logicalThreads, t)} threads`} /><RadialGauge label={t.memory} value={calculateUsagePercent(snapshot.memory.usedBytes.value, snapshot.memory.totalBytes.value)} detail={snapshot.memory.totalBytes.value === null ? t.unavailable : `${formatBytes(snapshot.memory.totalBytes.value)} total`} /></div><div className="diagnostic-strip"><div><strong>{t.gpu}</strong><span>{snapshot.gpu.adapters[0]?.name.value ?? t.gpuUnavailable}</span></div><div><strong>{t.battery}</strong><span>{snapshot.battery.levelPercent.value === null ? t.batteryUnavailable : `${snapshot.battery.levelPercent.value.toFixed(0)}% · ${snapshot.battery.chargingStatus.value ?? ""}`}</span></div></div><h2>{t.disks}</h2><div className="storage-grid">{snapshot.storage.length === 0 ? <p className="muted">{t.unavailable}</p> : snapshot.storage.map((drive) => { const used = calculateUsagePercent(drive.totalBytes.value !== null && drive.availableBytes.value !== null ? drive.totalBytes.value - drive.availableBytes.value : null, drive.totalBytes.value); const full = isNearlyFull(used); return <StorageDonut key={drive.mountPoint.value} label={`${metricText(drive.mountPoint, t)} · ${metricText(drive.name, t)}`} usedPercent={used} freeLabel={metricText(drive.availableBytes, t, formatBytes)} totalLabel={metricText(drive.totalBytes, t, formatBytes)} warning={full} statusLabel={full ? t.nearlyFull : t.normal} />; })}</div><button className="explore-button" type="button" onClick={onExplore}>{t.explore} <span aria-hidden="true">↗</span></button></section>; }
+function DeviceIdentity({ snapshot, t, android }: { snapshot: DeviceSnapshot; t: Texts; android: boolean }) {
+  const details = [snapshot.operatingSystem.name.value, snapshot.cpu.brand.value,
+    snapshot.memory.totalBytes.value === null ? null : `${formatBytes(snapshot.memory.totalBytes.value)} RAM`,
+    android ? snapshot.device.model.value : null].filter(Boolean);
+  return <div className="identity-panel"><p>{details.join(" · ") || t.unavailable}</p><details><summary>{t.hardware}</summary>
+    <p>{t.os} · {metricText(snapshot.operatingSystem.version, t)} · {metricText(snapshot.operatingSystem.architecture, t)}
+      {android && ` · ${t.api} ${metricText(snapshot.device.androidApiLevel, t)}`}</p></details></div>;
+}
+
+function OverviewDashboard({ snapshot, t, language, paused, onNavigate }: { snapshot: DeviceSnapshot; t: Texts; language: Language; paused: boolean; onNavigate: (view: View) => void }) {
+  const [resources, setResources] = useState<ResourceReport | null>(null);
+  const trendInFlight = useRef(false);
+  useEffect(() => {
+    let disposed = false;
+    const sample = async () => {
+      if (trendInFlight.current) return;
+      trendInFlight.current = true;
+      try { const report = await getResourceReport(); if (!disposed) setResources(report); }
+      catch { if (!disposed) setResources(null); }
+      finally { trendInFlight.current = false; }
+    };
+    const stop = startResourcePolling(sample, 8000, paused);
+    return () => { disposed = true; stop(); };
+  }, [paused]);
+  const vi = language === "vi";
+  const drives = snapshot.storage.map(drive => ({ drive, percent: calculateUsagePercent(
+    drive.totalBytes.value !== null && drive.availableBytes.value !== null ? drive.totalBytes.value - drive.availableBytes.value : null, drive.totalBytes.value) }));
+  const fullest = drives.filter(item => item.percent !== null).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))[0];
+  const warning = isNearlyFull(fullest?.percent ?? null);
+  const memory = calculateUsagePercent(snapshot.memory.usedBytes.value, snapshot.memory.totalBytes.value);
+  const percent = (value: number | null | undefined) => value == null ? "—" : `${value.toLocaleString(language, { maximumFractionDigits: 1 })}%`;
+  const storagePercent = fullest?.percent != null && fullest.percent > 99.9 && fullest.percent < 100 ? `>${percent(99.9)}` : percent(fullest?.percent);
+  const history: TimedSample[] = (resources?.history ?? []).map(sample => ({ at: Number(sample.collectedAtMs), values: [sample.cpuUsagePercent.value, sample.memoryUsagePercent.value] }));
+  const network = resources?.sample.networkReceiveBytesPerSecond.value;
+  const graphics = snapshot.gpu.adapters.find(adapter => !adapter.software);
+  return <div className="overview-dashboard">
+    {warning && <div className="overview-warning" role="status"><AtlasIcon name="warning"/><div><strong>{t.warning}</strong><small>{fullest?.drive.mountPoint.value} · {t.warningHint}</small></div><Button onClick={() => onNavigate("storage")}>{vi ? "Xem dung lượng" : "View drives"}</Button></div>}
+    <div className="overview-metrics">
+      <MetricCard label={t.cpu} value={percent(snapshot.cpu.usagePercent.value)} percent={snapshot.cpu.usagePercent.value} />
+      <MetricCard label={t.memory} value={percent(memory)} percent={memory} />
+      <MetricCard label={t.battery} value={percent(snapshot.battery.levelPercent.value)} percent={snapshot.battery.levelPercent.value} detail={snapshot.battery.chargingStatus.value ? presentBatteryValue(snapshot.battery.chargingStatus.value, language) : t.unavailable} />
+      <MetricCard label={t.storage} value={storagePercent} percent={fullest?.percent} warning={warning} detail={fullest?.drive.mountPoint.value} />
+    </div>
+    <div className="overview-trends">
+      <TimedChart title={vi ? "Hoạt động tài nguyên" : "Resource activity"} samples={history} series={[t.cpu, t.memory]} empty={vi ? "Chưa đủ mẫu để hiển thị xu hướng." : "Waiting for enough samples to show a trend."} language={language} maximum={100} />
+      <section className="atlas-card overview-drives"><h2>{vi ? "Dung lượng ổ đĩa" : "Drive capacity"}</h2><VolumeList volumes={snapshot.storage} language={language} /></section>
+    </div>
+    <div className="overview-shortcuts">
+      <Button onClick={() => onNavigate("assistant")}><span className="atlas-tile"><AtlasIcon name="assistant"/></span><span><strong>{vi ? "Hỏi Trợ lý Milan" : "Ask Milan Assistant"}</strong><small>{vi ? "Kiểm tra thiết bị hoặc giải thích kết quả" : "Inspect your device or explain a result"}</small></span><AtlasIcon name="arrow"/></Button>
+      <Button onClick={() => onNavigate("resources")}><span className="atlas-tile"><AtlasIcon name="resources"/></span><span><strong>{t.resources}</strong><small>{t.network} {network == null ? t.unavailable : `${formatBytes(Math.round(network))}/s ↓`}{graphics?.name.value ? ` · ${graphics.name.value}` : ""}</small></span><AtlasIcon name="arrow"/></Button>
+    </div>
+  </div>;
+}
 
 function ResourceView({ language, paused, onPause }: { language: Language; paused: boolean; onPause: (value: boolean) => void }) {
-  return <><ResourceCenter language={language} paused={paused} onPause={onPause} /><PageHeading eyebrow="DEVICE ATLAS / 03" title={copy[language].processes} /><ProcessExplorer language={language} paused={paused} onPause={onPause} /></>;
+  return <><ResourceCenter language={language} paused={paused} onPause={onPause} /><ProcessExplorer language={language} paused={paused} onPause={onPause} /></>;
 }
 export default App;

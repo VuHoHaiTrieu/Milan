@@ -1,4 +1,4 @@
-import type { CapabilityStatus } from "./device";
+import type { CapabilityStatus, HealthFinding } from "./device";
 
 export type PresentationLanguage = "vi" | "en";
 
@@ -10,6 +10,7 @@ const capabilityNames: Record<string, [string, string]> = {
   network: ["Mạng", "Network"],
   applications: ["Ứng dụng", "Applications"],
   processes: ["Tiến trình", "Processes"],
+  "process-explorer": ["Tiến trình", "Processes"],
   gpu: ["Đồ họa", "Graphics"],
 };
 
@@ -70,6 +71,27 @@ const policyValues: Record<string, [string, string]> = {
   low: ["Thấp", "Low"],
   no_enabled_rule_with_verified_provenance: ["Chưa có quy tắc được xác minh nguồn gốc", "No rule with verified provenance"],
 };
+
+const findingLabels: Record<string, [string, string]> = {
+  "cpu-high-usage": ["Mức sử dụng CPU cao", "High CPU usage"],
+  "memory-high-usage": ["Bộ nhớ vật lý còn ít", "Low physical memory"],
+  "battery-low": ["Mức pin thấp", "Low battery"],
+};
+const findingActions: Record<string, [string, string]> = {
+  "cpu-high-usage": ["Xem tiến trình đang chạy và lấy mẫu lại.", "Review active processes and sample again."],
+  "memory-high-usage": ["Xem ứng dụng đang sử dụng bộ nhớ.", "Review the applications using memory."],
+  "battery-low": ["Kết nối bộ sạc khi có thể.", "Connect the charger when practical."],
+};
+
+export function presentFinding(finding: HealthFinding, language: PresentationLanguage) {
+  const vi = language === "vi";
+  const percent = finding.evidence.match(/\b(\d+(?:\.\d+)?)%/)?.[1];
+  return {
+    title: findingLabels[finding.id]?.[vi ? 0 : 1] ?? (vi ? "Phát hiện cần xem lại" : "Finding to review"),
+    evidence: percent ? `${Number(percent).toLocaleString(language, { maximumFractionDigits: 1 })}%` : (vi ? "Xem chi tiết chẩn đoán" : "See diagnostic details"),
+    action: findingActions[finding.id]?.[vi ? 0 : 1] ?? null,
+  };
+}
 
 export function presentCapabilityName(id: string, language: PresentationLanguage): string {
   return (capabilityNames[id] ?? [id, id])[language === "vi" ? 0 : 1];

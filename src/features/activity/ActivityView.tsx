@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { ActivityEntry } from "../../app/activity";
+import { AtlasIcon, Badge, Button, EmptyState } from "../../components/atlas";
 
 const words = {
   vi: {
@@ -21,18 +23,47 @@ const words = {
   },
 } as const;
 
-export default function ActivityView({ entries, language, onClear }: {
-  entries: readonly ActivityEntry[]; language: "vi" | "en"; onClear: () => void;
+type Group = "assistant" | "device" | "automation" | "approval";
+function group(entry: ActivityEntry): Group {
+  switch (entry.action) {
+    case "assistant": return "assistant";
+    case "signal": return "automation";
+    case "startupCheck": return "device";
+    default: return "approval";
+  }
+}
+
+export default function ActivityView({ entries, language, onClear, onAssistant }: {
+  entries: readonly ActivityEntry[]; language: "vi" | "en"; onClear: () => void; onAssistant: () => void;
 }) {
   const t = words[language];
-  return <article className="panel" aria-labelledby="activity-heading">
-    <div className="panel-heading"><h1 id="activity-heading">{t.activity}</h1>
-      <button type="button" onClick={onClear} disabled={!entries.length}>{t.clear}</button>
+  const vi = language === "vi";
+  const [category, setCategory] = useState<Group | "">("");
+  const [outcome, setOutcome] = useState<"" | "done" | "cancelled" | "failed">("");
+  const labels = { assistant: vi ? "Trợ lý" : "Assistant", device: vi ? "Kiểm tra thiết bị" : "Device inspection", automation: vi ? "Tự động hóa" : "Automation", approval: vi ? "Xác nhận" : "Approvals" };
+  const results = entries.filter(entry => (!category || group(entry) === category) && (!outcome
+    || (outcome === "done" && ["completed", "applied", "matched", "clear"].includes(entry.outcome))
+    || (outcome === "failed" && ["blocked", "unavailable", "partial"].includes(entry.outcome)) || outcome === entry.outcome));
+  return <section aria-labelledby="activity-heading">
+    <header className="page-heading"><h1 id="activity-heading">{t.activity}</h1></header>
+    <div className="atlas-card">
+    {entries.length > 0 && <div className="activity-toolbar">
+      <select value={category} onChange={event => setCategory(event.target.value as Group | "")} aria-label={vi ? "Loại hoạt động" : "Activity type"}><option value="">{vi ? "Mọi hoạt động" : "All activity"}</option>
+        {(Object.keys(labels) as Group[]).map(key => <option key={key} value={key}>{labels[key]}</option>)}</select>
+      <select value={outcome} onChange={event => setOutcome(event.target.value as typeof outcome)} aria-label={vi ? "Trạng thái" : "Outcome"}>
+        <option value="">{vi ? "Mọi trạng thái" : "All outcomes"}</option><option value="done">{vi ? "Hoàn tất" : "Completed"}</option>
+        <option value="cancelled">{vi ? "Đã hủy" : "Cancelled"}</option><option value="failed">{vi ? "Có vấn đề" : "Needs attention"}</option></select>
+      <Button onClick={onClear}>{t.clear}</Button>
+    </div>}
+    {results.length ? <ol className="activity-list">{results.map((entry, index) => {
+      const kind = group(entry);
+      const status = ["blocked", "unavailable", "partial"].includes(entry.outcome) ? "warning" : entry.outcome === "completed" || entry.outcome === "applied" ? "good" : "neutral";
+      return <li className="activity-event" key={`${entry.at}-${index}`}><span className="atlas-tile"><AtlasIcon name={kind === "device" ? "resources" : kind === "approval" ? "check" : kind} /></span>
+        <div><strong>{t[entry.action]}</strong><Badge state={status}>{t[entry.outcome === "clear" ? "clearSignal" : entry.outcome]}</Badge></div>
+        <time dateTime={new Date(entry.at).toISOString()}>{new Date(entry.at).toLocaleTimeString(language)}</time></li>;
+    })}</ol> : <EmptyState icon="activity" title={entries.length ? (vi ? "Không có hoạt động phù hợp" : "No matching activity") : t.empty}>
+      {!entries.length && <Button onClick={onAssistant}>{vi ? "Mở Trợ lý" : "Open Assistant"}</Button>}
+    </EmptyState>}
     </div>
-    {entries.length ? <ol className="activity-list">{entries.map((entry, index) => <li key={`${entry.at}-${index}`}>
-      <strong>{t[entry.action]}</strong>
-      <span>{t[entry.outcome === "clear" ? "clearSignal" : entry.outcome]}</span>
-      <time dateTime={new Date(entry.at).toISOString()}>{new Date(entry.at).toLocaleTimeString(language)}</time>
-    </li>)}</ol> : <p>{t.empty}</p>}
-  </article>;
+  </section>;
 }

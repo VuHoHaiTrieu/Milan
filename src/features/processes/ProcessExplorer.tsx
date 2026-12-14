@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getProcessReport, type Metric, type ProcessInfo, type ProcessReport } from "../../app/device";
 import { presentCapabilityStatus } from "../../app/presentation";
+import { formatBytes } from "../../app/format";
+import { Button, Dialog, EmptyState, Pagination } from "../../components/atlas";
 import { startResourcePolling, shouldAcceptResourceResponse } from "../resources/resourcePolling";
 
 type Language = "vi" | "en";
@@ -21,6 +23,7 @@ export default function ProcessExplorer({ language, paused, onPause }: {
   const [report, setReport] = useState<ProcessReport | null>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("memory");
+  const [page, setPage] = useState(0);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<ProcessInfo | null>(null);
@@ -46,22 +49,40 @@ export default function ProcessExplorer({ language, paused, onPause }: {
     return filterAndSortProcesses(report?.processes ?? [], query, sort);
   }, [query, report, sort]);
   const unsupported = report?.status === "unsupported";
-  useEffect(() => {
-    if (!selected) return;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSelected(null); };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [selected]);
-  return <section className="process-explorer" aria-label={language === "vi" ? "Trình khám phá tiến trình" : "Process Explorer"}>
-    <div className="panel process-toolbar"><div><strong>{report ? `${t.count}: ${report.observedCount} · ${t.returned}: ${report.returnedCount}` : t.loading}</strong>{report?.truncated && <small>{t.truncated}</small>}</div><div className="process-actions"><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t.search} aria-label={t.search} disabled={unsupported} /><select value={sort} onChange={event => setSort(event.target.value as SortKey)} aria-label={t.sort} disabled={unsupported}><option value="name">{t.name}</option><option value="cpu">{t.cpu}</option><option value="memory">{t.memory}</option><option value="pid">{t.pid}</option></select><button type="button" onClick={() => onPause(!paused)}>{paused ? t.resume : t.pause}</button><button type="button" onClick={() => void poll()} disabled={loading}>{t.refresh}</button></div></div>
+  const title = language === "vi" ? "Tiến trình" : "Process Explorer";
+  const pageSize = 15;
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.min(page, pages - 1);
+  return <section className="process-explorer atlas-card" aria-labelledby="process-heading">
+    <div className="process-toolbar"><div><h2 id="process-heading">{title}</h2>
+      <small>{report ? `${t.count} ${report.observedCount} · ${t.returned} ${report.returnedCount}` : t.loading}</small>{report?.truncated && <small>{t.truncated}</small>}</div>
+      <div className="process-actions"><input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={t.search} aria-label={t.search} disabled={unsupported} />
+        <select value={sort} onChange={event => { setSort(event.target.value as SortKey); setPage(0); }} aria-label={t.sort} disabled={unsupported}><option value="name">{t.name}</option><option value="cpu">{t.cpu}</option><option value="memory">{t.memory}</option><option value="pid">{t.pid}</option></select>
+        {paused && <Button onClick={() => onPause(false)}>{t.resume}</Button>}<Button onClick={() => void poll()} disabled={loading}>{t.refresh}</Button></div></div>
     {error && <div className="notice error" role="alert">{t.error}</div>}
-    {unsupported ? <div className="notice">{t.unsupported}</div> : <><div className="process-coverage"><span>{report?.capabilities[0] ? presentCapabilityStatus(report.capabilities[0].status, language) : t.unavailable}</span><span>{report ? `${metricText(report.coveragePercent, t.unavailable)}${report.coveragePercent.status === "available" ? "%" : ""} ${t.coverage}` : t.loading}</span>{report?.inaccessibleCount.status !== "available" && <span>{report?.inaccessibleCount.reason ?? t.unavailable}</span>}</div><div className="panel process-table-wrap"><table className="process-table"><thead><tr><th>{t.name}</th><th>{t.pid}</th><th>{t.cpu}</th><th>{t.memory}</th></tr></thead><tbody>{rows.map(process => <tr key={process.identity} onClick={() => setSelected(process)} tabIndex={0} onKeyDown={event => { if (event.key === "Enter") setSelected(process); }}><td>{metricText(process.name, t.unavailable)}</td><td>{process.pid}</td><td>{metricText(process.cpuUsagePercent, t.unavailable, value => `${value.toFixed(1)}%`)}</td><td>{metricText(process.memoryBytes, t.unavailable, value => formatBytes(value))}</td></tr>)}</tbody></table>{rows.length === 0 && <p className="empty-state">{report ? t.empty : t.loading}</p>}</div>{selected && <div className="panel process-details" role="dialog" aria-modal="true" aria-labelledby="process-details-title"><h2 id="process-details-title">{t.details}</h2><p><strong>{t.name}:</strong> {metricText(selected.name, t.unavailable)}</p><p><strong>{t.pid}:</strong> {selected.pid}</p><p><strong>{t.identity}:</strong> <code>{selected.identity}</code></p><p><strong>{t.cpu}:</strong> {metricText(selected.cpuUsagePercent, t.unavailable, value => `${value.toFixed(1)}%`)}</p><p><strong>{t.memory}:</strong> {metricText(selected.memoryBytes, t.unavailable, value => formatBytes(value))}</p><button type="button" onClick={() => setSelected(null)}>{t.close}</button></div>}</>}
+    {unsupported ? <div className="notice">{t.unsupported}</div> : <>
+      {report && <div className="process-coverage"><span>{report.capabilities[0] ? presentCapabilityStatus(report.capabilities[0].status, language) : t.unavailable}</span>
+        {report.coveragePercent.status === "available" && <span>{metricText(report.coveragePercent, t.unavailable)}% {t.coverage}</span>}</div>}
+      {rows.length === 0 ? <EmptyState icon="resources" title={report ? t.empty : (error ? t.error : t.loading)} /> : <>
+        <div className="process-table-wrap"><table className="process-table"><thead><tr><th scope="col">{t.name}</th><th scope="col">{t.pid}</th><th scope="col">{t.cpu}</th><th scope="col">{t.memory}</th></tr></thead>
+          <tbody>{rows.slice(current * pageSize, (current + 1) * pageSize).map(process => <tr key={process.identity}>
+            <td><Button tone="quiet" onClick={() => setSelected(process)}>{metricText(process.name, t.unavailable)}</Button></td><td>{process.pid}</td>
+            <td>{metricText(process.cpuUsagePercent, "—", value => `${value.toFixed(1)}%`)}</td><td>{metricText(process.memoryBytes, "—", formatBytes)}</td>
+          </tr>)}</tbody></table></div><Pagination page={current} pages={pages} count={rows.length} language={language} onPage={setPage} />
+      </>}
+      {selected && <Dialog label={t.details} closeLabel={t.close} onClose={() => setSelected(null)}><dl className="detail-facts">
+        <dt>{t.name}</dt><dd>{metricText(selected.name, t.unavailable)}</dd><dt>{t.pid}</dt><dd>{selected.pid}</dd>
+        <dt>{t.cpu}</dt><dd>{metricText(selected.cpuUsagePercent, t.unavailable, value => `${value.toFixed(1)}%`)}</dd>
+        <dt>{t.memory}</dt><dd>{metricText(selected.memoryBytes, t.unavailable, formatBytes)}</dd></dl>
+        <details><summary>{t.identity}</summary><code className="break-value">{selected.identity}</code></details></Dialog>}
+    </>}
     {report && <small className="process-updated">{t.updated}: {new Date(Number(report.collectedAtMs)).toLocaleString(language)}</small>}
   </section>;
 }
 
 export function filterAndSortProcesses(processes: ProcessInfo[], query: string, sort: SortKey): ProcessInfo[] {
-  const filtered = processes.filter(process => metricText(process.name, "").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const normalized = query.trim().toLocaleLowerCase();
+  const filtered = processes.filter(process => metricText(process.name, "").toLocaleLowerCase().includes(normalized) || String(process.pid) === normalized);
   return filtered.sort((left, right) => compareProcesses(left, right, sort));
 }
 
@@ -75,13 +96,3 @@ function compareProcesses(left: ProcessInfo, right: ProcessInfo, sort: SortKey):
   if (rightValue === null) return -1;
   return rightValue - leftValue;
 }
-
-function formatBytes(value: number): string {
-  if (!Number.isFinite(value) || value < 0) return "Unavailable";
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KiB`;
-  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MiB`;
-  return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
-}
-
-

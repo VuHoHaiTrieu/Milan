@@ -35,6 +35,7 @@ pub fn run() {
             commands::ask_device_assistant,
             commands::cancel_assistant_request,
             commands::assistant_model_status,
+            commands::assistant_model_installation,
             commands::stop_assistant_model,
             commands::clear_assistant_context,
             commands::confirm_milan_action,
@@ -50,6 +51,7 @@ pub fn run() {
             commands::get_storage_scan,
             commands::save_storage_snapshot,
             commands::get_storage_snapshot_history,
+            commands::snapshot_storage_info,
             commands::clear_storage_snapshot_history,
             commands::cancel_storage_scan,
             #[cfg(windows)]

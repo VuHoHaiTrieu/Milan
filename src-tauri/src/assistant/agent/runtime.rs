@@ -168,6 +168,21 @@ pub(super) fn status() -> &'static str {
     }
 }
 
+pub(super) fn model_installation() -> Option<super::ModelInstallation> {
+    let metadata = fs::metadata(MODEL_FILE)
+        .ok()
+        .filter(|metadata| metadata.is_file())?;
+    Some(super::ModelInstallation {
+        model: "Qwen2.5-1.5B-Instruct Q4_K_M",
+        model_path: MODEL_FILE,
+        model_bytes: metadata.len(),
+        expected_runtime: Path::new(RUNTIME)
+            .join("llama-server.exe")
+            .is_file()
+            .then_some("llama.cpp b13171"),
+    })
+}
+
 fn supported_cpu() -> bool {
     #[cfg(target_arch = "x86_64")]
     return std::is_x86_feature_detected!("avx2");

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import AssistantView, { appendExchange, assistantInputFits, assistantOutcome } from "./AssistantView";
+import AssistantView, { appendExchange, assistantInputFits, assistantOutcome, canSendOnEnter } from "./AssistantView";
 import type { AssistantResponse, AssistantStepStatus } from "../../app/device";
 
 function responseWith(disposition: AssistantResponse["disposition"], ...statuses: AssistantStepStatus[]): AssistantResponse {
@@ -45,10 +45,16 @@ describe("Milan Assistant", () => {
   });
   it("provides a labeled input and a visible entry point in both languages", () => {
     for (const language of ["vi", "en"] as const) {
-      const html = renderToStaticMarkup(<AssistantView active language={language} onNavigate={() => {}} onApply={() => false} onActivity={() => {}} />);
+      const html = renderToStaticMarkup(<AssistantView active language={language} onNavigate={() => {}} onApply={() => false} onActivity={() => {}} useModel={false} onUseModel={() => {}} modelStatus={null} onModelStatus={() => {}} />);
       expect(html).toContain('for="assistant-query"');
-      expect(html).toContain('type="submit" disabled=""');
+      expect(html).toMatch(/<button type="submit"[^>]+ disabled=""/);
       expect(html).not.toContain("assistant-page\" hidden");
     }
+  });
+  it("keeps Enter in the composer during Vietnamese IME and Shift+Enter", () => {
+    expect(canSendOnEnter("Enter", false, false, 13)).toBe(true);
+    expect(canSendOnEnter("Enter", true, false, 13)).toBe(false);
+    expect(canSendOnEnter("Enter", false, true, 13)).toBe(false);
+    expect(canSendOnEnter("Enter", false, false, 229)).toBe(false);
   });
 });

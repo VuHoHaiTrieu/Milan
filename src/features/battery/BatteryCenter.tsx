@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBatteryReport, type BatteryReport, type MetricStatus } from "../../app/device";
 import { presentBatteryValue, presentCapabilityName, presentCapabilityStatus } from "../../app/presentation";
+import { AtlasIcon, Badge, Button } from "../../components/atlas";
+import { TimedChart } from "../../components/visualization";
+import { formatTimestamp } from "../../app/format";
+import { startResourcePolling } from "../resources/resourcePolling";
 
 type Language = "vi" | "en";
 const text = {
@@ -42,26 +46,45 @@ export default function BatteryCenter({ language }: { language: Language }) {
       if (alive.current) setLoading(false);
     }
   }, []);
-  useEffect(() => { alive.current = true; void refresh(); return () => { alive.current = false; }; }, [refresh]);
+  useEffect(() => {
+    alive.current = true;
+    const stop = startResourcePolling(refresh, 15000, false);
+    return () => { alive.current = false; stop(); };
+  }, [refresh]);
   if (loading && !report) return <div className="notice" role="status">{t.loading}</div>;
   if (error && !report) return <div className="notice error" role="alert">{t.error}<button type="button" onClick={() => void refresh()}>{t.refresh}</button></div>;
   if (!report) return null;
   const battery = report.battery;
   const absent = battery.present.value === false;
+  const level = batteryHistoryBarHeight(battery.levelPercent);
+  const vi = language === "vi";
+  const sensors = [
+    { label: t.health, value: value(battery.healthStatus, t.unavailable, raw => presentBatteryValue(raw, language)) },
+    { label: t.counter, value: value(battery.chargeCounterUah, t.unavailable, v => `${v} µAh`) },
+    { label: t.temperature, value: value(battery.temperatureCelsius, t.unavailable, v => `${v.toFixed(1)} °C`) },
+    { label: t.voltage, value: value(battery.voltageMillivolts, t.unavailable, v => `${v} mV`) },
+  ];
+  const known = sensors.filter(metric => metric.value !== t.unavailable);
   return <section className="battery-center" aria-labelledby="battery-center-title">
-    <div className="panel battery-hero"><div><p className="section-kicker">{t.status}</p><h2 id="battery-center-title">{absent ? t.absent : value(battery.levelPercent, t.unavailable, v => `${v.toFixed(0)}%`)}</h2><p>{t.updated}: {new Date(Number(report.collectedAtMs)).toLocaleString(language)}</p></div><button type="button" onClick={() => void refresh()} disabled={loading}>{t.refresh}</button></div>
-    <div className="battery-metric-grid">
-      <MetricCard label={t.present} value={value(battery.present, t.unavailable, v => v ? (language === "vi" ? "Có" : "Yes") : (language === "vi" ? "Không" : "No"))} />
-      <MetricCard label={t.charging} value={value(battery.chargingStatus, t.unavailable, raw => presentBatteryValue(raw, language))} />
-      <MetricCard label={t.source} value={value(battery.chargingSource, t.unavailable, raw => presentBatteryValue(raw, language))} />
-      <MetricCard label={t.health} value={value(battery.healthStatus, t.unavailable, raw => presentBatteryValue(raw, language))} />
-      <MetricCard label={t.counter} value={value(battery.chargeCounterUah, t.unavailable, v => `${v} µAh`)} />
-      <MetricCard label={t.temperature} value={value(battery.temperatureCelsius, t.unavailable, v => `${v.toFixed(1)} °C`)} />
-      <MetricCard label={t.voltage} value={value(battery.voltageMillivolts, t.unavailable, v => `${v} mV`)} />
+    {error && <div className="notice error" role="alert">{t.error}</div>}
+    <div className="atlas-card battery-hero">
+      <div><AtlasIcon name="battery"/><h2 id="battery-center-title">{t.status}</h2><strong className="battery-level">{absent ? t.absent : level === null ? t.unavailable : `${level.toFixed(0)}%`}</strong>
+        {level !== null && <div className="battery-outline" aria-hidden="true"><div style={{ width: `${level}%` }}/></div>}
+        <Badge>{value(battery.chargingStatus, t.unavailable, raw => presentBatteryValue(raw, language))}</Badge>
+      </div>
+      <div><dl className="battery-facts"><dt>{t.source}</dt><dd>{value(battery.chargingSource, t.unavailable, raw => presentBatteryValue(raw, language))}</dd>
+        <dt>{t.updated}</dt><dd>{formatTimestamp(Number(report.collectedAtMs), language)}</dd></dl>
+        <Button onClick={() => void refresh()} disabled={loading}>{t.refresh}</Button></div>
     </div>
-    <section className="panel battery-history"><h3>{t.history}</h3>{report.history.length === 0 ? <p className="muted">{t.unavailable}</p> : <div className="battery-history-bars" aria-label={t.history}>{report.history.map((sample, index) => { const height = batteryHistoryBarHeight(sample.levelPercent); return <span className={height === null ? "unavailable" : undefined} key={`${sample.collectedAtMs}-${index}`} style={height === null ? undefined : { height: `${height}%` }} title={value(sample.levelPercent, t.unavailable, v => `${v.toFixed(0)}%`)} />; })}</div>}</section>
-    <div className="battery-detail-grid"><section className="panel"><h3>{t.capabilities}</h3>{report.capabilities.map(item => <div className="capability-row" key={item.id}><strong>{presentCapabilityName(item.id, language)}</strong><span>{presentCapabilityStatus(item.status, language)}</span><small>{item.reason ?? item.evidence}</small></div>)}</section><section className="panel"><h3>{t.recommendations}</h3>{report.recommendations.length ? <ul className="audit-list">{report.recommendations.map(item => <li key={item}><span>{item}</span></li>)}</ul> : <p className="muted">{t.noRecommendations}</p>}</section></div>
+    <div className="battery-detail-grid">
+      <TimedChart title={t.history} language={language} series={[t.level]} maximum={100} empty={vi ? "Milan cần ít nhất hai thời điểm có dữ liệu để hiển thị lịch sử." : "At least two sample times are needed to show history."}
+        samples={report.history.map(sample => ({ at: Number(sample.collectedAtMs), values: [batteryHistoryBarHeight(sample.levelPercent)] }))} />
+      <section className="atlas-card"><h2>{t.recommendations}</h2>{report.recommendations.length ? <ul className="battery-recommendations">{report.recommendations.map(item => <li key={item}>{vi && item === "Battery level is low; connect AC power when practical." ? "Mức pin thấp. Kết nối bộ sạc khi có thể." : item}</li>)}</ul> : <p className="muted">{t.noRecommendations}</p>}
+        {known.length > 0 && <dl className="battery-facts">{known.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>}</section>
+    </div>
+    <details className="atlas-card battery-capabilities"><summary>{t.capabilities}</summary>
+      <dl className="battery-facts">{sensors.filter(item => item.value === t.unavailable).map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
+      {report.capabilities.map(item => <div className="capability-row" key={item.id}><strong>{presentCapabilityName(item.id, language)}</strong><span>{presentCapabilityStatus(item.status, language)}</span></div>)}
+    </details>
   </section>;
 }
-
-function MetricCard({ label, value: rendered }: { label: string; value: string }) { return <div className="panel battery-metric"><small>{label}</small><strong>{rendered}</strong></div>; }

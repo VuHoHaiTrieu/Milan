@@ -81,6 +81,17 @@ pub fn assistant_model_status(window: tauri::WebviewWindow) -> &'static str {
 }
 
 #[tauri::command]
+pub fn assistant_model_installation(
+    window: tauri::WebviewWindow,
+) -> Option<crate::assistant::agent::ModelInstallation> {
+    if window.label() == "main" {
+        crate::assistant::agent::model_installation()
+    } else {
+        None
+    }
+}
+
+#[tauri::command]
 pub fn stop_assistant_model(window: tauri::WebviewWindow) -> bool {
     if window.label() != "main" {
         return false;
@@ -615,29 +626,48 @@ pub fn get_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob
 }
 
 #[tauri::command]
-pub fn save_storage_snapshot(
+pub async fn save_storage_snapshot(
     app: tauri::AppHandle,
     job_id: String,
 ) -> Result<storage::StorageSnapshot, String> {
-    storage::save_snapshot(&app, &job_id)
+    tauri::async_runtime::spawn_blocking(move || storage::save_snapshot(&app, &job_id))
+        .await
+        .map_err(|_| "snapshot_storage_unavailable".to_string())?
 }
 
 #[tauri::command]
-pub fn get_storage_snapshot_history(
+pub async fn get_storage_snapshot_history(
     app: tauri::AppHandle,
 ) -> Result<Vec<storage::StorageSnapshot>, String> {
-    storage::snapshot_history(&app)
+    tauri::async_runtime::spawn_blocking(move || storage::snapshot_history(&app))
+        .await
+        .map_err(|_| "snapshot_storage_unavailable".to_string())?
 }
 
 #[tauri::command]
-pub fn clear_storage_snapshot_history(
+pub async fn snapshot_storage_info(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<storage::SnapshotStorageInfo, String> {
+    if window.label() != "main" {
+        return Err("app_data_unavailable".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || storage::snapshot_storage_info(&app))
+        .await
+        .map_err(|_| "snapshot_storage_unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn clear_storage_snapshot_history(
     app: tauri::AppHandle,
     request: ClearStorageSnapshotHistoryRequest,
 ) -> Result<(), String> {
     if !policy::validate_app_history_clear(&request.action_id, &request.confirmation) {
         return Err("explicit_confirmation_required".into());
     }
-    storage::clear_snapshot_history(&app)
+    tauri::async_runtime::spawn_blocking(move || storage::clear_snapshot_history(&app))
+        .await
+        .map_err(|_| "snapshot_storage_unavailable".to_string())?
 }
 
 #[derive(Debug, serde::Deserialize)]

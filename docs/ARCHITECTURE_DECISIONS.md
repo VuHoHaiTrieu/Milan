@@ -64,3 +64,7 @@ V8 đưa đề xuất tool có schema, giới hạn lượt và quan sát rút g
 ### V9. Milan quản lý runtime portable trên Windows
 
 Qwen GGUF và llama.cpp nằm ngoài installer. Rust khởi chạy runtime đã xác minh dưới Job Object khi người dùng bật AI và có yêu cầu đọc. WinHTTP chỉ gửi dữ liệu tới listener loopback thuộc child, xác thực bằng khóa phiên. Model có thể thay thế qua hợp đồng planner, còn registry và lớp phê duyệt giữ thẩm quyền. Hồ sơ WebView2 và snapshot ở D được chọn từ launcher theo phiên, không chuyển dữ liệu hiện có. [Thiết kế và kiểm chứng V9](V9_LOCAL_AI.md)
+
+### V9.5. Atlas Core trên cùng ranh giới Tauri
+
+React và CSS dùng token chung, SVG nội tuyến, cuộn theo workspace và biểu đồ từ mẫu đã thu. Trợ lý giữ phiên dưới một màn hình có composer và vùng hội thoại độc lập. Thiết kế dùng control và dialog HTML để giữ thao tác bàn phím native. Lịch sử phân tích tuần tự hóa truy cập app-owned, vẫn dùng schema 1/2 và ghi thay thế nguyên tử. [Hồ sơ V9.5](V95_ATLAS_CORE.md)
