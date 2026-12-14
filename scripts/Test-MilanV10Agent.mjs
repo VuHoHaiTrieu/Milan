@@ -7,7 +7,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 const [artifactDir, provider = "balanced", suite = "common"] = process.argv.slice(2);
 assert.match(artifactDir ?? "", /^D:\\MilanTools\\artifacts\\working-tree-[a-f0-9]{7,12}$/);
-assert(["balanced", "lightweight", "v8", "v9"].includes(provider));
+assert(["auto", "balanced", "lightweight", "v8", "v9"].includes(provider));
 assert(["common", "development", "validation", "heldout", "lifecycle"].includes(suite));
 assert(suite !== "lifecycle" || ["balanced", "lightweight"].includes(provider));
 const root = "D:/MilanTools/ai";
@@ -95,8 +95,10 @@ try {
   const ask = (query, language, requestId = randomUUID(), mode = modelMode) =>
     invoke("ask_device_assistant", { request: { query, language }, requestId, useLocalModel: model, modelMode: mode });
   assert.equal(children("llama-server.exe").length, 0, "Milan started local AI without opt-in");
-  results.preflight = await invoke("assistant_model_status", { modelMode });
-  if (model) assert(["available", "running"].includes(results.preflight), JSON.stringify(results));
+  if (model) {
+    results.preflight = await invoke("assistant_model_status", { modelMode });
+    assert(["available", "running"].includes(results.preflight), JSON.stringify(results));
+  }
   let previous;
   const decisive = ["completed", "partial"];
   const pidFrom = text => /PID (\d+)/.exec(text ?? "")?.[1];
@@ -142,8 +144,33 @@ try {
     console.log(JSON.stringify({ id: entry.id, ...entry, query: undefined, goal: undefined }));
   }
   if (suite === "lifecycle") {
-    const read = "Antes de salir, check the battery level.";
-    const first = await ask(read, "en");
+    await evaluate(`(() => {
+      document.querySelector('.topbar-actions button:first-child').click();
+      [...document.querySelectorAll('nav button')].find(button =>
+        button.checkVisibility() && button.textContent.trim() === 'Assistant').click();
+      document.querySelector('.assistant-model-toggle').click();
+    })()`);
+    const selector = ".assistant-model select";
+    await until(() => evaluate(`Boolean(document.querySelector('${selector}'))`), "Installed models did not appear");
+    const widths = async () => evaluate(`({
+      viewport: innerWidth,
+      page: document.documentElement.scrollWidth,
+      panel: document.querySelector('.assistant-model').getBoundingClientRect().width,
+      control: document.querySelector('${selector}').getBoundingClientRect().width
+    })`);
+    const desktop = await widths();
+    assert(desktop.page <= desktop.viewport && desktop.control <= desktop.panel);
+    const desktopShot = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+    await writeFile(path.join(artifactDir, "v10-assistant-models-desktop.png"), Buffer.from(desktopShot.data, "base64"));
+    await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await until(() => evaluate("innerWidth === 390"), "Mobile viewport did not apply");
+    const mobile = await widths();
+    assert(mobile.page <= mobile.viewport && mobile.control <= mobile.panel);
+    const mobileShot = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+    await writeFile(path.join(artifactDir, "v10-assistant-models-portrait.png"), Buffer.from(mobileShot.data, "base64"));
+    await call("Emulation.clearDeviceMetricsOverride");
+
+    const first = await ask("Before I unplug, check the current charge level.", "en");
     assert.equal(first.agent.provider, "localModel", JSON.stringify(first.agent));
     const [child] = children("llama-server.exe");
     assert(child);
@@ -151,6 +178,16 @@ try {
     assert.equal(active.length, 1);
     assert.equal(active[0].LocalAddress, "127.0.0.1");
     assert.equal((await fetch(`http://127.0.0.1:${active[0].LocalPort}/v1/models`)).status, 401);
+    let switched;
+    if (provider === "balanced") {
+      const next = await ask("Read the battery charge only.", "en", randomUUID(), "lightweight");
+      assert.equal(next.agent.provider, "localModel", JSON.stringify(next.agent));
+      assert.match(next.agent.model, /1\.5B/);
+      const [activeChild, extra] = children("llama-server.exe");
+      assert(activeChild && !extra && activeChild.ProcessId !== child.ProcessId);
+      assert.equal(ps(`if (Get-Process -Id ${child.ProcessId} -ErrorAction SilentlyContinue) { 'alive' }`), "");
+      switched = true;
+    }
     const requestId = randomUUID();
     const inflight = ask("Check the charge, CPU and physical memory in one pass.", "en", requestId);
     await wait(350);
@@ -171,7 +208,8 @@ try {
     assert.notEqual(native.steps[0]?.status, "completed");
     results.lifecycle = {
       coldModel: first.agent.model, cancelMs, idleMs: Math.round(performance.now() - idleAt),
-      authenticatedLoopback: true, noModelAfterCancellation: true, nativeStatus: native.steps[0].status,
+      authenticatedLoopback: true, noModelAfterCancellation: true, switched, desktop, mobile,
+      nativeStatus: native.steps[0].status,
     };
   }
   const [runtime] = children("llama-server.exe");

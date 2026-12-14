@@ -251,13 +251,22 @@ fn conditional_request(query: &str) -> bool {
         || super::contains_phrase(&words, "and if")
 }
 
-fn folder_scope_mentioned(query: &str) -> bool {
+fn folder_handoffs(query: &str) -> Vec<ActionId> {
     let text = super::normalize(query);
-    let words: Vec<_> = text.split_whitespace().collect();
-    [
+    let words: Vec<_> = text
+        .split(|ch: char| ch.is_whitespace() || ch == '|')
+        .filter(|word| !word.is_empty())
+        .collect();
+    let mentions = |phrases: &[&str]| {
+        phrases
+            .iter()
+            .any(|phrase| super::contains_phrase(&words, phrase))
+    };
+    if !mentions(&[
         "file",
         "files",
         "folder",
+        "folders",
         "directory",
         "duplicate",
         "duplicates",
@@ -265,6 +274,52 @@ fn folder_scope_mentioned(query: &str) -> bool {
         "thu muc",
         "tap tin",
         "trung lap",
+    ]) {
+        return Vec::new();
+    }
+    let mut handoffs = Vec::new();
+    if mentions(&[
+        "duplicate",
+        "duplicates",
+        "identical",
+        "similar files",
+        "copies",
+        "ban sao",
+        "trung lap",
+        "giong nhau",
+    ]) {
+        handoffs.push(ActionId::Duplicates);
+    }
+    if mentions(&[
+        "largest",
+        "biggest",
+        "lon nhat",
+        "nang nhat",
+        "ton cho nhat",
+    ]) {
+        handoffs.push(ActionId::Largest);
+    }
+    if handoffs.is_empty() {
+        handoffs.push(ActionId::Scan);
+    }
+    handoffs
+}
+
+fn unspecified_reference(query: &str) -> bool {
+    let text = super::normalize(query);
+    let words: Vec<_> = text
+        .split(|ch: char| ch.is_whitespace() || ch == '|')
+        .filter(|word| !word.is_empty())
+        .collect();
+    [
+        "that thing",
+        "the thing",
+        "do it",
+        "check it",
+        "that one",
+        "cai do",
+        "thu do",
+        "cai kia",
     ]
     .iter()
     .any(|phrase| super::contains_phrase(&words, phrase))
@@ -272,6 +327,50 @@ fn folder_scope_mentioned(query: &str) -> bool {
 
 fn conditional_number(query: &str) -> bool {
     query.chars().any(|character| character.is_numeric())
+}
+
+fn requested_gate(query: &str) -> Option<Gate> {
+    let text = super::normalize(query);
+    let words: Vec<_> = text
+        .split(|ch: char| ch.is_whitespace() || ch == '|')
+        .filter(|word| !word.is_empty())
+        .collect();
+    let mentions = |phrases: &[&str]| {
+        phrases
+            .iter()
+            .any(|phrase| super::contains_phrase(&words, phrase))
+    };
+    if mentions(&["unless", "tru khi"]) {
+        return None;
+    }
+    if mentions(&[
+        "reading is available",
+        "measurement is available",
+        "read it successfully",
+        "can read the",
+        "doc duoc",
+        "co so do",
+    ]) {
+        return Some(Gate::SampleAvailable);
+    }
+    if mentions(&["battery", "pin"]) {
+        if mentions(&[
+            "not low",
+            "isn t low",
+            "healthy",
+            "good",
+            "okay",
+            "khong yeu",
+            "khong thap",
+            "con on",
+        ]) {
+            return Some(Gate::BatteryAboveLow);
+        }
+        if mentions(&["low", "weak", "thap", "yeu"]) {
+            return Some(Gate::BatteryLow);
+        }
+    }
+    None
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -291,6 +390,17 @@ enum Decision {
     ChooseFolder,
     ReviewLargeFiles,
     ReviewDuplicateCandidates,
+}
+
+impl Decision {
+    fn folder_handoff(self) -> Option<ActionId> {
+        match self {
+            Self::ChooseFolder => Some(ActionId::Scan),
+            Self::ReviewLargeFiles => Some(ActionId::Largest),
+            Self::ReviewDuplicateCandidates => Some(ActionId::Duplicates),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -329,7 +439,7 @@ struct Proposal {
     gate: Gate,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Gate {
     #[default]
@@ -382,8 +492,9 @@ struct PlanningInput<'a> {
     tools: Vec<ToolOffer>,
     ranks: u8,
     requested_rank: Option<u8>,
-    allow_storage: bool,
-    conditional: bool,
+    storage_handoffs: &'a [ActionId],
+    guard: Option<Gate>,
+    allow_done: bool,
     previous: &'a [Receipt],
     observed: &'a [Receipt],
 }
@@ -660,8 +771,18 @@ impl ModelRun {
         let mut ranks = environment.ranks;
         let explicit = mentioned_resources(query);
         let conditional = conditional_request(query);
-        let folder_scope = folder_scope_mentioned(query);
-        if conditional && conditional_number(query) {
+        let guard = conditional.then(|| requested_gate(query)).flatten();
+        let folder_handoffs = folder_handoffs(query);
+        if conditional && (guard.is_none() || conditional_number(query)) {
+            run.clarification = true;
+            return run;
+        }
+        if explicit.is_empty()
+            && folder_handoffs.is_empty()
+            && environment.requested_rank.is_none()
+            && environment.requested_actions.is_empty()
+            && unspecified_reference(query)
+        {
             run.clarification = true;
             return run;
         }
@@ -713,19 +834,30 @@ impl ModelRun {
                 title: None,
                 completed: run.steps.len(),
             });
+            let storage_handoffs = if turn == 0
+                && !conditional
+                && environment.requested_actions.is_empty()
+                && environment.requested_rank.is_none()
+                && explicit.is_empty()
+            {
+                folder_handoffs.as_slice()
+            } else {
+                &[]
+            };
             let input = PlanningInput {
                 request: query,
                 language: environment.language.text("vi", "en"),
-                tools,
+                allow_done: environment.requested_actions.is_empty() && turn > 0,
+                // A file request may ask for scope. Storage authorizes collection separately.
+                tools: if storage_handoffs.is_empty() {
+                    tools
+                } else {
+                    Vec::new()
+                },
                 ranks,
                 requested_rank: environment.requested_rank,
-                allow_storage: turn == 0
-                    && !conditional
-                    && environment.requested_actions.is_empty()
-                    && environment.requested_rank.is_none()
-                    && explicit.is_empty()
-                    && folder_scope,
-                conditional,
+                storage_handoffs,
+                guard,
                 previous: environment.previous,
                 observed: &run.receipts,
             };
@@ -742,13 +874,13 @@ impl ModelRun {
                         &run.receipts,
                         ranks,
                         conditional,
-                    ) && (input.allow_storage
-                        || !matches!(
-                            proposal.decision,
-                            Decision::ChooseFolder
-                                | Decision::ReviewLargeFiles
-                                | Decision::ReviewDuplicateCandidates
-                        ))
+                    ) && (proposal.decision != Decision::Done || input.allow_done)
+                        && proposal
+                            .decision
+                            .folder_handoff()
+                            .is_none_or(|id| input.storage_handoffs.contains(&id))
+                        && (proposal.decision != Decision::Tools
+                            || input.guard.is_none_or(|guard| proposal.gate == guard))
                         && proposal.tools.iter().all(|call| {
                             call.tool != Tool::InspectRankedProcess
                                 || environment
@@ -783,11 +915,7 @@ impl ModelRun {
                 Decision::ChooseFolder
                 | Decision::ReviewLargeFiles
                 | Decision::ReviewDuplicateCandidates => {
-                    run.storage_handoff = Some(match proposal.decision {
-                        Decision::ReviewLargeFiles => ActionId::Largest,
-                        Decision::ReviewDuplicateCandidates => ActionId::Duplicates,
-                        _ => ActionId::Scan,
-                    });
+                    run.storage_handoff = proposal.decision.folder_handoff();
                     return run;
                 }
                 Decision::Tools => {}

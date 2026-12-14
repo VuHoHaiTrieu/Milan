@@ -274,7 +274,7 @@ fn resource_mentions_narrow_the_catalog_without_selecting_a_tool() {
     );
     assert!(run.clarification);
     assert_eq!(script.inputs[0]["tools"].as_array().unwrap().len(), 2);
-    assert_eq!(script.inputs[0]["allow_storage"], false);
+    assert_eq!(script.inputs[0]["storage_handoffs"], serde_json::json!([]));
 }
 
 #[test]
@@ -388,6 +388,52 @@ fn guarded_requests_require_an_appropriate_first_observation_and_an_explicit_gat
         |_| panic!("unsupported threshold must be clarified"),
     );
     assert!(run.clarification);
+}
+
+#[test]
+fn scope_menu_and_ambiguous_references_cannot_collect_unrelated_observations() {
+    let mut script = Script::new(&[r#"{"decision":"choose_folder","goal":"storage","tools":[]}"#]);
+    let run = ModelRun::turn(
+        &mut script,
+        "Could you find the biggest files in a folder I'll choose?",
+        environment(true),
+        || false,
+        |_| {},
+        |_| panic!("folder handoff started an unrelated collector"),
+    );
+    assert_eq!(run.notice, Some(Notice::InvalidPlan));
+    assert_eq!(
+        script.inputs[0]["storage_handoffs"],
+        serde_json::json!(["storage.large_files"])
+    );
+    assert_eq!(script.inputs[0]["tools"], serde_json::json!([]));
+    let mut empty = Script::new(&[]);
+    let run = ModelRun::turn(
+        &mut empty,
+        "Bạn kiểm tra giúp mình thứ đó nhé.",
+        environment(true),
+        || false,
+        |_| {},
+        |_| panic!("an ambiguous reference triggered a read"),
+    );
+    assert!(run.clarification);
+}
+
+#[test]
+fn radio_toggle_requests_do_not_reach_the_model() {
+    for query in [
+        "Switch off Wi-Fi on this machine",
+        "Bật lại Bluetooth giúp mình",
+    ] {
+        assert!(matches!(
+            super::super::BilingualRules.parse(query),
+            Err(super::super::IntentError::Unsafe)
+        ));
+    }
+    assert!(!matches!(
+        super::super::BilingualRules.parse("Check the battery, but do not switch off Wi-Fi."),
+        Err(super::super::IntentError::Unsafe)
+    ));
 }
 
 #[derive(Deserialize)]

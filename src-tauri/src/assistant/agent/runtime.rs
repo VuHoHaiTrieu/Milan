@@ -46,6 +46,7 @@ const RUNTIME: &str = r"D:\MilanTools\ai\runtime\llama-b13171-win-cpu-x64";
 const RUNTIME_SHA256: &str = include_str!("llama-b13171.sha256");
 pub(super) const MODEL_ALIAS: &str = "milan-qwen";
 const IDLE: Duration = Duration::from_secs(40);
+const MEMORY_RETRY: Duration = Duration::from_secs(120);
 const MIB: u64 = 1024 * 1024;
 
 struct ModelSpec {
@@ -84,10 +85,15 @@ fn mode_for(mode: ModelMode, state: &State) -> ModelMode {
     if let Some(child) = state.child.as_ref().filter(|child| child.alive()) {
         return child.mode;
     }
-    if LIGHTWEIGHT.installed() || !BALANCED.installed() {
-        ModelMode::Lightweight
-    } else {
+    let can_retry = state
+        .balanced_retry_at
+        .is_none_or(|at| Instant::now() >= at);
+    if BALANCED.installed()
+        && ((can_retry && enough_memory(BALANCED.startup_memory)) || !LIGHTWEIGHT.installed())
+    {
         ModelMode::Balanced
+    } else {
+        ModelMode::Lightweight
     }
 }
 
@@ -110,12 +116,14 @@ struct State {
     child: Option<Arc<Child>>,
     leased: bool,
     idle_at: Option<Instant>,
+    balanced_retry_at: Option<Instant>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     child: None,
     leased: false,
     idle_at: None,
+    balanced_retry_at: None,
 });
 static CHANGED: Condvar = Condvar::new();
 static WATCHDOG: OnceLock<bool> = OnceLock::new();
@@ -309,12 +317,13 @@ pub(super) fn checkout(
     }) {
         return Err(StartError::Unavailable);
     }
+    let auto = mode == ModelMode::Auto;
     let mode = {
         let mut state = STATE.lock().map_err(|_| StartError::Unavailable)?;
         if state.leased {
             return Err(StartError::Unavailable);
         }
-        let mode = mode_for(mode, &state);
+        let mut mode = mode_for(mode, &state);
         if let Some(child) = state.child.clone() {
             let reusable = child.mode == mode && child.owns_listener();
             if reusable && enough_memory(768 * MIB) {
@@ -329,7 +338,14 @@ pub(super) fn checkout(
             state.child = None;
             state.idle_at = None;
             if reusable {
-                return Err(StartError::LowMemory);
+                if mode == ModelMode::Balanced {
+                    state.balanced_retry_at = Some(Instant::now() + MEMORY_RETRY);
+                }
+                if auto && mode == ModelMode::Balanced && LIGHTWEIGHT.installed() {
+                    mode = ModelMode::Lightweight;
+                } else {
+                    return Err(StartError::LowMemory);
+                }
             }
         }
         mode

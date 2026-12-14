@@ -157,3 +157,8 @@ unknown IPC requests fail closed before storage access.
 
 - Các màn hình dùng cùng cổng typed cho chọn thư mục, xác nhận, hủy và điều hướng. Giao diện Trợ lý chỉ trình bày trạng thái và bằng chứng đã trả từ Rust. Hai IPC chẩn đoán mới chỉ đọc metadata của bản cài model hoặc thư mục lịch sử của Milan trong cửa sổ `main`.
 - Rust tuần tự hóa đọc, cập nhật và xóa lịch sử tổng hợp trong tiến trình. Lịch sử giới hạn 20 bản và 512 KiB đầu vào. Ghi vẫn thay thế nguyên tử trên cùng ổ, lỗi trả theo bước và mã hệ điều hành. Pin tổ tiên và cấm thay thế thư mục được giữ khi commit trên D. Rust mở chia sẻ ghi ở thư mục cuối sau khi đã tạo tệp tạm bằng handle độc quyền và xác minh lại identity. Đường dẫn và nội dung quét không đưa vào lỗi. Profile nghiệm thu theo chuỗi `review-` và 32 ký tự hex chỉ trỏ tới thư mục thử đã tạo sẵn dưới `D:\MilanTools\temp`. [Hồ sơ V9.5](docs/V95_ATLAS_CORE.md)
+
+## Milan V10 — 2026-12-14
+
+- Các mode dùng đường dẫn cố định nội bộ và tài sản đã kiểm SHA-256. Phiên AI dùng một child trong Job Object và chỉ gửi yêu cầu đến listener của child đó trên loopback. Model trả về các trường enum, còn Rust kiểm quyền đọc, capability, hạng, ngân sách và điều kiện. Bước phụ thuộc thiếu số đo có trạng thái riêng. Khi chuyển model, Milan chỉ khởi động child mới sau khi handle xác nhận child trước đã thoát.
+- Mô hình nhận số đo giới hạn và trạng thái, không nhận tên tệp, tên ứng dụng, PID hay đường dẫn từ collector. Chọn thư mục, đọc nội dung và thao tác native tiếp tục theo các gate xác nhận của người dùng. [Hồ sơ V10](docs/V10_ADAPTIVE_LOCAL_AI.md)

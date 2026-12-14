@@ -146,19 +146,25 @@ impl Choices {
         }
         tools.retain(|(_, call)| !input.observed.iter().any(|receipt| receipt.call == *call));
         let mut terminal = vec!["clarify", "unavailable"];
-        if input.allow_storage {
-            terminal.extend([
-                "choose_folder",
-                "review_large_files",
-                "review_duplicate_candidates",
-            ]);
-        }
-        if input.observed.iter().any(|entry| {
-            matches!(
-                entry.status,
-                super::StepStatus::Partial | super::StepStatus::Completed
-            )
-        }) {
+        terminal.extend(
+            input
+                .storage_handoffs
+                .iter()
+                .filter_map(|action| match action {
+                    super::ActionId::Scan => Some("choose_folder"),
+                    super::ActionId::Largest => Some("review_large_files"),
+                    super::ActionId::Duplicates => Some("review_duplicate_candidates"),
+                    _ => None,
+                }),
+        );
+        if input.allow_done
+            && input.observed.iter().any(|entry| {
+                matches!(
+                    entry.status,
+                    super::StepStatus::Partial | super::StepStatus::Completed
+                )
+            })
+        {
             terminal.push("done");
         }
         Ok(Self { tools, terminal })
@@ -228,26 +234,18 @@ impl Choices {
 
 fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>, ProviderError> {
     let tools: Vec<_> = choices.tools.iter().map(|(id, _)| id.as_str()).collect();
-    let first: Vec<_> = tools
+    let first: Vec<_> = choices
+        .tools
         .iter()
-        .copied()
+        .filter(|(_, call)| input.guard.is_none_or(|guard| guard.valid_for(call.tool)))
+        .map(|(id, _)| id.as_str())
         .chain(choices.terminal.iter().copied())
         .collect();
     let next: Vec<_> = std::iter::once("none")
         .chain(tools.iter().copied())
         .collect();
     let budget = super::BATCH_SIZE.min(super::super::MAX_STEPS - input.observed.len());
-    let mut gates = vec!["none"];
-    if input.conditional {
-        gates.push("sample_available");
-        if choices
-            .tools
-            .iter()
-            .any(|(_, call)| call.tool == Tool::InspectBattery)
-        {
-            gates.extend(["battery_above_low", "battery_low"]);
-        }
-    }
+    let gates: Vec<_> = std::iter::once(Gate::None).chain(input.guard).collect();
     let schema = json!({
         "type": "object",
         "additionalProperties": false,
@@ -286,7 +284,7 @@ fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>,
         "request": input.request, "language": input.language,
         "allowed_tools": choices.tools.iter().map(|(name, call)| (name, call.tool.description())).collect::<std::collections::BTreeMap<_, _>>(),
         "terminal_choices": terminal,
-        "gates": gates,
+        "condition_from_request": input.guard,
         "available_ranks": input.ranks, "requested_rank": input.requested_rank,
         "previous_turn": input.previous, "observed_this_turn": input.observed
     })).map_err(|_| ProviderError::Invalid)?;
@@ -572,8 +570,9 @@ mod tests {
             ],
             ranks: 0,
             requested_rank: None,
-            allow_storage: false,
-            conditional: false,
+            storage_handoffs: &[],
+            guard: None,
+            allow_done: false,
             previous: &[],
             observed: &[],
         };

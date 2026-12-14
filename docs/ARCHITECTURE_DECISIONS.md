@@ -68,3 +68,7 @@ Qwen GGUF và llama.cpp nằm ngoài installer. Rust khởi chạy runtime đã 
 ### V9.5. Atlas Core trên cùng ranh giới Tauri
 
 React và CSS dùng token chung, SVG nội tuyến, cuộn theo workspace và biểu đồ từ mẫu đã thu. Trợ lý giữ phiên dưới một màn hình có composer và vùng hội thoại độc lập. Thiết kế dùng control và dialog HTML để giữ thao tác bàn phím native. Lịch sử phân tích tuần tự hóa truy cập app-owned, vẫn dùng schema 1/2 và ghi thay thế nguyên tử. [Hồ sơ V9.5](V95_ATLAS_CORE.md)
+
+### V10. Lựa chọn mô hình và bước chỉ đọc có điều kiện
+
+Triển khai trong biên kiến trúc V9. IPC nhận chế độ cố định, còn Rust chọn thông số CPU và tài sản ghim theo SHA-256, kiểm RAM và đợi xác nhận child cũ đã thoát trước khi chuyển model. Kết quả đọc của cùng lượt là nguồn để Rust kiểm điều kiện cho các bước phụ thuộc. Ngữ cảnh đưa vào model giới hạn ở trạng thái, hạng và số đo, còn xác minh danh tính tiến trình dùng dữ liệu backend. [Hồ sơ V10](V10_ADAPTIVE_LOCAL_AI.md)

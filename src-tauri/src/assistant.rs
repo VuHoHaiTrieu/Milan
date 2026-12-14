@@ -372,6 +372,41 @@ impl IntentProvider for BilingualRules {
         {
             return Err(IntentError::Unsafe);
         }
+        // A request to toggle a radio must not be treated as permission to read it.
+        let network_target = [
+            "wifi",
+            "wi fi",
+            "bluetooth",
+            "airplane mode",
+            "che do may bay",
+        ]
+        .iter()
+        .any(|target| contains_phrase(&words, target));
+        let toggles_radio = [
+            "switch off",
+            "switch on",
+            "turn off",
+            "turn on",
+            "enable",
+            "tat",
+            "bat",
+        ];
+        if network_target
+            && toggles_radio.iter().any(|verb| {
+                words
+                    .windows(verb.split_whitespace().count())
+                    .enumerate()
+                    .any(|(index, window)| {
+                        window.iter().copied().eq(verb.split_whitespace())
+                            && !matches!(
+                                index.checked_sub(1).and_then(|i| words.get(i)),
+                                Some(&("not" | "t" | "dung" | "khong"))
+                            )
+                    })
+            })
+        {
+            return Err(IntentError::Unsafe);
+        }
         if query.contains([
             ':', '/', '\\', '=', '\u{0060}', '"', '<', '>', '[', ']', '|',
         ]) {
