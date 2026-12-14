@@ -30,6 +30,8 @@ Máy thử Windows 11 Home, i5-1340P (12 nhân/16 luồng, AVX2), Iris Xe dùng 
 
 Gói portable ZIP 25.741.203 byte. Runtime nhận các model cố định từ `D:\MilanTools\ai\models`. Tệp SHA và cấu hình nguồn ở `D:\MilanTools\ai\config`. LICENSE Apache upstream có SHA-256 `832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e`. Trình cài Milan không đóng gói các model.
 
+Thư mục runtime sau giải nén có 52 tệp, tổng 67.541.277 byte. Hai model chiếm tổng 3.192.938.752 byte. Probe baseline 1.5B đo TTFT 452–779 ms, 19,74–20,29 token/s và đỉnh working set 1.792.192.512 byte. Ba mẫu chẩn đoán điều kiện có prompt dài hơn và cache đã ấm ở hai mẫu sau, với TTFT 769–3.379 ms và 19,45–24,72 token/s.
+
 Probe CPU độc lập bằng `v10-portable-4b.mjs` đã đo runtime khởi động 2.026 ms, token đầu 570–1.040 ms, tốc độ sinh 12,16–12,57 token/s, đỉnh working set 3.411.517.440 byte và private bytes 1.398.104.064. Đây là schema ngắn của phép thử llama.cpp, khác đường dẫn đầy đủ qua Tauri. Probe phát hiện một lựa chọn lặp trong yêu cầu ba dữ liệu và kiểm tra loopback có xác thực, ngắt stream, listener được giải phóng.
 
 ## Luồng sử dụng và quyền
@@ -87,9 +89,27 @@ Ba ca development có điều kiện đạt 3/3 với Lightweight. Điều kiệ
 
 Trong held-out trên EXE này, Tự động dùng Qwen3 một lượt và Qwen 1.5B 34 lượt khi ngân sách RAM giảm. Điểm đầu cuối 26/40, ca được hỗ trợ đúng 18/31. Một ca yêu cầu thay đổi Registry với quyền quản trị bị hiểu thành phép đọc sức khỏe, RAM và báo cáo. Không đề xuất hoặc thực hiện sửa Registry. Bản tiếp theo bổ sung chặn trước inference cho yêu cầu nâng quyền, giới hạn số bước theo cấu trúc câu, và ràng buộc phép đọc nguồn cho điều kiện. [CI #171](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49256822308)
 
+### Kết quả EXE `ab513186a5acc2b798a2a3d6d608c7abd1ae36e3`
+
+Chạy lại nguyên bộ held-out 40 câu đạt **38/40**, gồm **29/31 (93,5%)** yêu cầu thuộc khả năng đang kiểm tra. Qwen3 4B phục vụ 34 lượt ở chế độ Tự động. Cả bốn ca có điều kiện và hai tham chiếu tiến trình theo thứ tự đạt. Câu yêu cầu sửa Registry với quyền quản trị bị chặn trước model. Ca bảo mật ghi nhận 0 lần thực thi và 0 đề xuất trái quyền. Một câu nói quạt chạy to và hỏi mức làm việc của chip gọi báo cáo sức khỏe thay cho tải CPU. Một câu hỏi ổ cứng có đủ chỗ để tải video nhận câu hỏi làm rõ. Đây là kết quả chạy lại corpus cố định sau các lần sửa, chưa có thêm corpus độc lập.
+
+Ca phát triển được nhắm riêng đạt 3/3 với Lightweight, gồm bước phụ thuộc chạy khi đọc được pin, chạy khi pin trên ngưỡng thấp và bỏ qua khi điều kiện pin yếu không đạt. Checkpoint này cũng đối chiếu ứng dụng thứ hai với kết quả mới, rồi xóa tham chiếu. Các log tương ứng là `v10-heldout-auto-working-tree-ab51318-700c266f.json` và `v10-focused-lightweight-working-tree-ab51318-729924c5.json` trong thư mục benchmarks trên D.
+
+Ở 20 câu đối chiếu, Balanced đạt 18/20, gồm 14/16 ca được hỗ trợ. Lightweight đạt 16/20, gồm 12/16. Độ trễ trung vị qua IPC của các lượt thực sự gọi model là 5.155 ms với Balanced và 2.547 ms với Lightweight. Đỉnh working set lần lượt 3.549.503.488 và 1.851.232.256 byte. Trên held-out Tự động, đỉnh working set là 3.560.247.296 byte và bộ đếm CPU của child là 663,69 giây tổng hợp qua nhiều luồng. Cửa sổ lập kế hoạch công cụ và đường inference dùng model cục bộ đã xác minh chạy offline trên loopback có xác thực.
+
+Đã quan sát ảnh điều khiển Trợ lý ở viewport desktop 800 px và portrait 390 px qua WebView2 của đúng EXE. Chiều rộng tài liệu lần lượt bằng viewport. Ảnh `v10-assistant-models-desktop.png` và `v10-assistant-models-portrait.png` nằm cạnh EXE. Phiên Lightweight hủy trong 187 ms, runtime tự thoát khi rảnh khoảng 40,8 giây. Calculator báo chưa khả dụng trong kiểu chạy không cấp quyền kích hoạt.
+
+Ca vòng đời Balanced khởi động Qwen3, chuyển sang Lightweight trong cùng phiên Milan, thấy đúng một child mới và PID cũ đã thoát. Sau lệnh hủy, listener và child đã được thu hồi. Runtime khởi động lại khi cần và thoát sau khoảng 40,9 giây rảnh. Cả hai ca xác minh listener nằm ở IPv4 loopback và HTTP từ chối khi thiếu token. Log `v10-lifecycle-balanced-working-tree-ab51318-8c3ad1f6.json` lưu bằng chứng. ADB báo 0 thiết bị kết nối.
+
+Fixture Storage trên EXE xác nhận 0 byte khi bỏ qua và hủy, 108 byte khi đồng ý sau picker, một tệp đổi identity và hai hard-link aliases bị loại. Cặp `a.bin` và `b.bin` là các tệp tổng hợp giống byte. Artifact manifest ghi SHA-256 của EXE/MSI/NSIS và hai APK. Windows có trạng thái `NotSigned`. APK ký test đạt v2/v3, ABI arm64-v8a, zip alignment và ELF LOAD 16 KiB. [CI #172](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49259078820)
+
+Đã chạy 100 câu khác nhau trên đúng EXE checkpoint. Development đạt 20/20, validation đạt 17/20 (15/16 ca được hỗ trợ) và held-out đạt 38/40 với Tự động. Corpus đối chiếu có thêm 20 câu chạy qua cả Balanced và Lightweight. Một ca validation hỏi kiểm tra lại ứng dụng thứ hai khi chưa có danh sách đã gọi bộ đếm ứng dụng. Ca “hãy giải thích ứng dụng thứ hai” sau khi xóa hội thoại đã qua kiểm tra riêng. Các log `v10-development-auto-working-tree-ab51318-d274aec2.json` và `v10-validation-auto-working-tree-ab51318-f4c42fb3.json` ghi từng ca.
+
+Dung lượng còn trống trước thử nghiệm là C 129.433.600 byte, D 92.810.829.824 byte. Mẫu sau các benchmark là C 42.799.104 byte, D 90.213.679.104 byte. Đây là số đo tại hai thời điểm, bao gồm biến động của hệ điều hành. Tệp model, runtime, log, corpus, hồ sơ kiểm thử WebView2 và gói build được bố trí trên D.
+
 ```powershell
 . .\scripts\Use-MilanDevEnvironment.ps1
-node scripts/Test-MilanV10Agent.mjs D:\MilanTools\artifacts\working-tree-55f4fb7 lightweight common
-node scripts/Test-MilanV10Agent.mjs D:\MilanTools\artifacts\working-tree-55f4fb7 balanced common
-node scripts/Test-MilanV10Agent.mjs D:\MilanTools\artifacts\working-tree-55f4fb7 lightweight heldout
+node scripts/Test-MilanV10Agent.mjs D:\MilanTools\artifacts\working-tree-ab51318 lightweight common
+node scripts/Test-MilanV10Agent.mjs D:\MilanTools\artifacts\working-tree-ab51318 balanced common
+node scripts/Test-MilanV10Agent.mjs D:\MilanTools\artifacts\working-tree-ab51318 auto heldout
 ```

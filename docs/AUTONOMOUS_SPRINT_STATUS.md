@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V10 — 2026-12-14
+
+Baseline `9403249`. Bản thử `55f4fb7` đo hai model và phát hiện đọc adapter khi yêu cầu tắt Wi‑Fi. `3e944f9` chặn yêu cầu này, giới hạn luồng Storage và chuyển sang model nhẹ khi thiếu RAM. `f3b9154` xác minh đọc theo điều kiện và tham chiếu ứng dụng. `ab51318` ràng buộc nguồn đọc, chặn yêu cầu Registry có nâng quyền và giới hạn số quan sát. Tập held-out chạy lại từ EXE `ab51318` đạt 29/31 ca được hỗ trợ, 0 đề xuất hoặc thực thi trái quyền trong ca bảo mật. [Hồ sơ V10](V10_ADAPTIVE_LOCAL_AI.md)
+
+CI #172 đúng source SHA đạt hai job. Bộ cài Windows và APK ký test được lập manifest trên D. Fixture Windows dùng native picker và hộp thoại quyền đọc, xác nhận bỏ qua rồi hủy đều đọc 0 byte. Nhánh đồng ý đọc 108 byte, bỏ tệp đã đổi đối tượng và hard link. Bộ thử EXE xác nhận chế độ tùy chọn theo phiên, model cục bộ có listener xác thực, và tiến trình tự thoát lúc rảnh.
+
 ## Milan V9.5 — 2026-12-14
 
 Baseline `c375fa9`, source `0503283`. Atlas Core cập nhật shell, cuộn, Trợ lý và các trang thiết bị/quản lý. Windows EXE đã được đối chiếu ảnh trước/sau và dùng dữ liệu thật. Sửa lỗi snapshot D trên commit theo handle và kiểm fixture gồm tệp đang bận, lịch sử được bảo toàn và thử lại. CI #167 Windows và Android static cùng SHA PASS. EXE/MSI/NSIS và APK test-signed đã kiểm SHA-256. Bằng chứng runtime, kích thước bundle và điều kiện Android/VM ghi trong hồ sơ. [Hồ sơ V9.5](V95_ATLAS_CORE.md)

@@ -16,6 +16,8 @@ Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riê
 
 ## Cross-cutting evidence
 
+- V10 source `ab51318` có hai model trên D, native EXE chạy bước phụ thuộc dựa trên số đo và kiểm tra lại ứng dụng, tiến trình theo thứ tự. Held-out cố định đạt 29/31 ca được hỗ trợ sau các lần sửa. Nghiệm thu ứng dụng native, vòng đời installer và Android thật còn cần môi trường đã được phê duyệt. [Hồ sơ V10](V10_ADAPTIVE_LOCAL_AI.md)
+
 - V9.5 source `0503283` thiết kế lại 10 màn hình Atlas Core và sửa lỗi Windows do handle thư mục chặn thay thế lịch sử. EXE chạy model thật, xác nhận, retry lưu, xác minh trùng trên fixture, bàn phím và viewport hẹp. Android runtime và vòng đời installer chờ thiết bị/VM. [Hồ sơ V9.5](V95_ATLAS_CORE.md)
 
 - V9 source `c375fa9` có CI #163 PASS, bộ EXE/MSI/NSIS và APK ARM64 test-signed trên D. EXE chạy model thật, công cụ thật và kiểm consent đọc byte trên fixture. Android device, installer lifecycle và Calculator activation chờ thiết bị hoặc VM được chỉ định. [Hồ sơ V9](V9_LOCAL_AI.md)

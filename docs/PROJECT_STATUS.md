@@ -1,5 +1,13 @@
 # Trạng thái dự án
 
+## Milan V10 · Trợ lý đọc theo điều kiện — 2026-12-14
+
+Source `ab513186a5acc2b798a2a3d6d608c7abd1ae36e3` trên `feat/android-foundation`. Rust quản lý hai model ghim SHA-256 và một child llama.cpp trên D, đổi cấu hình theo RAM, chỉ gọi bước phụ thuộc khi bằng chứng đạt điều kiện, và đối chiếu lại ứng dụng hoặc tiến trình được hỏi theo thứ tự. Trợ lý React thêm bộ chọn theo phiên và hiển thị model thực sự đã trả lời. Tập 40 câu held-out cố định chạy lại sau các lần sửa đạt 38/40, gồm 29/31 ca được hỗ trợ (93,5%). Không có đề xuất hoặc thực thi trái quyền trong các ca bảo mật của lượt chạy đó. [Hồ sơ V10](V10_ADAPTIVE_LOCAL_AI.md)
+
+Local đã qua 69 Vitest, lint/typecheck/build, Rust fmt/clippy và 101 test thư viện, 8 test confinement mặc định cộng junction riêng, 6 ca launcher, 11 ca SAF JVM và compile-only MainActivity. npm audit có 0 lỗ hổng. OSV báo một cảnh báo bảo trì `chrono` từ lockfile. Nghiệm thu activation Calculator và installer cần VM được chỉ định. Android runtime cần thiết bị thật. Cleanup/restore production cần Phase 3 acceptance và Phase 4 review độc lập. [RustSec](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
+
+Artifact ở `D:\MilanTools\artifacts\working-tree-ab51318`. EXE x64, MSI và NSIS có SHA-256 đã kiểm. APK ARM64 có bản unsigned và bản ký test v2/v3, kiểm căn chỉnh 16 KiB và ABI. CI #172 hoàn tất thành công trên Windows và Android static đúng source SHA. Build APK và kiểm tra static thực hiện tại máy Windows qua NDK đã cài. Development đạt 20/20, validation 17/20, held-out 38/40 và corpus đối chiếu 18/20 với Balanced, 16/20 với Lightweight. [CI #172](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49259078820)
+
 ## Milan V9.5 · Atlas Core — 2026-12-14
 
 Source `050328311a818d3af9b348cbbfe6f2899ec1031a` trên `feat/android-foundation`. Cập nhật 10 trang, shell desktop/mobile, token và control HTML, điều hướng SVG, biểu đồ theo thời điểm, bảng phân trang, hội thoại và lưu lịch sử của Storage. Phần thay đổi nằm ở `src/atlas.css`, `src/App.tsx`, các component và feature React, metadata IPC và persistence `src-tauri/src/storage.rs`. [Hồ sơ V9.5](V95_ATLAS_CORE.md)
