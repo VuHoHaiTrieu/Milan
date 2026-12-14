@@ -168,7 +168,7 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
         (Tool::InspectCpu, &["cpu", "processor", "bo xu ly"][..]),
         (
             Tool::InspectMemory,
-            &["ram", "physical memory", "bo nho ram"][..],
+            &["ram", "physical memory", "memory usage", "bo nho ram"][..],
         ),
         (
             Tool::InspectBattery,
@@ -199,11 +199,21 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
         ),
         (
             Tool::InspectProcesses,
-            &["processes", "process list", "tien trinh"][..],
+            &[
+                "processes",
+                "process list",
+                "running programs",
+                "tien trinh",
+            ][..],
         ),
         (
             Tool::InspectApplications,
-            &["installed applications", "ung dung da cai"][..],
+            &[
+                "installed applications",
+                "installed programs",
+                "installed apps",
+                "ung dung da cai",
+            ][..],
         ),
         (
             Tool::GenerateReport,
@@ -211,7 +221,13 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
         ),
         (
             Tool::EvaluateAutomation,
-            &["automation signals", "tin hieu suc khoe"][..],
+            &[
+                "automation signals",
+                "configured rules",
+                "health rules",
+                "tin hieu suc khoe",
+                "quy tac suc khoe",
+            ][..],
         ),
     ]
     .into_iter()
@@ -344,6 +360,63 @@ fn unspecified_reference(query: &str) -> bool {
 
 fn conditional_number(query: &str) -> bool {
     query.chars().any(|character| character.is_numeric())
+}
+
+fn observed_source(query: &str, guard: Gate) -> Option<Tool> {
+    if matches!(guard, Gate::BatteryAboveLow | Gate::BatteryLow) {
+        return Some(Tool::InspectBattery);
+    }
+    let text = super::normalize(query);
+    let before_dependency = [" then ", " thi ", "|"]
+        .iter()
+        .filter_map(|separator| text.find(separator))
+        .min()
+        .map_or(text.as_str(), |end| &text[..end]);
+    let candidates = mentioned_resources(before_dependency);
+    match candidates.as_slice() {
+        [source] => Some(*source),
+        _ => None,
+    }
+}
+
+fn read_slots(
+    query: &str,
+    explicit: &[Tool],
+    conditional: bool,
+    actions: &[PlannedAction],
+) -> usize {
+    let distinct = explicit
+        .iter()
+        .enumerate()
+        .filter(|(index, tool)| !explicit[..*index].contains(tool))
+        .count();
+    if conditional {
+        return distinct.clamp(2, BATCH_SIZE);
+    }
+    if !actions.is_empty() {
+        return actions.len().min(BATCH_SIZE);
+    }
+    let text = super::normalize(query);
+    let words: Vec<_> = text.split_whitespace().collect();
+    if [
+        "and",
+        "plus",
+        "also",
+        "along with",
+        "va",
+        "them",
+        "kem",
+        "cung voi",
+    ]
+    .iter()
+    .any(|phrase| super::contains_phrase(&words, phrase))
+    {
+        distinct.clamp(2, BATCH_SIZE)
+    } else if distinct >= 2 && text.contains('|') {
+        distinct.min(BATCH_SIZE)
+    } else {
+        1
+    }
 }
 
 fn requested_gate(query: &str) -> Option<Gate> {
@@ -519,7 +592,8 @@ struct PlanningInput<'a> {
     requested_rank: Option<u8>,
     storage_handoffs: &'a [ActionId],
     guard: Option<Gate>,
-    third_guarded_read: bool,
+    guard_source: Option<Tool>,
+    read_slots: usize,
     allow_done: bool,
     previous: &'a [Receipt],
     observed: &'a [Receipt],
@@ -874,8 +948,10 @@ impl ModelRun {
         let explicit = mentioned_resources(query);
         let conditional = conditional_request(query);
         let guard = conditional.then(|| requested_gate(query)).flatten();
+        let guard_source = guard.and_then(|guard| observed_source(query, guard));
+        let read_slots = read_slots(query, &explicit, conditional, environment.requested_actions);
         let folder_handoffs = folder_handoffs(query);
-        if conditional && (guard.is_none() || conditional_number(query)) {
+        if conditional && (guard_source.is_none() || conditional_number(query)) {
             run.clarification = true;
             return run;
         }
@@ -911,7 +987,7 @@ impl ModelRun {
                             && !run.receipts.iter().any(|receipt| receipt.call.tool == tool);
                     }
                     if !explicit.is_empty() && !explicit.contains(&tool) {
-                        return conditional && turn == 0;
+                        return conditional && explicit.len() < 2 && turn == 0;
                     }
                     turn == 0
                         || (turn == 1
@@ -962,7 +1038,8 @@ impl ModelRun {
                 requested_rank: environment.requested_rank,
                 storage_handoffs,
                 guard,
-                third_guarded_read: explicit.len() >= 3,
+                guard_source,
+                read_slots,
                 previous: environment.previous,
                 observed: &run.receipts,
             };
@@ -986,9 +1063,14 @@ impl ModelRun {
                             .is_none_or(|id| input.storage_handoffs.contains(&id))
                         && (proposal.decision != Decision::Tools
                             || input.guard.is_none_or(|guard| proposal.gate == guard))
-                        && (input.guard.is_none()
-                            || input.third_guarded_read
-                            || proposal.tools.len() <= 2)
+                        && proposal.tools.len() <= input.read_slots
+                        && (proposal.decision != Decision::Tools
+                            || input.guard_source.is_none_or(|source| {
+                                proposal
+                                    .tools
+                                    .first()
+                                    .is_some_and(|call| call.tool == source)
+                            }))
                         && proposal.tools.iter().all(|call| {
                             !call.tool.ranked()
                                 || environment

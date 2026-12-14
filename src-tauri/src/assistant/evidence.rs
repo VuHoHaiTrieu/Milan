@@ -178,11 +178,17 @@ impl<'a> DeviceContext<'a> {
                     l.text("Nhà phát hành", "Publisher"),
                     publisher.as_deref().unwrap_or(missing)
                 ),
-                l.text(
-                    "Đã đối chiếu mục và phiên bản với danh sách trước.",
-                    "Matched the installed entry and version from the previous list.",
-                )
-                .into(),
+                if version.is_some() {
+                    l.text(
+                        "Đã đối chiếu mục và phiên bản với danh sách trước.",
+                        "Matched the installed entry and version from the previous list.",
+                    )
+                } else {
+                    l.text(
+                        "Đã đối chiếu mục với danh sách trước. Chưa đọc được phiên bản.",
+                        "Matched the installed entry from the previous list. The version is unavailable.",
+                    )
+                }.into(),
             ],
         })
     }

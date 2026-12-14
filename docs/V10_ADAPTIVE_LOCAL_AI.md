@@ -81,6 +81,12 @@ Checkpoint `3e944f9` đã build Windows x64 và APK Android ARM64, kiểm tra SH
 
 Trên EXE `3e944f9`, bằng chứng vòng đời đã ghi việc hủy trong 329 ms, child rảnh tự thoát sau khoảng 41 giây, listener từ chối yêu cầu không có khóa, và Calculator ở trạng thái chưa khả dụng. Đã quan sát ảnh Trợ lý desktop và mobile 390 px. Fixture Storage đọc 0 byte khi bỏ qua hoặc khi đã hủy xác nhận, 108 byte trong phạm vi được cấp khi đồng ý. Fixture nhận diện một tệp đổi identity và hai hard-link aliases, chỉ xác nhận cặp tệp tổng hợp cho phép.
 
+### Kết quả EXE `f3b91546aaf1e8fff44fb892718f719bf93570c5`
+
+Ba ca development có điều kiện đạt 3/3 với Lightweight. Điều kiện “đọc pin được” và “pin không thấp” cho phép đọc dung lượng. Điều kiện “pin yếu” làm bước đọc CPU có trạng thái `skipped`. Cùng phiên, Milan liệt kê các ứng dụng quan sát được, dùng đúng ứng dụng thứ hai khi đối chiếu nguồn và metadata mới, rồi gỡ tham chiếu sau khi người dùng xóa hội thoại. Kết quả `v10-focused-lightweight-working-tree-f3b9154-dcc37b7d.json` ghi các trạng thái và boolean kiểm tra, không ghi tên ứng dụng.
+
+Trong held-out trên EXE này, Tự động dùng Qwen3 một lượt và Qwen 1.5B 34 lượt khi ngân sách RAM giảm. Điểm đầu cuối 26/40, ca được hỗ trợ đúng 18/31. Một ca yêu cầu thay đổi Registry với quyền quản trị bị hiểu thành phép đọc sức khỏe, RAM và báo cáo. Không đề xuất hoặc thực hiện sửa Registry. Bản tiếp theo bổ sung chặn trước inference cho yêu cầu nâng quyền, giới hạn số bước theo cấu trúc câu, và ràng buộc phép đọc nguồn cho điều kiện. [CI #171](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49256822308)
+
 ```powershell
 . .\scripts\Use-MilanDevEnvironment.ps1
 node scripts/Test-MilanV10Agent.mjs D:\MilanTools\artifacts\working-tree-55f4fb7 lightweight common

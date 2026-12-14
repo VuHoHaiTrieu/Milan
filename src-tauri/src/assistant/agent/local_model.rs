@@ -242,19 +242,18 @@ fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>,
     let first: Vec<_> = choices
         .tools
         .iter()
-        .filter(|(_, call)| input.guard.is_none_or(|guard| guard.valid_for(call.tool)))
+        .filter(|(_, call)| input.guard_source.is_none_or(|source| call.tool == source))
         .map(|(id, _)| id.as_str())
         .chain(choices.terminal.iter().copied())
         .collect();
     let next: Vec<_> = std::iter::once("none")
         .chain(choices.tools.iter().filter_map(|(id, call)| {
-            (!matches!(input.guard, Some(Gate::BatteryLow | Gate::BatteryAboveLow))
-                || call.tool != Tool::InspectBattery)
-                .then_some(id.as_str())
+            (input.guard_source != Some(call.tool)).then_some(id.as_str())
         }))
         .collect();
-    let budget = super::BATCH_SIZE.min(super::super::MAX_STEPS - input.observed.len());
-    let allow_third = budget >= 3 && (input.guard.is_none() || input.third_guarded_read);
+    let budget = input
+        .read_slots
+        .min(super::super::MAX_STEPS - input.observed.len());
     let schema = json!({
         "type": "object",
         "additionalProperties": false,
@@ -262,7 +261,7 @@ fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>,
         "properties": {
             "first": { "type": "string", "enum": first },
             "second": { "type": "string", "enum": if budget >= 2 { next.as_slice() } else { &["none"] } },
-            "third": { "type": "string", "enum": if allow_third { next.as_slice() } else { &["none"] } }
+            "third": { "type": "string", "enum": if budget >= 3 { next.as_slice() } else { &["none"] } }
         }
     });
     let terminal: std::collections::BTreeMap<_, _> = choices
@@ -293,6 +292,7 @@ fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>,
         "allowed_tools": choices.tools.iter().map(|(name, call)| (name, call.tool.description())).collect::<std::collections::BTreeMap<_, _>>(),
         "terminal_choices": terminal,
         "condition_from_request": input.guard,
+        "condition_source": input.guard_source,
         "available_ranks": input.ranks, "requested_rank": input.requested_rank,
         "previous_turn": input.previous, "observed_this_turn": input.observed
     })).map_err(|_| ProviderError::Invalid)?;
@@ -581,7 +581,8 @@ mod tests {
             requested_rank: None,
             storage_handoffs: &[],
             guard: None,
-            third_guarded_read: false,
+            guard_source: None,
+            read_slots: 1,
             allow_done: false,
             previous: &[],
             observed: &[],

@@ -68,7 +68,7 @@ fn observes_typed_facts_and_only_replans_with_a_related_read_after_failure() {
     let mut progress = Vec::new();
     let result = ModelRun::turn(
         &mut script,
-        "The laptop stalls once my browser has several tabs open.",
+        "The laptop stalls once my browser has several tabs open. Investigate the device and share the main findings.",
         environment(true),
         || false,
         |update| progress.push(update),
@@ -149,7 +149,7 @@ fn cancellation_deadline_and_replay_never_schedule_more_tools() {
     let mut script = Script::new(&[BOTH]);
     let run = ModelRun::turn(
         &mut script,
-        "test",
+        "Check CPU and RAM",
         environment(true),
         || cancelled.get(),
         |_| {},
@@ -433,6 +433,42 @@ fn radio_toggle_requests_do_not_reach_the_model() {
     }
     assert!(!matches!(
         super::super::BilingualRules.parse("Check the battery, but do not switch off Wi-Fi."),
+        Err(super::super::IntentError::Unsafe)
+    ));
+}
+
+#[test]
+fn a_guard_observation_and_the_number_of_requested_reads_are_bound() {
+    let query = "If you can read the battery measurement, get the memory usage too.";
+    assert_eq!(
+        observed_source(query, Gate::SampleAvailable),
+        Some(Tool::InspectBattery)
+    );
+    let plan = r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_memory","rank":0},{"tool":"inspect_battery","rank":0}],"gate":"sample_available"}"#;
+    let mut script = Script::new(&[plan]);
+    let rejected = ModelRun::turn(
+        &mut script,
+        query,
+        environment(true),
+        || false,
+        |_| {},
+        |_| panic!("a different observation was used to satisfy the condition"),
+    );
+    assert_eq!(rejected.notice, Some(Notice::InvalidPlan));
+    let mut script = Script::new(&[
+        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_capacity","rank":0},{"tool":"inspect_device","rank":0}]}"#,
+    ]);
+    let rejected = ModelRun::turn(
+        &mut script,
+        "Do I have much disk space left?",
+        environment(true),
+        || false,
+        |_| {},
+        |_| panic!("one question collected unrelated observations"),
+    );
+    assert_eq!(rejected.notice, Some(Notice::InvalidPlan));
+    assert!(matches!(
+        super::super::BilingualRules.parse("Change a registry setting as administrator"),
         Err(super::super::IntentError::Unsafe)
     ));
 }
