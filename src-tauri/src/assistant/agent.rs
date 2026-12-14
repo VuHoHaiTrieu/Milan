@@ -17,6 +17,12 @@ mod local_model {
 
     pub(super) struct Model;
 
+    impl Model {
+        pub(super) fn name(&self) -> &'static str {
+            unreachable!("local inference is unavailable on this platform")
+        }
+    }
+
     impl Planner for Model {
         fn propose(
             &mut self,
@@ -27,7 +33,7 @@ mod local_model {
         }
     }
 
-    pub(super) fn start(_: &impl Fn() -> bool, _: Instant) -> Result<Model, Notice> {
+    pub(super) fn start(_: ModelMode, _: &impl Fn() -> bool, _: Instant) -> Result<Model, Notice> {
         Err(Notice::ModelUnavailable)
     }
 }
@@ -86,16 +92,32 @@ impl Tool {
     fn description(self) -> &'static str {
         match self {
             Self::InspectDevice => "Overall device health / sức khỏe toàn thiết bị",
-            Self::InspectCpu => "Current processor utilization",
-            Self::InspectMemory => "RAM used and total / bộ nhớ RAM, not disk or a process list",
-            Self::InspectBattery => "Battery level and charging evidence",
-            Self::InspectNetwork => "Local network interface count",
-            Self::InspectApplications => "Counts of observed installed applications",
-            Self::InspectProcesses => "Top processes by RAM / tiến trình nào dùng RAM nhiều",
-            Self::InspectCapacity => "Total and free disk space / ổ đĩa còn trống, no file access",
-            Self::GenerateReport => "Diagnostic report / báo cáo chẩn đoán toàn thiết bị",
-            Self::EvaluateAutomation => "Evaluate existing read-only health signals once",
-            Self::InspectRankedProcess => "Recheck a numbered result from a recent process list",
+            Self::InspectCpu => "How busy the CPU is / mức sử dụng bộ xử lý",
+            Self::InspectMemory => "System-wide RAM usage, total and free / RAM còn bao nhiêu",
+            Self::InspectBattery => {
+                "Remaining charge and charging state / pin còn bao nhiêu, đang sạc"
+            }
+            Self::InspectNetwork => {
+                "Number of local network adapters / số giao diện mạng. No speed or connectivity test"
+            }
+            Self::InspectApplications => {
+                "Counts of installed applications by available source / số lượng ứng dụng đã cài"
+            }
+            Self::InspectProcesses => {
+                "Rank running processes by RAM. Use for 'which apps hog memory' / ứng dụng nào ngốn RAM"
+            }
+            Self::InspectCapacity => {
+                "Total and free space per drive / ổ đĩa còn bao nhiêu, ổ có gần đầy"
+            }
+            Self::GenerateReport => {
+                "An explicit whole-device diagnostic report / báo cáo chẩn đoán"
+            }
+            Self::EvaluateAutomation => {
+                "Evaluate existing read-only health rules once / kiểm tra lại tín hiệu sức khỏe"
+            }
+            Self::InspectRankedProcess => {
+                "Recheck a numbered process from the prior turn / đối chiếu tiến trình theo thứ tự"
+            }
         }
     }
 
@@ -135,7 +157,10 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
             Tool::InspectMemory,
             &["ram", "physical memory", "bo nho ram"][..],
         ),
-        (Tool::InspectBattery, &["battery", "pin"][..]),
+        (
+            Tool::InspectBattery,
+            &["battery", "charge level", "pin", "muc sac"][..],
+        ),
         (
             Tool::InspectCapacity,
             &[
@@ -143,11 +168,17 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
                 "storage capacity",
                 "dung luong o",
                 "o dia con",
+                "khong gian luu tru",
             ][..],
         ),
         (
             Tool::InspectNetwork,
-            &["network interfaces", "giao dien mang"][..],
+            &[
+                "network interfaces",
+                "networking interfaces",
+                "network adapters",
+                "giao dien mang",
+            ][..],
         ),
         (
             Tool::InspectProcesses,
@@ -173,7 +204,74 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
             .any(|name| super::contains_phrase(&words, name))
             .then_some(tool)
     })
+    .chain(
+        ([
+            "which programs",
+            "which apps",
+            "what is using",
+            "ung dung nao",
+            "tien trinh nao",
+            "thu gi",
+        ]
+        .iter()
+        .any(|phrase| super::contains_phrase(&words, phrase))
+            && ["ram", "memory", "bo nho"]
+                .iter()
+                .any(|phrase| super::contains_phrase(&words, phrase)))
+        .then_some(Tool::InspectProcesses),
+    )
     .collect()
+}
+
+fn conditional_request(query: &str) -> bool {
+    let text = super::normalize(query);
+    let words: Vec<_> = text.split_whitespace().collect();
+    let markers = [
+        "if",
+        "only if",
+        "unless",
+        "provided that",
+        "neu",
+        "chi neu",
+        "mien la",
+        "tru khi",
+    ];
+    // A question like "check if memory is low" asks for one observation.
+    // A conditional instruction starts a clause or has its own conditional connector.
+    text.split('|').any(|clause| {
+        let clause = clause.trim();
+        markers.iter().any(|marker| {
+            clause
+                .strip_prefix(marker)
+                .is_some_and(|rest| rest.starts_with(' '))
+        })
+    }) || markers[1..]
+        .iter()
+        .any(|marker| super::contains_phrase(&words, marker))
+        || super::contains_phrase(&words, "and if")
+}
+
+fn folder_scope_mentioned(query: &str) -> bool {
+    let text = super::normalize(query);
+    let words: Vec<_> = text.split_whitespace().collect();
+    [
+        "file",
+        "files",
+        "folder",
+        "directory",
+        "duplicate",
+        "duplicates",
+        "tep",
+        "thu muc",
+        "tap tin",
+        "trung lap",
+    ]
+    .iter()
+    .any(|phrase| super::contains_phrase(&words, phrase))
+}
+
+fn conditional_number(query: &str) -> bool {
+    query.chars().any(|character| character.is_numeric())
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -227,6 +325,40 @@ struct Proposal {
     decision: Decision,
     goal: Goal,
     tools: Vec<ToolCall>,
+    #[serde(default)]
+    gate: Gate,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Gate {
+    #[default]
+    None,
+    SampleAvailable,
+    BatteryAboveLow,
+    BatteryLow,
+}
+
+impl Gate {
+    fn valid_for(self, first: Tool) -> bool {
+        match self {
+            Self::None | Self::SampleAvailable => true,
+            Self::BatteryAboveLow | Self::BatteryLow => first == Tool::InspectBattery,
+        }
+    }
+
+    fn allows(self, receipt: &Receipt) -> Option<bool> {
+        let usable = matches!(receipt.status, StepStatus::Completed | StepStatus::Partial);
+        match self {
+            Self::None => Some(true),
+            Self::SampleAvailable => Some(usable),
+            Self::BatteryAboveLow | Self::BatteryLow => {
+                let level = receipt.percent.filter(|_| usable)?;
+                // These named predicates always use the same built-in low-charge threshold.
+                Some((level > 20) == (self == Self::BatteryAboveLow))
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -251,6 +383,7 @@ struct PlanningInput<'a> {
     ranks: u8,
     requested_rank: Option<u8>,
     allow_storage: bool,
+    conditional: bool,
     previous: &'a [Receipt],
     observed: &'a [Receipt],
 }
@@ -298,6 +431,7 @@ pub struct RunSummary {
     provider: Source,
     goal: Option<&'static str>,
     notice: Option<Notice>,
+    model: Option<&'static str>,
 }
 
 #[derive(Clone, Serialize)]
@@ -362,42 +496,79 @@ fn follow_up(query: &str) -> Option<Reference> {
     ) {
         return Some(Reference::Open);
     }
-    let rank = ["first", "second", "third"]
-        .into_iter()
-        .position(|rank| {
-            text == format!("explain the {rank} process")
-                || text == format!("tell me about the {rank} one")
-        })
-        .or_else(|| {
-            ["nhat", "hai", "ba"].into_iter().position(|rank| {
-                text == format!("giai thich them ve ung dung thu {rank}")
-                    || text == format!("giai thich tien trinh thu {rank}")
-            })
-        });
-    rank.map(|index| Reference::Explain(index as u8 + 1))
+    let words: Vec<_> = text.split_whitespace().collect();
+    let mentions = |phrases: &[&str]| phrases.iter().any(|p| super::contains_phrase(&words, p));
+    if !mentions(&[
+        "explain",
+        "tell me about",
+        "details",
+        "giai thich",
+        "noi ro",
+        "chi tiet",
+        "cho biet them",
+    ]) {
+        return None;
+    }
+    let mut ranks = [
+        &["first", "thu nhat", "thu 1", "vi tri so mot", "vi tri so 1"][..],
+        &["second", "thu hai", "thu 2", "vi tri so hai", "vi tri so 2"][..],
+        &["third", "thu ba", "thu 3", "vi tri so ba", "vi tri so 3"][..],
+    ]
+    .into_iter()
+    .enumerate()
+    .filter(|(_, names)| mentions(names));
+    let (index, _) = ranks.next()?;
+    ranks
+        .next()
+        .is_none()
+        .then_some(Reference::Explain(index as u8 + 1))
 }
 
-pub fn model_status() -> &'static str {
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ModelMode {
+    #[default]
+    Auto,
+    Lightweight,
+    Balanced,
+}
+
+pub fn model_status(mode: ModelMode) -> &'static str {
     #[cfg(windows)]
-    return runtime::status();
+    return runtime::status(mode);
     #[cfg(not(windows))]
-    "unsupported"
+    {
+        let _ = mode;
+        "unsupported"
+    }
 }
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelInstallation {
+    mode: ModelMode,
     model: &'static str,
     model_path: &'static str,
     model_bytes: u64,
     expected_runtime: Option<&'static str>,
+    status: &'static str,
 }
 
 pub fn model_installation() -> Option<ModelInstallation> {
     #[cfg(windows)]
-    return runtime::model_installation();
+    return runtime::model_installation(ModelMode::Lightweight);
     #[cfg(not(windows))]
     None
+}
+
+pub fn model_catalog() -> Vec<ModelInstallation> {
+    #[cfg(windows)]
+    return [ModelMode::Lightweight, ModelMode::Balanced]
+        .into_iter()
+        .filter_map(runtime::model_installation)
+        .collect();
+    #[cfg(not(windows))]
+    Vec::new()
 }
 
 pub fn stop_active_model() {
@@ -417,9 +588,11 @@ fn valid_proposal(
     available: &[ToolOffer],
     executed: &[Receipt],
     ranks: u8,
+    conditional: bool,
 ) -> bool {
     if proposal.decision != Decision::Tools {
         return proposal.tools.is_empty()
+            && proposal.gate == Gate::None
             && (proposal.decision != Decision::Done
                 || executed.iter().any(|receipt| {
                     matches!(receipt.status, StepStatus::Completed | StepStatus::Partial)
@@ -427,6 +600,13 @@ fn valid_proposal(
     }
     let calls = &proposal.tools;
     !calls.is_empty()
+        && if conditional {
+            calls.len() >= 2
+                && proposal.gate != Gate::None
+                && proposal.gate.valid_for(calls[0].tool)
+        } else {
+            proposal.gate == Gate::None
+        }
         && calls.len() <= BATCH_SIZE
         && calls.len() + executed.len() <= super::MAX_STEPS
         && calls.iter().enumerate().all(|(index, call)| {
@@ -479,6 +659,12 @@ impl ModelRun {
         };
         let mut ranks = environment.ranks;
         let explicit = mentioned_resources(query);
+        let conditional = conditional_request(query);
+        let folder_scope = folder_scope_mentioned(query);
+        if conditional && conditional_number(query) {
+            run.clarification = true;
+            return run;
+        }
         for turn in 0..MAX_MODEL_CALLS {
             if let Some(reason) = stopped() {
                 run.notice = Some(reason);
@@ -500,7 +686,7 @@ impl ModelRun {
                             && !run.receipts.iter().any(|receipt| receipt.call.tool == tool);
                     }
                     if !explicit.is_empty() && !explicit.contains(&tool) {
-                        return false;
+                        return conditional && turn == 0;
                     }
                     turn == 0
                         || (turn == 1
@@ -534,9 +720,12 @@ impl ModelRun {
                 ranks,
                 requested_rank: environment.requested_rank,
                 allow_storage: turn == 0
+                    && !conditional
                     && environment.requested_actions.is_empty()
                     && environment.requested_rank.is_none()
-                    && explicit.is_empty(),
+                    && explicit.is_empty()
+                    && folder_scope,
+                conditional,
                 previous: environment.previous,
                 observed: &run.receipts,
             };
@@ -547,14 +736,19 @@ impl ModelRun {
             }
             let proposal = match proposal {
                 Ok(proposal)
-                    if valid_proposal(&proposal, &input.tools, &run.receipts, ranks)
-                        && (input.allow_storage
-                            || !matches!(
-                                proposal.decision,
-                                Decision::ChooseFolder
-                                    | Decision::ReviewLargeFiles
-                                    | Decision::ReviewDuplicateCandidates
-                            ))
+                    if valid_proposal(
+                        &proposal,
+                        &input.tools,
+                        &run.receipts,
+                        ranks,
+                        conditional,
+                    ) && (input.allow_storage
+                        || !matches!(
+                            proposal.decision,
+                            Decision::ChooseFolder
+                                | Decision::ReviewLargeFiles
+                                | Decision::ReviewDuplicateCandidates
+                        ))
                         && proposal.tools.iter().all(|call| {
                             call.tool != Tool::InspectRankedProcess
                                 || environment
@@ -598,10 +792,38 @@ impl ModelRun {
                 }
                 Decision::Tools => {}
             }
-            for call in proposal.tools {
+            let mut gate_result = Some(true);
+            for (index, call) in proposal.tools.into_iter().enumerate() {
                 if let Some(reason) = stopped() {
                     run.notice = Some(reason);
                     return run;
+                }
+                if index != 0 && gate_result != Some(true) {
+                    let definition = call.tool.action().definition(environment.language);
+                    run.steps.push(ActionStep {
+                        action_id: call.tool.action(),
+                        title: definition.title,
+                        status: StepStatus::Skipped,
+                        related_view: None,
+                        collected_at_ms: None,
+                        evidence: vec![
+                            if gate_result.is_none() {
+                                environment.language.text(
+                                    "Chưa có số đo để xác minh điều kiện.",
+                                    "The reading needed to verify the condition is unavailable.",
+                                )
+                            } else {
+                                environment.language.text(
+                                    "Kết quả bước đầu chưa thỏa điều kiện.",
+                                    "The first observation did not meet the condition.",
+                                )
+                            }
+                            .into(),
+                        ],
+                        preview: None,
+                        native_preview: None,
+                    });
+                    continue;
                 }
                 progress(Progress {
                     stage: Stage::Collecting,
@@ -615,9 +837,15 @@ impl ModelRun {
                     status: step.status,
                     percent,
                 });
+                if index == 0 {
+                    gate_result = run
+                        .receipts
+                        .last()
+                        .and_then(|receipt| proposal.gate.allows(receipt));
+                }
                 run.steps.push(step);
             }
-            if run.steps.len() == super::MAX_STEPS {
+            if conditional || run.steps.len() == super::MAX_STEPS {
                 return run;
             }
         }
@@ -660,6 +888,7 @@ fn tag(
         provider,
         goal: goal.map(|goal| goal.label(language)),
         notice,
+        model: None,
     });
 }
 
@@ -729,7 +958,7 @@ fn execute_step(
 
 pub fn run(
     request: AssistantRequest,
-    use_model: bool,
+    model_mode: Option<ModelMode>,
     conversation: &mut Conversation,
     app: &tauri::AppHandle,
     window: &str,
@@ -750,13 +979,16 @@ pub fn run(
     let query = request.query.clone();
     let fallback = super::prepare(request);
     let mut device = DeviceContext::new(app);
-    let reference = valid_request.then(|| follow_up(&query)).flatten();
+    let reference = (valid_request
+        && !matches!(&fallback, Err(response) if matches!(response.disposition, Disposition::Blocked)))
+    .then(|| follow_up(&query))
+    .flatten();
     let requested_rank = match &reference {
         Some(Reference::Explain(rank)) => Some(*rank),
         _ => None,
     };
     if !cancelled()
-        && (!use_model || matches!(reference, Some(Reference::Open)))
+        && (model_mode.is_none() || matches!(reference, Some(Reference::Open)))
         && let Some(reference) = reference
     {
         let mut response = match reference {
@@ -796,13 +1028,13 @@ pub fn run(
             Err(response) => matches!(response.disposition, Disposition::Clarification),
         };
     let mut fallback_notice = None;
-    let local = if use_model && model_allowed && !cancelled() {
+    let local = if let Some(mode) = model_mode.filter(|_| model_allowed && !cancelled()) {
         progress(Progress {
             stage: Stage::Loading,
             title: None,
             completed: 0,
         });
-        match local_model::start(&cancelled, deadline) {
+        match local_model::start(mode, &cancelled, deadline) {
             Ok(planner) => Some(planner),
             Err(reason) => {
                 fallback_notice = Some(reason);
@@ -824,6 +1056,8 @@ pub fn run(
                 requested_rank,
                 requested_actions: fallback
                     .as_ref()
+                    .ok()
+                    .filter(|_| !conditional_request(&query))
                     .map(|plan| plan.actions.as_slice())
                     .unwrap_or_default(),
                 previous: &previous,
@@ -889,9 +1123,25 @@ pub fn run(
                 agent.notice,
                 language,
             );
+            if let Some(summary) = &mut response.agent {
+                summary.model = Some(planner.name());
+            }
             return response;
         }
     }
+    // A degraded provider must not turn a guarded request into unconditional reads.
+    let fallback = if valid_request && conditional_request(&query) && model_allowed {
+        Err(super::message(
+            Disposition::Clarification,
+            language.text("Kiểm tra theo điều kiện", "Conditional check"),
+            language.text(
+                "Hãy bật mô hình cục bộ và nêu rõ điều kiện, hoặc yêu cầu từng phép kiểm tra riêng.",
+                "Enable a local model and state the condition, or request each check separately.",
+            ),
+        ))
+    } else {
+        fallback
+    };
     let mut response = match fallback {
         Err(_) if requested_rank.is_some() && !cancelled() => result(
             language,

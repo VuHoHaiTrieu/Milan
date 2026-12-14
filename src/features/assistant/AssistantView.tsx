@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
-import { askDeviceAssistant, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
+import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import "./assistant.css";
 
 type Language = "vi" | "en";
@@ -37,7 +37,7 @@ const copy = {
     timeout: "Đã hết thời gian chờ. Bộ thu có thể vẫn đang xử lý.",
     limit: "Câu hỏi vượt quá 512 byte. Hãy rút gọn rồi thử lại.",
     suggestions: ["Kiểm tra thiết bị", "Tại sao máy chạy chậm?", "Kiểm tra RAM và pin", "Tìm tệp có khả năng trùng lặp", "Phân tích dữ liệu có thể tối ưu", "Mở báo cáo thiết bị"],
-    status: { completed: "Đã đọc", partial: "Dữ liệu một phần", unavailable: "Chưa khả dụng", failed: "Không đọc được", unsupported: "Không hỗ trợ", requiresScope: "Cần chọn thư mục", blocked: "Bị chặn", requiresApproval: "Cần xác nhận", cancelled: "Đã dừng", requiresInput: "Bạn cần kiểm tra" },
+    status: { completed: "Đã đọc", partial: "Dữ liệu một phần", unavailable: "Chưa khả dụng", failed: "Không đọc được", unsupported: "Không hỗ trợ", requiresScope: "Cần chọn thư mục", blocked: "Bị chặn", requiresApproval: "Cần xác nhận", cancelled: "Đã dừng", requiresInput: "Bạn cần kiểm tra", skipped: "Đã bỏ qua theo điều kiện" },
     stop: "Dừng các bước tiếp theo", stopping: "Đã yêu cầu dừng sau bước hiện tại.",
     stopUnavailable: "Yêu cầu đã kết thúc hoặc chưa thể dừng. Đang chờ kết quả.",
     approve: "Xác nhận thay đổi", decline: "Bỏ qua", applied: "Đã áp dụng trong Milan.",
@@ -71,7 +71,7 @@ const copy = {
     timeout: "The wait timed out. The collector may still be working.",
     limit: "The request is over 512 bytes. Shorten it and try again.",
     suggestions: ["Check my device", "Why is my device slow?", "Check memory and battery", "Find potential duplicates", "Review optimization", "Open device report"],
-    status: { completed: "Read", partial: "Partial evidence", unavailable: "Unavailable", failed: "Read failed", unsupported: "Unsupported", requiresScope: "Choose a folder", blocked: "Blocked", requiresApproval: "Confirm change", cancelled: "Cancelled", requiresInput: "Your review is needed" },
+    status: { completed: "Read", partial: "Partial evidence", unavailable: "Unavailable", failed: "Read failed", unsupported: "Unsupported", requiresScope: "Choose a folder", blocked: "Blocked", requiresApproval: "Confirm change", cancelled: "Cancelled", requiresInput: "Your review is needed", skipped: "Skipped by condition" },
     stop: "Stop remaining steps", stopping: "Stop requested after the current step.",
     stopUnavailable: "This request has finished or cannot stop yet. Waiting for the result.",
     approve: "Confirm change", decline: "Skip", applied: "Applied in Milan.",
@@ -137,6 +137,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [waiting, setWaiting] = useState(false);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [modelControls, setModelControls] = useState(false);
+  const [modelMode, setModelMode] = useState<AssistantModelMode>("auto");
+  const [models, setModels] = useState<AssistantModelInstallation[]>([]);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
   const [progress, setProgress] = useState<AssistantProgress["progress"] | null>(null);
   const [clearing, setClearing] = useState(false);
@@ -154,7 +156,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const stickToEnd = useRef(true);
   const composing = useRef(false);
   const fits = assistantInputFits(query);
-  const canUseModel = modelStatus === "available" || modelStatus === "running";
+  const selectedModel = models.find(item => item.mode === modelMode);
+  const selectedStatus = selectedModel?.status ?? modelStatus;
+  const canUseModel = selectedStatus === "available" || selectedStatus === "running";
   const blocked = clearing || waiting || approving !== null || !query.trim() || !fits;
 
   function jumpToEnd() {
@@ -204,6 +208,18 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     }).catch(() => {});
     return () => { disposed = true; };
   }, [active, waiting, onModelStatus]);
+  useEffect(() => {
+    if (!active || !modelControls) return;
+    let disposed = false;
+    function refresh() {
+      void getAssistantModelCatalog().then(catalog => {
+        if (!disposed) setModels(catalog);
+      }).catch(() => { if (!disposed) setModels([]); });
+    }
+    refresh();
+    const timer = window.setInterval(refresh, 4000);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [active, modelControls, waiting, modelStatus]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -219,7 +235,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setStopState(null);
     setProgress(null);
     try {
-      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useModel), useModel ? 55_000 : 15_000, "assistant_timeout");
+      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useModel, modelMode), useModel ? 55_000 : 15_000, "assistant_timeout");
       if (!alive.current) return;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
       onActivity("assistant", assistantOutcome(response));
@@ -301,7 +317,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     }
   }
 
-  const mode = useModel && canUseModel ? (vi ? "AI cục bộ · Qwen" : "Local AI · Qwen") : t.providers.rules;
+  const mode = useModel ? t.providers.localModel : t.providers.rules;
   return <section className="assistant-page" hidden={!active} aria-labelledby="milan-assistant-title">
     <header className="assistant-heading">
       <span className="atlas-tile"><AtlasIcon name="assistant" /></span>
@@ -310,11 +326,23 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       <IconButton icon="activity" label={t.clear} disabled={!history.length || clearing || waiting || approving !== null} onClick={() => void clearConversation()} />
     </header>
     <div className="assistant-model atlas-card" id="assistant-mode" hidden={!modelControls}>
-      {canUseModel && <label><input type="checkbox" role="switch" checked={useModel} disabled={waiting} onChange={event => {
+      {(canUseModel || useModel) && <label><input type="checkbox" role="switch" checked={useModel} disabled={waiting} onChange={event => {
         onUseModel(event.target.checked);
         if (!event.target.checked && modelStatus === "running") void unloadModel();
       }} />{t.modelOption}</label>}
-      <small>{modelStatus ? t.modelStatus[modelStatus] : t.pending} {canUseModel && t.modelPrivacy}</small>
+      {models.length > 0 && <label>
+        {vi ? "Mô hình" : "Model"}
+        <select value={modelMode} disabled={waiting} onChange={event => {
+          const next = models.find(item => item.mode === event.target.value);
+          setModelMode(next?.mode ?? "auto");
+        }}>
+          <option value="auto">{vi ? "Tự động" : "Automatic"}</option>
+          {models.map(item => <option key={item.mode} value={item.mode} disabled={
+            item.status !== "available" && item.status !== "running" && modelStatus !== "running"
+          }>{item.mode === "lightweight" ? (vi ? "Nhẹ" : "Lightweight") : (vi ? "Cân bằng" : "Balanced")} · {item.model}</option>)}
+        </select>
+      </label>}
+      <small role="status">{selectedStatus ? t.modelStatus[selectedStatus] : t.pending} {canUseModel && t.modelPrivacy}</small>
       {modelStatus === "running" && !waiting && <Button onClick={() => void unloadModel()}>{t.stopModel}</Button>}
     </div>
     <div className="assistant-viewport" ref={conversation} tabIndex={0} aria-label={t.history} onScroll={event => {
@@ -331,7 +359,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       {[...history].reverse().map(({ id, query: asked, response, decisions }) => <li key={id}>
         <p className="assistant-question" dir="auto">{asked}</p>
         <article className="assistant-answer">
-          <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}</header>
+          <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}{response.agent?.model && <small>{response.agent.model}</small>}</header>
           <h3>{response.title}</h3>
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {(!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}

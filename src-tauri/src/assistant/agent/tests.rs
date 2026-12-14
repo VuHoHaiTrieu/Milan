@@ -318,6 +318,78 @@ fn context_can_expire_and_folder_decisions_are_handoffs() {
     assert_eq!(run.storage_handoff, Some(ActionId::Duplicates));
 }
 
+#[test]
+fn a_dependent_read_only_runs_when_the_fresh_battery_measurement_matches() {
+    let plan = r#"{"decision":"tools","goal":"battery","tools":[{"tool":"inspect_battery","rank":0},{"tool":"inspect_capacity","rank":0}],"gate":"battery_above_low"}"#;
+    for (level, expected) in [
+        (Some(90), StepStatus::Completed),
+        (Some(20), StepStatus::Skipped),
+        (None, StepStatus::Skipped),
+    ] {
+        let mut script = Script::new(&[plan]);
+        let mut reads = Vec::new();
+        let run = ModelRun::turn(
+            &mut script,
+            "Kiểm tra pin trước, nếu pin không yếu thì kiểm tra dung lượng.",
+            environment(true),
+            || false,
+            |_| {},
+            |call| {
+                reads.push(call.tool);
+                let percent = (call.tool == Tool::InspectBattery)
+                    .then_some(level)
+                    .flatten();
+                (observed(call, StepStatus::Completed), 0, percent)
+            },
+        );
+        assert_eq!(run.notice, None);
+        assert_eq!(run.steps[1].status, expected);
+        assert_eq!(
+            reads.contains(&Tool::InspectCapacity),
+            expected == StepStatus::Completed
+        );
+        if expected == StepStatus::Skipped {
+            assert_eq!(run.steps[1].collected_at_ms, None);
+        }
+    }
+}
+
+#[test]
+fn guarded_requests_require_an_appropriate_first_observation_and_an_explicit_gate() {
+    for plan in [
+        r#"{"decision":"tools","goal":"battery","tools":[{"tool":"inspect_battery","rank":0},{"tool":"inspect_capacity","rank":0}]}"#,
+        r#"{"decision":"tools","goal":"battery","tools":[{"tool":"inspect_capacity","rank":0},{"tool":"inspect_battery","rank":0}],"gate":"battery_above_low"}"#,
+    ] {
+        let mut script = Script::new(&[plan]);
+        let run = ModelRun::turn(
+            &mut script,
+            "If the battery is not low, check disk space.",
+            environment(true),
+            || false,
+            |_| {},
+            |_| panic!("invalid guarded batch executed"),
+        );
+        assert_eq!(run.notice, Some(Notice::InvalidPlan));
+    }
+    assert!(!conditional_request("Check if I have enough memory"));
+    assert!(conditional_request(
+        "Check charge, if it is not low read storage"
+    ));
+    assert!(conditional_request(
+        "Check charge and if it is not low read storage"
+    ));
+    let mut script = Script::new(&[]);
+    let run = ModelRun::turn(
+        &mut script,
+        "If the battery is below 37%, check disk space.",
+        environment(true),
+        || false,
+        |_| {},
+        |_| panic!("unsupported threshold must be clarified"),
+    );
+    assert!(run.clarification);
+}
+
 #[derive(Deserialize)]
 struct EvaluationCase {
     query: String,

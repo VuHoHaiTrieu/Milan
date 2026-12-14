@@ -1,4 +1,5 @@
 //! Only Milan's verified portable llama.cpp child is supervised here.
+use super::{ModelInstallation, ModelMode};
 use crate::scan_windows::{self, PinnedPath};
 use sha2::{Digest, Sha256};
 use std::{
@@ -42,13 +43,60 @@ use windows::{
 
 const ROOT: &str = r"D:\MilanTools\ai";
 const RUNTIME: &str = r"D:\MilanTools\ai\runtime\llama-b13171-win-cpu-x64";
-const MODEL_FILE: &str = r"D:\MilanTools\ai\models\qwen2.5-1.5b-instruct-q4_k_m.gguf";
-const MODEL_BYTES: u64 = 1_117_320_736;
-const MODEL_SHA256: &str = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e";
 const RUNTIME_SHA256: &str = include_str!("llama-b13171.sha256");
 pub(super) const MODEL_ALIAS: &str = "milan-qwen";
 const IDLE: Duration = Duration::from_secs(40);
 const MIB: u64 = 1024 * 1024;
+
+struct ModelSpec {
+    name: &'static str,
+    path: &'static str,
+    bytes: u64,
+    sha: &'static str,
+    startup_memory: u64,
+}
+
+const LIGHTWEIGHT: ModelSpec = ModelSpec {
+    name: "Qwen2.5-1.5B-Instruct Q4_K_M",
+    path: r"D:\MilanTools\ai\models\qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    bytes: 1_117_320_736,
+    sha: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    startup_memory: 2_700 * MIB,
+};
+const BALANCED: ModelSpec = ModelSpec {
+    name: "Qwen3-4B-Instruct-2507 Q3_K_M",
+    path: r"D:\MilanTools\ai\models\Qwen_Qwen3-4B-Instruct-2507-Q3_K_M.gguf",
+    bytes: 2_075_618_016,
+    sha: "35295e9a0a42eff5ebc592412c754991c0b6cc36bf4f282b2a491b211476752d",
+    startup_memory: 3_400 * MIB,
+};
+
+impl ModelSpec {
+    fn installed(&self) -> bool {
+        fs::metadata(self.path).is_ok_and(|entry| entry.is_file() && entry.len() == self.bytes)
+    }
+}
+
+fn mode_for(mode: ModelMode, state: &State) -> ModelMode {
+    if mode != ModelMode::Auto {
+        return mode;
+    }
+    if let Some(child) = state.child.as_ref().filter(|child| child.alive()) {
+        return child.mode;
+    }
+    if LIGHTWEIGHT.installed() || !BALANCED.installed() {
+        ModelMode::Lightweight
+    } else {
+        ModelMode::Balanced
+    }
+}
+
+fn spec(mode: ModelMode) -> &'static ModelSpec {
+    match mode {
+        ModelMode::Auto | ModelMode::Lightweight => &LIGHTWEIGHT,
+        ModelMode::Balanced => &BALANCED,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StartError {
@@ -78,6 +126,7 @@ pub(super) struct Child {
     job: OwnedHandle,
     process: OwnedHandle,
     pid: u32,
+    mode: ModelMode,
     pub(super) port: u16,
     pub(super) key: String,
     _assets: Assets,
@@ -110,9 +159,18 @@ impl Child {
         unsafe { WaitForSingleObject(raw(&self.process), 0) == WAIT_TIMEOUT }
     }
 
-    fn stop(&self) {
+    fn stop(&self) -> bool {
         // SAFETY: the unnamed job contains only the child we created suspended.
         let _ = unsafe { TerminateJobObject(raw(&self.job), 1) };
+        // Wait for the old process before admitting a new model.
+        unsafe {
+            WaitForSingleObject(raw(&self.process), 800)
+                == windows::Win32::Foundation::WAIT_OBJECT_0
+        }
+    }
+
+    pub(super) fn model_name(&self) -> &'static str {
+        spec(self.mode).name
     }
 
     pub(super) fn owns_listener(&self) -> bool {
@@ -125,23 +183,23 @@ fn raw(handle: &OwnedHandle) -> HANDLE {
 }
 
 fn stop(only_leased: bool) -> bool {
-    let child = if let Ok(mut state) = STATE.lock() {
-        if only_leased && !state.leased {
-            return false;
-        }
-        state.leased = false;
-        state.idle_at = None;
-        CHANGED.notify_one();
-        state.child.take()
-    } else {
-        None
+    let Ok(mut state) = STATE.lock() else {
+        return false;
     };
-    if let Some(child) = child {
-        child.stop();
-        true
-    } else {
-        false
+    if only_leased && !state.leased {
+        return false;
     }
+    let Some(child) = &state.child else {
+        return false;
+    };
+    let stopped = child.stop();
+    state.leased = false;
+    state.idle_at = (!stopped).then(|| Instant::now() + IDLE);
+    if stopped {
+        state.child = None;
+    }
+    CHANGED.notify_one();
+    stopped
 }
 
 pub(super) fn stop_active() {
@@ -151,35 +209,41 @@ pub(super) fn stop_all() -> bool {
     stop(false)
 }
 
-pub(super) fn status() -> &'static str {
-    if !supported_cpu() || !Path::new(RUNTIME).join("llama-server.exe").is_file() {
+fn installed_runtime() -> bool {
+    supported_cpu() && Path::new(RUNTIME).join("llama-server.exe").is_file()
+}
+
+pub(super) fn status(mode: ModelMode) -> &'static str {
+    let Ok(state) = STATE.lock() else {
+        return "missingRuntime";
+    };
+    let mode = mode_for(mode, &state);
+    if !installed_runtime() {
         "missingRuntime"
-    } else if !Path::new(MODEL_FILE).is_file() {
+    } else if !spec(mode).installed() {
         "missingModel"
-    } else if STATE
-        .lock()
-        .is_ok_and(|state| state.child.as_ref().is_some_and(|child| child.alive()))
+    } else if state
+        .child
+        .as_ref()
+        .is_some_and(|child| child.mode == mode && child.alive())
     {
         "running"
-    } else if !enough_memory(2_700 * MIB) {
+    } else if !enough_memory(spec(mode).startup_memory) {
         "lowMemory"
     } else {
         "available"
     }
 }
 
-pub(super) fn model_installation() -> Option<super::ModelInstallation> {
-    let metadata = fs::metadata(MODEL_FILE)
-        .ok()
-        .filter(|metadata| metadata.is_file())?;
-    Some(super::ModelInstallation {
-        model: "Qwen2.5-1.5B-Instruct Q4_K_M",
-        model_path: MODEL_FILE,
-        model_bytes: metadata.len(),
-        expected_runtime: Path::new(RUNTIME)
-            .join("llama-server.exe")
-            .is_file()
-            .then_some("llama.cpp b13171"),
+pub(super) fn model_installation(mode: ModelMode) -> Option<ModelInstallation> {
+    let model = spec(mode);
+    model.installed().then(|| ModelInstallation {
+        mode,
+        model: model.name,
+        model_path: model.path,
+        model_bytes: model.bytes,
+        expected_runtime: installed_runtime().then_some("llama.cpp b13171"),
+        status: status(mode),
     })
 }
 
@@ -206,14 +270,11 @@ fn watchdog() {
     loop {
         match state.idle_at {
             Some(due) if Instant::now() >= due && !state.leased => {
-                let child = state.child.take();
-                state.idle_at = None;
-                drop(state);
-                if let Some(child) = child {
-                    child.stop();
+                let stopped = state.child.as_ref().is_none_or(|child| child.stop());
+                state.idle_at = (!stopped).then(|| Instant::now() + IDLE);
+                if stopped {
+                    state.child = None;
                 }
-                let Ok(next) = STATE.lock() else { return };
-                state = next;
             }
             Some(due) => {
                 let Ok((next, _)) =
@@ -233,7 +294,10 @@ fn watchdog() {
     }
 }
 
-pub(super) fn checkout(cancelled: &impl Fn() -> bool) -> Result<Lease, StartError> {
+pub(super) fn checkout(
+    mode: ModelMode,
+    cancelled: &impl Fn() -> bool,
+) -> Result<Lease, StartError> {
     if cancelled() {
         return Err(StartError::Cancelled);
     }
@@ -245,38 +309,50 @@ pub(super) fn checkout(cancelled: &impl Fn() -> bool) -> Result<Lease, StartErro
     }) {
         return Err(StartError::Unavailable);
     }
-    {
+    let mode = {
         let mut state = STATE.lock().map_err(|_| StartError::Unavailable)?;
         if state.leased {
             return Err(StartError::Unavailable);
         }
-        if let Some(child) = state.child.clone().filter(|child| child.owns_listener()) {
-            if !enough_memory(768 * MIB) {
-                drop(state);
-                stop_all();
+        let mode = mode_for(mode, &state);
+        if let Some(child) = state.child.clone() {
+            let reusable = child.mode == mode && child.owns_listener();
+            if reusable && enough_memory(768 * MIB) {
+                state.leased = true;
+                state.idle_at = None;
+                CHANGED.notify_one();
+                return Ok(Lease(child));
+            }
+            if !child.stop() {
+                return Err(StartError::Unavailable);
+            }
+            state.child = None;
+            state.idle_at = None;
+            if reusable {
                 return Err(StartError::LowMemory);
             }
-            state.leased = true;
-            state.idle_at = None;
-            CHANGED.notify_one();
-            return Ok(Lease(child));
         }
+        mode
+    };
+    let model = spec(mode);
+    if !installed_runtime() || !model.installed() {
+        return Err(StartError::Unavailable);
     }
-    stop_all();
-    match status() {
-        "lowMemory" => return Err(StartError::LowMemory),
-        "available" => {}
-        _ => return Err(StartError::Unavailable),
+    if !enough_memory(model.startup_memory) {
+        return Err(StartError::LowMemory);
     }
-    let assets = Assets::check(cancelled)?;
-    if !enough_memory(2_700 * MIB) {
+    let assets = Assets::check(model, cancelled)?;
+    if !enough_memory(model.startup_memory) {
         return Err(StartError::LowMemory);
     }
     let mut state = STATE.lock().map_err(|_| StartError::Unavailable)?;
     if cancelled() {
         return Err(StartError::Cancelled);
     }
-    let child = Arc::new(spawn(assets)?);
+    if state.child.is_some() || state.leased {
+        return Err(StartError::Unavailable);
+    }
+    let child = Arc::new(spawn(mode, assets)?);
     state.child = Some(child.clone());
     state.leased = true;
     CHANGED.notify_one();
@@ -289,7 +365,7 @@ struct Assets {
 }
 
 impl Assets {
-    fn check(cancelled: &impl Fn() -> bool) -> Result<Self, StartError> {
+    fn check(model: &ModelSpec, cancelled: &impl Fn() -> bool) -> Result<Self, StartError> {
         let fail = |_| StartError::Unavailable;
         let mut dirs = Vec::new();
         for dir in [
@@ -323,13 +399,13 @@ impl Assets {
         for (sha, name) in expected {
             files.push(check_hash(&runtime.join(name), None, sha, cancelled)?);
         }
-        let model_name = Path::new(MODEL_FILE)
+        let model_name = Path::new(model.path)
             .file_name()
             .ok_or(StartError::Unavailable)?;
         files.push(check_hash(
             &dirs[1].path.join(model_name),
-            Some(MODEL_BYTES),
-            MODEL_SHA256,
+            Some(model.bytes),
+            model.sha,
             cancelled,
         )?);
         Ok(Self {
@@ -388,7 +464,7 @@ fn hex(bytes: &[u8]) -> String {
     result
 }
 
-fn spawn(assets: Assets) -> Result<Child, StartError> {
+fn spawn(mode: ModelMode, assets: Assets) -> Result<Child, StartError> {
     let fail = |_| StartError::Unavailable;
     let reserved =
         TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| StartError::Unavailable)?;
@@ -427,10 +503,11 @@ fn spawn(assets: Assets) -> Result<Child, StartError> {
     let directory = wide(RUNTIME);
     // The only interpolated values are static paths, the fixed alias and a local u16 port.
     let mut command = wide(format!(
-        "\"{}\" --offline --host 127.0.0.1 --port {port} --model \"{MODEL_FILE}\" --alias {MODEL_ALIAS} \
+        "\"{}\" --offline --host 127.0.0.1 --port {port} --model \"{}\" --alias {MODEL_ALIAS} \
          --ctx-size 3072 --threads 4 --threads-batch 4 --batch-size 128 --ubatch-size 128 --parallel 1 \
          --threads-http 2 --n-gpu-layers 0 --no-agent --no-webui --log-disable",
-        executable.display()
+        executable.display(),
+        spec(mode).path,
     ));
     // SAFETY: an unnamed job does not expose a reusable process-control handle to IPC.
     let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(fail)?;
@@ -488,6 +565,7 @@ fn spawn(assets: Assets) -> Result<Child, StartError> {
         job,
         process,
         pid: info.dwProcessId,
+        mode,
         port,
         key,
         _assets: assets,

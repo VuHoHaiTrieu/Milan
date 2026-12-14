@@ -90,7 +90,7 @@ export interface DiagnosticReport { schemaVersion: number; generatedAtMs: number
 export function getDeviceCapabilities(): Promise<PlatformCapability[]> { return invoke<PlatformCapability[]>("get_device_capabilities"); }
 export function getHealthAssessment(): Promise<HealthAssessment> { return invoke<HealthAssessment>("get_health_assessment"); }
 export function getDiagnosticReport(): Promise<DiagnosticReport> { return invoke<DiagnosticReport>("get_diagnostic_report"); }
-export type AssistantStepStatus = "completed" | "partial" | "unavailable" | "failed" | "unsupported" | "requiresScope" | "blocked" | "requiresApproval" | "cancelled" | "requiresInput";
+export type AssistantStepStatus = "completed" | "partial" | "unavailable" | "failed" | "unsupported" | "requiresScope" | "blocked" | "requiresApproval" | "cancelled" | "requiresInput" | "skipped";
 export type LocalChange = "themeDark" | "themeLight" | "themeSystem" | "languageVi" | "languageEn" | "pauseMonitoring" | "resumeMonitoring";
 export interface LocalPreview { id: string; change: LocalChange; expiresInSeconds: number; }
 export interface NativeNavigationPreview { target: string; effect: string; }
@@ -109,8 +109,17 @@ export interface AssistantRequest { query: string; language: "vi" | "en"; }
 export type AssistantProvider = "rules" | "localModel" | "fallback" | "context";
 export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemory" | "invalidPlan" | "limit" | "stopped" | "unsupported";
 export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
-export interface AssistantModelInstallation { model: string; modelPath: string; modelBytes: number; expectedRuntime: string | null; }
+export type AssistantModelMode = "auto" | "lightweight" | "balanced";
+export interface AssistantModelInstallation {
+  mode: Exclude<AssistantModelMode, "auto">;
+  model: string;
+  modelPath: string;
+  modelBytes: number;
+  expectedRuntime: string | null;
+  status: AssistantModelStatus;
+}
 export function getAssistantModelInstallation(): Promise<AssistantModelInstallation | null> { return invoke("assistant_model_installation"); }
+export function getAssistantModelCatalog(): Promise<AssistantModelInstallation[]> { return invoke("assistant_model_catalog"); }
 export interface AssistantProgress {
   requestId: string;
   progress: { stage: "loading" | "planning" | "collecting"; title: string | null; completed: number };
@@ -121,12 +130,12 @@ export interface AssistantResponse {
   title: string;
   explanation: string;
   steps: AssistantStep[];
-  agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null };
+  agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
 }
-export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false): Promise<AssistantResponse> {
-  return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel });
+export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto"): Promise<AssistantResponse> {
+  return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel, modelMode });
 }
-export function getAssistantModelStatus(): Promise<AssistantModelStatus> { return invoke("assistant_model_status"); }
+export function getAssistantModelStatus(modelMode: AssistantModelMode = "auto"): Promise<AssistantModelStatus> { return invoke("assistant_model_status", { modelMode }); }
 export function stopAssistantModel(): Promise<boolean> { return invoke("stop_assistant_model"); }
 export function clearAssistantContext(): Promise<void> { return invoke("clear_assistant_context"); }
 export function cancelAssistantRequest(requestId: string): Promise<boolean> {

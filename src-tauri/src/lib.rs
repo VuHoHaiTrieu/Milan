@@ -36,6 +36,7 @@ pub fn run() {
             commands::cancel_assistant_request,
             commands::assistant_model_status,
             commands::assistant_model_installation,
+            commands::assistant_model_catalog,
             commands::stop_assistant_model,
             commands::clear_assistant_context,
             commands::confirm_milan_action,

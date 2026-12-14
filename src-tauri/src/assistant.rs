@@ -259,6 +259,7 @@ impl ActionId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StepStatus {
+    Skipped,
     Completed,
     Partial,
     Unavailable,

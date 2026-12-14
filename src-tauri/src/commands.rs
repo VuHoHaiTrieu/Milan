@@ -19,6 +19,7 @@ pub async fn ask_device_assistant(
     request: AssistantRequest,
     request_id: String,
     use_local_model: Option<bool>,
+    model_mode: Option<crate::assistant::agent::ModelMode>,
 ) -> Result<AssistantResponse, String> {
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
@@ -33,7 +34,9 @@ pub async fn ask_device_assistant(
             .unwrap_or_default();
         let response = crate::assistant::agent::run(
             request,
-            use_local_model.unwrap_or(false),
+            use_local_model
+                .unwrap_or(false)
+                .then(|| model_mode.unwrap_or_default()),
             &mut session,
             &app,
             window.label(),
@@ -72,11 +75,25 @@ struct AssistantProgress<'a> {
 }
 
 #[tauri::command]
-pub fn assistant_model_status(window: tauri::WebviewWindow) -> &'static str {
+pub fn assistant_model_status(
+    window: tauri::WebviewWindow,
+    model_mode: Option<crate::assistant::agent::ModelMode>,
+) -> &'static str {
     if window.label() == "main" {
-        crate::assistant::agent::model_status()
+        crate::assistant::agent::model_status(model_mode.unwrap_or_default())
     } else {
         "unsupported"
+    }
+}
+
+#[tauri::command]
+pub fn assistant_model_catalog(
+    window: tauri::WebviewWindow,
+) -> Vec<crate::assistant::agent::ModelInstallation> {
+    if window.label() == "main" {
+        crate::assistant::agent::model_catalog()
+    } else {
+        Vec::new()
     }
 }
 
