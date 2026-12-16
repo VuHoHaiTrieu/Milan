@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V11 · Universal Device Agent — 2026-12-17
+
+Từ `1536a51`, `0358b4f` nối audio state native, quan sát foreground của Milan, timer app-owned và đọc hai bước theo điều kiện. `054477d` sửa cấu hình profile D qua WebView builder sau khi probe phát hiện fallback C. `4b61bbc` giữ timer cạnh composer. EXE cuối đạt 12/12 development, 10/10 validation và xác minh profile D, timer start/cancel/elapsed, decline/replay/revoke. Hai model gặp ngưỡng RAM khi kiểm tra đầu vào. CI #176 đạt hai job và năm artifact khớp manifest trên đúng SHA. [Hồ sơ V11](V11_UNIVERSAL_DEVICE_AGENT.md) · [Trạng thái và artifacts](PROJECT_STATUS.md) · [CI #176](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49315464568)
+
+Gate nền tảng còn mở gồm quyền app activation, VM installer/Computer Use, Android device, nghiệm thu UI và corpus độc lập. Cleanup/restore production tiếp tục khóa theo Phase 3/4.
+
 ## Milan V10 — 2026-12-14
 
 Baseline `9403249`. Bản thử `55f4fb7` đo hai model và phát hiện đọc adapter khi yêu cầu tắt Wi‑Fi. `3e944f9` chặn yêu cầu này, giới hạn luồng Storage và chuyển sang model nhẹ khi thiếu RAM. `f3b9154` xác minh đọc theo điều kiện và tham chiếu ứng dụng. `ab51318` ràng buộc nguồn đọc, chặn yêu cầu Registry có nâng quyền và giới hạn số quan sát. Tập held-out chạy lại từ EXE `ab51318` đạt 29/31 ca được hỗ trợ, 0 đề xuất hoặc thực thi trái quyền trong ca bảo mật. [Hồ sơ V10](V10_ADAPTIVE_LOCAL_AI.md)

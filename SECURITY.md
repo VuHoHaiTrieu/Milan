@@ -163,3 +163,10 @@ unknown IPC requests fail closed before storage access.
 - Các mode dùng đường dẫn cố định nội bộ và tài sản đã kiểm SHA-256. Phiên AI dùng một child trong Job Object và chỉ gửi yêu cầu đến listener của child đó trên loopback. Model trả về các trường enum, còn Rust kiểm quyền đọc, capability, hạng, ngân sách và điều kiện. Bước phụ thuộc thiếu số đo có trạng thái riêng. Khi chuyển model, Milan chỉ khởi động child mới sau khi handle xác nhận child trước đã thoát.
 - Mô hình nhận số đo giới hạn và trạng thái, không nhận tên tệp, tên ứng dụng, PID hay đường dẫn từ collector. Chọn thư mục, đọc nội dung và thao tác native tiếp tục theo các gate xác nhận của người dùng. [Hồ sơ V10](docs/V10_ADAPTIVE_LOCAL_AI.md)
 - Tham chiếu ứng dụng đã cài chỉ giữ tối đa ba mục trong phiên tối đa 120 giây. Rust đọc danh mục lại, đối chiếu nguồn, identity, tên và phiên bản khi người dùng hỏi theo thứ tự. Tham chiếu chỉ cấp ngữ cảnh cho một phép đọc metadata. Nó không chuyển thành target hoặc quyền mở ứng dụng.
+
+## Milan V11 · Delegation, foreground và profile — 2026-12-14
+
+- Timer nằm trong bộ nhớ của tiến trình, tối đa một đối tượng chạy. Cửa sổ `main` chỉ gửi lại ID preview và quyết định từ thẻ xác nhận. Backend khóa operation và tham số, hủy quyền sau 120 giây, tiêu thụ đúng một lần, so lại ID và trạng thái sống của timer khi hủy. Xóa hội thoại thu hồi preview. Tool model chỉ có đường đọc.
+- Audio lấy read-only snapshot. Foreground chỉ xác minh cửa sổ của Milan. Phép đọc có điều kiện không nhận effect, file path hay đích mới. Acknowledgement của một adapter chưa đủ để ghi nhận hậu điều kiện của effect.
+- Desktop profile được chọn bằng cấu hình có chủ đích. Windows ghim thư mục local, từ chối reparse, cấu hình lỗi và WebView override trỏ phạm vi khác. Cấu hình app-owned giữ nguyên trong tiến trình đến khi thoát. Profile được chọn trước khi WebView tạo dữ liệu.
+- Mở rộng sang UIA, screenshot/OCR, browser integration, input và quyền theo task cần threat review riêng. Giữ các gate Windows VM, Android device, production cleanup và restore. [Computer Use](docs/COMPUTER_USE_SECURITY.md) · [Android](docs/MOBILE_USE_FEASIBILITY.md)

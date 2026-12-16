@@ -1,12 +1,15 @@
 # Khả năng thực thi của Milan Assistant
 
-Ngày kiểm tra 2026-12-14. Thứ tự tier trong tài liệu V4 độc lập với Phase chính thức trong `DEVELOPMENT_PLAN.md`.
+Ngày kiểm tra 2026-12-14. Tier biểu thị quyền theo hành động. Phase và gate chính thức ở `DEVELOPMENT_PLAN.md`. [Ma trận V11](UNIVERSAL_CAPABILITY_MATRIX.md)
 
 | Action ID | Tier | Windows | Android | Quyền và xác nhận | Bằng chứng hoặc gate |
 | --- | --- | --- | --- | --- | --- |
 | `system.health.read`, `system.cpu.read`, `system.memory.read` | 0 | Bộ thu snapshot local | Bộ thu snapshot và metric theo capability | Chỉ đọc, gửi yêu cầu trong Milan | Windows Tauri trả CPU/RAM theo bước. Android cần nghiệm thu thiết bị. |
 | `system.battery.read`, `system.storage.read` | 0 | Pin nếu hệ thống báo, tổng dung lượng quan sát được | Pin qua bridge, chỉ dung lượng nền tảng quan sát được | Chỉ đọc, không cấp quyền truy cập thư mục | Windows Tauri trả RAM/pin/dung lượng. Pin có thể thiếu nhiệt độ. Tổng dung lượng cần dữ liệu đầy đủ. |
-| `system.network.read` | 0 | Đếm giao diện từ API cục bộ | Giới hạn theo bộ thu nền tảng | Chỉ đọc, không dò máy chủ | Adapter hiện có. Kiểm thử runtime riêng cho yêu cầu mạng còn mở. |
+| `system.network.read` | 0 | Đếm giao diện từ API cục bộ | Giới hạn theo bộ thu nền tảng | Chỉ đọc, không dò máy chủ | Windows có ca runtime V10. Android cần thiết bị. |
+| `system.audio.volume.read` | 0 | Core Audio, endpoint phát mặc định, phần trăm và mute | AudioManager media stream index/max và mute | Chỉ đọc khi yêu cầu, không xin quyền mới | Native Windows và static Android. |
+| `milan.window.foreground.read` | 0 | Win32 so HWND và PID của cửa sổ Milan | Không hỗ trợ | Chỉ đọc trạng thái của Milan | Native Windows, không lấy thông tin điều khiển app khác. |
+| `milan.timer.start`, `milan.timer.cancel` | 1 | Timer app-owned trong tiến trình | Chung IPC Rust và UI, cần thiết bị | ID kế hoạch một lần, 120 giây, chỉ cửa sổ chính, kiểm lại đích timer trước hủy | Windows EXE xác minh start, countdown, hết giờ, cancel và từ chối/replay. |
 | `system.processes.read` | 0 | Tối đa ba tiến trình dùng nhiều RAM trong tập quan sát | Không hỗ trợ liệt kê toàn hệ thống | Chỉ đọc, không có process control | Windows Tauri trả bước có dữ liệu một phần. Android được chặn trước bộ thu. |
 | `system.applications.read` | 0 | Metadata uninstall registry, chỉ đọc | PackageManager theo app visibility | Chỉ metadata trong quyền OS | Bộ thu theo nền tảng. Android cần đối chiếu partial coverage trên thiết bị. |
 | `diagnostic.report.read`, `automation.evaluate` | 0 | Tạo tóm tắt và đánh giá tín hiệu theo yêu cầu | Adapter báo cáo hiện có với coverage theo nền tảng | Chỉ đọc. Mở báo cáo trong Milan bằng nút riêng. | Windows Tauri trả kết quả thật. Xuất báo cáo và chỉnh cấu hình quy tắc còn mở. |

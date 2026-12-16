@@ -55,3 +55,12 @@ Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riê
 3. Perform authorized Android emulator/device runtime and SAF/permission acceptance.
 4. Keep Phase 4 mutation disabled until Phase 3 acceptance and the independent safety review are complete.
 5. Xin chủ dự án chọn thư mục thử và đồng ý đọc riêng để nghiệm thu Windows trên dữ liệu thực. Cần adapter SAF riêng trước khi xác minh nội dung Android.
+
+## Checkpoint V11 · Universal Device Agent
+
+- P1/P5 bổ sung phép đọc âm lượng và foreground của chính Milan qua IPC. Windows EXE đã chạy, Android audio bridge cần native acceptance.
+- P7 bổ sung timer app-owned theo phiên với start, expiry và cancel có xác nhận. Cặp đọc theo điều kiện dùng dữ liệu thật của nguồn. Task nhiều hiệu ứng OS, lịch nền và quyền theo phiên đa ứng dụng còn gate.
+- P6 native app dispatch, UI tree/cross-app control và Android Mobile Use vẫn cần nghiệm thu theo đích. P3/P4 giữ gate cleanup/restore. Android static và APK thiếu proof thiết bị.
+- Windows có profile tùy chọn cho direct EXE và shortcut, cho WebView và snapshot. Cài, nâng cấp, gỡ và đánh giá accessibility toàn ứng dụng còn mở.
+
+[Ma trận theo capability](UNIVERSAL_CAPABILITY_MATRIX.md) · [Bằng chứng theo SHA](PROJECT_STATUS.md)

@@ -1,5 +1,24 @@
 # Trạng thái dự án
 
+## Milan V11 · Các luồng Universal Device Agent đầu tiên — 2026-12-17
+
+Nhánh `feat/android-foundation`, baseline V10 `1536a51`. `0358b4f` thêm đọc âm lượng qua Windows Core Audio và Android AudioManager, quan sát foreground giới hạn cửa sổ Milan, timer app-owned có phê duyệt và kết quả đọc lại, cặp đọc theo điều kiện typed, manifest capability động. Giữ hai model, poll/collector V10 và Atlas Core. `054477d` sửa đường dẫn WebView theo cấu hình per-user. `4b61bbc` đưa timer vào vùng cạnh composer để còn nhìn được khi cuộn. [Hồ sơ V11](V11_UNIVERSAL_DEVICE_AGENT.md) · [Ma trận V11](UNIVERSAL_CAPABILITY_MATRIX.md)
+
+- Windows EXE `4b61bbc` đạt 12/12 development và 10/10 validation, p50 lần lượt 6 và 7 ms trong rules mode. Đã đọc âm lượng và foreground của Milan, thực hiện cặp đọc có điều kiện và thử start/cancel/elapsed timer qua UI. Probe xác minh từ chối, replay, supersede và thu hồi preview khi xóa hội thoại. Hai model trả `lowMemory` khi kiểm tra đầu vào. Corpus của sprint còn thiếu held-out độc lập.
+- Phép thử đầu phát hiện Tauri bỏ qua đường dẫn tuyệt đối trong `WindowConfig` và mở profile mặc định trên C. EXE cuối dùng per-user pointer trong môi trường thử, không đặt WebView environment override. Probe xác nhận WebView và snapshot cùng trên D. Ảnh 1024 và 390 CSS px cho thấy timer hiển thị bên cạnh composer khi cuộn. Bằng chứng ở `D:\MilanTools\artifacts\working-tree-4b61bbc\v11-runtime-evidence.json` và `v11-assistant-*.png`.
+- Local đạt frontend lint/typecheck/build, 69 tests, npm audit 0, Rust fmt/check/clippy và 107 library tests, 3 ca ignore theo thiết kế. Confinement 8 + junction riêng, launcher 6, SAF JVM 11. Android ARM64 cargo check/clippy đạt. CI Windows và Android static đạt đúng SHA `4b61bbc4fe0b046734481a143a2200c37ff9664b`. [CI #176](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49315464568)
+- Cần VM được chỉ định cho native application effect, UI Automation và MSI/NSIS lifecycle. Cần Android thật cho audio, timer, SAF, các Intent và accessibility. Quyền cross-app và cleanup/restore production vẫn qua gate riêng. [Threat model](COMPUTER_USE_SECURITY.md) · [Mobile feasibility](MOBILE_USE_FEASIBILITY.md)
+
+Artifacts tại `D:\MilanTools\artifacts\working-tree-4b61bbc`. Đã tính lại SHA-256 và dung lượng từng gói. Ba gói Windows chưa ký. APK test-signed v2/v3 dùng Android Debug, ABI arm64-v8a, ZIP và ELF LOAD căn 16 KiB. ADB không thấy thiết bị tại lượt kiểm 17/12/2026.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5.813.760 | `D640B1F931FFCC2CE1771E693C5D4A188E8BA5E2104F3181366AC1579414E481` |
+| `Milan_0.2.0_x64_en-US.msi` | 2.768.896 | `DC3063323FF4522F5B0EB220BBEED2C29D6283A2A9E958CB9D79DF3155CE0E5E` |
+| `Milan_0.2.0_x64-setup.exe` | 1.916.567 | `D696B2A8A2FD7D526E6E0B45D34E29008FA121AD23580DBD34521FDD8B5A96DB` |
+| `milan-arm64-release-unsigned.apk` | 9.948.533 | `15F9A92C86AA407B023B8C23871D16AF44204BAA3F59B8232AA8549C908ACC48` |
+| `milan-arm64-release-debug-signed.apk` | 10.010.000 | `46435F4D18EE8A5EDDA9617AA6653008675AFB130ED317FAA4786C93D11191D1` |
+
 ## Milan V10 · Trợ lý đọc theo điều kiện — 2026-12-14
 
 Source `ab513186a5acc2b798a2a3d6d608c7abd1ae36e3` trên `feat/android-foundation`. Rust quản lý hai model ghim SHA-256 và một child llama.cpp trên D, đổi cấu hình theo RAM, chỉ gọi bước phụ thuộc khi bằng chứng đạt điều kiện, và đối chiếu lại ứng dụng hoặc tiến trình được hỏi theo thứ tự. Trợ lý React thêm bộ chọn theo phiên và hiển thị model thực sự đã trả lời. Tập 40 câu held-out cố định chạy lại sau các lần sửa đạt 38/40, gồm 29/31 ca được hỗ trợ (93,5%). Không có đề xuất hoặc thực thi trái quyền trong các ca bảo mật của lượt chạy đó. [Hồ sơ V10](V10_ADAPTIVE_LOCAL_AI.md)

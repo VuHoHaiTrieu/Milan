@@ -74,3 +74,9 @@ React và CSS dùng token chung, SVG nội tuyến, cuộn theo workspace và bi
 Triển khai trong biên kiến trúc V9. IPC nhận chế độ cố định, còn Rust chọn thông số CPU và tài sản ghim theo SHA-256, kiểm RAM và đợi xác nhận child cũ đã thoát trước khi chuyển model. Kết quả đọc của cùng lượt là nguồn để Rust kiểm điều kiện cho các bước phụ thuộc. Ngữ cảnh đưa vào model giới hạn ở trạng thái, hạng và số đo, còn xác minh danh tính tiến trình dùng dữ liệu backend. [Hồ sơ V10](V10_ADAPTIVE_LOCAL_AI.md)
 
 Lượt hoàn thiện rút mẫu phản hồi của model xuống danh sách bộ thu, còn Rust giữ điều kiện đã giải nghĩa từ yêu cầu. Khi có yêu cầu liệt kê ứng dụng đã cài, Rust giữ tối đa ba mục mẫu theo tên và xác minh lại nguồn, định danh, tên và phiên bản khi người dùng hỏi theo thứ tự. Mục đã chọn chỉ dùng để đọc metadata.
+
+### V11. Quan sát native và task app-owned có phạm vi
+
+Chọn cặp adapter nhỏ Core Audio/AudioManager cho read và Windows foreground giới hạn Milan. Planner giữ menu chỉ đọc. Timer có sổ approval app-owned riêng với ID đích bất biến, đồng hồ đơn điệu và checkpoint theo phiên. Profile Windows có cấu hình opt-in dùng cùng entry point ở EXE và installer shortcut. `WebviewWindowBuilder::data_directory` gán đường dẫn tuyệt đối sau khi xác minh local root, tránh giới hạn đường dẫn tương đối của cấu hình Tauri. [Hồ sơ V11](V11_UNIVERSAL_DEVICE_AGENT.md)
+
+Quyết định về executor native nhiều ứng dụng, UI Automation và quyền durable đang ở mức đề xuất. Xem tiêu chí cho ADR tiếp theo trong [Computer Use Security](COMPUTER_USE_SECURITY.md) và [Mobile Use Feasibility](MOBILE_USE_FEASIBILITY.md).

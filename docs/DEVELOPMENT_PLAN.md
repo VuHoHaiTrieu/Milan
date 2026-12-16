@@ -19,3 +19,14 @@ W0: sau duyệt, xây website tĩnh local và kiểm thử R09. W1: duyệt publ
 
 ## Android Foundation track
 Android Foundation là track được chủ dự án phê duyệt để chuyển Milan sang định hướng mobile-first, không phải Phase 2 và không thay thế các phase sản phẩm hiện hành. A0–A6 bao gồm toolchain trên ổ D, Tauri Android project, shared typed IPC/platform boundary, read-only diagnostics trong capability Android, mobile UI adaptation, APK build và regression/security review. Gate cuối chỉ đạt khi artifact được xác minh và runtime Android được nghiệm thu trên thiết bị thật hoặc emulator; compile/build không thay thế runtime acceptance. Không triển khai cleaner, mutation, remote management, AI hoặc iOS trong track này.
+
+## Universal Device Agent V11
+
+V11 mở rộng roadmap theo task có quan sát, phê duyệt, thực thi, hậu kiểm và khả năng dừng. Phase 2–7 và các gate Android Foundation tiếp tục được nghiệm thu theo phạm vi riêng.
+
+1. Hoàn thiện luồng cục bộ có thể thử ngay. Đọc native audio, foreground của Milan, timer có consent và cặp đọc theo kết quả nguồn. Ghi receipt cho từng bước và giữ profile D theo cấu hình Windows.
+2. Trên VM có snapshot, thêm target resolver tin cậy và activation theo từng đích có phép. Sau đó thử semantic control ở một cửa sổ fixture phù hợp. Đo wrong target, drift, dialog, cancellation và hậu điều kiện trước khi mở scope.
+3. Trên Android đã chỉ định, nghiệm thu audio, timer, SAF và UX. Mở rộng official Intent theo từng effect có phép. Device bridge, quyền quan sát và scheduler được đánh giá theo giới hạn nền tảng.
+4. Bổ sung whole-scope metadata search, reminder và automation draft typed. App integration, visual perception và voice có benchmark và scope riêng. Cleanup/restore production tiếp tục đợi P3/P4 và review độc lập.
+
+[Hồ sơ và 18 workstreams](V11_UNIVERSAL_DEVICE_AGENT.md) · [Ma trận V11](UNIVERSAL_CAPABILITY_MATRIX.md)
