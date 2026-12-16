@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V11 continuation · Thực thi Windows — 2026-12-17
+
+`d8bc6e0` mở ghi chú tạm trong một tiến trình Milan riêng, nhập và gọi xác nhận qua UI Automation rồi đọc lại. EXE release qua test UI, đọc lại độc lập qua Win32, sai foreground, Stop và replay. Đã chạy Qwen 1.5B và 4B trên cùng EXE khi host có đủ RAM và commit. Phạm vi host vẫn theo fixture và VM do chủ dự án chọn. [Trạng thái và artifact](PROJECT_STATUS.md) · [Biên thực thi](COMPUTER_USE_SECURITY.md) · [CI #178](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49881400560)
+
 ## Milan V11 · Universal Device Agent — 2026-12-17
 
 Từ `1536a51`, `0358b4f` nối audio state native, quan sát foreground của Milan, timer app-owned và đọc hai bước theo điều kiện. `054477d` sửa cấu hình profile D qua WebView builder sau khi probe phát hiện fallback C. `4b61bbc` giữ timer cạnh composer. EXE cuối đạt 12/12 development, 10/10 validation và xác minh profile D, timer start/cancel/elapsed, decline/replay/revoke. Hai model gặp ngưỡng RAM khi kiểm tra đầu vào. CI #176 đạt hai job và năm artifact khớp manifest trên đúng SHA. [Hồ sơ V11](V11_UNIVERSAL_DEVICE_AGENT.md) · [Trạng thái và artifacts](PROJECT_STATUS.md) · [CI #176](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49315464568)

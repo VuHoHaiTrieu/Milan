@@ -1,5 +1,30 @@
 # Trạng thái dự án
 
+## Milan V11 continuation · Thực thi ghi chú Windows — 2026-12-17
+
+Mã nguồn `d8bc6e0af5f9dcdbb2c7c63d1f287a986587e7a0` trên `feat/android-foundation`. `milan.scratchpad.write` dùng sổ xác nhận chung với timer. Trợ lý hiển thị đích và nội dung, nhận xác nhận một lần, mở tiến trình ghi chú của Milan và kiểm kết quả qua Windows UI Automation. Worker nhập một dòng qua Value pattern, đọc lại, gọi Invoke pattern và xác minh ô kết quả. Giữ một cửa sổ ghi chú cho mỗi tiến trình Milan. Nút Stop chặn bước kế tiếp. Cửa sổ lưu văn bản trong bộ nhớ. [Ma trận](UNIVERSAL_CAPABILITY_MATRIX.md) · [Threat model](COMPUTER_USE_SECURITY.md)
+
+- EXE release qua luồng xác nhận thật trong WebView2. Phép kiểm Win32 độc lập đọc đúng tiếng Việt trong cả ô nhập và ô kết quả ở tiến trình con. Các ca từ chối, replay, mở trùng, rỗng, câu lệnh dưới dạng văn bản, sai foreground và Stop trước hiệu lực đều đạt. Development gồm happy path, decline/replay và mở trùng. Validation gồm các ca rỗng, văn bản không tin cậy, sai foreground và Stop. Hai nhóm do cùng sprint tạo. Corpus held-out độc lập còn mở.
+- Local đạt frontend lint/typecheck/build, 69 test, npm audit 0, Rust fmt/clippy/all-targets và 108 library test. Confinement 8 + junction riêng, launcher 6, SAF JVM 11 và ARM64 cargo check/clippy đạt. ADB không thấy thiết bị. CI Windows và Android static đạt đúng SHA. [CI #178](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49881400560)
+- Runtime trước từng báo `lowMemory` khi host chỉ còn khoảng 2.080 MiB RAM vật lý khả dụng. Guard kiểm cả RAM khả dụng và commit khả dụng với ngưỡng 2.700/3.400 MiB. Khi đo lại bản `d8bc6e0`, trước khi nạp các model có khoảng 3.923 MiB RAM khả dụng và khoảng 4,75 GiB headroom commit. Cả hai model trả phép đọc âm lượng thật. Context 3.072, 4 luồng xử lý, batch/microbatch 128, kiểu KV mặc định f16 theo `llama-server --help`. Số byte riêng của KV cache và độ trễ chỉ phần load chưa được cô lập.
+
+| Cấu hình | Thời gian đến câu trả lời đầu từ cold start | Peak working set của model |
+| --- | ---: | ---: |
+| Lightweight 1.5B | 8.001 ms | 1.825.095.680 byte |
+| Balanced 4B | 15.864 ms | 3.395.592.192 byte |
+
+Trợ lý hiện dùng quy tắc để chuẩn bị ghi chú. Qwen chọn công cụ đọc. Windows Notepad, Calculator, trình duyệt, các trang Settings, ghi âm lượng và điều khiển cửa sổ bên thứ ba cần adapter hoặc môi trường nghiệm thu theo đích. Android còn chờ runtime trên thiết bị. Chủ dự án chọn giữ fixture và VM hiện hành cho nghiệm thu. [Quyết định phạm vi host](V11_HOST_ACCEPTANCE_ADR.md) · [Hồ sơ V11](V11_UNIVERSAL_DEVICE_AGENT.md)
+
+Gói build và bằng chứng nằm ở `D:\MilanTools\artifacts\working-tree-d8bc6e0`. Windows EXE, MSI và NSIS chưa ký. APK ký thử bằng Android Debug v2/v3, đúng ABI arm64-v8a, ZIP và bốn ELF LOAD segment căn 16 KiB. Đã tính lại kích thước và SHA-256 của cả năm gói. Bằng chứng runtime gồm `v11-scratchpad-stop-runtime.json` và `v11-local-ai-resource-evidence.json`. Hai harness chạy lại nằm cùng thư mục.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5.850.624 | `D158D7F399E01DF6C55DA0D6D5C441AC31FBACAC597F08F3CC3FBEE1917EA7D6` |
+| `Milan_0.2.0_x64_en-US.msi` | 2.781.184 | `23B6F64D24D514C4D901C2431218073DC4BFD461AAED7960E254F689AA6CF689` |
+| `Milan_0.2.0_x64-setup.exe` | 1.928.600 | `868D21CEB88A5F6B07CE3D58486B338AE7EEE93E318FBE46C0B7F7B2DA1D0EE2` |
+| `milan-arm64-release-unsigned.apk` | 9.970.581 | `92926CBF4EC5672F967A280944185627D7D34DFB5309A182800736C1B9B56CE6` |
+| `milan-arm64-release-debug-signed.apk` | 10.034.576 | `B2901EA8D87D8EC59B8576661F759C1D0F9EA525A5395038D8A3775E82C3C1C4` |
+
 ## Milan V11 · Các luồng Universal Device Agent đầu tiên — 2026-12-17
 
 Nhánh `feat/android-foundation`, baseline V10 `1536a51`. `0358b4f` thêm đọc âm lượng qua Windows Core Audio và Android AudioManager, quan sát foreground giới hạn cửa sổ Milan, timer app-owned có phê duyệt và kết quả đọc lại, cặp đọc theo điều kiện typed, manifest capability động. Giữ hai model, poll/collector V10 và Atlas Core. `054477d` sửa đường dẫn WebView theo cấu hình per-user. `4b61bbc` đưa timer vào vùng cạnh composer để còn nhìn được khi cuộn. [Hồ sơ V11](V11_UNIVERSAL_DEVICE_AGENT.md) · [Ma trận V11](UNIVERSAL_CAPABILITY_MATRIX.md)

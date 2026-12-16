@@ -1,12 +1,14 @@
 # Threat model · Windows Computer Use
 
-Ngày 14/12/2026. Trạng thái hiện tại là quan sát foreground của cửa sổ Milan và capability preview Bên Windows. Quyền UI Automation cross-app, input, capture và native app effect cần ADR, scope và nghiệm thu riêng.
+Ngày 17/12/2026. Windows có task ghi chú tạm qua UI Automation trên cửa sổ trong tiến trình riêng do Milan tạo. Quan sát foreground của Milan và preview native theo đích vẫn có entry point riêng. Quyền UI Automation trên ứng dụng bên thứ ba, capture và native app effect cần ADR, scope và nghiệm thu riêng.
 
 ## Tài sản và biên tin cậy
 
 Người dùng cấp mục tiêu và quyền. Model đề xuất tool typed. Rust kiểm action, pin phạm vi và xử lý kết quả. Tên app, đường dẫn, nội dung UI, screen pixels, website, tài liệu, IPC parameter do client truyền và model output là dữ liệu cần kiểm. Thẻ approval trong WebView chính hiển thị kế hoạch thực tế. Chỉ backend sở hữu scope và bằng chứng hậu điều kiện.
 
 V11 `desktop_perception.rs` quan sát Win32 foreground theo yêu cầu, so HWND và PID của Milan, kiểm lại foreground trước khi xác nhận, rồi trả boolean hoặc unavailable. Không trích caption, PID của app khác, danh sách cửa sổ, control text, ảnh hoặc credential. `assistant/tasks.rs` xử lý timer riêng trong Milan. `milan.timer.cancel` ràng buộc đúng timer ID và kiểm live state trước khi cập nhật. [GetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getforegroundwindow) · [GetWindowThreadProcessId](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid)
+
+`milan.scratchpad.write` chốt đúng văn bản trong plan được duyệt. Rust ghim thư mục của chính EXE, tạo tiến trình cùng image với một flag cố định, rồi kiểm foreground, class cửa sổ và PID của child. Worker MTA tìm trực tiếp control theo ID và control type, loại trường mật khẩu, đọc lại nội dung sau `SetValue`, rồi `Invoke` nút xác nhận và đọc lại kết quả. Task dừng khi mất đích, hết ngân sách hoặc có yêu cầu Stop. Kết quả bất định được trả cùng bước đã xác minh. Nội dung ghi chú chỉ sống trong cửa sổ và lượt chat hiện tại. [UI Automation threading](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading) · [ElementFromHandle](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomation-elementfromhandle)
 
 ## Đề xuất cho fixture Windows tiếp theo
 

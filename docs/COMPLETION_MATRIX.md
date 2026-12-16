@@ -64,3 +64,8 @@ Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riê
 - Windows có profile tùy chọn cho direct EXE và shortcut, cho WebView và snapshot. Cài, nâng cấp, gỡ và đánh giá accessibility toàn ứng dụng còn mở.
 
 [Ma trận theo capability](UNIVERSAL_CAPABILITY_MATRIX.md) · [Bằng chứng theo SHA](PROJECT_STATUS.md)
+
+## V11 continuation · Nghiệm thu thao tác nhiều bước
+
+- Windows EXE mở cửa sổ ghi chú ở tiến trình riêng, nhập nội dung đã duyệt, đọc lại, gọi nút xác nhận và kiểm tra kết quả. Phép thử fixture qua thao tác từ giao diện, đọc lại Win32 độc lập, sai foreground, Stop, từ chối và replay.
+- Control và ứng dụng bên thứ ba vẫn cần scope và VM đã chỉ định. Android ARM64 build và SAF JVM đã chạy. Nghiệm thu thiết bị Android còn mở. [Bằng chứng theo SHA](PROJECT_STATUS.md) · [Quyết định phạm vi host](V11_HOST_ACCEPTANCE_ADR.md)

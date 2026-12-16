@@ -1,11 +1,12 @@
 # Milan V11 · Universal Device Agent
 
-Cập nhật 14/12/2026 giờ Việt Nam. Chương trình V11 mở rộng V10 thành trợ lý có thể quan sát, xin quyền, thực hiện và kiểm chứng công việc. Checkpoint đầu tiên triển khai luồng app-owned và hai phép quan sát native. Các mốc P0–P7 và Android Foundation tiếp tục chi phối nghiệm thu. [Ma trận V11](UNIVERSAL_CAPABILITY_MATRIX.md) · [Development plan](DEVELOPMENT_PLAN.md)
+Cập nhật 17/12/2026 giờ Việt Nam. V11 mở rộng từ phép đọc và timer app-owned sang một task Windows dùng UI Automation trên cửa sổ ghi chú riêng. Các mốc P0–P7 và Android Foundation tiếp tục chi phối nghiệm thu. [Ma trận V11](UNIVERSAL_CAPABILITY_MATRIX.md) · [Development plan](DEVELOPMENT_PLAN.md)
 
 ## Công việc có thể thử
 
 | Yêu cầu | Hành vi |
 | --- | --- |
+| “Ghi chú tạm: Xin chào Milan” hoặc “Write a scratchpad note: Hello Milan” | Windows hiện đích và văn bản để xác nhận. Sau đó Milan mở cửa sổ ghi chú ở tiến trình riêng, nhập bằng UI Automation, đọc lại, bấm Xác nhận trên cửa sổ và đọc kết quả. Đóng cửa sổ kết thúc ghi chú. |
 | “Kiểm tra âm lượng” hoặc “What is the volume?” | Windows đọc endpoint phát đa phương tiện mặc định, trả phần trăm và mute. Android dùng volume index/max và mute của media stream trong adapter. |
 | “Kiểm tra RAM và âm lượng” | Trả hai phép đọc riêng với trạng thái và thời điểm thu thập. |
 | “Nếu đọc được âm lượng, kiểm tra CPU” | Trợ lý đọc âm lượng trước. Phép đọc CPU chỉ bắt đầu khi nhận dữ liệu dùng được. Câu tiếng Anh tương đương dùng “If the volume reading is available, check CPU”. |
@@ -37,7 +38,9 @@ flowchart LR
 - `assistant/evidence.rs` đọc qua `audio.rs` và `desktop_perception.rs`. `get_agent_capability_manifest` kiểm khả dụng hiện thời của bốn hành động mới. Danh sách này chưa bao phủ mọi collector hoặc output OS.
 - `assistant/tasks.rs` giữ một preview đang chờ, hết hạn ở 120 giây, tiêu thụ một lần. Từ chối và xóa hội thoại thu hồi preview. Backend loại kế hoạch cũ, kiểm lại ID timer trước khi hủy và đọc lại sau thực thi.
 - Điều kiện deterministic V11 đi qua `Gate::SampleAvailable` và dùng trạng thái thực tế của bước nguồn. V10 tiếp tục giữ giới hạn 6 bước, 3 lượt model, 48 giây, context TTL 120 giây, một planner đồng thời và một child llama.cpp. Chuỗi effect đa ứng dụng, quyền nhiều bước, checkpoint bền vững và recovery OS còn mở.
-- Native launch V10 vẫn hiển thị preview qua adapter. `lib.rs` chưa đăng ký IPC dispatch native. Menu model chưa phát token quyền hoặc thao tác hệ điều hành. [Threat model Computer Use](COMPUTER_USE_SECURITY.md)
+- Native launch V10 cho ứng dụng hoặc Settings bên ngoài Milan vẫn hiển thị preview qua adapter. Menu model tiếp tục giới hạn ở công cụ đọc. [Threat model Computer Use](COMPUTER_USE_SECURITY.md)
+
+Continuation bổ sung `milan.scratchpad.write` vào action registry và dùng chung sổ phê duyệt với timer. Mã xác nhận tiêu thụ một lần. Văn bản được lấy trực tiếp từ yêu cầu, giới hạn một dòng và giữ nguyên trong plan. Worker chốt chính EXE đang chạy làm đích mở, khớp cửa sổ và control trước hiệu lực, rồi đọc lại trước và sau bước xác nhận. UI hiển thị phạm vi, văn bản, nút Dừng và kết quả đã kiểm chứng hoặc một phần. Route ghi chú dùng rules có kiểu. Qwen tiếp tục chỉ nhận menu quan sát. [Phạm vi nghiệm thu đã được chọn](V11_HOST_ACCEPTANCE_ADR.md)
 
 ## Drive D
 

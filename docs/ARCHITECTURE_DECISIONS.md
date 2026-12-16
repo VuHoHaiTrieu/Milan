@@ -80,3 +80,7 @@ Lượt hoàn thiện rút mẫu phản hồi của model xuống danh sách b�
 Chọn cặp adapter nhỏ Core Audio/AudioManager cho read và Windows foreground giới hạn Milan. Planner giữ menu chỉ đọc. Timer có sổ approval app-owned riêng với ID đích bất biến, đồng hồ đơn điệu và checkpoint theo phiên. Profile Windows có cấu hình opt-in dùng cùng entry point ở EXE và installer shortcut. `WebviewWindowBuilder::data_directory` gán đường dẫn tuyệt đối sau khi xác minh local root, tránh giới hạn đường dẫn tương đối của cấu hình Tauri. [Hồ sơ V11](V11_UNIVERSAL_DEVICE_AGENT.md)
 
 Quyết định về executor native nhiều ứng dụng, UI Automation và quyền durable đang ở mức đề xuất. Xem tiêu chí cho ADR tiếp theo trong [Computer Use Security](COMPUTER_USE_SECURITY.md) và [Mobile Use Feasibility](MOBILE_USE_FEASIBILITY.md).
+
+### V11 continuation. Thực thi trên cửa sổ ghi chú có định danh
+
+Dùng chung approval book timer cho thao tác ghi chú và giữ nội dung trong operation typed. Chọn cửa sổ native mới trong tiến trình scratchpad của chính Milan làm đích triển khai đầu tiên. API semantic làm việc trên worker MTA, chỉ duyệt control con theo budget của cửa sổ được xác minh. Đọc lại thuộc tính Value trước khi chuyển sang Invoke và sau khi xác nhận. Tách phạm vi kiểm thử app bên thứ ba và thiết lập OS trong đề xuất riêng. Chủ dự án chọn fixture và VM hiện hành. [Phạm vi host](V11_HOST_ACCEPTANCE_ADR.md) · [Mối đe dọa và kiểm soát](COMPUTER_USE_SECURITY.md)

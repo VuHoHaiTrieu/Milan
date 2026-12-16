@@ -170,3 +170,9 @@ unknown IPC requests fail closed before storage access.
 - Audio lấy read-only snapshot. Foreground chỉ xác minh cửa sổ của Milan. Phép đọc có điều kiện không nhận effect, file path hay đích mới. Acknowledgement của một adapter chưa đủ để ghi nhận hậu điều kiện của effect.
 - Desktop profile được chọn bằng cấu hình có chủ đích. Windows ghim thư mục local, từ chối reparse, cấu hình lỗi và WebView override trỏ phạm vi khác. Cấu hình app-owned giữ nguyên trong tiến trình đến khi thoát. Profile được chọn trước khi WebView tạo dữ liệu.
 - Mở rộng sang UIA, screenshot/OCR, browser integration, input và quyền theo task cần threat review riêng. Giữ các gate Windows VM, Android device, production cleanup và restore. [Computer Use](docs/COMPUTER_USE_SECURITY.md) · [Android](docs/MOBILE_USE_FEASIBILITY.md)
+
+## V11 continuation · Ghi chú tạm — 2026-12-17
+
+- Windows có một action UIA giới hạn trong cửa sổ ghi chú mới của tiến trình Milan do backend tạo. Kế hoạch chứa đúng một dòng văn bản, có thể xem trước và chỉ bắt đầu từ xác nhận ngoài chat. Điều phối kiểm class, HWND, PID, foreground, loại control, trạng thái password và thời hạn. Worker đọc lại sau mỗi hiệu lực và không tự lặp hiệu lực.
+- Stop hoặc revoke chặn các bước tiếp theo. Nếu hiệu lực đã gửi và hậu kiểm thất bại, receipt nêu bước cuối đã quan sát. Activity lưu loại task/kết quả, còn văn bản chỉ sống trong cửa sổ ghi chú và cuộc trò chuyện của phiên.
+- Chủ dự án chọn tiếp tục nghiệm thu bằng fixture và VM hiện hành. Phạm vi gõ vào Notepad và thử âm lượng trên host vẫn ở mức đề xuất. [Quyết định về nghiệm thu host](docs/V11_HOST_ACCEPTANCE_ADR.md) · [Threat model](docs/COMPUTER_USE_SECURITY.md)
