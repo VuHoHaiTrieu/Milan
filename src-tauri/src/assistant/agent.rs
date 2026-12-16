@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 #[cfg(windows)]
+pub(crate) mod computer;
+#[cfg(windows)]
 mod local_model;
 #[cfg(windows)]
 mod runtime;
@@ -1386,7 +1388,8 @@ pub fn run(
     if valid_request
         && window == "main"
         && !cancelled()
-        && let Some(response) = super::tasks::propose_scratchpad(&query, language)
+        && let Some(response) = super::tasks::propose_host_trial(&query, language, model_mode, app)
+            .or_else(|| super::tasks::propose_scratchpad(&query, language, model_mode))
     {
         return response;
     }

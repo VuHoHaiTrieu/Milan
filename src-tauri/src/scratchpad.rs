@@ -10,21 +10,21 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::{
-    Win32::{
-        Foundation::HWND,
-        System::Com::{
-            CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-            CoUninitialize,
-        },
-        UI::{
-            Accessibility::*,
-            WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId},
-        },
-    },
-    core::{BSTR, Interface},
+    Win32::{Foundation::HWND, UI::Accessibility::*},
+    core::BSTR,
 };
 
-use crate::assistant::tasks::SCRATCHPAD_TEXT_LIMIT as MAX_TEXT;
+use crate::{
+    assistant::{
+        agent::{
+            ModelMode,
+            computer::{Action, Observation, Planner, Trace},
+        },
+        tasks::SCRATCHPAD_TEXT_LIMIT as MAX_TEXT,
+    },
+    desktop_com::Apartment,
+    desktop_uia::{automation, editable_value, foreground_of, guard, has_class},
+};
 const FLAG: &str = "--milan-scratchpad";
 const TASK_BUDGET: Duration = Duration::from_secs(7);
 static SCRATCHPAD: Mutex<Option<Child>> = Mutex::new(None);
@@ -54,55 +54,6 @@ pub enum Stage {
 pub struct Outcome {
     pub stage: Stage,
     pub error: Option<&'static str>,
-}
-
-struct Apartment;
-
-impl Apartment {
-    fn connect() -> Result<Self, &'static str> {
-        // UI Automation clients use an MTA on a worker, away from the window's message pump.
-        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
-            .ok()
-            .map(|()| Self)
-            .map_err(|_| "automation_unavailable")
-    }
-}
-
-impl Drop for Apartment {
-    fn drop(&mut self) {
-        unsafe { CoUninitialize() };
-    }
-}
-
-fn foreground_of(pid: u32) -> Option<HWND> {
-    let window = unsafe { GetForegroundWindow() };
-    let mut actual = 0;
-    (unsafe { GetWindowThreadProcessId(window, Some(&mut actual)) } != 0 && actual == pid)
-        .then_some(window)
-}
-
-fn is_scratchpad(window: HWND) -> bool {
-    let mut class = [0u16; 32];
-    let length = unsafe { GetClassNameW(window, &mut class) };
-    length > 0 && String::from_utf16_lossy(&class[..length as usize]) == "MilanScratchpad"
-}
-
-fn guard(
-    target: HWND,
-    pid: u32,
-    stopped: &AtomicBool,
-    deadline: Instant,
-) -> Result<(), &'static str> {
-    if stopped.load(Ordering::Acquire) {
-        return Err("stopped");
-    }
-    if Instant::now() >= deadline {
-        return Err("timed_out");
-    }
-    if foreground_of(pid) != Some(target) {
-        return Err("target_changed");
-    }
-    Ok(())
 }
 
 fn control(
@@ -147,19 +98,11 @@ fn automate(
     stopped: &AtomicBool,
     deadline: Instant,
     stage: &mut Stage,
+    planner: &mut Planner,
 ) -> Result<(), &'static str> {
-    let _apartment = Apartment::connect()?;
+    let _apartment = Apartment::enter().map_err(|_| "automation_unavailable")?;
+    let automation = automation()?;
     unsafe {
-        let automation: IUIAutomation =
-            CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)
-                .map_err(|_| "automation_unavailable")?;
-        let limits: IUIAutomation2 = automation.cast().map_err(|_| "automation_unavailable")?;
-        limits
-            .SetConnectionTimeout(700)
-            .map_err(|_| "automation_unavailable")?;
-        limits
-            .SetTransactionTimeout(700)
-            .map_err(|_| "automation_unavailable")?;
         guard(target, pid, stopped, deadline)?;
         let root = automation
             .ElementFromHandle(target)
@@ -195,10 +138,18 @@ fn automate(
             )
         };
         let input = entry()?;
-        let value: IUIAutomationValuePattern = input
-            .GetCurrentPatternAs(UIA_ValuePatternId)
-            .map_err(|_| "control_unavailable")?;
+        let value = editable_value(&input, pid)?;
         if !value.CurrentValue().is_ok_and(|value| value.is_empty()) {
+            return Err("control_changed");
+        }
+        planner.choose(Observation::ScratchpadBlank, stopped, deadline)?;
+        let current = entry()?;
+        let value = editable_value(&current, pid)?;
+        if !automation
+            .CompareElements(&input, &current)
+            .is_ok_and(|same| same.as_bool())
+            || !value.CurrentValue().is_ok_and(|value| value.is_empty())
+        {
             return Err("control_changed");
         }
         guard(target, pid, stopped, deadline)?;
@@ -222,7 +173,31 @@ fn automate(
         if !output.CurrentValue().is_ok_and(|value| value.is_empty()) {
             return Err("control_changed");
         }
-        let apply: IUIAutomationInvokePattern = button()?
+        let apply_control = button()?;
+        let _: IUIAutomationInvokePattern = apply_control
+            .GetCurrentPatternAs(UIA_InvokePatternId)
+            .map_err(|_| "control_unavailable")?;
+        if planner.choose(
+            Observation::ScratchpadTextVerifiedWithApply,
+            stopped,
+            deadline,
+        )? == Action::Finish
+        {
+            return Err("goal_incomplete");
+        }
+        let current_button = button()?;
+        if !automation
+            .CompareElements(&apply_control, &current_button)
+            .is_ok_and(|same| same.as_bool())
+            || !automation
+                .CompareElements(&input, &entry()?)
+                .is_ok_and(|same| same.as_bool())
+            || !value.CurrentValue().is_ok_and(|actual| actual == text)
+            || !output.CurrentValue().is_ok_and(|actual| actual.is_empty())
+        {
+            return Err("control_changed");
+        }
+        let apply: IUIAutomationInvokePattern = current_button
             .GetCurrentPatternAs(UIA_InvokePatternId)
             .map_err(|_| "control_unavailable")?;
         guard(target, pid, stopped, deadline)?;
@@ -241,10 +216,21 @@ fn automate(
     }
 }
 
-pub(crate) fn execute(owner: usize, text: &str, stopped: &AtomicBool) -> Outcome {
+pub(crate) fn execute(
+    owner: usize,
+    text: &str,
+    mode: Option<ModelMode>,
+    stopped: &AtomicBool,
+) -> (Outcome, Trace) {
+    let deadline = Instant::now()
+        + if mode.is_some() {
+            Duration::from_secs(43)
+        } else {
+            TASK_BUDGET
+        };
+    let mut planner = Planner::new(mode, stopped, deadline);
     let mut stage = Stage::Ready;
     let mut execute = || {
-        let deadline = Instant::now() + TASK_BUDGET;
         let mut slot = SCRATCHPAD.try_lock().map_err(|_| "task_busy")?;
         if let Some(child) = slot.as_mut()
             && child.try_wait().map_err(|_| "task_unavailable")?.is_none()
@@ -276,7 +262,9 @@ pub(crate) fn execute(owner: usize, text: &str, stopped: &AtomicBool) -> Outcome
             if Instant::now() >= deadline {
                 return Err("target_unavailable");
             }
-            if let Some(target) = foreground_of(pid).filter(|&target| is_scratchpad(target)) {
+            if let Some(target) =
+                foreground_of(pid).filter(|&target| has_class(target, "MilanScratchpad"))
+            {
                 break target;
             }
             if foreground_of(std::process::id()) != Some(owner) {
@@ -284,8 +272,16 @@ pub(crate) fn execute(owner: usize, text: &str, stopped: &AtomicBool) -> Outcome
             }
             std::thread::sleep(Duration::from_millis(35));
         };
-        automate(target, pid, text, stopped, deadline, &mut stage)
+        automate(
+            target,
+            pid,
+            text,
+            stopped,
+            deadline,
+            &mut stage,
+            &mut planner,
+        )
     };
     let error = execute().err();
-    Outcome { stage, error }
+    (Outcome { stage, error }, planner.trace)
 }

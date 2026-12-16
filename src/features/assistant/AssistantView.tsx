@@ -4,12 +4,12 @@ import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
-import { confirmMilanTask, getMilanTimer, stopMilanExecution, type TaskPreview, type TimerSnapshot } from "../../app/device";
+import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import "./assistant.css";
 
 type Language = "vi" | "en";
-type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen";
-type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision> };
+type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen" | "hostVerified" | "hostReview" | "hostUnavailable";
+type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision>; taskFacts?: Record<string, string> };
 function countdown(ms: number) {
   const seconds = Math.ceil(ms / 1000);
   const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
@@ -17,6 +17,23 @@ function countdown(ms: number) {
 }
 const historyLimit = 12;
 const inputLimit = 512;
+function nativePlannerFact(planner: NativePlanner, vi: boolean) {
+  if (planner.provider === "fallback") {
+    return vi ? "Qwen chưa sẵn sàng. Milan dùng quy tắc cục bộ." : "Qwen was unavailable. Milan used local rules.";
+  }
+  if (planner.provider === "rules") return vi ? "Milan dùng quy tắc cục bộ." : "Milan used local rules.";
+  const labels = vi
+    ? { set_text: "Nhập văn bản", invoke: "Áp dụng", finish: "Kết thúc", stop: "Dừng" }
+    : { set_text: "Enter text", invoke: "Apply", finish: "Finish", stop: "Stop" };
+  return [planner.model ?? "Qwen", ...planner.choices.map(choice => labels[choice])].join(" · ");
+}
+function nativeModelError(error: string | null, vi: boolean) {
+  if (error === "model_choice_timed_out") return vi ? "Qwen hết thời gian chọn bước." : "Qwen took too long to choose a step.";
+  if (error === "model_choice_invalid" || error === "model_choice_unavailable") {
+    return vi ? "Không nhận được lựa chọn hợp lệ từ Qwen." : "Milan received no valid choice from Qwen.";
+  }
+  return "";
+}
 const copy = {
   vi: {
     title: "Trợ lý Milan",
@@ -54,7 +71,10 @@ const copy = {
     nativeStopped: "Đã dừng các bước còn lại. Hãy kiểm tra cửa sổ ghi chú nếu đã mở.",
     nativeUnavailable: "Chưa mở được cửa sổ ghi chú. Hãy đưa Milan lên tiền cảnh và thử lại.",
     scratchpadOpen: "Hãy đóng cửa sổ ghi chú hiện tại trước khi mở cửa sổ mới.",
-    executingNative: "Đang xử lý ghi chú tạm trong cửa sổ riêng.",
+    executingNative: "Đang thực hiện các bước đã duyệt.",
+    hostVerified: "Đã xác minh kết quả thử.",
+    hostReview: "Cần kiểm tra trạng thái sau lượt thử.",
+    hostUnavailable: "Lượt thử đã dừng trước khi xác minh được hiệu lực.",
     scope: "Phạm vi: chỉ Milan. Rủi ro thấp, có thể đổi lại trong ứng dụng.",
     destinations: { overview: "Mở tổng quan", resources: "Mở tài nguyên", battery: "Mở pin", storage: "Mở lưu trữ", applications: "Xem danh sách ứng dụng", optimization: "Mở tối ưu hóa" },
   },
@@ -94,7 +114,10 @@ const copy = {
     nativeStopped: "Remaining steps stopped. Check the scratchpad if it opened.",
     nativeUnavailable: "The scratchpad could not open. Bring Milan to the foreground and try again.",
     scratchpadOpen: "Close the current scratchpad before opening another.",
-    executingNative: "Working in the dedicated scratchpad window.",
+    executingNative: "Running the approved steps.",
+    hostVerified: "Trial result verified.",
+    hostReview: "Check the state after the trial.",
+    hostUnavailable: "The trial stopped before an effect could be verified.",
     scope: "Scope: Milan only. Low risk and reversible in the app.",
     destinations: { overview: "Open overview", resources: "Open resources", battery: "Open battery", storage: "Open storage", applications: "View the app list", optimization: "Open optimization" },
   },
@@ -314,19 +337,54 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     approvalInFlight.current = true;
     setApproving(preview.id);
     let decision: Decision = "approvalUnavailable";
-    const scratchpad = "operation" in preview && preview.operation.kind === "scratchpad";
-    if (scratchpad && accept) setNativeExecution({ id: preview.id, stopping: false });
+    let fact = "";
+    const kind = "operation" in preview ? preview.operation.kind : null;
+    const hostTrial = kind === "notepadTrial" || kind === "volumeTrial";
+    const isNative = kind === "scratchpad" || hostTrial;
+    if (isNative && accept) setNativeExecution({ id: preview.id, stopping: false });
     try {
       if ("operation" in preview) {
-        const receipt = await withTimeout(confirmMilanTask(preview.id, accept), scratchpad ? 16_000 : 5_000);
+        const receipt = await withTimeout(confirmMilanTask(preview.id, accept), isNative ? 50_000 : 5_000);
         if (alive.current) {
           if (receipt.status === "declined") decision = "declined";
           else if (receipt.status === "scratchpad") {
             const { stage, error } = receipt.outcome;
             decision = stage === "applied" ? "nativeVerified" : error === "stopped" ? "nativeStopped"
               : error === "scratchpad_open" ? "scratchpadOpen" : stage === "ready" ? "nativeUnavailable" : "nativePartial";
-          }
-          else {
+            fact = [nativeModelError(error, vi), nativePlannerFact(receipt.planner, vi)].filter(Boolean).join(" ");
+          } else if (receipt.status === "notepadTrial") {
+            const { stage, error } = receipt.outcome;
+            if (stage === "textVerified") {
+              decision = "hostVerified";
+              fact = vi ? "Đã đọc lại đúng nội dung trong tài liệu thử." : "Read back the exact text in the trial document.";
+            } else {
+              decision = stage === "ready" ? "hostUnavailable" : "hostReview";
+              if (error === "document_not_empty") fact = vi ? "Tài liệu có nội dung. Milan dừng thao tác nhập." : "The document has content. Milan stopped before entering text.";
+              else if (error === "user_interrupted") fact = vi ? "Phát hiện thao tác của người dùng. Milan đã dừng." : "Milan stopped when it detected user input.";
+              else if (error === "stopped") fact = vi ? "Milan đã dừng các bước còn lại." : "Milan stopped the remaining steps.";
+              else if (stage === "windowOpened") fact = vi ? "Kiểm tra cửa sổ Notepad vừa mở." : "Check the Notepad window that opened.";
+            }
+            fact = [fact, nativeModelError(error, vi), nativePlannerFact(receipt.planner, vi)].filter(Boolean).join(" ");
+          } else if (receipt.status === "volumeTrial") {
+            const { result, initialPercent, verifiedPercent, restoredPercent } = receipt.outcome;
+            if (result === "restored") {
+              decision = "hostVerified";
+              fact = vi ? `Đã đọc lại ${verifiedPercent}% và xác minh khôi phục ${restoredPercent}%.`
+                : `Read back ${verifiedPercent}% and verified restoration to ${restoredPercent}%.`;
+            } else if (result === "alreadyAtTarget") {
+              decision = "hostVerified";
+              fact = vi ? `Đầu ra đang ở ${initialPercent}%. Lượt thử không cần ghi âm lượng.`
+                : `The output was already at ${initialPercent}%. No volume write was needed.`;
+            } else if (result === "restoreSkipped" || result === "restoreUnverified" || result === "changeUnverified") {
+              decision = "hostReview";
+              fact = vi ? `Mức ban đầu là ${initialPercent}%. Hãy kiểm tra âm lượng hiện tại.`
+                : `The original level was ${initialPercent}%. Check the current volume.`;
+            } else {
+              decision = result === "stopped" ? "nativeStopped" : "hostUnavailable";
+              if (result === "stateChanged") fact = vi ? "Đầu ra hoặc âm lượng đã thay đổi kể từ lúc xem trước."
+                : "The output or volume changed after the preview.";
+            }
+          } else {
             timerVersion.current += 1;
             setTimerReadFailed(false);
             setTimer(receipt.status === "started" ? receipt.timer : null);
@@ -345,14 +403,15 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     } finally {
       approvalInFlight.current = false;
       if (alive.current) {
-        const action = scratchpad ? "scratchpad" : "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
+        const action = hostTrial ? "hostTrial" : kind === "scratchpad" ? "scratchpad" : "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
           : preview.change.startsWith("language") ? "language" : "monitoring";
-        const outcome = decision === "nativeVerified" ? "completed" : decision === "nativePartial" ? "partial"
+        const outcome = decision === "nativeVerified" || decision === "hostVerified" ? "completed" : decision === "nativePartial" || decision === "hostReview" ? "partial"
           : decision === "nativeStopped" ? "cancelled"
-          : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" ? "unavailable" : decision;
+          : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" || decision === "hostUnavailable" ? "unavailable" : decision;
         onActivity(action, outcome);
         setHistory(current => current.map(entry => entry.id === exchangeId ? {
           ...entry, decisions: { ...entry.decisions, [preview.id]: decision },
+          taskFacts: { ...entry.taskFacts, [preview.id]: fact },
         } : entry));
         setApproving(null);
         setNativeExecution(null);
@@ -416,7 +475,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         <div className="assistant-suggestions">{t.suggestions.slice(0, 4).map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
       </EmptyState>}
       <ol className="assistant-history" aria-live="polite" aria-relevant="additions">
-      {[...history].reverse().map(({ id, query: asked, response, decisions }) => <li key={id}>
+      {[...history].reverse().map(({ id, query: asked, response, decisions, taskFacts }) => <li key={id}>
         <p className="assistant-question" dir="auto">{asked}</p>
         <article className="assistant-answer">
           <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}{response.agent?.model && <small>{response.agent.model}</small>}</header>
@@ -428,11 +487,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             {response.steps.map((step, index) => {
               const preview = step.taskPreview ?? step.preview;
               const decision = preview ? decisions?.[preview.id] : undefined;
+              const operation = step.taskPreview?.operation;
               return <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">
                 <h4><AtlasIcon name={step.status === "completed" ? "check" : step.status === "partial" || step.status === "failed" ? "warning" : "clock"} />{step.title}</h4>
                 <span className="assistant-step-status" data-status={decision ?? step.status}>{decision ? t[decision] : t.status[step.status]}</span>
               </div>
+              {preview && taskFacts?.[preview.id] && <p className="assistant-first-fact" role="status">{taskFacts[preview.id]}</p>}
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
               {step.evidence.length > 0 && <details className="assistant-evidence"><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
                 {step.collectedAtMs !== null && <time dateTime={new Date(step.collectedAtMs).toISOString()}>
@@ -447,7 +508,23 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               {preview && !decision && <fieldset className="assistant-approval" disabled={approving !== null || waiting || clearing}>
                 <legend>{t.approvalLabel}</legend>
                 <p>{step.taskPreview ? step.evidence[0] : t.scope}</p>
-                {step.taskPreview?.operation.kind === "scratchpad" && <blockquote dir="auto">{step.taskPreview.operation.text}</blockquote>}
+                {operation?.kind === "scratchpad" && <blockquote dir="auto">{operation.text}</blockquote>}
+                {operation?.kind === "notepadTrial" && <>
+                  <p>Microsoft Windows Notepad · {operation.trial.path}</p>
+                  <blockquote dir="auto">{operation.trial.text}</blockquote>
+                  <p>{vi ? "Đích là tài liệu trống trong cửa sổ mới. Bạn có thể tự đóng tài liệu sau khi xem kết quả."
+                    : "The target is a blank document in a new window. You can close it after reviewing the result."}</p>
+                </>}
+                {operation?.kind === "volumeTrial" && <>
+                  <p dir="auto">{operation.trial.output}</p>
+                  <p>{vi ? `Đổi ${operation.trial.initialPercent}% → ${operation.trial.targetPercent}%. Milan đọc lại và khôi phục mức ban đầu nếu đầu ra và trạng thái còn khớp.`
+                    : `Set ${operation.trial.initialPercent}% → ${operation.trial.targetPercent}%. Milan reads it back and restores the original level if the output and state still match.`}</p>
+                  <p>{vi ? (operation.trial.initialMuted ? "Đầu ra đang tắt tiếng." : "Đầu ra đang bật tiếng.")
+                    : (operation.trial.initialMuted ? "The output is muted." : "The output is unmuted.")}</p>
+                </>}
+                {(operation?.kind === "scratchpad" || operation?.kind === "notepadTrial") && operation.modelMode &&
+                  <p>{vi ? "Qwen cục bộ có thể chọn bước dựa trên trạng thái điều khiển. Văn bản đã duyệt không được gửi cho mô hình."
+                    : "Local Qwen can choose a step based on control state. The approved text stays outside the model."}</p>}
                 <p>{vi ? `Có hiệu lực trong ${preview.expiresInSeconds} giây kể từ khi tạo.` : `Valid for ${preview.expiresInSeconds} seconds from creation.`}</p>
                 <div className="button-row"><Button tone="primary" onClick={() => void decide(id, preview, true)}>{t.approve}</Button>
                 <Button onClick={() => void decide(id, preview, false)}>{t.decline}</Button></div>

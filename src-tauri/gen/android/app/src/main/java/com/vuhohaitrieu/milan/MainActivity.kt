@@ -24,13 +24,15 @@ class MainActivity : TauriActivity() {
 
   @Keep
   fun milanReadMediaVolume(): IntArray {
-    val audio = getSystemService(AudioManager::class.java) ?: return intArrayOf(-1, -1, -1)
+    val unavailable = intArrayOf(-1, -1, -1, -1, -1)
+    val audio = getSystemService(AudioManager::class.java) ?: return unavailable
     val stream = AudioManager.STREAM_MUSIC
     return try {
-      intArrayOf(audio.getStreamVolume(stream), audio.getStreamMaxVolume(stream),
-        if (audio.isStreamMute(stream)) 1 else 0)
+      val minimum = if (Build.VERSION.SDK_INT >= 28) audio.getStreamMinVolume(stream) else -1
+      intArrayOf(audio.getStreamVolume(stream), audio.getStreamMaxVolume(stream), minimum,
+        if (audio.isStreamMute(stream)) 1 else 0, if (audio.isVolumeFixed) 1 else 0)
     } catch (_: SecurityException) {
-      intArrayOf(-1, -1, -1)
+      unavailable
     }
   }
 

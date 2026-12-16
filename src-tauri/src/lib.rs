@@ -5,9 +5,13 @@ mod automation;
 mod battery;
 mod commands;
 #[cfg(windows)]
+mod desktop_com;
+#[cfg(windows)]
 mod desktop_perception;
 #[cfg(windows)]
 mod desktop_profile;
+#[cfg(windows)]
+mod desktop_uia;
 mod domain;
 #[cfg(windows)]
 mod duplicate_bytes;
@@ -16,6 +20,8 @@ mod duplicates;
 #[cfg(all(test, windows))]
 mod fixture_verification;
 mod health;
+#[cfg(windows)]
+mod notepad_trial;
 mod path_policy;
 mod platform;
 mod policy;

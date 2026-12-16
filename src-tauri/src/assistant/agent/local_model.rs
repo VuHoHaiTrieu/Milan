@@ -1,6 +1,6 @@
 use super::{
     Decision, Gate, Goal, ModelMode, Notice, Planner, PlanningInput, Proposal, ProviderError, Tool,
-    ToolCall, runtime,
+    ToolCall, computer, runtime,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -43,6 +43,93 @@ pub(super) struct Model {
 impl Model {
     pub(super) fn name(&self) -> &'static str {
         self.runtime.child().model_name()
+    }
+
+    pub(super) fn interrupt_control(&self) {
+        self.runtime.child().stop();
+    }
+
+    pub(super) fn choose_control(
+        &self,
+        observation: computer::Observation,
+        offered: &[computer::Action],
+        deadline: Instant,
+    ) -> Result<computer::Action, ProviderError> {
+        let content = serde_json::to_string(&observation).map_err(|_| ProviderError::Invalid)?;
+        let schema = json!({
+            "type": "object", "required": ["next"], "additionalProperties": false,
+            "properties": {"next": {"type": "string", "enum": offered}}
+        });
+        let body = serde_json::to_vec(&json!({
+            "model": runtime::MODEL_ALIAS,
+            "stream": false,
+            "temperature": 0,
+            "max_tokens": 24,
+            "chat_template_kwargs": {"enable_thinking": false},
+            "messages": [
+                {"role": "system", "content": "Complete an approved note. In a blank editor choose set_text. With verified scratchpad text and Apply available choose invoke. Stop if unsafe. Return next as JSON."},
+                {"role": "user", "content": content}
+            ],
+            "response_format": {"type": "json_schema", "json_schema": {
+                "name": "native_action", "strict": true, "schema": schema
+            }}
+        }))
+        .map_err(|_| ProviderError::Invalid)?;
+        parse_control(
+            &exchange(self.runtime.child(), Route::Completion, &body, deadline)?,
+            offered,
+        )
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ControlDecision {
+    next: computer::Action,
+}
+
+fn parse_control(
+    bytes: &[u8],
+    offered: &[computer::Action],
+) -> Result<computer::Action, ProviderError> {
+    let response: Envelope = serde_json::from_slice(bytes).map_err(|_| ProviderError::Invalid)?;
+    let [choice] = response.choices.as_slice() else {
+        return Err(ProviderError::Invalid);
+    };
+    if choice.finish_reason != "stop"
+        || choice.message.tool_calls.is_some()
+        || choice.message.content.len() > 128
+    {
+        return Err(ProviderError::Invalid);
+    }
+    let decision: ControlDecision =
+        serde_json::from_str(&choice.message.content).map_err(|_| ProviderError::Invalid)?;
+    offered
+        .contains(&decision.next)
+        .then_some(decision.next)
+        .ok_or(ProviderError::Invalid)
+}
+
+#[cfg(test)]
+#[test]
+fn native_decisions_must_be_offered_and_contain_no_arguments() {
+    let response = |content: &str| {
+        serde_json::to_vec(&json!({
+            "choices": [{"finish_reason": "stop", "message": {"content": content}}]
+        }))
+        .unwrap()
+    };
+    let offered = [computer::Action::SetText, computer::Action::Stop];
+    assert!(matches!(
+        parse_control(&response(r#"{"next":"set_text"}"#), &offered),
+        Ok(computer::Action::SetText)
+    ));
+    for bad in [
+        r#"{"next":"invoke"}"#,
+        r#"{"next":"set_text","text":"replace this"}"#,
+        r#"{"next":"shell"}"#,
+    ] {
+        assert!(parse_control(&response(bad), &offered).is_err());
     }
 }
 

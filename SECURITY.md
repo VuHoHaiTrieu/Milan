@@ -175,4 +175,7 @@ unknown IPC requests fail closed before storage access.
 
 - Windows có một action UIA giới hạn trong cửa sổ ghi chú mới của tiến trình Milan do backend tạo. Kế hoạch chứa đúng một dòng văn bản, có thể xem trước và chỉ bắt đầu từ xác nhận ngoài chat. Điều phối kiểm class, HWND, PID, foreground, loại control, trạng thái password và thời hạn. Worker đọc lại sau mỗi hiệu lực và không tự lặp hiệu lực.
 - Stop hoặc revoke chặn các bước tiếp theo. Nếu hiệu lực đã gửi và hậu kiểm thất bại, receipt nêu bước cuối đã quan sát. Activity lưu loại task/kết quả, còn văn bản chỉ sống trong cửa sổ ghi chú và cuộc trò chuyện của phiên.
-- Chủ dự án chọn tiếp tục nghiệm thu bằng fixture và VM hiện hành. Phạm vi gõ vào Notepad và thử âm lượng trên host vẫn ở mức đề xuất. [Quyết định về nghiệm thu host](docs/V11_HOST_ACCEPTANCE_ADR.md) · [Threat model](docs/COMPUTER_USE_SECURITY.md)
+## V11 Advanced · Pilot host và Qwen UIA — 2026-12-17
+
+- Chủ dự án duyệt chuẩn bị hai pilot host sau fixture. Người dùng trực tiếp xác nhận từng lượt trong Milan. Hạn preview 120 giây và marker theo hành động trong hồ sơ đã ghim chặn lượt lặp. Notepad giới hạn image System32 đã xác minh, cửa sổ mới, editor trống và một chuỗi tổng hợp. Thử Core Audio ghim một endpoint và kiểm trạng thái trước khôi phục. [Quyết định về nghiệm thu host](docs/V11_HOST_ACCEPTANCE_ADR.md)
+- Qwen chỉ nhận trạng thái typed và các lựa chọn được phép. Danh tính cửa sổ, nội dung, tham số thao tác và read-back nằm trong backend. Điều phối có deadline riêng và chặn bước kế tiếp khi người dùng dừng. Kết quả bất định không được thử lại. [Threat model](docs/COMPUTER_USE_SECURITY.md)

@@ -1,6 +1,6 @@
 # Threat model · Windows Computer Use
 
-Ngày 17/12/2026. Windows có task ghi chú tạm qua UI Automation trên cửa sổ trong tiến trình riêng do Milan tạo. Quan sát foreground của Milan và preview native theo đích vẫn có entry point riêng. Quyền UI Automation trên ứng dụng bên thứ ba, capture và native app effect cần ADR, scope và nghiệm thu riêng.
+Ngày 17/12/2026. Windows có task ghi chú tạm qua UI Automation trên cửa sổ trong tiến trình riêng do Milan tạo. Preview và thao tác thử trên host theo đúng [ADR nghiệm thu](V11_HOST_ACCEPTANCE_ADR.md). Capture và các tác động vào ứng dụng khác có phạm vi và gate riêng.
 
 ## Tài sản và biên tin cậy
 
@@ -9,6 +9,10 @@ Người dùng cấp mục tiêu và quyền. Model đề xuất tool typed. Rus
 V11 `desktop_perception.rs` quan sát Win32 foreground theo yêu cầu, so HWND và PID của Milan, kiểm lại foreground trước khi xác nhận, rồi trả boolean hoặc unavailable. Không trích caption, PID của app khác, danh sách cửa sổ, control text, ảnh hoặc credential. `assistant/tasks.rs` xử lý timer riêng trong Milan. `milan.timer.cancel` ràng buộc đúng timer ID và kiểm live state trước khi cập nhật. [GetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getforegroundwindow) · [GetWindowThreadProcessId](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid)
 
 `milan.scratchpad.write` chốt đúng văn bản trong plan được duyệt. Rust ghim thư mục của chính EXE, tạo tiến trình cùng image với một flag cố định, rồi kiểm foreground, class cửa sổ và PID của child. Worker MTA tìm trực tiếp control theo ID và control type, loại trường mật khẩu, đọc lại nội dung sau `SetValue`, rồi `Invoke` nút xác nhận và đọc lại kết quả. Task dừng khi mất đích, hết ngân sách hoặc có yêu cầu Stop. Kết quả bất định được trả cùng bước đã xác minh. Nội dung ghi chú chỉ sống trong cửa sổ và lượt chat hiện tại. [UI Automation threading](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading) · [ElementFromHandle](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomation-elementfromhandle)
+
+Nếu người dùng đã bật Qwen lúc tạo preview, mỗi lần gọi model chỉ mang một trạng thái typed và các verb hợp lệ. Dữ liệu model không chứa văn bản, HWND, PID, tên UI hoặc giá trị control. Backend kiểm schema, tập verb, giới hạn hai lựa chọn và deadline; kiểm lại foreground, đối chiếu identity và đọc giá trị hiện tại trước khi áp dụng. Khi runtime chưa sẵn sàng, quy tắc cục bộ được ghi rõ trong receipt. Sau khi Qwen bắt đầu, lỗi hoặc đề xuất sai làm task dừng. Qwen không tham gia thử Core Audio.
+
+Với Notepad, backend còn kiểm thời điểm input gần nhất và loại tài liệu có nội dung. Với Core Audio, chỉ giữ đúng một endpoint COM cho mỗi lần ghi và so lại scalar, mute, endpoint trước khôi phục. Khi đã ghi mức thử và trạng thái vẫn còn khớp, Stop cho phép bước khôi phục đã duyệt. Trạng thái bất định cần kiểm tra thủ công. API này không cấp compare-and-set nguyên tử. [Core Audio endpoint volume](https://learn.microsoft.com/en-us/windows/win32/coreaudio/endpoint-volume-controls)
 
 ## Đề xuất cho fixture Windows tiếp theo
 
@@ -23,7 +27,7 @@ V11 `desktop_perception.rs` quan sát Win32 foreground theo yêu cầu, so HWND 
 | --- | --- |
 | Injection trong prompt/model, tên tệp và text UI | Parser chặn lệnh hệ thống. Menu model schema đóng, typed receipts. Corpus V11 kiểm prompt ghép. UI text attack fixtures cần có trước khi nhận UI tree. |
 | Wrong foreground, HWND/PID đổi, element stale và coordinate mismatch | Foreground read có kiểm nhận dạng và lấy lại foreground của Milan. Điều khiển cần VM thay substitution, rescale và stale controls với điều kiện không có effect. |
-| Permission escalation, unauthorized input, target escape | Current Windows build không expose input control. Gate cần approval bound scope và deny mỗi effect khi đích đã thay hoặc user revoke. |
+| Permission escalation, unauthorized input, target escape | IPC dùng một preview bất biến, chỉ WebView chính. UIA dùng SetValue/Invoke có kiểm đích và thu hồi trong task. Profile thử Notepad giới hạn đúng image, editor trống và văn bản tổng hợp. |
 | Approval replay, stale target, cancellation race | Unit timer kiểm replay, hết hạn, superseded, decline, no active owner và revalidate timer ID. EXE lặp lại replay/decline/revoke với app-owned fixture. Native concurrency cần nghiệm thu riêng. |
 | Unexpected dialog, unsaved work, duplicate effects | Cần stop, trạng thái “chưa xác minh”, không tự mở lại hoặc đóng tài liệu. Test native exit/interruption trong VM cho từng adapter. |
 | Sensitive exposure | Current foreground result chỉ có trạng thái của Milan; nhật ký timer chỉ lưu action/status theo phiên. Tree, screenshots hoặc document excerpts cần test đầu ra đã giảm dữ liệu trước khi đi vào model. |

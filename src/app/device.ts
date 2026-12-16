@@ -97,11 +97,24 @@ export interface NativeNavigationPreview { target: string; effect: string; }
 export interface TimerSnapshot { id: number; remainingMs: number; elapsed: boolean; }
 export interface TaskPreview {
   id: string;
-  operation: { kind: "start"; seconds: number } | { kind: "cancel"; timerId: number } | { kind: "scratchpad"; text: string };
+  operation: { kind: "start"; seconds: number } | { kind: "cancel"; timerId: number } | { kind: "scratchpad"; text: string; modelMode: AssistantModelMode | null }
+    | { kind: "notepadTrial"; trial: { path: string; text: string }; modelMode: AssistantModelMode | null }
+    | { kind: "volumeTrial"; trial: { output: string; initialPercent: number; initialMuted: boolean; targetPercent: number } };
   expiresInSeconds: number;
 }
+type NativeTextOutcome = { stage: "ready" | "windowOpened" | "textVerified" | "applied"; error: string | null };
+export type NativePlanner = {
+  provider: "qwen" | "rules" | "fallback";
+  model: string | null;
+  choices: ("set_text" | "invoke" | "finish" | "stop")[];
+};
 export type TaskReceipt = { status: "started"; timer: TimerSnapshot } | { status: "cancelled" } | { status: "declined" }
-  | { status: "scratchpad"; outcome: { stage: "ready" | "windowOpened" | "textVerified" | "applied"; error: string | null } };
+  | { status: "scratchpad"; outcome: NativeTextOutcome; planner: NativePlanner }
+  | { status: "notepadTrial"; outcome: NativeTextOutcome; planner: NativePlanner }
+  | { status: "volumeTrial"; outcome: {
+      result: "alreadyAtTarget" | "restored" | "stopped" | "stateChanged" | "unavailable" | "changeUnverified" | "restoreSkipped" | "restoreUnverified";
+      initialPercent: number; verifiedPercent: number | null; restoredPercent: number | null;
+    } };
 export type AssistantDestination = "overview" | "resources" | "battery" | "storage" | "applications" | "optimization";
 export interface AssistantStep {
   actionId: string;

@@ -1,10 +1,14 @@
-# Đề xuất ADR · Nghiệm thu Windows trên host
+# ADR · Nghiệm thu Windows trên host
 
-**Quyết định ngày 17/12/2026. Chủ dự án chọn tiếp tục với fixture và VM hiện hành.** Hai phạm vi dưới đây vẫn là phương án đề xuất cho lần nghiệm thu sau. Mỗi lượt cần adapter đã qua fixture tests, preview đúng đích và xác nhận trực tiếp trong Milan bằng tài khoản Windows chuẩn.
+**Quyết định ngày 17/12/2026 trong V11 Advanced Continuation.** Chủ dự án cho phép hai lượt dưới đây trên host Windows hiện tại. Mỗi lượt cần adapter đã qua fixture tests, preview đúng đích và chủ dự án xác nhận trực tiếp trong Milan bằng tài khoản Windows chuẩn.
 
-| Phạm vi có thể duyệt | Hiệu lực và điều kiện dừng |
+| Phạm vi đã được duyệt để chuẩn bị | Hiệu lực và điều kiện dừng |
 | --- | --- |
 | Một lần mở Notepad và nhập `Milan V11 acceptance` | Xác minh định danh Microsoft của ứng dụng, cửa sổ mới và tài liệu trống. Chỉ nhập chuỗi tổng hợp rồi đọc lại. Nếu Windows mở lại phiên hoặc tài liệu cũ, người dùng đổi foreground, hoặc control là trường bảo mật, dừng. Người dùng quyết định đóng tài liệu thử. |
 | Một lần thử âm lượng đầu ra mặc định | Đọc và chốt định danh thiết bị cùng giá trị trước, ghi 20%, đọc lại và khôi phục giá trị trước nếu cùng đầu ra vẫn ở mức vừa xác minh. Nếu người dùng chỉnh âm lượng, đổi thiết bị, hoặc trạng thái hậu kiểm bất định, dừng và báo trạng thái. |
 
-Mỗi phạm vi dùng preview bất biến, hạn và xác nhận ngoài chat. Người dùng có thể chỉ phê duyệt một mục. Bản xác nhận có hiệu lực cho lần nghiệm thu đã mô tả. Bộ cài, thao tác có thể mất dữ liệu và thử nghiệm ngoài hai mục tiếp tục qua VM hoặc gate riêng theo chính sách hiện hành. Production cleanup và restore tiếp tục có gate P3/P4. [Threat model](COMPUTER_USE_SECURITY.md) · [Core Audio](https://learn.microsoft.com/en-us/windows/win32/coreaudio/endpoint-volume-controls)
+Milan yêu cầu hồ sơ lưu trữ đã ghim. Mỗi preview có hạn 120 giây và chỉ dùng được một lần. Khi chủ dự án xác nhận, backend tạo marker một lần theo thao tác trong hồ sơ, trước khi khởi chạy. Marker bảo toàn số lượt nếu Milan mở lại. Marker chỉ ghi nhận đã bắt đầu một lượt, kể cả lần dừng vì lỗi. Bộ cài, thao tác có thể mất dữ liệu và thử nghiệm ngoài hai mục tiếp tục qua VM hoặc gate riêng theo chính sách hiện hành. Production cleanup và restore tiếp tục có gate P3/P4. [Threat model](COMPUTER_USE_SECURITY.md) · [Core Audio](https://learn.microsoft.com/en-us/windows/win32/coreaudio/endpoint-volume-controls)
+
+Notepad dùng profile của executable Win32 trong System32 trên host này. File được kiểm catalog Microsoft Windows trên host và được ghim theo SHA-256 `468FFE129C395ABF6B21A09EFDF261910A95FB98AA982EAD73CAA7B2B684577E`. Tại thời điểm chạy, Milan lấy System32 qua API, ghim file và so định danh image của tiến trình mới. Một bản cập nhật Windows, gói Store hoặc redirect cần profile nhận dạng tương ứng và nghiệm thu riêng. Bộ điều khiển dừng khi không thấy duy nhất một editor trực tiếp, tài liệu đã có nội dung hoặc phát hiện người dùng thao tác. [UI Automation threading](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-threading)
+
+Lượt Core Audio ghim ID đầu ra render đa phương tiện mặc định, scalar chính xác và mute trong backend. Preview hiện nhãn đầu ra, phần trăm và mute. Milan chỉ thực hiện một lần đặt và một lần khôi phục nếu các lần đọc liên tiếp còn khớp. Core Audio thực hiện đọc và ghi bằng các lời gọi riêng nên thay đổi bên ngoài có thể chen giữa hai lời gọi. Milan không thử lại khi kết quả bất định và yêu cầu người dùng kiểm tra trạng thái. [SetMasterVolumeLevelScalar](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nf-endpointvolume-iaudioendpointvolume-setmastervolumelevelscalar)

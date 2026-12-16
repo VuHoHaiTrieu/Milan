@@ -284,10 +284,22 @@ impl<'a> DeviceContext<'a> {
                     Some(crate::audio::AudioLevel::Media {
                         index,
                         maximum,
+                        minimum,
                         muted,
+                        fixed,
                     }) => (
                         l.text("Âm lượng media", "Media volume"),
-                        format!("{index}/{maximum}"),
+                        match (fixed, minimum) {
+                            (true, _) => format!(
+                                "{index}/{maximum} · {}",
+                                l.text("Mức cố định", "Fixed volume")
+                            ),
+                            (false, Some(minimum)) => format!(
+                                "{index}/{maximum} · {} {minimum}",
+                                l.text("Mức thấp nhất", "Minimum")
+                            ),
+                            (false, None) => format!("{index}/{maximum}"),
+                        },
                         muted,
                     ),
                     None => {
@@ -513,9 +525,8 @@ impl<'a> DeviceContext<'a> {
             }
             Scan | CancelScan | Largest | Duplicates | Preview | Cleanup | Restore | Launch
             | Schedule | Dark | Light | SystemTheme | Vietnamese | English | PauseMonitoring
-            | ResumeMonitoring | SystemSettings | TimerStart | TimerCancel | ScratchpadWrite => {
-                Err(())
-            }
+            | ResumeMonitoring | SystemSettings | TimerStart | TimerCancel | ScratchpadWrite
+            | NotepadTrial | VolumeTrial => Err(()),
         }
     }
 

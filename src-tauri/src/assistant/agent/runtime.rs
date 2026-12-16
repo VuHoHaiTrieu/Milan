@@ -167,7 +167,7 @@ impl Child {
         unsafe { WaitForSingleObject(raw(&self.process), 0) == WAIT_TIMEOUT }
     }
 
-    fn stop(&self) -> bool {
+    pub(super) fn stop(&self) -> bool {
         // SAFETY: the unnamed job contains only the child we created suspended.
         let _ = unsafe { TerminateJobObject(raw(&self.job), 1) };
         // Wait for the old process before admitting a new model.

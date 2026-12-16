@@ -102,6 +102,10 @@ pub enum ActionId {
     TimerCancel,
     #[serde(rename = "milan.scratchpad.write")]
     ScratchpadWrite,
+    #[serde(rename = "windows.notepad.acceptance")]
+    NotepadTrial,
+    #[serde(rename = "windows.audio.volume.acceptance")]
+    VolumeTrial,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +142,16 @@ impl ActionId {
         let (title, view, policy) = match self {
             ScratchpadWrite => (
                 l.text("Ghi chú tạm Milan", "Milan scratchpad"),
+                None,
+                Policy::Deny,
+            ),
+            NotepadTrial => (
+                l.text("Nghiệm thu Notepad", "Notepad acceptance"),
+                None,
+                Policy::Deny,
+            ),
+            VolumeTrial => (
+                l.text("Nghiệm thu âm lượng", "Volume acceptance"),
                 None,
                 Policy::Deny,
             ),
