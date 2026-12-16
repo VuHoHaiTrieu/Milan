@@ -513,7 +513,9 @@ impl<'a> DeviceContext<'a> {
             }
             Scan | CancelScan | Largest | Duplicates | Preview | Cleanup | Restore | Launch
             | Schedule | Dark | Light | SystemTheme | Vietnamese | English | PauseMonitoring
-            | ResumeMonitoring | SystemSettings | TimerStart | TimerCancel => Err(()),
+            | ResumeMonitoring | SystemSettings | TimerStart | TimerCancel | ScratchpadWrite => {
+                Err(())
+            }
         }
     }
 

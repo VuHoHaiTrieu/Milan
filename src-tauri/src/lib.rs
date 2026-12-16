@@ -23,6 +23,8 @@ mod resources;
 mod scan_limits;
 #[cfg(windows)]
 mod scan_windows;
+#[cfg(windows)]
+pub mod scratchpad;
 mod storage;
 mod transaction;
 
@@ -84,6 +86,7 @@ pub fn run() {
             commands::clear_assistant_context,
             commands::confirm_milan_action,
             assistant::tasks::confirm_milan_task,
+            assistant::tasks::stop_milan_execution,
             assistant::tasks::get_milan_timer,
             assistant::tasks::get_agent_capability_manifest,
             commands::get_process_report,

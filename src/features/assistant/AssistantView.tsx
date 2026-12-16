@@ -4,11 +4,11 @@ import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
-import { confirmMilanTask, getMilanTimer, type TaskPreview, type TimerSnapshot } from "../../app/device";
+import { confirmMilanTask, getMilanTimer, stopMilanExecution, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import "./assistant.css";
 
 type Language = "vi" | "en";
-type Decision = "applied" | "declined" | "approvalUnavailable";
+type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen";
 type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision> };
 function countdown(ms: number) {
   const seconds = Math.ceil(ms / 1000);
@@ -49,6 +49,12 @@ const copy = {
     approve: "Xác nhận thay đổi", decline: "Bỏ qua", applied: "Đã áp dụng trong Milan.",
     declined: "Đã bỏ qua thay đổi.", approvalUnavailable: "Không thể áp dụng. Hãy gửi lại yêu cầu để nhận xác nhận mới.",
     approvalLabel: "Xác nhận riêng cho thao tác này",
+    nativeVerified: "Đã đọc lại nội dung trong cửa sổ ghi chú.",
+    nativePartial: "Cửa sổ đã mở. Milan chưa xác minh được nội dung cuối. Hãy kiểm tra cửa sổ ghi chú.",
+    nativeStopped: "Đã dừng các bước còn lại. Hãy kiểm tra cửa sổ ghi chú nếu đã mở.",
+    nativeUnavailable: "Chưa mở được cửa sổ ghi chú. Hãy đưa Milan lên tiền cảnh và thử lại.",
+    scratchpadOpen: "Hãy đóng cửa sổ ghi chú hiện tại trước khi mở cửa sổ mới.",
+    executingNative: "Đang xử lý ghi chú tạm trong cửa sổ riêng.",
     scope: "Phạm vi: chỉ Milan. Rủi ro thấp, có thể đổi lại trong ứng dụng.",
     destinations: { overview: "Mở tổng quan", resources: "Mở tài nguyên", battery: "Mở pin", storage: "Mở lưu trữ", applications: "Xem danh sách ứng dụng", optimization: "Mở tối ưu hóa" },
   },
@@ -83,6 +89,12 @@ const copy = {
     approve: "Confirm change", decline: "Skip", applied: "Applied in Milan.",
     declined: "Change skipped.", approvalUnavailable: "This change could not be applied. Send the request again for a new confirmation.",
     approvalLabel: "Confirmation for this action",
+    nativeVerified: "Verified the text in the scratchpad window.",
+    nativePartial: "The window opened. Milan could not verify the final text. Check the scratchpad.",
+    nativeStopped: "Remaining steps stopped. Check the scratchpad if it opened.",
+    nativeUnavailable: "The scratchpad could not open. Bring Milan to the foreground and try again.",
+    scratchpadOpen: "Close the current scratchpad before opening another.",
+    executingNative: "Working in the dedicated scratchpad window.",
     scope: "Scope: Milan only. Low risk and reversible in the app.",
     destinations: { overview: "Open overview", resources: "Open resources", battery: "Open battery", storage: "Open storage", applications: "View the app list", optimization: "Open optimization" },
   },
@@ -93,10 +105,10 @@ const copy = {
   providers: Record<AssistantProvider, string>; notices: Record<AssistantNotice, string>;
   history: string; clear: string; session: string; error: string; busy: string; timeout: string; limit: string;
   stop: string; stopping: string; stopUnavailable: string; approve: string; decline: string;
-  approvalLabel: string; scope: string; applied: string; declined: string; approvalUnavailable: string;
+  approvalLabel: string; scope: string; executingNative: string;
   suggestions: string[]; status: Record<AssistantStepStatus, string>; destinations: Record<AssistantDestination, string>;
-}>;
 
+} & Record<Decision, string>>;
 export function appendExchange(history: Exchange[], exchange: Exchange): Exchange[] {
   return [exchange, ...history].slice(0, historyLimit);
 }
@@ -151,6 +163,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [error, setError] = useState<"error" | "busy" | "timeout" | null>(null);
   const [stopState, setStopState] = useState<"stopping" | "stopUnavailable" | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
+  const [nativeExecution, setNativeExecution] = useState<{ id: string; stopping: boolean } | null>(null);
   const [timer, setTimer] = useState<TimerSnapshot | null>(null);
   const [timerReadFailed, setTimerReadFailed] = useState(false);
   const timerVersion = useRef(0);
@@ -301,11 +314,18 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     approvalInFlight.current = true;
     setApproving(preview.id);
     let decision: Decision = "approvalUnavailable";
+    const scratchpad = "operation" in preview && preview.operation.kind === "scratchpad";
+    if (scratchpad && accept) setNativeExecution({ id: preview.id, stopping: false });
     try {
       if ("operation" in preview) {
-        const receipt = await withTimeout(confirmMilanTask(preview.id, accept), 5_000);
+        const receipt = await withTimeout(confirmMilanTask(preview.id, accept), scratchpad ? 16_000 : 5_000);
         if (alive.current) {
           if (receipt.status === "declined") decision = "declined";
+          else if (receipt.status === "scratchpad") {
+            const { stage, error } = receipt.outcome;
+            decision = stage === "applied" ? "nativeVerified" : error === "stopped" ? "nativeStopped"
+              : error === "scratchpad_open" ? "scratchpadOpen" : stage === "ready" ? "nativeUnavailable" : "nativePartial";
+          }
           else {
             timerVersion.current += 1;
             setTimerReadFailed(false);
@@ -325,13 +345,17 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     } finally {
       approvalInFlight.current = false;
       if (alive.current) {
-        const action = "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
+        const action = scratchpad ? "scratchpad" : "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
           : preview.change.startsWith("language") ? "language" : "monitoring";
-        onActivity(action, decision === "approvalUnavailable" ? "unavailable" : decision);
+        const outcome = decision === "nativeVerified" ? "completed" : decision === "nativePartial" ? "partial"
+          : decision === "nativeStopped" ? "cancelled"
+          : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" ? "unavailable" : decision;
+        onActivity(action, outcome);
         setHistory(current => current.map(entry => entry.id === exchangeId ? {
           ...entry, decisions: { ...entry.decisions, [preview.id]: decision },
         } : entry));
         setApproving(null);
+        setNativeExecution(null);
       }
     }
   }
@@ -423,6 +447,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               {preview && !decision && <fieldset className="assistant-approval" disabled={approving !== null || waiting || clearing}>
                 <legend>{t.approvalLabel}</legend>
                 <p>{step.taskPreview ? step.evidence[0] : t.scope}</p>
+                {step.taskPreview?.operation.kind === "scratchpad" && <blockquote dir="auto">{step.taskPreview.operation.text}</blockquote>}
                 <p>{vi ? `Có hiệu lực trong ${preview.expiresInSeconds} giây kể từ khi tạo.` : `Valid for ${preview.expiresInSeconds} seconds from creation.`}</p>
                 <div className="button-row"><Button tone="primary" onClick={() => void decide(id, preview, true)}>{t.approve}</Button>
                 <Button onClick={() => void decide(id, preview, false)}>{t.decline}</Button></div>
@@ -445,6 +470,16 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     </div>
     <div className="assistant-dock">
       {awayFromEnd && <Button className="assistant-jump" onClick={jumpToEnd}>{vi ? "Về cuối cuộc trò chuyện" : "Jump to latest"}</Button>}
+      {nativeExecution && <div className="assistant-timer atlas-card">
+        <span role="status">{nativeExecution.stopping ? t.stopping : t.executingNative}</span>
+        <Button disabled={nativeExecution.stopping} onClick={() => {
+          const { id } = nativeExecution;
+          setNativeExecution({ id, stopping: true });
+          void stopMilanExecution(id).then(stopped => {
+            if (!stopped) setNativeExecution(current => current?.id === id ? { id, stopping: false } : current);
+          }).catch(() => setNativeExecution(current => current?.id === id ? { id, stopping: false } : current));
+        }}>{t.stop}</Button>
+      </div>}
       {timer && <div className="assistant-timer atlas-card">
         {timerReadFailed ? <>
           <span role="status">{vi ? "Chưa đọc được bộ đếm giờ." : "Timer status is unavailable."}</span>

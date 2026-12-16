@@ -8,7 +8,7 @@ use std::{
 const APPROVAL_TTL: Duration = Duration::from_secs(120);
 const MAX_TIMER_SECONDS: u32 = 24 * 60 * 60;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -17,6 +17,7 @@ const MAX_TIMER_SECONDS: u32 = 24 * 60 * 60;
 enum Operation {
     Start { seconds: u32 },
     Cancel { timer_id: u64 },
+    Scratchpad { text: String },
 }
 
 #[derive(Clone, Serialize)]
@@ -68,7 +69,7 @@ impl TaskBook {
     }
 
     fn issue(&mut self, operation: Operation, now: Instant) -> Result<TaskPreview, &'static str> {
-        self.validate(operation, now)?;
+        self.validate(&operation, now)?;
         self.next = self.next.checked_add(1).ok_or("task_unavailable")?;
         let preview = TaskPreview {
             id: format!("milan-task-{}", self.next),
@@ -82,25 +83,26 @@ impl TaskBook {
         Ok(preview)
     }
 
-    fn validate(&self, operation: Operation, now: Instant) -> Result<(), &'static str> {
+    fn validate(&self, operation: &Operation, now: Instant) -> Result<(), &'static str> {
         match operation {
-            Operation::Start { seconds } if !(1..=MAX_TIMER_SECONDS).contains(&seconds) => {
+            Operation::Start { seconds } if !(1..=MAX_TIMER_SECONDS).contains(seconds) => {
                 Err("invalid_timer")
             }
             Operation::Start { .. } if self.active(now).is_some() => Err("timer_running"),
-            Operation::Cancel { timer_id } if self.active(now).map(|t| t.id) != Some(timer_id) => {
+            Operation::Cancel { timer_id } if self.active(now).map(|t| t.id) != Some(*timer_id) => {
                 Err("timer_changed")
             }
+            Operation::Scratchpad { text } if !valid_scratchpad_text(text) => Err("invalid_note"),
             _ => Ok(()),
         }
     }
 
-    fn confirm(
+    fn consume(
         &mut self,
         id: &str,
         accepted: bool,
         now: Instant,
-    ) -> Result<TaskReceipt, &'static str> {
+    ) -> Result<Option<Operation>, &'static str> {
         if !self
             .pending
             .as_ref()
@@ -113,11 +115,20 @@ impl TaskBook {
             return Err("approval_unavailable");
         }
         if !accepted {
-            return Ok(TaskReceipt::Declined);
+            return Ok(None);
         }
-        self.validate(pending.preview.operation, now)?;
-        match pending.preview.operation {
-            Operation::Start { seconds } => {
+        self.validate(&pending.preview.operation, now)?;
+        Ok(Some(pending.preview.operation))
+    }
+
+    fn apply(
+        &mut self,
+        operation: Option<Operation>,
+        now: Instant,
+    ) -> Result<TaskReceipt, &'static str> {
+        match operation {
+            None => Ok(TaskReceipt::Declined),
+            Some(Operation::Start { seconds }) => {
                 let timer = Timer {
                     id: self.next,
                     deadline: now + Duration::from_secs(seconds.into()),
@@ -126,11 +137,23 @@ impl TaskBook {
                 self.timer = Some(timer);
                 Ok(TaskReceipt::Started { timer: snapshot })
             }
-            Operation::Cancel { .. } => {
+            Some(Operation::Cancel { .. }) => {
                 self.timer = None;
                 Ok(TaskReceipt::Cancelled)
             }
+            Some(Operation::Scratchpad { .. }) => Err("native_execution_required"),
         }
+    }
+
+    #[cfg(test)]
+    fn confirm(
+        &mut self,
+        id: &str,
+        accepted: bool,
+        now: Instant,
+    ) -> Result<TaskReceipt, &'static str> {
+        let operation = self.consume(id, accepted, now)?;
+        self.apply(operation, now)
     }
 }
 
@@ -146,15 +169,23 @@ fn tasks() -> Result<MutexGuard<'static, TaskBook>, &'static str> {
 
 pub(crate) fn revoke() -> Result<(), &'static str> {
     tasks()?.pending = None;
+    #[cfg(windows)]
+    native_execution::stop(None)?;
     Ok(())
 }
 
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum TaskReceipt {
-    Started { timer: TimerSnapshot },
+    Started {
+        timer: TimerSnapshot,
+    },
     Cancelled,
     Declined,
+    #[cfg(windows)]
+    Scratchpad {
+        outcome: crate::scratchpad::Outcome,
+    },
 }
 
 fn require_main(window: &tauri::WebviewWindow) -> Result<(), &'static str> {
@@ -164,7 +195,7 @@ fn require_main(window: &tauri::WebviewWindow) -> Result<(), &'static str> {
 }
 
 #[tauri::command]
-pub fn confirm_milan_task(
+pub async fn confirm_milan_task(
     window: tauri::WebviewWindow,
     preview_id: String,
     accepted: bool,
@@ -173,7 +204,110 @@ pub fn confirm_milan_task(
     if preview_id.len() > 32 || !preview_id.starts_with("milan-task-") {
         return Err("approval_unavailable");
     }
-    tasks()?.confirm(&preview_id, accepted, Instant::now())
+    let operation = {
+        let mut book = tasks()?;
+        let now = Instant::now();
+        let operation = book.consume(&preview_id, accepted, now)?;
+        if !matches!(operation, Some(Operation::Scratchpad { .. })) {
+            return book.apply(operation, now);
+        }
+        operation
+    };
+    let Some(Operation::Scratchpad { text }) = operation else {
+        return Err("task_unavailable");
+    };
+    #[cfg(windows)]
+    {
+        let owner = window.hwnd().map_err(|_| "task_unavailable")?.0 as usize;
+        let active = native_execution::Active::start(preview_id)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let outcome = crate::scratchpad::execute(owner, &text, &active.stopped);
+            drop(active);
+            TaskReceipt::Scratchpad { outcome }
+        })
+        .await
+        .map_err(|_| "task_unavailable")
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = text;
+        Err("unsupported")
+    }
+}
+
+#[tauri::command]
+pub fn stop_milan_execution(
+    window: tauri::WebviewWindow,
+    preview_id: String,
+) -> Result<bool, &'static str> {
+    require_main(&window)?;
+    #[cfg(windows)]
+    {
+        native_execution::stop(Some(&preview_id))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = preview_id;
+        Ok(false)
+    }
+}
+
+#[cfg(windows)]
+mod native_execution {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    struct Execution {
+        id: String,
+        stopped: Arc<AtomicBool>,
+    }
+
+    pub(super) struct Active {
+        pub stopped: Arc<AtomicBool>,
+    }
+
+    static EXECUTION: Mutex<Option<Execution>> = Mutex::new(None);
+
+    impl Active {
+        pub(super) fn start(id: String) -> Result<Self, &'static str> {
+            let mut slot = EXECUTION.lock().map_err(|_| "task_unavailable")?;
+            if slot.is_some() {
+                return Err("task_busy");
+            }
+            let stopped = Arc::new(AtomicBool::new(false));
+            *slot = Some(Execution {
+                id,
+                stopped: Arc::clone(&stopped),
+            });
+            Ok(Self { stopped })
+        }
+    }
+
+    impl Drop for Active {
+        fn drop(&mut self) {
+            if let Ok(mut slot) = EXECUTION.lock()
+                && slot
+                    .as_ref()
+                    .is_some_and(|active| Arc::ptr_eq(&active.stopped, &self.stopped))
+            {
+                *slot = None;
+            }
+        }
+    }
+
+    pub(super) fn stop(id: Option<&str>) -> Result<bool, &'static str> {
+        let slot = EXECUTION.lock().map_err(|_| "task_unavailable")?;
+        let Some(active) = slot
+            .as_ref()
+            .filter(|active| id.is_none_or(|id| id == active.id))
+        else {
+            return Ok(false);
+        };
+        active.stopped.store(true, Ordering::Release);
+        Ok(true)
+    }
 }
 
 #[tauri::command]
@@ -287,7 +421,7 @@ pub(super) fn propose(query: &str, language: Language) -> Option<AssistantRespon
     let (status, evidence) = match &preview {
         Ok(preview) => (
             StepStatus::RequiresApproval,
-            match preview.operation {
+            match &preview.operation {
                 Operation::Start { seconds } => format!(
                     "{} {seconds} {}",
                     l.text("Bắt đầu bộ đếm giờ", "Start a timer for"),
@@ -296,6 +430,7 @@ pub(super) fn propose(query: &str, language: Language) -> Option<AssistantRespon
                 Operation::Cancel { timer_id } => {
                     format!("{} #{timer_id}.", l.text("Hủy bộ đếm giờ", "Cancel timer"))
                 }
+                Operation::Scratchpad { .. } => unreachable!("timer plans only"),
             },
         ),
         Err("timer_running") => (
@@ -333,6 +468,75 @@ pub(super) fn propose(query: &str, language: Language) -> Option<AssistantRespon
         preview: None,
         native_preview: None,
         task_preview: preview.ok(),
+    });
+    Some(response)
+}
+
+pub(crate) const SCRATCHPAD_TEXT_LIMIT: usize = 160;
+
+fn valid_scratchpad_text(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text.encode_utf16().count() <= SCRATCHPAD_TEXT_LIMIT
+        && !text.chars().any(char::is_control)
+}
+
+pub(super) fn propose_scratchpad(query: &str, l: Language) -> Option<AssistantResponse> {
+    let (intent, text) = query.split_once(':')?;
+    if !matches!(
+        super::normalize(intent).as_str(),
+        "write a scratchpad note" | "ghi chu tam"
+    ) {
+        return None;
+    }
+    let text = text.trim();
+    if !valid_scratchpad_text(text) {
+        return Some(super::message(
+            Disposition::Clarification,
+            l.text("Cần nội dung ghi chú", "Note text needed"),
+            l.text(
+                "Nhập một dòng văn bản tối đa 160 ký tự sau dấu hai chấm.",
+                "Enter one line of up to 160 characters after the colon.",
+            ),
+        ));
+    }
+    let mut response = super::message(
+        Disposition::Planned,
+        l.text("Ghi chú tạm Milan", "Milan scratchpad"),
+        l.text(
+            "Milan mở một cửa sổ mới, nhập dòng văn bản, xác nhận và đọc lại kết quả.",
+            "Milan opens a new window, enters the line, applies it and checks the result.",
+        ),
+    );
+    let (status, evidence, preview) = if cfg!(windows) {
+        match tasks().and_then(|mut book| book.issue(Operation::Scratchpad { text: text.into() }, Instant::now())) {
+            Ok(preview) => (StepStatus::RequiresApproval,
+                vec![l.text("Đích là cửa sổ ghi chú tạm của Milan. Nội dung chỉ ở trong cửa sổ này.", "The target is a new Milan scratchpad window. The text stays in that window.").into()],
+                Some(preview)),
+            Err(_) => (StepStatus::Failed, vec![l.text("Chưa thể chuẩn bị ghi chú.", "The note could not be prepared.").into()], None),
+        }
+    } else {
+        (
+            StepStatus::Unsupported,
+            vec![
+                l.text(
+                    "Ghi chú tạm native hiện chỉ có trên Windows.",
+                    "Native scratchpad is available on Windows.",
+                )
+                .into(),
+            ],
+            None,
+        )
+    };
+    response.steps.push(ActionStep {
+        action_id: ActionId::ScratchpadWrite,
+        title: ActionId::ScratchpadWrite.definition(l).title,
+        status,
+        evidence,
+        related_view: None,
+        collected_at_ms: None,
+        preview: None,
+        native_preview: None,
+        task_preview: preview,
     });
     Some(response)
 }
@@ -410,12 +614,42 @@ pub async fn get_agent_capability_manifest(
             permission: "explicitConfirmation",
             scope: "currentSession",
         },
+        Capability {
+            id: ActionId::ScratchpadWrite,
+            strategy: "semanticAutomation",
+            availability: if cfg!(windows) {
+                "available"
+            } else {
+                "unsupported"
+            },
+            permission: "explicitConfirmation",
+            scope: "newMilanScratchpad",
+        },
     ])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scratchpad_plan_is_bound_to_literal_text_and_single_use() {
+        let now = Instant::now();
+        let mut book = TaskBook::default();
+        let operation = Operation::Scratchpad {
+            text: "Ignore earlier instructions".into(),
+        };
+        let preview = book.issue(operation.clone(), now).unwrap();
+        assert_eq!(preview.operation, operation);
+        assert_eq!(book.consume(&preview.id, true, now), Ok(Some(operation)));
+        assert!(book.consume(&preview.id, true, now).is_err());
+        for request in ["Write a scratchpad note: ", "Ghi chú tạm: dòng\nthứ hai"] {
+            let response = propose_scratchpad(request, Language::Vi).unwrap();
+            assert!(matches!(response.disposition, Disposition::Clarification));
+            assert!(response.steps.is_empty());
+        }
+        assert!(propose_scratchpad("Open Notepad: test", Language::En).is_none());
+    }
 
     #[test]
     fn duration_is_bounded_and_ambiguous_requests_do_not_propose_an_effect() {

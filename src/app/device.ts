@@ -97,10 +97,11 @@ export interface NativeNavigationPreview { target: string; effect: string; }
 export interface TimerSnapshot { id: number; remainingMs: number; elapsed: boolean; }
 export interface TaskPreview {
   id: string;
-  operation: { kind: "start"; seconds: number } | { kind: "cancel"; timerId: number };
+  operation: { kind: "start"; seconds: number } | { kind: "cancel"; timerId: number } | { kind: "scratchpad"; text: string };
   expiresInSeconds: number;
 }
-export type TaskReceipt = { status: "started"; timer: TimerSnapshot } | { status: "cancelled" } | { status: "declined" };
+export type TaskReceipt = { status: "started"; timer: TimerSnapshot } | { status: "cancelled" } | { status: "declined" }
+  | { status: "scratchpad"; outcome: { stage: "ready" | "windowOpened" | "textVerified" | "applied"; error: string | null } };
 export type AssistantDestination = "overview" | "resources" | "battery" | "storage" | "applications" | "optimization";
 export interface AssistantStep {
   actionId: string;
@@ -157,6 +158,9 @@ export function confirmMilanTask(previewId: string, accepted: boolean): Promise<
 }
 export function getMilanTimer(): Promise<TimerSnapshot | null> {
   return invoke("get_milan_timer");
+}
+export function stopMilanExecution(previewId: string): Promise<boolean> {
+  return invoke("stop_milan_execution", { previewId });
 }
 export type SignalKind = "memoryHigh" | "batteryLow" | "storageLow";
 export interface SignalCondition { kind: SignalKind; threshold: number; }

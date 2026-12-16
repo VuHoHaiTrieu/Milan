@@ -1383,6 +1383,13 @@ pub fn run(
         && request.query.len() <= super::MAX_QUERY_BYTES
         && !request.query.trim().is_empty();
     let query = request.query.clone();
+    if valid_request
+        && window == "main"
+        && !cancelled()
+        && let Some(response) = super::tasks::propose_scratchpad(&query, language)
+    {
+        return response;
+    }
     let fallback = super::prepare(request);
     if valid_request
         && window == "main"

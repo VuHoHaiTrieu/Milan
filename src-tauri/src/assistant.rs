@@ -100,6 +100,8 @@ pub enum ActionId {
     TimerStart,
     #[serde(rename = "milan.timer.cancel")]
     TimerCancel,
+    #[serde(rename = "milan.scratchpad.write")]
+    ScratchpadWrite,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,6 +136,11 @@ impl ActionId {
     fn definition(self, l: Language) -> ActionDefinition {
         use ActionId::*;
         let (title, view, policy) = match self {
+            ScratchpadWrite => (
+                l.text("Ghi chú tạm Milan", "Milan scratchpad"),
+                None,
+                Policy::Deny,
+            ),
             Health => (
                 l.text("Tình trạng thiết bị", "Device health"),
                 Some(View::Overview),
