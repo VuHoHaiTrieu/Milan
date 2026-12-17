@@ -16,6 +16,8 @@
 .assistant-model select { min-width: 0; max-width: min(18rem, 62vw); }
 .assistant-model small, .assistant-session { color: var(--muted); }
 .assistant-model-memory { flex-basis: 100%; }
+.assistant-reply-preference { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .65rem; flex-basis: 100%; }
+.assistant-reply-preference small { flex-basis: 100%; }
 .assistant-viewport { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior-y: contain; padding: 1.1rem .28rem .85rem; scrollbar-gutter: stable; }
 .assistant-viewport:focus-visible { outline-offset: -2px; }
 .assistant-disclosure { margin-block-end: .7rem; padding: .25rem .75rem; }
@@ -26,6 +28,8 @@
 .assistant-disclosure li { margin-block: .6rem; overflow-wrap: anywhere; }
 .assistant-viewport .atlas-empty { min-height: min(22rem, 75%); align-content: center; max-width: 42rem; margin-inline: auto; }
 .assistant-viewport:has(> .assistant-disclosure[open]) .atlas-empty { min-height: 0; }
+.assistant-calculation { padding: .7rem .9rem; overflow-wrap: anywhere; }
+.assistant-calculation strong { font-size: var(--fs-title); font-variant-numeric: tabular-nums; }
 .assistant-suggestions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; width: 100%; margin-top: .4rem; }
 .assistant-suggestions button { justify-content: flex-start; text-align: start; padding-block: .55rem; }
 .assistant-history, .assistant-steps { display: grid; margin: 0; list-style: none; }

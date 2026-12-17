@@ -1,10 +1,11 @@
 use super::{
     ActionPlan, AssistantRequest, AssistantResponse, BilingualRules, Disposition, IntentError,
-    IntentProvider, Language, MAX_QUERY_BYTES, Policy, chat, message, normalize,
+    IntentProvider, Language, MAX_QUERY_BYTES, Policy, calculation, chat, message, normalize,
 };
 
 enum Route<'a> {
     Chat,
+    Calculate(Result<calculation::Receipt, calculation::Error>),
     Read(ActionPlan),
     Mixed {
         question: &'a str,
@@ -35,6 +36,9 @@ fn read_plan(query: &str, language: Language) -> Result<ActionPlan, IntentError>
 }
 
 fn route(query: &str, language: Language) -> Route<'_> {
+    if let Some(calculation) = calculation::interpret(query) {
+        return Route::Calculate(calculation);
+    }
     let normalized = normalize(query);
     let clause = super::conversational_clause(&normalized);
     let explanation = ["giai thich ", "explain "]
@@ -91,6 +95,21 @@ pub(crate) fn respond(
     }
     match route(query, language) {
         Route::Chat => converse(request),
+        Route::Calculate(outcome) => {
+            let title = language.text("Kết quả tính toán", "Calculation result");
+            match outcome {
+                Ok(receipt) => {
+                    let mut response = message(Disposition::Planned, title, "");
+                    response.calculation = Some(Box::new(receipt));
+                    response
+                }
+                Err(error) => message(Disposition::Clarification, title, match error {
+                    calculation::Error::ZeroDivisor => language.text("Không thể chia cho 0.", "Division by zero is undefined."),
+                    calculation::Error::Limit => language.text("Phép tính vượt giới hạn của máy tính. Hãy dùng số hoặc biểu thức ngắn hơn.", "This calculation exceeds the calculator's limits. Use smaller numbers or a shorter expression."),
+                    calculation::Error::Invalid => language.text("Hãy nhập biểu thức như 8 × 6 − 13 hoặc đổi giữa hai đơn vị cùng loại.", "Enter an expression such as 8 × 6 − 13 or convert between units of the same type."),
+                }),
+            }
+        }
         Route::Read(plan) => read(plan, query),
         Route::Mixed {
             question,
@@ -102,6 +121,7 @@ pub(crate) fn respond(
             let mut answer = converse(AssistantRequest {
                 query: question,
                 language: request.language,
+                reply_style: request.reply_style,
             });
             answer.title =
                 language.text("Trả lời và kiểm tra thiết bị", "Answer and device readings");
@@ -183,6 +203,7 @@ mod tests {
             AssistantRequest {
                 query: "Explain RAM then check my RAM".into(),
                 language: "en".into(),
+                reply_style: None,
             },
             |request| {
                 assert_eq!(request.query, "Explain RAM");

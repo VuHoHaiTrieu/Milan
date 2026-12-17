@@ -127,9 +127,10 @@ export interface AssistantStep {
   nativePreview: NativeNavigationPreview | null;
   taskPreview?: TaskPreview;
 }
-export interface AssistantRequest { query: string; language: "vi" | "en"; }
+export type AssistantReplyStyle = "brief" | "detailed";
+export interface AssistantRequest { query: string; language: "vi" | "en"; replyStyle?: AssistantReplyStyle; }
 export type AssistantProvider = "rules" | "localModel" | "fallback" | "context" | "chat";
-export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemory" | "invalidPlan" | "limit" | "stopped" | "unsupported";
+export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemory" | "invalidPlan" | "limit" | "stopped" | "unsupported" | "languageUnverified";
 export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
 export type AssistantModelMode = "auto" | "lightweight" | "balanced";
 export type AssistantMode = "auto" | "device" | "chat";
@@ -167,6 +168,7 @@ export interface AssistantResponse {
   steps: AssistantStep[];
   agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
   chat?: { status: "complete" | "partial" | "stopped" | "unavailable" | "needsDevice"; text: string };
+  calculation?: { expression: string; value: string; unit?: string; check?: { expected: string; matches: boolean } };
 }
 export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto", interactionMode: AssistantMode = "device"): Promise<AssistantResponse> {
   return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel, modelMode, interactionMode });

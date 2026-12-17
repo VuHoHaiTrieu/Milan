@@ -7,6 +7,8 @@ import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, 
 import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import ConversationArchive from "./ConversationArchive";
+import ReplyPreference from "./ReplyPreference";
+import { readReplyPreference } from "./replyPreferenceStorage";
 import "./assistant.css";
 
 type Language = "vi" | "en";
@@ -54,7 +56,7 @@ const copy = {
     finished: "Bước đã xử lý",
     goal: "Mục tiêu",
     providers: { rules: "Quy tắc VI/EN", localModel: "Mô hình cục bộ", fallback: "Quy tắc dự phòng", context: "Ngữ cảnh cuộc trò chuyện", chat: "Trò chuyện cục bộ" },
-    notices: { modelUnavailable: "Milan chưa khởi động được mô hình tại chỗ.", inferenceFailed: "Lượt suy luận gặp lỗi hoặc hết thời gian.", lowMemory: "RAM khả dụng chưa đủ để nạp mô hình.", invalidPlan: "Kế hoạch không qua kiểm tra. Milan đã dừng.", limit: "Đã đến giới hạn thời gian hoặc số bước.", stopped: "Đã dừng các bước còn lại.", unsupported: "Các công cụ hiện có chưa đáp ứng được yêu cầu này." },
+    notices: { modelUnavailable: "Milan chưa khởi động được mô hình tại chỗ.", inferenceFailed: "Lượt suy luận gặp lỗi hoặc hết thời gian.", lowMemory: "RAM khả dụng chưa đủ để nạp mô hình.", invalidPlan: "Kế hoạch không qua kiểm tra. Milan đã dừng.", limit: "Đã đến giới hạn thời gian hoặc số bước.", stopped: "Đã dừng các bước còn lại.", unsupported: "Các công cụ hiện có chưa đáp ứng được yêu cầu này.", languageUnverified: "Bản nháp chưa đạt yêu cầu tiếng Việt có dấu." },
     history: "Cuộc trò chuyện",
     clear: "Xóa cuộc trò chuyện",
     session: "Cuộc trò chuyện hiện tại giữ tạm trong phiên này.",
@@ -97,7 +99,7 @@ const copy = {
     finished: "Steps processed",
     goal: "Goal",
     providers: { rules: "VI/EN rules", localModel: "Local model", fallback: "Fallback rules", context: "Recent conversation context", chat: "Local chat" },
-    notices: { modelUnavailable: "Milan could not start the local model.", inferenceFailed: "Inference failed or timed out.", lowMemory: "Available memory is too low to load the model.", invalidPlan: "Milan stopped when the plan failed validation.", limit: "The time or step limit was reached.", stopped: "The remaining steps were stopped.", unsupported: "The available tools cannot satisfy this request." },
+    notices: { modelUnavailable: "Milan could not start the local model.", inferenceFailed: "Inference failed or timed out.", lowMemory: "Available memory is too low to load the model.", invalidPlan: "Milan stopped when the plan failed validation.", limit: "The time or step limit was reached.", stopped: "The remaining steps were stopped.", unsupported: "The available tools cannot satisfy this request.", languageUnverified: "This draft did not meet the requested Vietnamese diacritics check." },
     history: "Conversation",
     clear: "Clear conversation",
     session: "The current chat stays in this session.",
@@ -150,6 +152,7 @@ export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: bool
 export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
   const statuses = response.steps.map(step => step.status);
   if (statuses.includes("cancelled") || response.agent?.notice === "stopped") return "cancelled";
+  if (response.calculation) return "completed";
   if (response.chat) {
     if (response.chat.status === "stopped") return "cancelled";
     if (response.chat.status === "needsDevice") return "needsReview";
@@ -190,6 +193,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [chatText, setChatText] = useState("");
   const [interactionMode, setInteractionMode] = useState<AssistantMode>("auto");
   const [modelControls, setModelControls] = useState(false);
+  const [replyStyle, setReplyStyle] = useState(() => {
+    try { return readReplyPreference(window.localStorage); } catch { return null; }
+  });
   const [modelMode, setModelMode] = useState<AssistantModelMode>("auto");
   const [models, setModels] = useState<AssistantModelInstallation[]>([]);
   const [awayFromEnd, setAwayFromEnd] = useState(false);
@@ -301,7 +307,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setProgress(null);
     try {
       const useInference = canChat || useModel;
-      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useInference, modelMode, interactionMode), useInference ? 55_000 : 15_000, "assistant_timeout");
+      const response = await withTimeout(askDeviceAssistant({ query: submitted, language, replyStyle: canChat ? replyStyle ?? undefined : undefined }, idForRequest, useInference, modelMode, interactionMode), useInference ? 55_000 : 15_000, "assistant_timeout");
       if (!alive.current) return;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
       onActivity("assistant", assistantOutcome(response));
@@ -462,8 +468,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const automatic = vi ? "Tự động" : "Auto";
   const mode = isAuto ? automatic : isChat ? t.providers.chat : useModel ? t.providers.localModel : t.providers.rules;
   const chatSuggestions = vi ? ["Giải thích RAM hoạt động thế nào", "Viết một email ngắn xin đổi lịch họp"] : ["Explain how RAM works", "Draft a short email to reschedule a meeting"];
-  const autoSuggestions = vi ? ["Giải thích RAM là gì rồi kiểm tra RAM máy tôi", "Kiểm tra RAM và âm lượng", "Kiểm tra dung lượng còn trống"]
-    : ["Explain what RAM does, then check my RAM", "Check RAM and volume", "Check available storage"];
+  const autoSuggestions = vi ? ["Giải thích RAM là gì rồi kiểm tra RAM máy tôi", "Tính (12 + 4) × 3", "Kiểm tra dung lượng còn trống"]
+    : ["Explain what RAM does, then check my RAM", "Calculate (12 + 4) × 3", "Check available storage"];
   const suggestions = isAuto ? autoSuggestions : isChat ? chatSuggestions : t.suggestions.slice(0, 4);
   const archiveTurns = [...history].reverse().flatMap(({ query, response }) =>
     response.steps.length === 0 && response.chat?.status === "complete"
@@ -478,6 +484,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       <IconButton icon="activity" label={t.clear} disabled={!history.length || clearing || waiting || approving !== null} onClick={() => void clearConversation()} />
     </header>
     <div className="assistant-model atlas-card" id="assistant-mode" hidden={!modelControls}>
+      {canChat && <ReplyPreference language={language} style={replyStyle} disabled={waiting || clearing} onChange={setReplyStyle} />}
       {!canChat && (canUseModel || useModel) && <label><input type="checkbox" role="switch" checked={useModel} disabled={waiting} onChange={event => {
         onUseModel(event.target.checked);
         if (!event.target.checked && modelStatus === "running") void unloadModel();
@@ -523,6 +530,17 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.chat?.text && <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>}
+          {response.calculation && <div className="assistant-calculation atlas-card">
+            <p><strong dir="ltr">{response.calculation.value}{response.calculation.unit ? ` ${response.calculation.unit}` : ""}</strong></p>
+            {response.calculation.check && <p>{response.calculation.check.matches
+              ? vi ? "Hai vế bằng nhau." : "Both sides are equal."
+              : vi ? "Hai vế không bằng nhau." : "The two sides are different."}</p>}
+            <details className="assistant-evidence">
+              <summary>{vi ? "Xem phép tính" : "View calculation"}</summary>
+              <p dir="ltr">{response.calculation.expression}{response.calculation.check ? ` = ${response.calculation.check.expected}?` : ""}</p>
+              <small>{vi ? "Kết quả chính xác từ máy tính của Milan" : "Exact result from Milan's calculator"}</small>
+            </details>
+          </div>}
           {response.agent?.notice && <p role="status">{response.chat && response.agent.notice === "limit" ? (vi ? "Đã đạt giới hạn độ dài câu trả lời." : "The response reached its length limit.") : t.notices[response.agent.notice]}</p>}
           {response.steps.length > 0 && <ol className="assistant-steps atlas-card">
             {response.steps.map((step, index) => {

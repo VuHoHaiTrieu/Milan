@@ -4,6 +4,7 @@ pub mod agent;
 pub(crate) mod auto_route;
 #[cfg(test)]
 mod benchmark;
+mod calculation;
 pub(crate) mod chat;
 pub mod evidence;
 pub mod local_actions;
@@ -21,6 +22,7 @@ const MAX_STEPS: usize = 6;
 pub struct AssistantRequest {
     query: String,
     language: String,
+    reply_style: Option<chat::ReplyStyle>,
 }
 
 #[derive(Clone, Copy)]
@@ -365,6 +367,8 @@ pub struct AssistantResponse {
     agent: Option<agent::RunSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     chat: Option<Box<chat::Answer>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    calculation: Option<Box<calculation::Receipt>>,
 }
 
 pub struct ActionPlan {
@@ -839,6 +843,7 @@ fn message(
         steps: Vec::new(),
         agent: None,
         chat: None,
+        calculation: None,
     }
 }
 
@@ -971,6 +976,7 @@ pub fn execute(
         steps,
         agent: None,
         chat: None,
+        calculation: None,
     }
 }
 
@@ -993,6 +999,7 @@ mod tests {
         prepare(AssistantRequest {
             query: query.into(),
             language: "vi".into(),
+            reply_style: None,
         })
         .ok()
         .unwrap()

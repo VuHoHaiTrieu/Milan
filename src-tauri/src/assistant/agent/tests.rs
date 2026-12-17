@@ -37,6 +37,7 @@ fn volume_receiver_and_foreground_are_read_only() {
     let plan = super::super::prepare(AssistantRequest {
         query: "Kiểm tra âm lượng và RAM".into(),
         language: "vi".into(),
+        reply_style: None,
     })
     .ok()
     .unwrap();
@@ -50,6 +51,7 @@ fn volume_receiver_and_foreground_are_read_only() {
     let response = super::super::prepare(AssistantRequest {
         query: "Set volume to 20 and check RAM".into(),
         language: "en".into(),
+        reply_style: None,
     })
     .err()
     .unwrap();
@@ -383,6 +385,7 @@ fn chat_without_a_model_does_not_prepare_a_device_action() {
         AssistantRequest {
             query: "Start a timer for one minute".into(),
             language: "en".into(),
+            reply_style: None,
         },
         None,
         &mut Conversation::default(),

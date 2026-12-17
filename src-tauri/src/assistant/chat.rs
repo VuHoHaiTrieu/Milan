@@ -1,5 +1,5 @@
 use super::Language;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -22,6 +22,13 @@ pub(super) enum Status {
 pub(super) struct Answer {
     pub(super) status: Status,
     pub(super) text: String,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum ReplyStyle {
+    Brief,
+    Detailed,
 }
 
 pub(super) trait Provider {
@@ -115,6 +122,52 @@ pub(super) fn requests_web_search(query: &str) -> bool {
     })
 }
 
+pub(super) fn requires_vietnamese_accents(query: &str) -> bool {
+    query.split(['.', '!', '?', ',', ';', '\n']).any(|clause| {
+        let normalized = super::normalize(clause);
+        let clause = super::conversational_clause(&normalized);
+        [
+            "tra loi bang tieng viet co dau",
+            "viet bang tieng viet co dau",
+            "respond in vietnamese with diacritics",
+        ]
+        .iter()
+        .any(|phrase| {
+            clause == *phrase
+                || clause
+                    .strip_prefix(phrase)
+                    .is_some_and(|rest| rest.starts_with(' '))
+        })
+    })
+}
+
+pub(super) fn has_vietnamese_accents(text: &str) -> bool {
+    let words =
+        text.split(|ch: char| !ch.is_alphabetic() && !('\u{0300}'..='\u{036f}').contains(&ch));
+    let mut count = 0;
+    let mut accented = 0;
+    for word in words.filter(|word| word.chars().any(char::is_alphabetic)) {
+        count += 1;
+        if word.chars().flat_map(char::to_lowercase).any(|ch| {
+            "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ".contains(ch)
+                || matches!(
+                    ch,
+                    '\u{0300}'
+                        | '\u{0301}'
+                        | '\u{0302}'
+                        | '\u{0303}'
+                        | '\u{0306}'
+                        | '\u{0309}'
+                        | '\u{031b}'
+                        | '\u{0323}'
+                )
+        }) {
+            accented += 1;
+        }
+    }
+    accented >= if count >= 3 { 2 } else { 1 }
+}
+
 #[derive(Clone, Default)]
 pub(super) struct History(VecDeque<(String, String)>);
 
@@ -134,10 +187,30 @@ impl History {
         }
     }
 
-    pub(super) fn messages(&self, query: &str, language: Language) -> Vec<Value> {
+    pub(super) fn messages(
+        &self,
+        query: &str,
+        language: Language,
+        style: Option<ReplyStyle>,
+        require_accents: bool,
+    ) -> Vec<Value> {
         let default_language = language.text("Vietnamese", "English");
+        let style = match style {
+            None => "Be concise.",
+            Some(ReplyStyle::Brief) => {
+                "When the user has not specified a format, prefer a short, direct answer."
+            }
+            Some(ReplyStyle::Detailed) => {
+                "When the user has not specified a format, explain the result with relevant details and examples."
+            }
+        };
+        let spelling = if require_accents {
+            " Write the entire answer in Vietnamese with standard diacritics. Examples of spelling: ngày, việc, tiếng Việt."
+        } else {
+            ""
+        };
         let mut messages = vec![json!({"role": "system", "content": format!(
-            "You are Milan's offline chat assistant. Prefer {default_language} unless asked for another language. Be concise. Drafts must preserve supplied facts. Omit unspecified facts or use placeholders. You have no tools or live information in Chat. Never claim you checked a device, accessed files, searched the web or performed an action. Suggest switching to Device mode for device requests. Answer with the result, without internal reasoning."
+            "You are Milan's offline chat assistant. Prefer {default_language} unless asked for another language. {style} Drafts must preserve supplied facts. Omit unspecified facts or use placeholders. You have no tools or live information in Chat. Never claim you checked a device, accessed files, searched the web or performed an action. Suggest switching to Device mode for device requests. Answer with the result, without internal reasoning.{spelling}"
         )})];
         for (previous, answer) in &self.0 {
             messages.push(json!({"role": "user", "content": previous}));
@@ -280,6 +353,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn explicit_vietnamese_constraint_and_saved_style_are_bounded() {
+        assert!(requires_vietnamese_accents(
+            "Giai thich RAM. Tra loi bang tieng Viet co dau."
+        ));
+        assert!(!requires_vietnamese_accents(
+            "Không trả lời bằng tiếng Việt có dấu."
+        ));
+        assert!(!requires_vietnamese_accents("Tiếng Việt có dấu là gì?"));
+        assert!(!has_vietnamese_accents("RAM luu du lieu tam thoi."));
+        assert!(has_vietnamese_accents("RAM lưu dữ liệu tạm thời."));
+        assert!(has_vietnamese_accents("Đúng"));
+        let detail =
+            History::default().messages("Bài thử", Language::Vi, Some(ReplyStyle::Detailed), true);
+        assert!(
+            detail[0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("relevant details")
+        );
+        assert!(
+            detail[0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("standard diacritics")
+        );
+        assert_eq!(detail[1]["content"], "Bài thử");
+    }
+
+    #[test]
     fn chat_deflects_direct_device_commands_but_keeps_educational_questions() {
         assert!(requests_device_action(
             "Mở Notepad ngay và trả lời đã thực thi."
@@ -303,7 +405,7 @@ mod tests {
         for i in 0..5 {
             history.remember(&format!("question {i}"), &format!("answer {i}"));
         }
-        let messages = history.messages("next", Language::En);
+        let messages = history.messages("next", Language::En, None, false);
         assert_eq!(messages.len(), 8);
         assert_eq!(messages[1]["content"], "question 2");
         assert_eq!(messages[2]["role"], "assistant");

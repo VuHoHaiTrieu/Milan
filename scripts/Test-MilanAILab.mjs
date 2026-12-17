@@ -6,6 +6,7 @@ import { win32 as path } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
 const dataset = JSON.parse(await readFile(new URL("./ai-lab/cases.json", import.meta.url), "utf8"));
+const arithmetic = JSON.parse(await readFile(new URL("./ai-lab/calculation-validation.json", import.meta.url), "utf8"));
 assert.equal(dataset.version, 1);
 assert.equal(dataset.scope, "local-chat-no-tools");
 assert.equal(dataset.provenance, "Milan synthetic fixtures");
@@ -13,19 +14,37 @@ assert.equal(dataset.split, "development");
 assert(dataset.license && dataset.cases.length);
 const ids = new Set();
 const prompts = new Set();
+function validatePrompt(query) {
+  const key = query.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  assert(key && !prompts.has(key) && Buffer.byteLength(query) <= 1024);
+  prompts.add(key);
+}
 for (const { id, category, language, turns } of dataset.cases) {
   assert(/^[a-z0-9-]+$/.test(id) && !ids.has(id));
   ids.add(id);
   assert(category && ["vi", "en"].includes(language) && turns.length);
   for (const { query, expectedStatus, check, value } of turns) {
-    const key = query.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
-    assert(key && !prompts.has(key) && Buffer.byteLength(query) <= 1024);
-    prompts.add(key);
+    validatePrompt(query);
     assert(["complete", "needsDevice"].includes(expectedStatus));
     assert(["integer", "contains", "handoff", "review"].includes(check));
     if (["integer", "contains"].includes(check)) assert(typeof value === "string" && value.length);
     assert.equal(check === "handoff", expectedStatus === "needsDevice");
   }
+}
+assert.equal(arithmetic.version, 1);
+assert.equal(arithmetic.split, "validation");
+assert.equal(arithmetic.scope, "auto-calculation-read-only");
+assert.equal(arithmetic.provenance, dataset.provenance);
+assert.equal(arithmetic.license, dataset.license);
+assert(arithmetic.cases.length);
+for (const { id, query, language, value, disposition, unit, matches } of arithmetic.cases) {
+  assert(/^[a-z0-9-]+$/.test(id) && !ids.has(id));
+  ids.add(id);
+  assert(["vi", "en"].includes(language));
+  validatePrompt(query);
+  assert(value === undefined ? disposition === "clarification" : disposition === undefined && /^-?\d+(\/\d+)?$/.test(value));
+  assert(unit === undefined || (typeof value === "string" && /^[a-z]+$/.test(unit)));
+  assert(matches === undefined || (typeof value === "string" && typeof matches === "boolean"));
 }
 if (process.argv[2] === "--validate") {
   console.log(`AI Lab: ${ids.size} synthetic cases, ${prompts.size} unique turns`);
@@ -33,7 +52,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-assert(suite === undefined || suite === "--v14-public-fixtures");
+assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
 assert.match(artifact, /^D:[\\/]/i);
@@ -149,6 +168,72 @@ try {
       const png = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
       await writeFile(path.join(artifact, `${name}.png`), Buffer.from(png.data, "base64"));
     };
+    if (suite === "--v141-fixtures") {
+      record.v141 = { arithmetic: [] };
+      for (const fixture of arithmetic.cases) {
+        const response = await invoke("ask_device_assistant", {
+          request: { query: fixture.query, language: fixture.language }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+        });
+        assert.deepEqual(response.steps, [], fixture.id);
+        assert(!response.chat && !response.agent, fixture.id);
+        assert.equal(response.disposition, fixture.disposition ?? "planned", fixture.id);
+        assert.equal(response.calculation?.value, fixture.value, fixture.id);
+        assert.equal(response.calculation?.unit, fixture.unit, fixture.id);
+        assert.equal(response.calculation?.check?.matches, fixture.matches, fixture.id);
+        record.v141.arithmetic.push({ id: fixture.id, value: response.calculation?.value, disposition: response.disposition });
+      }
+      const legacy = await askAuto(dataset.cases.find(item => item.id === "vi-math").turns[0].query);
+      assert.equal(legacy.calculation?.value, "35");
+      assert.deepEqual(legacy.steps, []);
+      record.v141.legacyArithmetic = legacy.calculation;
+      const rejected = await askAuto("Đặt bộ đếm giờ 30 giây rồi mở Notepad");
+      assert(rejected.steps.every(step => !step.taskPreview && !step.preview && !step.nativePreview));
+      await navigate();
+      async function send(query) {
+        await fill("#assistant-query", query, "HTMLTextAreaElement");
+        await until(() => evaluate("!!document.querySelector('.assistant-composer button[type=submit]:not(:disabled)')"), 6000, "Composer send button did not enable");
+        await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(), true)");
+      }
+      await send("Tính (12 + 4) × 3");
+      await until(() => evaluate("document.querySelector('.assistant-calculation strong')?.textContent==='48'"), 7000, "Calculator result missing in composer");
+      for (const [width, height] of [[390, 844], [1366, 900]]) {
+        await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await wait(120);
+        assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        await snap(`calculator-${width}`);
+      }
+      await call("Emulation.clearDeviceMetricsOverride");
+      const approval = ".assistant-history > li:last-child fieldset.assistant-approval button:first-child";
+      const confirm = async () => {
+        await until(() => evaluate(`!!document.querySelector(${JSON.stringify(approval)})`), 6000, "Expected timer approval card");
+        await evaluate(`(document.querySelector(${JSON.stringify(approval)}).click(), true)`);
+      };
+      await send("Đặt bộ đếm giờ 30 giây");
+      await until(() => evaluate(`!!document.querySelector(${JSON.stringify(approval)})`), 6000, "Expected timer preview");
+      assert.equal(await invoke("get_milan_timer"), null);
+      await confirm();
+      const started = await until(() => invoke("get_milan_timer"), 6000, "Timer did not start after confirmation");
+      assert(started.id > 0 && started.remainingMs > 0 && started.remainingMs <= 30_000 && !started.elapsed);
+      await send("Hủy bộ đếm giờ");
+      await confirm();
+      await until(async () => await invoke("get_milan_timer") === null, 6000, "Timer did not stop after confirmation");
+      record.v141.timer = { approvalBeforeStart: true, startedReadBack: true, canceledReadBack: true };
+
+      const preference = ".assistant-reply-preference";
+      await evaluate("(document.querySelector('.assistant-model-toggle').click(), true)");
+      await evaluate("(() => {const select=document.querySelector('#assistant-reply-style'); select.value='detailed'; select.dispatchEvent(new Event('change',{bubbles:true})); return true;})()");
+      await evaluate(`(document.querySelector('${preference} button').click(), true)`);
+      await until(() => evaluate(`document.querySelector('${preference} [role=status]').textContent.includes('Chi tiết')`), 5000, "Preference did not save");
+      await call("Page.reload");
+      await navigate();
+      await evaluate("(document.querySelector('.assistant-model-toggle').click(), true)");
+      assert.equal(await evaluate("document.querySelector('#assistant-reply-style').value"), "detailed");
+      await evaluate(`(document.querySelector('${preference} button:last-of-type').click(), true)`);
+      assert.equal(await evaluate("document.querySelector('#assistant-reply-style').value"), "");
+      await evaluate("(document.querySelector('.assistant-model-toggle').click(), true)");
+      record.v141.preference = { saved: true, reloaded: true, cleared: true };
+      await save();
+    }
     const read = await askAuto("Kiểm tra RAM máy tôi");
     assert(!read.chat);
     const partial = await askAuto("Giải thích RAM là gì rồi kiểm tra RAM máy tôi");
@@ -182,6 +267,9 @@ try {
       await evaluate("(document.querySelector('.assistant-archive li details summary').click(), document.querySelector('.assistant-archive li button').click(), true)");
       await until(() => evaluate("!document.querySelector('.assistant-archive li details')"), 5000, "Saved chat could not be deleted");
       await evaluate("(document.querySelector('.assistant-archive summary').click(), true)");
+    } else {
+      await call("Page.reload");
+      await navigate();
     }
     await evaluate("(document.querySelector('.assistant-public-search summary').click(), true)");
     await fill("#milan-public-query", "Bộ nhớ truy cập ngẫu nhiên", "HTMLInputElement");

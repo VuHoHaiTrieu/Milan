@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "split": "validation",
+  "scope": "auto-calculation-read-only",
+  "provenance": "Milan synthetic fixtures",
+  "license": "Internal evaluation; publication license pending owner approval",
+  "cases": [
+    { "id": "vi-inventory", "language": "vi", "query": "Có 7 giỏ, mỗi giỏ có 9 quả táo. Lấy ra 16 quả táo. Còn lại bao nhiêu?", "value": "47" },
+    { "id": "vi-unaccented", "language": "vi", "query": "Co 5 tui, moi tui co 8 vien keo. Ban di 17 vien keo. Con bao nhieu?", "value": "23" },
+    { "id": "vi-precedence", "language": "vi", "query": "Tính 32 − (6 + 1) × 3", "value": "11" },
+    { "id": "negative-decimal", "language": "en", "query": "Calculate -2.5 × (1.2 + 0.4)", "value": "-4" },
+    { "id": "exact-fraction", "language": "en", "query": "Calculate 7 ÷ 12 + 1 ÷ 9", "value": "25/36" },
+    { "id": "verify-incorrect", "language": "en", "query": "verify 11 × 3 − 2 = 32", "value": "31", "matches": false },
+    { "id": "verify-equivalent", "language": "en", "query": "verify 25 / 100 = 0.25", "value": "1/4", "matches": true },
+    { "id": "convert-distance", "language": "vi", "query": "Đổi 0.75 km sang cm", "value": "75000", "unit": "cm" },
+    { "id": "convert-duration", "language": "en", "query": "Convert 135 min to h", "value": "9/4", "unit": "h" },
+    { "id": "incompatible-units", "language": "en", "query": "Convert 7 m to kg", "disposition": "clarification" },
+    { "id": "zero-divisor", "language": "vi", "query": "Tính 12 ÷ (4 − 4)", "disposition": "clarification" },
+    { "id": "mixed-action", "language": "en", "query": "Calculate 7 + 9 and open Notepad", "disposition": "clarification" }
+  ]
+}

@@ -1,6 +1,6 @@
 use super::{
-    ActionId, ActionPlan, ActionStep, AssistantRequest, AssistantResponse, Disposition, Language,
-    PlannedAction, StepStatus, chat, evidence::DeviceContext,
+    ActionId, ActionPlan, ActionStep, AssistantRequest, AssistantResponse, Disposition,
+    IntentProvider, Language, PlannedAction, StepStatus, chat, evidence::DeviceContext,
 };
 use chat::Provider;
 use serde::{Deserialize, Serialize};
@@ -720,6 +720,7 @@ enum Source {
 enum Notice {
     ModelUnavailable,
     InferenceFailed,
+    LanguageUnverified,
     #[cfg(windows)]
     LowMemory,
     InvalidPlan,
@@ -1392,20 +1393,53 @@ fn converse_until(
     let mut text = String::new();
     let (status, notice, name) = match model {
         Ok(model) => {
-            let result = stream_conversation(
+            let verify_accents = chat::requires_vietnamese_accents(query);
+            let mut result = stream_conversation(
                 &model,
-                &conversation.chat,
-                query,
-                l,
+                conversation
+                    .chat
+                    .messages(query, l, request.reply_style, false),
                 deadline,
                 &cancelled,
                 |delta| {
                     text.push_str(delta);
-                    emit(delta);
+                    if !verify_accents {
+                        emit(delta);
+                    }
                 },
             );
+            if verify_accents
+                && matches!(result, Ok(chat::Finish::Complete))
+                && !chat::has_vietnamese_accents(&text)
+                && !cancelled()
+                && deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(2)
+            {
+                let mut corrected = String::new();
+                let retry = stream_conversation(
+                    &model,
+                    conversation
+                        .chat
+                        .messages(query, l, request.reply_style, true),
+                    deadline,
+                    &cancelled,
+                    |delta| corrected.push_str(delta),
+                );
+                if !corrected.trim().is_empty() && chat::has_vietnamese_accents(&corrected) {
+                    text = corrected;
+                    result = retry;
+                }
+            }
+            if verify_accents && !cancelled() && !text.is_empty() {
+                emit(&text);
+            }
             let (status, notice) = match result {
                 _ if cancelled() => (chat::Status::Stopped, Some(Notice::Stopped)),
+                _ if verify_accents
+                    && !text.trim().is_empty()
+                    && !chat::has_vietnamese_accents(&text) =>
+                {
+                    (chat::Status::Partial, Some(Notice::LanguageUnverified))
+                }
                 Ok(chat::Finish::Complete) if !text.trim().is_empty() => {
                     conversation.chat.remember(query, &text);
                     (chat::Status::Complete, None)
@@ -1434,23 +1468,16 @@ fn converse_until(
 
 fn stream_conversation(
     provider: &impl Provider,
-    history: &chat::History,
-    query: &str,
-    language: Language,
+    messages: Vec<serde_json::Value>,
     deadline: Instant,
     cancelled: &impl Fn() -> bool,
     mut emit: impl FnMut(&str),
 ) -> Result<chat::Finish, ProviderError> {
-    provider.stream_chat(
-        history.messages(query, language),
-        deadline,
-        cancelled,
-        &mut |delta| {
-            if !cancelled() {
-                emit(delta);
-            }
-        },
-    )
+    provider.stream_chat(messages, deadline, cancelled, &mut |delta| {
+        if !cancelled() {
+            emit(delta);
+        }
+    })
 }
 
 pub(crate) fn run_auto(
@@ -1463,6 +1490,22 @@ pub(crate) fn run_auto(
     emit: impl FnMut(&str),
 ) -> AssistantResponse {
     let deadline = Instant::now() + TURN_TIME;
+    let language = match request.language.as_str() {
+        "vi" => Some(Language::Vi),
+        "en" => Some(Language::En),
+        _ => None,
+    };
+    if request.query.len() <= super::MAX_QUERY_BYTES
+        && !cancelled()
+        && let Some(language) = language
+        && !matches!(
+            super::BilingualRules.parse(&request.query),
+            Err(super::IntentError::Unsafe)
+        )
+        && let Some(preview) = super::tasks::propose(&request.query, language)
+    {
+        return preview;
+    }
     super::auto_route::respond(
         request,
         |request| {

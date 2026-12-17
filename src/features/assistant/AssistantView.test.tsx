@@ -71,6 +71,10 @@ describe("Milan Assistant", () => {
     expect(assistantOutcome({ ...responseWith("planned", "cancelled"), chat: complete })).toBe("cancelled");
     expect(assistantOutcome({ ...responseWith("planned", "completed"), chat: { status: "unavailable", text: "" } })).toBe("partial");
   });
+  it("reports a calculator receipt as a completed calculation", () => {
+    const receipt = { expression: "2 + 3", value: "5", check: { expected: "6", matches: false } };
+    expect(assistantOutcome({ ...responseWith("planned"), calculation: receipt })).toBe("completed");
+  });
   it("keeps Enter in the composer during Vietnamese IME and Shift+Enter", () => {
     expect(canSendOnEnter("Enter", false, false, 13)).toBe(true);
     expect(canSendOnEnter("Enter", true, false, 13)).toBe(false);
