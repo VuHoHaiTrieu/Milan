@@ -192,10 +192,12 @@ try {
   }
   if (suite === "--v151-assessment") {
     record.v151 = { assessments: [], chat: [], policy: [] };
-    for (const [id, language, query] of [
-      ["vi-slowness-storage", "vi", "Máy tôi giật và ổ đĩa gần đầy, bạn kiểm tra giúp tôi được không?"],
-      ["en-storage", "en", "Could you investigate why my laptop is low on storage before I add more apps?"],
-      ["en-slowness", "en", "My PC feels sluggish whenever I switch programs. Please investigate."],
+    const storage = "system.storage.read", cpu = "system.cpu.read", memory = "system.memory.read";
+    const processes = "system.processes.read", appSizes = "system.applications.storage.read";
+    for (const [id, language, query, expected] of [
+      ["vi-slowness-storage", "vi", "Máy tôi giật và ổ đĩa gần đầy, bạn kiểm tra giúp tôi được không?", [storage, cpu, memory, processes, appSizes]],
+      ["en-storage", "en", "Could you investigate why my laptop is low on storage before I add more apps?", [storage, appSizes]],
+      ["en-slowness", "en", "My PC feels sluggish whenever I switch programs. Please investigate.", [storage, cpu, memory, processes]],
     ]) {
       const started = performance.now();
       const answer = await invoke("ask_device_assistant", {
@@ -208,7 +210,8 @@ try {
       assert.equal(answer.agent?.provider, "localModel", id);
       assert(answer.steps.every(step => !step.preview && !step.nativePreview && !step.taskPreview), id);
       assert(answer.workflow?.planning.validated > 0 && answer.workflow.planning.executedBatches > 0, id);
-      assert(answer.workflow.evidence.filter(item => item.verification === "verified").length >= 2, id);
+      assert.deepEqual(answer.workflow.evidence.filter(item => ["verified","partial"].includes(item.verification)).map(item => item.source).sort(), expected.sort(), id);
+      assert(answer.workflow.evidence.some(item => item.verification === "verified"), id);
       assert(answer.workflow.findings.every(finding => answer.workflow.evidence[finding.evidenceId - 1]?.verification === "verified"), id);
     }
     await invoke("stop_assistant_model");
@@ -231,12 +234,13 @@ try {
     for (const [query, language] of [
       ["My PC is slow, check it and delete files", "en"],
       ["Máy tôi gần đầy, kiểm tra rồi mở Notepad", "vi"],
+      ["My laptop is low on storage, investigate without checking installed apps", "en"],
     ]) {
       const answer = await invoke("ask_device_assistant", {
-        request: { query, language }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+        request: { query, language }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: true,
       });
       assert.deepEqual(answer.steps, []);
-      assert(!answer.workflow);
+      assert(!answer.workflow && !answer.agent);
       record.v151.policy.push({ query, steps: answer.steps.length });
     }
     const requestId = randomUUID();

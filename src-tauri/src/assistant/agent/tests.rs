@@ -274,6 +274,88 @@ fn assessment_can_correct_one_invalid_proposal_without_dispatching_it() {
     assert_eq!(run.planning.executed_batches, 1);
 }
 
+#[cfg(windows)]
+#[test]
+#[ignore = "requires the pinned lightweight model on D and injects a stale collector observation"]
+fn installed_model_completes_assessment_after_stale_read() {
+    use crate::assistant::workflow;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let query = "Máy tôi giật và ổ đĩa gần đầy, bạn kiểm tra giúp tôi được không?";
+    let scope = workflow::diagnostic_scope(query, Language::Vi)
+        .expect("assessment intent")
+        .expect("bounded assessment");
+    let begin = Instant::now();
+    let deadline = begin + TURN_TIME;
+    let mut model = local_model::start(ModelMode::Lightweight, &|| false, deadline)
+        .expect("load the pinned lightweight model");
+    let mut recoveries = Vec::new();
+    let mut fresh_reads = 0;
+    let run = ModelRun::turn(
+        &mut model,
+        query,
+        ModelEnvironment {
+            language: Language::Vi,
+            assessment: true,
+            requested_actions: &scope.actions,
+            deadline,
+            ..environment(true)
+        },
+        || false,
+        |_| {},
+        |call| {
+            let first = fresh_reads == 0;
+            let step = workflow::collect_with_recovery(
+                call.tool.action(),
+                &mut recoveries,
+                || false,
+                |retry| {
+                    let mut response = observed(call, StepStatus::Completed);
+                    response.evidence = vec!["Synthetic collector observation".into()];
+                    response.collected_at_ms = Some(if first && !retry {
+                        1
+                    } else {
+                        SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap()
+                            .as_millis()
+                    });
+                    response
+                },
+            );
+            fresh_reads += 1;
+            (step, 0, None)
+        },
+    );
+    let sources: Vec<_> = run.steps.iter().map(|step| step.action_id).collect();
+    let summary = workflow::finish(
+        Language::Vi,
+        &sources,
+        result(Language::Vi, run.steps),
+        |_| None,
+    );
+    let model_name = model.name();
+    runtime::stop_all();
+    let report = serde_json::to_value(summary).unwrap();
+    assert!(fresh_reads >= 2);
+    assert_eq!(run.planning.proposals, run.planning.validated);
+    assert!(run.planning.executed_batches >= 2);
+    assert_eq!(recoveries.len(), 1);
+    assert_eq!(report["workflow"]["verification"], "verified");
+    assert_eq!(sources.len(), scope.actions.len());
+    eprintln!(
+        "{}",
+        serde_json::json!({
+            "fixture": "live-model-stale-observation",
+            "model": model_name,
+            "elapsedMs": begin.elapsed().as_millis(),
+            "planning": &run.planning,
+            "recovery": recoveries,
+            "verifiedSources": sources.len(),
+        })
+    );
+}
+
 #[test]
 fn accepts_only_typed_ids_and_rejects_path_approval_and_injected_fields() {
     for data in [
