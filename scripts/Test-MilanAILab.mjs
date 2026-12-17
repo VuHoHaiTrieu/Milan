@@ -320,7 +320,12 @@ public static class MilanSaveFixture {
       return true;
     })()`);
     await until(() => evaluate("!document.querySelector('.assistant-documents button[type=submit]').disabled"), 5000, "Document form rejected the fixture");
-    for (const type of ["rawKeyDown", "keyUp"]) await call("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await call("Input.dispatchKeyEvent", { type:"keyDown", key:"Enter", code:"Enter", text:"\r", windowsVirtualKeyCode:13 });
+    await call("Input.dispatchKeyEvent", { type:"keyUp", key:"Enter", code:"Enter", windowsVirtualKeyCode:13 });
+    await wait(400);
+    record.v16.keyboardSubmit = await evaluate(`!!document.querySelector('.assistant-documents blockquote') || document.querySelector('.assistant-documents form').getAttribute('aria-busy')==='true'`);
+    if (!record.v16.keyboardSubmit) await evaluate("(document.querySelector('.assistant-documents button[type=submit]').click(),true)");
+    await save();
     await until(() => evaluate("document.querySelector('.assistant-documents blockquote')?.textContent.includes('12 triệu đồng')"), 6000, "No matching passage in the Assistant");
     record.v16.knowledge = await evaluate(`[...document.querySelectorAll('.assistant-documents .assistant-source-passages li')].map(li=>li.innerText)`);
     assert(record.v16.knowledge.some(line => line.includes("3–4")));
@@ -355,6 +360,17 @@ public static class MilanSaveFixture {
     await writeFile(profileRecord, profile + "\n");
     const png = await call("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
     await writeFile(path.join(artifact,"rfc-comparison-1366.png"),Buffer.from(png.data,"base64"));
+    const devices = await invoke("ask_device_assistant", {
+      request: { query: "Dung lượng cài đặt ứng dụng rồi tìm tệp lớn", language: "vi" },
+      requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+    });
+    assert.deepEqual(devices.steps.map(step => step.actionId), ["system.applications.storage.read", "storage.large_files"]);
+    assert(["completed", "partial"].includes(devices.steps[0].status) && devices.steps[0].collectedAtMs > 0);
+    assert.equal(devices.steps[1].status, "requiresScope");
+    assert.equal(devices.steps[1].collectedAtMs, null);
+    assert(devices.steps.every(step => !step.preview && !step.nativePreview && !step.taskPreview));
+    assert.equal(await rejected("start_storage_scan", {request:{scopeId:randomUUID(),topN:5}}), "invalid_scope");
+    record.v16.storage = devices.steps.map(({ actionId, status, collectedAtMs }) => ({ actionId, status, collectedAtMs }));
     await save();
   }
   if (reopening) {

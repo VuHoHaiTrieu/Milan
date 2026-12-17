@@ -1,7 +1,7 @@
 use super::{
-    ActionPlan, AssistantRequest, AssistantResponse, BilingualRules, Disposition, IntentError,
-    IntentProvider, Language, MAX_QUERY_BYTES, Policy, calculation, chat, message, normalize,
-    workflow,
+    ActionId, ActionPlan, AssistantRequest, AssistantResponse, BilingualRules, Disposition,
+    IntentError, IntentProvider, Language, MAX_QUERY_BYTES, Policy, calculation, chat, message,
+    normalize, workflow,
 };
 
 enum Route<'a> {
@@ -17,29 +17,51 @@ enum Route<'a> {
     Review,
 }
 
-pub(super) fn read_plan(query: &str, language: Language) -> Result<ActionPlan, IntentError> {
+fn parsed_plan(query: &str, language: Language) -> Result<ActionPlan, IntentError> {
     if query.len() > MAX_QUERY_BYTES || query.contains(['"', '“', '”', '`', '‘', '’', '\''])
     {
         return Err(IntentError::Unknown);
     }
     let actions = BilingualRules.parse(query)?;
-    if actions.is_empty()
-        || actions.iter().any(|action| {
-            action.target.is_some()
-                || !matches!(
-                    action.id.definition(language).policy,
-                    Policy::Read | Policy::WindowsRead
-                )
-        })
-    {
+    if actions.is_empty() || actions.iter().any(|action| action.target.is_some()) {
         return Err(IntentError::Unsafe);
     }
     Ok(ActionPlan { language, actions })
 }
 
+pub(super) fn read_plan(query: &str, language: Language) -> Result<ActionPlan, IntentError> {
+    let plan = parsed_plan(query, language)?;
+    if plan.actions.iter().any(|action| {
+        !matches!(
+            action.id.definition(language).policy,
+            Policy::Read | Policy::WindowsRead
+        )
+    }) {
+        return Err(IntentError::Unsafe);
+    }
+    Ok(plan)
+}
+
+fn storage_handoff(query: &str, language: Language) -> Option<ActionPlan> {
+    let plan = parsed_plan(query, language).ok()?;
+    let (last, previous) = plan.actions.split_last()?;
+    // Auto can report local capacity and app sizes, then ask for a folder.
+    // ChooseFolder reports a handoff, and never calls a collector or grants a scope.
+    (matches!(
+        last.id,
+        ActionId::Scan | ActionId::Largest | ActionId::Duplicates
+    ) && previous
+        .iter()
+        .all(|step| matches!(step.id, ActionId::Capacity | ActionId::ApplicationStorage)))
+    .then_some(plan)
+}
+
 fn route(query: &str, language: Language) -> Route<'_> {
     if let Some(calculation) = calculation::interpret(query) {
         return Route::Calculate(calculation);
+    }
+    if let Some(plan) = storage_handoff(query, language) {
+        return Route::Read(plan);
     }
     if let Some(plan) = workflow::plan(query, language) {
         return match plan {
@@ -141,6 +163,46 @@ pub(crate) fn respond(
 mod tests {
     use super::*;
     use crate::assistant::ActionId;
+
+    #[test]
+    fn auto_pairs_storage_readings_with_an_explicit_folder_handoff() {
+        for (query, expected) in [
+            ("Phân tích thư mục", vec![ActionId::Scan]),
+            (
+                "Dung lượng cài đặt ứng dụng rồi tìm tệp lớn",
+                vec![ActionId::ApplicationStorage, ActionId::Largest],
+            ),
+            (
+                "Check disk space then find duplicate files",
+                vec![ActionId::Capacity, ActionId::Duplicates],
+            ),
+        ] {
+            let Route::Read(plan) = route(query, Language::En) else {
+                panic!("{query}")
+            };
+            assert_eq!(
+                plan.actions
+                    .iter()
+                    .map(|action| action.id)
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+        for query in [
+            "Check disk space then find large files and delete them",
+            "Check RAM then find large files",
+            "Phân tích RAM và quét thư mục",
+            r"Find large files in C:\Users",
+        ] {
+            assert!(
+                !matches!(
+                    route(query, Language::En),
+                    Route::Read(_) | Route::Analyze(_)
+                ),
+                "{query}"
+            );
+        }
+    }
 
     #[test]
     fn auto_routes_only_complete_read_plans() {

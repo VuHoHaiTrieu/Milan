@@ -633,7 +633,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               </fieldset>}
               {step.relatedView && <Button onClick={() => {
                 if (step.relatedView) onNavigate(step.relatedView, step.actionId);
-              }}>{t.destinations[step.relatedView]} <AtlasIcon name="arrow"/></Button>}
+              }}>{step.relatedView === "storage" && step.status === "requiresScope"
+                ? (vi ? "Chọn phạm vi trong Lưu trữ" : "Choose a scope in Storage")
+                : t.destinations[step.relatedView]} <AtlasIcon name="arrow"/></Button>}
             </li>; })}
           </ol>}
           {(response.chat || response.agent?.notice === "inferenceFailed") && <Button disabled={waiting || clearing} onClick={() => { setInteractionMode(response.chat && response.chat.status !== "needsDevice" ? "chat" : "device"); setQuery(asked); input.current?.focus(); }}>
