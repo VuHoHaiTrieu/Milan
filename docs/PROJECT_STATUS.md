@@ -1,5 +1,25 @@
 # Trạng thái dự án
 
+## Milan V12 · Tìm tệp, Atlas Core và kiểm toán hệ thống — 2026-12-17
+
+Mã sản phẩm `c3760c76ffd8005c77e38c1a7e1df6b48fa2c3e9` trên `feat/android-foundation`. Hai job Windows và Android static cùng qua [CI #182](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50025004525). Kiểm toán và thứ tự công việc ở [Full system audit](FULL_SYSTEM_AUDIT.md) và [Master roadmap](MASTER_ROADMAP.md).
+
+- Storage tìm metadata trong toàn thư mục do picker cấp. Kết hợp tên, extension, loại, dung lượng logic và ngày sửa, chọn thứ tự trước khi duyệt. Backend đếm mục khớp, giữ 100 dòng và báo thiếu metadata, lỗi hoặc kết quả một phần. Dùng walker Windows/SAF, scope, cancel và giới hạn cũ. EXE Windows tìm được PDF tổng hợp 40 byte nằm ngoài danh sách top. IPC từ chối đường dẫn trong tiêu chí và scope chưa cấp. [Kiến trúc Lưu trữ](STORAGE_AND_CLEANUP_ARCHITECTURE.md)
+- Atlas Core đồng bộ select, checkbox/switch, focus và fallback forced colors. App Center đánh dấu dung lượng EstimatedSize. Đã chụp và xem 10 view ở 1366/390 CSS px, light/dark, trước và sau. Kiểm 120 bố cục mỗi bản không thấy tràn ngang ở document/workspace. Kiểm Tab, focus ring và search English trên bản sau. Bảng app trên màn hình hẹp còn phải xuống nhiều dòng khi tên dài. [UI audit](UI_UX_AUDIT.md)
+- Qwen nhận mục tiêu, text đã xác minh và nút Apply ở dạng có cấu trúc. Menu ở bước Apply có Invoke và Stop. Qwen 1.5B và 4B đều chọn đúng cả hai bước trong probe inference. Probe end-to-end Windows chưa đạt điều kiện foreground trong phiên thử. [Đánh giá AI](AI_ACCURACY_BENCHMARK.md)
+- Local đạt frontend lint, typecheck, build, 71 test và npm audit 0. Rust fmt và clippy đạt, 116 library test và 8 confinement test qua. Junction riêng đạt. Launcher D có 6 ca. Kotlin SAF JVM có 13 test. Android ARM64 cargo check và clippy đạt. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+- Tự động hóa vẫn theo phiên. Visual Use, resolver tổng quát, quyền dài hạn và cleanup production còn gate riêng. Android chưa có thiết bị để xác nhận search runtime. Vòng đời Windows installer còn chờ VM. [Permission model](PERMISSION_MODEL.md) · [Ma trận năng lực](UNIVERSAL_CAPABILITY_MATRIX.md)
+
+Artifact ở D:/MilanTools/artifacts/working-tree-c3760c7. Đã tính lại size và SHA-256 cho cả năm file. Windows EXE/MSI/NSIS chưa ký. APK ARM64 ký thử Android Debug v2/v3 với ZIP và bốn ELF LOAD segment căn 16 KiB. Manifest ở thư mục artifact ghi SHA và CI. Đường dẫn ảnh trước/sau, log và cách thử ở [Hồ sơ bàn giao](V12_HANDOFF.md).
+
+| Gói | Byte | SHA-256 |
+|---|---:|---|
+| milan.exe | 5.939.712 | `55AE97BB9AF120BDD342D505E497AFAAE391E97BA393F4470B918603480225E8` |
+| Milan_0.2.0_x64_en-US.msi | 2.830.336 | `48978FA1C8920ABA84C4E6BEACF204CD8FD9AE481841A5842C47FC48108EC77E` |
+| Milan_0.2.0_x64-setup.exe | 1.957.926 | `83FDA545C106F78128350FA20F207AE610739E887522643B64923B8891381483` |
+| milan-arm64-release-unsigned.apk | 10.008.101 | `515A64D4B7D80B0B8AFD407FB77FA79A9AA65352EE9D173E51A50C27B76E9A9A` |
+| milan-arm64-release-debug-signed.apk | 10.071.440 | `0906B334A415E3775781486940C438A8BD7A3F356A6441E62DFA6937A6B7B5FE` |
+
 ## Milan V11 Advanced · Qwen và pilot Windows — 2026-12-17
 
 Mã nguồn `6322adc0f86cacce57fe74258bc85979ae35995f` trên `feat/android-foundation`. Hai job `checks` và `android-static` thành công trên đúng SHA. Lượt đầu của source trước gặp Maven Central HTTP 429 khi tải Kotlin 2.4.21 cho Gradle, rồi thành công ở lần chạy lại. [CI source cuối #181](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49993030500) · [CI source trước #180](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49890343811)

@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V12 · Tìm tệp trong scope và audit Atlas — 2026-12-17
+
+c3760c7 thêm bộ lọc vào traversal Windows/SAF, phân trang kết quả, làm rõ dung lượng app ước tính và đồng bộ form. EXE tìm thấy PDF ngoài mẫu top qua picker native. Đã xem 10 màn hình trước/sau theo light/dark và desktop/mobile. CI #182 qua hai job và đã kiểm lại hash năm gói. Qwen chọn đúng 4/4 bước ở hai trạng thái cho hai model. Phép thử end-to-end cửa sổ ghi chú chưa đạt điều kiện foreground. Android runtime, installer VM và lượt host do chủ dự án xác nhận tiếp tục có gate. [Bàn giao](V12_HANDOFF.md) · [CI theo source](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50025004525)
+
 ## Milan V11 Advanced · Pilot host và bước UIA có Qwen — 2026-12-17
 
 `f10e1fb` nối trạng thái control với lựa chọn Qwen, thêm pilot Notepad và Core Audio, cập nhật chỉ số AudioManager. `6322adc` bắt buộc kết thúc cây UIA đầy đủ và đối chiếu editor khi đọc hậu kiểm. EXE release chứng minh Qwen 1.5B nhập và áp dụng trên fixture. Qwen 4B xác minh text rồi chọn dừng trước bước Apply. Hai preview host hiển thị và bỏ qua được trên EXE. Gate host yêu cầu chủ dự án xác nhận từng lượt trong Milan, Android runtime chờ thiết bị và installer lifecycle chờ VM. [Bằng chứng và artifacts](PROJECT_STATUS.md) · [CI #181 theo source SHA](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49993030500)

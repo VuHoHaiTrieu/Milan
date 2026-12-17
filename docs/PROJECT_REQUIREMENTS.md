@@ -1,7 +1,7 @@
 # Yêu cầu sản phẩm
-Trạng thái: đề xuất v0.2, chưa triển khai.
+Yêu cầu nền v0.2. Tiến độ triển khai và nghiệm thu được cập nhật tại [Trạng thái dự án](PROJECT_STATUS.md).
 ## Mục tiêu
-Miễn phí chức năng cốt lõi, offline, không tài khoản, không quảng cáo gây hiểu nhầm; dành cho người dùng phổ thông và kỹ thuật. Windows trước; mobile là sản phẩm có phạm vi riêng theo quyền OS.
+Miễn phí chức năng cốt lõi, offline, không tài khoản và không quảng cáo gây hiểu nhầm. Android được ưu tiên. Mỗi nền tảng có phạm vi riêng theo quyền và khả năng OS.
 ## Yêu cầu và nghiệm thu
 | ID | Yêu cầu | Nghiệm thu |
 |---|---|---|

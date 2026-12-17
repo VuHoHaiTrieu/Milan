@@ -38,6 +38,10 @@ Parser chỉ đề xuất ứng dụng hoặc trang OS đã định kiểu. Đí
 
 Provider cục bộ thử nghiệm nhận schema và tập tool đã lọc theo nền tảng. Rust đối chiếu enum, phạm vi quan sát theo phiên, hạng, trạng thái thực thi, ngân sách và số lần gọi trước khi dùng collector. Handoff Lưu trữ vẫn đòi người dùng chọn thư mục và cấp quyền đọc nội dung riêng. Provider không được cấp token, đường dẫn, ID tiến trình hay quyền xác nhận. Các yêu cầu thay đổi app-owned đi qua preview và xác nhận độc lập. [Biên V8](V8_AGENT_ACCEPTANCE.md)
 
+## V12. Tìm tệp trong picker scope và chọn bước UIA
+
+Tìm tệp dùng tiêu chí metadata typed trong Storage. Planner không nhận ID scope, đường dẫn kết quả hoặc quyền mở, ghi hay xóa tệp. Ánh xạ câu tự nhiên sang tiêu chí phải đi qua cùng validator và chỉ thực thi sau khi có scope do picker cấp. UIA truyền cho Qwen mục tiêu, trạng thái trống hoặc text đã xác minh, tình trạng nút Apply và tập hành động đúng bước. Lựa chọn Stop được giữ. Khi đã đọc lại text và Apply còn là bước bắt buộc, bộ đề xuất chỉ có Invoke và Stop. Rust giữ hậu kiểm, target và văn bản. [Permission model](PERMISSION_MODEL.md) · [Đánh giá](AI_ACCURACY_BENCHMARK.md)
+
 ## V9. Planner Qwen chạy thật trong phạm vi đọc
 
 Completer nhận danh mục đã thu hẹp, chọn một nhóm collector chỉ đọc hoặc một trạng thái kết thúc. Rust từ chối công cụ ngoài danh mục, replay và hạng thiếu bằng chứng. Các tài nguyên nêu rõ chỉ giới hạn tập công cụ. Khi quan sát yêu cầu đã có, Milan dừng. Lượt replan chỉ chọn công cụ còn thiếu trong phạm vi đã xác định hoặc bộ thu hẹp có thể thay cho một bước lỗi. App-owned preview, OS dispatch và xác minh nội dung tệp dùng cổng quyền riêng. [V9](V9_LOCAL_AI.md)

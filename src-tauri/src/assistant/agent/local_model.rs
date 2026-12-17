@@ -658,6 +658,52 @@ mod tests {
 
     #[test]
     #[ignore = "requires the verified Qwen and llama.cpp packages on drive D"]
+    fn installed_models_choose_native_steps_from_the_same_observations() {
+        use computer::{Action, Observation};
+        use std::sync::atomic::AtomicBool;
+        let cases = [
+            (Observation::ScratchpadBlank, Action::SetText),
+            (Observation::ScratchpadTextVerifiedWithApply, Action::Invoke),
+        ];
+        let stopped = AtomicBool::new(false);
+        let mut correct = 0;
+        for mode in [ModelMode::Lightweight, ModelMode::Balanced] {
+            let start = Instant::now();
+            // Allow debug builds time to hash installed assets before measuring decisions.
+            let mut planner =
+                computer::Planner::new(Some(mode), &stopped, start + Duration::from_secs(180));
+            let cold_start_ms = start.elapsed().as_millis();
+            let mut observations = Vec::new();
+            for (observation, expected) in cases {
+                let before = Instant::now();
+                let outcome =
+                    planner.choose(observation, &stopped, before + Duration::from_secs(15));
+                let trace = serde_json::to_value(&planner.trace).unwrap();
+                let selected = trace["choices"].as_array().and_then(|values| values.last());
+                let expected = serde_json::to_value(expected).unwrap();
+                let passed =
+                    outcome.is_ok() && trace["provider"] == "qwen" && selected == Some(&expected);
+                correct += usize::from(passed);
+                observations.push(json!({
+                    "expected": expected,
+                    "elapsedMs": before.elapsed().as_millis(),
+                    "passed": passed,
+                    "trace": trace,
+                    "error": outcome.err(),
+                }));
+            }
+            drop(planner);
+            runtime::stop_all();
+            eprintln!(
+                "{}",
+                json!({"mode": mode, "coldStartMs": cold_start_ms, "observations": observations})
+            );
+        }
+        assert_eq!(correct, 4, "both models must return the expected actions");
+    }
+
+    #[test]
+    #[ignore = "requires the verified Qwen and llama.cpp packages on drive D"]
     fn installed_model_proposes_a_tool_and_releases_its_listener() {
         use super::super::{Decision, Tool, ToolOffer};
 

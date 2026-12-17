@@ -90,3 +90,7 @@ Dùng chung approval book timer cho thao tác ghi chú và giữ nội dung tron
 Ngày 17/12/2026. Chủ dự án cho phép chuẩn bị pilot Notepad và Core Audio với xác nhận trực tiếp cho từng lượt. Milan giữ grant trong approval book và dành một marker nguyên tử theo hành động trong hồ sơ D đã ghim. Notepad ghim executable Microsoft đã đo và dùng worker UIA chung với scratchpad. Worker phân biệt điểm kết thúc cây với lỗi provider. Core Audio giữ giá trị gốc và định danh endpoint trong backend để kiểm trước ghi, đọc lại và khôi phục. [ADR nghiệm thu](V11_HOST_ACCEPTANCE_ADR.md) · [Hợp đồng duyệt cây UIA](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomationtreewalker-getnextsiblingelement)
 
 Qwen nhận các trạng thái và verb typed sau khi người dùng đã duyệt task. Worker thực thi giữ định danh, nội dung và hậu kiểm, kiểm deadline độc lập trước khi áp dụng lựa chọn. Tách trước tiên Qwen chọn hành động trong scope hẹp giúp đo độ trễ, nhánh dừng và kết quả đọc lại mà chưa cấp quyền duyệt UI tree bên ngoài scope. [Bảo mật Computer Use](COMPUTER_USE_SECURITY.md)
+
+### V12. Tìm metadata trong lúc duyệt
+
+Thêm tiêu chí typed tùy chọn vào job scanner hiện có. Walker đối chiếu tệp khi đã mở metadata trong scope, giữ kết quả theo thứ tự yêu cầu và đếm tệp đã quan sát. Cách này tránh index bền vững và IPC liệt kê toàn bộ cây. Mẫu tệp lớn và nhóm trùng giữ hợp đồng cũ. Android dùng cùng định nghĩa loại tệp với danh sách extension do Rust chuyển qua JNI. [Kiến trúc Lưu trữ](STORAGE_AND_CLEANUP_ARCHITECTURE.md)

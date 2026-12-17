@@ -22,3 +22,11 @@ Cập nhật 17/12/2026. Bảng áp dụng cho V11 Advanced. Chứng cứ và SH
 | Voice, STT và TTS | Local processing feasibility | Chưa có runtime. | Chưa có runtime. | Cần consent microphone cho push-to-talk, review model và tài nguyên. | Qwen hiện tại xử lý văn bản. |
 
 [Bảo mật Computer Use](COMPUTER_USE_SECURITY.md) · [Android platform](MOBILE_USE_FEASIBILITY.md) · [Action capability matrix](ACTION_CAPABILITY_MATRIX.md)
+
+### Thay đổi V12
+
+| Năng lực | Mức | Biên |
+|---|---|---|
+| Search toàn scope đã chọn | Query tên, extension, loại, bytes, ngày sửa và sắp xếp tích hợp trong traversal Windows/SAF | ID picker có hạn, metadata-only, tối đa 100 dòng, bộ đếm mục khớp và thiếu metadata. [Thiết kế](STORAGE_AND_CLEANUP_ARCHITECTURE.md) |
+| Kích thước ứng dụng | Windows đánh dấu ước tính từ bộ cài. Android giữ unavailable nếu thiếu quan sát. | Đo thư mục cài đặt và uninstall có gate riêng. |
+| Qwen trong UI Automation | Nhận rõ mục tiêu được duyệt, text đã xác minh và tình trạng Apply. | Backend giữ cùng grant và revalidation. Chỉ cho lựa chọn đang khả dụng trong scope. [Đánh giá](AI_ACCURACY_BENCHMARK.md) |

@@ -179,3 +179,7 @@ unknown IPC requests fail closed before storage access.
 
 - Chủ dự án duyệt chuẩn bị hai pilot host sau fixture. Người dùng trực tiếp xác nhận từng lượt trong Milan. Hạn preview 120 giây và marker theo hành động trong hồ sơ đã ghim chặn lượt lặp. Notepad giới hạn image System32 đã xác minh, cửa sổ mới, editor trống và một chuỗi tổng hợp. Thử Core Audio ghim một endpoint và kiểm trạng thái trước khôi phục. [Quyết định về nghiệm thu host](docs/V11_HOST_ACCEPTANCE_ADR.md)
 - Qwen chỉ nhận trạng thái typed và các lựa chọn được phép. Danh tính cửa sổ, nội dung, tham số thao tác và read-back nằm trong backend. Điều phối có deadline riêng và chặn bước kế tiếp khi người dùng dừng. Kết quả bất định không được thử lại. [Threat model](docs/COMPUTER_USE_SECURITY.md)
+
+## Milan V12 · Metadata search
+
+Search thêm bộ lọc vào walker đã được cấp scope. Tên, phần mở rộng, số byte và mốc thời gian chỉ là tiêu chí. Backend dùng ID scope đã cấp với cùng pin Windows hoặc kiểm grant SAF. Không có path IPC mới, stream nội dung mới hoặc quyền manifest mới. Kết quả giữ tối đa 100 mục, báo lỗi traversal/cancel và giữ tên tệp trong job theo phiên. Mở file, ghi, đổi tên và cleanup cần gate riêng. [Storage và cleanup](docs/STORAGE_AND_CLEANUP_ARCHITECTURE.md)
