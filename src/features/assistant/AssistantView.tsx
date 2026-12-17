@@ -495,7 +495,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               </div>
               {preview && taskFacts?.[preview.id] && <p className="assistant-first-fact" role="status">{taskFacts[preview.id]}</p>}
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
-              {step.evidence.length > 0 && <details className="assistant-evidence"><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
+              {step.evidence.length > 0 && <details className="assistant-evidence" open={step.actionId === "system.applications.storage.read" || undefined}><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
                 {step.collectedAtMs !== null && <time dateTime={new Date(step.collectedAtMs).toISOString()}>
                 {new Date(step.collectedAtMs).toLocaleString(language)}
                 </time>}

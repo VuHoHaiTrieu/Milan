@@ -47,6 +47,9 @@ const applicationSources: Record<string, [string, string]> = {
   "android:PackageManager": ["Android Package Manager", "Android Package Manager"],
   "windows:registry": ["Windows Registry", "Windows Registry"],
   "windows:uninstall": ["Windows installed-app registry", "Windows installed-app registry"],
+  HKLM64: ["Toàn máy (64-bit)", "All users (64-bit)"],
+  HKLM32: ["Toàn máy (32-bit)", "All users (32-bit)"],
+  HKCU: ["Tài khoản hiện tại", "Current user"],
   fixture: ["Dữ liệu kiểm thử", "Test fixture"],
 };
 
