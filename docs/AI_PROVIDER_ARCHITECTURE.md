@@ -1,5 +1,7 @@
 # Bộ cung cấp AI trong Milan
 
+V14 thêm hợp đồng Rust `chat::Provider` cho tên và streaming. Khối hội thoại nhận provider qua hợp đồng chung. Adapter hiện hành giữ vòng đời, SSE và Stop. Windows dùng llama.cpp với hai model đã ghim, Android trả trạng thái chưa hỗ trợ inference. Các bước Thiết bị vẫn dùng planner và action registry. [Kiểm toán AI](AI_TECHNICAL_AUDIT.md) · [Model ứng viên](AI_MODEL_RESEARCH.md)
+
 Quy tắc tích hợp trả kế hoạch action ID từ văn phạm VI/EN. Qwen trên Windows dùng lại tiến trình llama.cpp b13171 được kiểm executable, DLL và GGUF trước khi nạp. Planner và Chat dùng chung lease, endpoint loopback có khóa trong RAM và chạy offline. Planner kiểm schema và menu tool. Chat tiếp nhận delta văn bản và kiểm biên SSE. Mỗi lượt giữ một worker và một lease, mỗi runtime một tiến trình con được Milan sở hữu. [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/blob/b13171/tools/server/README.md)
 
 | Profile | Mô hình hiện cài | RAM khả dụng tối thiểu | Commit còn lại tối thiểu |

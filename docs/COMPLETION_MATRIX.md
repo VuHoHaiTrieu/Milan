@@ -1,5 +1,7 @@
 # Milan completion matrix
 
+Checkpoint AI V14 có ma trận tám trụ cột theo bằng chứng thực tế ở [Roadmap AI First](MILAN_AI_MASTER_ROADMAP.md). Tự động, bản sao hội thoại và tra cứu bách khoa có triển khai; Windows runtime của đúng SHA được ghi riêng ở [Nghiệm thu](RUNTIME_ACCEPTANCE.md). Các mục production mutation, Android thực, training và mức hoàn tất tổng thể vẫn dùng gate riêng.
+
 Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riêng trong từng hàng.
 
 | Phase / track | Implementation evidence | Automated evidence | Runtime / owner gate | Status |

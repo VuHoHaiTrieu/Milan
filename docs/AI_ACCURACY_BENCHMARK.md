@@ -1,5 +1,7 @@
 # Đánh giá AI · Baseline và V12
 
+V14 dùng bộ câu hỏi Chat song ngữ tổng hợp, cùng prompt cho hai Qwen, đối chiếu đầu ra SSE và không có bước thiết bị ở ca handoff. 12 lượt final có kết quả ngữ cảnh tích cực nhưng cả hai model vẫn sai phép tính và câu VI chưa đạt yêu cầu. [Model tournament V14](MODEL_TOURNAMENT.md) · [Corpus và cách tái hiện](AI_LAB_ARCHITECTURE.md)
+
 | Bản | Phép đo đã có | Cách đọc kết quả |
 |---|---|---|
 | V8 và V9 | 2/20 và 8/20 trên corpus so sánh V9 | Lượt chọn/hoàn thành công cụ đọc trong phạm vi nhỏ. [V9](V9_LOCAL_AI.md) |

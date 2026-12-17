@@ -1,5 +1,7 @@
 # Hiệu năng V12 · Đường cơ sở và phạm vi đo
 
+Chi phí xác minh GGUF ở dev build, thời gian tới delta đầu và quan sát RAM/commit của hai Qwen trên `8820c1c` được ghi ở [Tournament V14](MODEL_TOURNAMENT.md). Độ trễ đó bao gồm cold start và IPC, số delta không quy đổi thành token/giây.
+
 Máy Windows 11 build 26200, WebView2, profile fixture trên D. Đo bằng đồng hồ đơn điệu trong tiến trình harness từ lúc mở EXE đến khi thấy thông tin thiết bị thật trên Tổng quan. Baseline V11 6322adc ở lần đo này là 2.815 ms. Trên cùng loại fixture gồm 31 tệp lớn và một PDF nhỏ, vòng bấm phân tích đến khi hiện bộ lọc top là 127 ms. Tệp PDF không có trong danh sách top. Timing UI đã bao gồm IPC và React.
 
 Bản V12 c3760c7 cho Tổng quan sẵn sàng trong 2.664 ms. Từ bấm **Tìm tệp** đến khi thấy PDF khớp trong fixture tương đương là 124 ms. Đây là một mẫu mỗi đường chạy. Kết quả chứng minh thay đổi phạm vi tìm mà không đủ để kết luận tăng tốc. Dung lượng EXE tăng từ 5.918.208 lên 5.939.712 byte, chênh 21.504 byte.

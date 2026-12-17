@@ -1,5 +1,16 @@
 # Trạng thái dự án
 
+## Milan V14 · Auto, bản sao hội thoại và tra cứu bách khoa — 2026-12-17
+
+Mã sản phẩm `8820c1cd4519fed519e448dba4921be71855e72b` trên `feat/android-foundation`. `453202d` thêm các tính năng và AI Lab. `3658a9f` tối ưu bước xác minh SHA-256 trong dev build và giữ prompt đối chứng sau phép thử prompt ứng viên. `8820c1c` sửa nút nhảy trong phiên trống và gợi ý chỉ đọc ở Auto. CI #190 qua `checks` và `android-static` đúng SHA, bao gồm build APK ARM64 trên CI. [CI #190](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50104052337) · [Roadmap tám trụ cột](MILAN_AI_MASTER_ROADMAP.md)
+
+- Tự động là lựa chọn mặc định của composer. Router phân biệt Chat, kế hoạch đọc đủ điều kiện, câu kết hợp giải thích/đọc và yêu cầu cần xem xét trong chế độ Thiết bị. Kết quả đọc trả collector thật và mốc lấy dữ liệu. Chat và số đo được trình bày cùng lượt, giữ trạng thái một phần khi model chưa nạp. [Kiến trúc hội thoại](CONVERSATION_ARCHITECTURE.md)
+- Tra cứu Wikipedia Windows gửi trường riêng theo thao tác trực tiếp của người dùng, trả tối đa 3 trích dẫn cùng tiêu đề/trích đoạn. Bản sao hội thoại local lưu thủ công chỉ gồm chat hoàn tất, có đọc lại, xóa từng bản và giới hạn 8 mục/30 ngày. [Tra cứu](WEB_SEARCH_ARCHITECTURE.md) · [Quyền riêng tư](MEMORY_AND_PRIVACY.md)
+- Corpus AI Lab gồm 5 ca, 6 lượt mỗi model. Hai Qwen chạy đủ 12 lượt trên EXE `8820c1c` với RAM/commit đủ ngưỡng, đều nhắc đúng nhãn và chuyển yêu cầu mở Notepad với 0 bước. Cả hai sai bài toán có đáp án 35 và câu VI không dấu chưa đạt yêu cầu trả chữ có dấu. Prompt ứng viên V14 không cải thiện kết quả quan sát, nên giữ prompt V13. [Tournament](MODEL_TOURNAMENT.md) · [Nghiên cứu model](AI_MODEL_RESEARCH.md)
+- Windows native checkpoint trên D. 76 frontend test, lint/typecheck/build, Rust fmt, check, Clippy và 129 Rust library test qua. 4 Rust library test mặc định được bỏ qua có chủ ý. Launcher 6 ca, Windows confinement 8 ca cộng junction riêng, 13 ca SAF JVM, compile MainActivity và Rust Android ARM64 check qua. npm audit 0. OSV đối chiếu 422 crate và báo `chrono` 0.4.45 ngoài cây bật hiện tại của cả Windows và Android. Android runtime, vòng đời bộ cài Windows và nghiệm thu ngoài fixture còn mở. [Runtime](RUNTIME_ACCEPTANCE.md) · [RustSec](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
+
+Ổ C báo 0 byte, ổ D còn khoảng 56 GiB sau các build dev và Android Rust check. Giữ các kiểm tra trên D và dùng CI cho APK static. Windows installer và APK test-signed V14 chưa tái đóng gói cục bộ. Chưa cần dọn C cho các lượt đã chạy. Các gói V13 có hash trong [bàn giao V13](V13_HANDOFF.md). Công việc theo roadmap là mở rộng corpus held-out và provider nghiên cứu sau gate quyền riêng tư.
+
 ## Milan V13 · Runtime AI và hội thoại cục bộ — 2026-12-17
 
 Source bàn giao `58c3dad7f6d4c60a84a05b3fe8c9dcf3c6585542` trên `feat/android-foundation`. Baseline `d884115` và CI #184. Chat và resource guard ở `f413572`, route xử lý yêu cầu trực tiếp ở `f1597d2`, sửa tiêu đề Chat mobile ở `58c3dad`. Hai job của CI #187 đã qua theo đúng SHA bàn giao. [Ledger V13](V13_DEVELOPMENT_LEDGER.md) · [CI #187](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50057997987)

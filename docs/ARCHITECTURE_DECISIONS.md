@@ -98,3 +98,7 @@ Thêm tiêu chí typed tùy chọn vào job scanner hiện có. Walker đối ch
 ### V13. Route Chat cùng runtime local
 
 Tách phát sinh văn bản khỏi planner action tại IPC typed. Dùng cùng job worker, process lease, guard RAM/commit và Stop. Stream có giới hạn byte, yêu cầu terminal có kiểm tra và dùng request ID của lượt để ghép UI. Context Chat giữ trong RAM riêng với quan sát thiết bị. [Intelligence Core](V13_INTELLIGENCE_ARCHITECTURE.md)
+
+### V14. Auto chỉ đọc, bản sao hội thoại và provider bách khoa
+
+Auto dùng parser hiện có để chọn kế hoạch chỉ đọc đủ điều kiện. Với câu kết hợp, parser xác định phạm vi cho mệnh đề đọc và provider nhận mệnh đề giải thích. Các thao tác cần quyền được xem xét trong chế độ Thiết bị. Bản sao Chat dùng khóa local versioned và thao tác lưu riêng. Tra cứu Wikipedia có IPC từ UI `main`, query gửi theo thao tác của người dùng đến origin HTTPS cố định. [Hội thoại](CONVERSATION_ARCHITECTURE.md) · [Web Search](WEB_SEARCH_ARCHITECTURE.md)

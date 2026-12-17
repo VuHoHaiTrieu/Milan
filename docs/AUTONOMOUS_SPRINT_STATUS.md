@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V14 · AI First, checkpoint đầu — 2026-12-17
+
+Source `8820c1c`. Auto chỉ đọc, Chat streaming, kho bản chụp cục bộ, tra cứu Wikipedia Windows và AI Lab đã chạy trong app Tauri. Phép thử tối ưu hash đưa lượt nạp dev trở lại trong thời hạn. Đã nghiệm thu archive qua restart, đối chiếu 12 lượt model và kiểm giao diện sau sửa trên ba viewport của cả VI tối và EN sáng. Đóng gói release cục bộ còn chờ tài nguyên C, VRAM/model mới và mobile runtime còn gate riêng. [Ledger V14](V14_DEVELOPMENT_LEDGER.md) · [Runtime](RUNTIME_ACCEPTANCE.md) · [CI #190](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50104052337)
+
 ## Milan V13 · AI Foundation, Chat và scratchpad — 2026-12-17
 
 `f413572` thêm Chat stream và chỉ số admission model, `f1597d2` chuyển yêu cầu trực tiếp đã nhận diện khỏi model, `58c3dad` sửa tiêu đề Chat hẹp. EXE cuối qua Chat thật với hai Qwen, follow-up, Stop, giữ tách route và hậu kiểm scratchpad qua Win32 độc lập. Đã xem 40 ảnh, kiểm 120 bố cục và picker Search Windows. CI #187 qua hai job, đã tính lại hash năm gói. Web/Research, Android runtime, Windows installer VM và các grant host tiếp tục có điều kiện riêng. [Bàn giao](V13_HANDOFF.md) · [Ledger V13](V13_DEVELOPMENT_LEDGER.md)

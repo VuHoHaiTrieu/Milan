@@ -1,5 +1,7 @@
 # Chính sách bảo mật
 
+V14 bổ sung tra cứu Wikipedia Windows theo một thao tác gửi riêng. Kết nối dùng hai host HTTPS cố định, giới hạn query và response, tắt redirect/cookie/auth. Trường gửi tách khỏi context chat và collector. Bản hội thoại hoàn tất chỉ ghi vào profile sau thao tác lưu của người dùng. [Threat model AI](docs/AI_THREAT_MODEL.md) · [Quyền riêng tư](docs/MEMORY_AND_PRIVACY.md)
+
 ## Phase 2 remediation boundary — 2026-12-10
 
 - Scanning remains read-only metadata traversal, not cleanup. No new manifest permission, shell IPC, upload endpoint, content stream or mutation operation was added. Android's existing INTERNET permission remains; source review is not network-isolation proof.

@@ -1,5 +1,11 @@
 # Kiểm toán Atlas Core · V12
 
+## V14 · Auto, bản sao hội thoại và tra cứu
+
+WebView Windows 11 báo 320/320, 390/390 và 1366/1366 CSS px cho chiều rộng trang/viewport. Ảnh `3658a9f` cho thấy nút nhảy che gợi ý ở viewport hẹp khi phiên trống và người dùng cuộn phần Wiki. `8820c1c` ẩn nút khi chưa có lượt chat và đổi gợi ý timer thành phép đọc dung lượng. Lượt chạy lại không tràn ngang, mode select cao 44 CSS px ở cả ba kích thước. Đã xem ảnh 320 và 1366 sau sửa, phần nhập vẫn ở đáy, kết quả tra cứu cuộn trong vùng hội thoại. Ảnh sau sửa ở `D:/MilanTools/artifacts/milan-v14-ai-lab/8820c1c/assistant-v14-{320,390,1366}.png`. Ảnh baseline V13 ở `D:/MilanTools/artifacts/milan-v13-chat/delivery`.
+
+Kiểm native đã bấm gửi, mở lại và xóa bản lưu sau reload WebView và khi chạy lại toàn ứng dụng. Lượt EN theme sáng lặp số đo 320/390/1366 và truy xuất từ Wikipedia tiếng Anh. Đã xem ảnh 390/1366 sáng tại thư mục `light-en` của gói bằng chứng. Nghiệm thu accessibility trên Narrator/TalkBack và thiết bị cảm ứng thật còn mở. [Kết quả runtime](RUNTIME_ACCEPTANCE.md)
+
 Đã quan sát baseline 6322adc và bản c3760c7 trong WebView2 với hồ sơ D cô lập. Mỗi bản có 40 ảnh của 10 view ở 1366 × 900 và 390 × 844 CSS px, cả light/dark. Bộ thử ghi geometry thêm ở 320, 360, 412, 768, 1024, 1280, 1440 và 1920 CSS px. Trên mỗi bản, 120 phép đo không thấy tràn ngang ở document và workspace. Nội dung thiết bị trong ảnh do collector thật trả. Các ảnh trên D nằm ngoài Git.
 
 | Vấn đề | Mức | Nguyên nhân | Thay đổi |

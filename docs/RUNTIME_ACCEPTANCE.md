@@ -1,5 +1,19 @@
 # Hồ sơ nghiệm thu V12
 
+## V14 · Tauri Windows và AI Lab — 2026-12-17
+
+Bản dev custom-protocol từ source `8820c1cd4519fed519e448dba4921be71855e72b` chạy trên Windows 11 build 26200 với WebView profile và TEMP cô lập trên D. `milan-dev.exe` chưa ký, SHA-256 `A2D3A63D92EAD8C7E4F53EA4E9871986007EA87C17992593FDBCB4EFD3C25175`. Log `ai-lab-runtime.json` SHA-256 `340E77F99E68F005CB7537D8AFD468400F9CE96406AB12BDDD1F0C53E57CCD77`. Gói bằng chứng cục bộ `D:/MilanTools/artifacts/milan-v14-ai-lab/8820c1c`.
+
+`Start-MilanV14Review.ps1` xác minh hash trước khi mở, dùng profile review riêng trên D. Đã chạy launcher với `-Hidden` và quan sát WebView do tiến trình Milan khởi động. Với người dùng xem UI, chạy script ở chế độ mặc định.
+
+- IPC Auto đọc RAM từ thiết bị và trả timestamp. Ca kết hợp dùng Qwen 1.5B, Chat `complete` và collector `completed`. Ca tắt inference vẫn giữ số đo, báo Chat `unavailable`. Yêu cầu kết hợp mở Notepad trả yêu cầu xem xét, 0 bước và 0 preview.
+- Composer V14 chạy câu chat trên cửa sổ thật. Bản sao lưu thủ công đọc được sau reload WebView. Lượt độc lập dùng cùng profile cách ly ở hai tiến trình Windows khác nhau, PID 4292 lưu và PID 25272 đọc lại rồi xóa. `archive-write.json` và `archive-read.json` ghi biên nhận. Các ca sự cố trong lúc ghi và migration vẫn cần bổ sung.
+- Form VI trả `RAM` và ba URL cố định theo ID Wikipedia. Form EN trả `Random-access memory` đứng đầu và một kết quả album ở vị trí thứ hai, theo thứ hạng MediaWiki. Chưa thực nghiệm offline, HTTP 429 và race giữa hoàn tất và hủy.
+- Ảnh mode tối VI và mode sáng EN ở 320/390/1366 CSS px. Giao diện không tràn ngang theo số đo CDP, mode select cao 44 CSS px. Đã xem ảnh tối ở cả ba kích thước và xem ảnh sáng ở 390/1366. [Kiểm toán UI](UI_UX_AUDIT.md)
+- Cả hai Qwen chạy đủ corpus trong lượt bàn giao khi đủ ngưỡng RAM/commit. Guard từng chặn 4B ở lượt `3658a9f` với commit 3.301 MiB so với ngưỡng 3.400 MiB. Chất lượng số học và tiếng Việt còn hạn chế, promotion còn chờ bộ held-out. [Tournament](MODEL_TOURNAMENT.md)
+
+CI #190 xác nhận `checks` và `android-static` đều thành công đúng source SHA, gồm Android Rust check và build APK ARM64. `verified-checkpoint.json` nối SHA các tệp nghiệm thu và hai job. EXE phục vụ nghiệm thu dev, các gói Windows release và APK ký thử cục bộ hiện ở [bàn giao V13](V13_HANDOFF.md). [CI #190](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50104052337)
+
 ## Windows
 
 Môi trường Windows 11 x64 build 26200, EXE Tauri và WebView2, hồ sơ D cô lập. Harness UI mở 10 view qua điều hướng thật, chụp desktop/mobile ở hai theme và ghi geometry theo viewport. Fixture search có một PDF nhỏ nằm ngoài mẫu tệp lớn. Chọn thư mục qua hộp thoại native, gửi điều kiện qua form trong app và kiểm đường dẫn tương đối. Rust fixture xác nhận nội dung không đổi. Ca end-to-end cho model dùng scratchpad của Milan và yêu cầu hậu kiểm qua PID.

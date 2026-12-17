@@ -1,5 +1,7 @@
 # Milan V12+ · Roadmap theo bằng chứng
 
+Định hướng AI First từ V14 và các mốc V15–V20 nằm ở [Roadmap tám trụ cột](MILAN_AI_MASTER_ROADMAP.md). Bảng dưới tiếp tục theo dõi các gate thiết bị và checkpoint lịch sử.
+
 V13 bắt đầu với diagnostic RAM/commit, vòng đời model và hội thoại local. Thứ tự Web/Research, agent, Computer Use, Knowledge, Android, automation và release readiness nằm trong [Ledger V13](V13_DEVELOPMENT_LEDGER.md). Các gate mutation, cleanup và thiết bị thật theo pha tiếp tục áp dụng.
 
 | Thứ tự | Checkpoint | Nghiệm thu và phụ thuộc |
