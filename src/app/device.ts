@@ -128,10 +128,11 @@ export interface AssistantStep {
   taskPreview?: TaskPreview;
 }
 export interface AssistantRequest { query: string; language: "vi" | "en"; }
-export type AssistantProvider = "rules" | "localModel" | "fallback" | "context";
+export type AssistantProvider = "rules" | "localModel" | "fallback" | "context" | "chat";
 export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemory" | "invalidPlan" | "limit" | "stopped" | "unsupported";
 export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
 export type AssistantModelMode = "auto" | "lightweight" | "balanced";
+export type AssistantMode = "device" | "chat";
 export interface AssistantModelInstallation {
   mode: Exclude<AssistantModelMode, "auto">;
   model: string;
@@ -139,6 +140,8 @@ export interface AssistantModelInstallation {
   modelBytes: number;
   expectedRuntime: string | null;
   status: AssistantModelStatus;
+  contextTokens: number;
+  memory: { physicalMib: number; commitMib: number; startupMib: number; warmMib: number } | null;
 }
 export function getAssistantModelInstallation(): Promise<AssistantModelInstallation | null> { return invoke("assistant_model_installation"); }
 export function getAssistantModelCatalog(): Promise<AssistantModelInstallation[]> { return invoke("assistant_model_catalog"); }
@@ -146,6 +149,7 @@ export interface AssistantProgress {
   requestId: string;
   progress: { stage: "loading" | "planning" | "collecting"; title: string | null; completed: number };
 }
+export interface AssistantChatDelta { requestId: string; text: string; }
 export interface AssistantResponse {
   schemaVersion: 2;
   disposition: "planned" | "clarification" | "blocked";
@@ -153,9 +157,10 @@ export interface AssistantResponse {
   explanation: string;
   steps: AssistantStep[];
   agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
+  chat?: { status: "complete" | "partial" | "stopped" | "unavailable"; text: string };
 }
-export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto"): Promise<AssistantResponse> {
-  return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel, modelMode });
+export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto", interactionMode: AssistantMode = "device"): Promise<AssistantResponse> {
+  return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel, modelMode, interactionMode });
 }
 export function getAssistantModelStatus(modelMode: AssistantModelMode = "auto"): Promise<AssistantModelStatus> { return invoke("assistant_model_status", { modelMode }); }
 export function stopAssistantModel(): Promise<boolean> { return invoke("stop_assistant_model"); }

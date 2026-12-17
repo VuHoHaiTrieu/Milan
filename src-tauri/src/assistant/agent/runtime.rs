@@ -1,5 +1,5 @@
 //! Only Milan's verified portable llama.cpp child is supervised here.
-use super::{ModelInstallation, ModelMode};
+use super::{ModelInstallation, ModelMemory, ModelMode};
 use crate::scan_windows::{self, PinnedPath};
 use sha2::{Digest, Sha256};
 use std::{
@@ -48,6 +48,8 @@ pub(super) const MODEL_ALIAS: &str = "milan-qwen";
 const IDLE: Duration = Duration::from_secs(40);
 const MEMORY_RETRY: Duration = Duration::from_secs(120);
 const MIB: u64 = 1024 * 1024;
+const WARM_HEADROOM: u64 = 768 * MIB;
+const CONTEXT_TOKENS: u16 = 3072;
 
 struct ModelSpec {
     name: &'static str,
@@ -222,6 +224,10 @@ fn installed_runtime() -> bool {
 }
 
 pub(super) fn status(mode: ModelMode) -> &'static str {
+    status_with_memory(mode, memory())
+}
+
+fn status_with_memory(mode: ModelMode, sample: Option<MemorySample>) -> &'static str {
     let Ok(state) = STATE.lock() else {
         return "missingRuntime";
     };
@@ -236,7 +242,7 @@ pub(super) fn status(mode: ModelMode) -> &'static str {
         .is_some_and(|child| child.mode == mode && child.alive())
     {
         "running"
-    } else if !enough_memory(spec(mode).startup_memory) {
+    } else if !sample.is_some_and(|sample| sample.covers(spec(mode).startup_memory)) {
         "lowMemory"
     } else {
         "available"
@@ -245,13 +251,21 @@ pub(super) fn status(mode: ModelMode) -> &'static str {
 
 pub(super) fn model_installation(mode: ModelMode) -> Option<ModelInstallation> {
     let model = spec(mode);
+    let sample = memory();
     model.installed().then(|| ModelInstallation {
         mode,
         model: model.name,
         model_path: model.path,
         model_bytes: model.bytes,
         expected_runtime: installed_runtime().then_some("llama.cpp b13171"),
-        status: status(mode),
+        status: status_with_memory(mode, sample),
+        context_tokens: CONTEXT_TOKENS,
+        memory: sample.map(|sample| ModelMemory {
+            physical_mib: sample.physical / MIB,
+            commit_mib: sample.commit / MIB,
+            startup_mib: model.startup_memory / MIB,
+            warm_mib: WARM_HEADROOM / MIB,
+        }),
     })
 }
 
@@ -262,15 +276,33 @@ fn supported_cpu() -> bool {
     false
 }
 
-fn enough_memory(required: u64) -> bool {
+#[derive(Clone, Copy)]
+struct MemorySample {
+    physical: u64,
+    commit: u64,
+}
+
+impl MemorySample {
+    fn covers(self, required: u64) -> bool {
+        self.physical >= required && self.commit >= required
+    }
+}
+
+fn memory() -> Option<MemorySample> {
     let mut status = MEMORYSTATUSEX {
         dwLength: size_of::<MEMORYSTATUSEX>() as u32,
         ..Default::default()
     };
     // SAFETY: a writable, correctly sized MEMORYSTATUSEX out parameter.
-    unsafe { GlobalMemoryStatusEx(&mut status) }.is_ok()
-        && status.ullAvailPhys >= required
-        && status.ullAvailPageFile >= required
+    unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
+    Some(MemorySample {
+        physical: status.ullAvailPhys,
+        commit: status.ullAvailPageFile,
+    })
+}
+
+fn enough_memory(required: u64) -> bool {
+    memory().is_some_and(|sample| sample.covers(required))
 }
 
 fn watchdog() {
@@ -326,7 +358,7 @@ pub(super) fn checkout(
         let mut mode = mode_for(mode, &state);
         if let Some(child) = state.child.clone() {
             let reusable = child.mode == mode && child.owns_listener();
-            if reusable && enough_memory(768 * MIB) {
+            if reusable && enough_memory(WARM_HEADROOM) {
                 state.leased = true;
                 state.idle_at = None;
                 CHANGED.notify_one();
@@ -350,6 +382,20 @@ pub(super) fn checkout(
         }
         mode
     };
+    let result = start_child(mode, cancelled);
+    if auto && mode == ModelMode::Balanced && matches!(result, Err(StartError::LowMemory)) {
+        if let Ok(mut state) = STATE.lock() {
+            state.balanced_retry_at = Some(Instant::now() + MEMORY_RETRY);
+        }
+        return start_child(ModelMode::Lightweight, cancelled);
+    }
+    result
+}
+
+fn start_child(mode: ModelMode, cancelled: &impl Fn() -> bool) -> Result<Lease, StartError> {
+    if cancelled() {
+        return Err(StartError::Cancelled);
+    }
     let model = spec(mode);
     if !installed_runtime() || !model.installed() {
         return Err(StartError::Unavailable);
@@ -358,15 +404,15 @@ pub(super) fn checkout(
         return Err(StartError::LowMemory);
     }
     let assets = Assets::check(model, cancelled)?;
-    if !enough_memory(model.startup_memory) {
-        return Err(StartError::LowMemory);
-    }
     let mut state = STATE.lock().map_err(|_| StartError::Unavailable)?;
     if cancelled() {
         return Err(StartError::Cancelled);
     }
     if state.child.is_some() || state.leased {
         return Err(StartError::Unavailable);
+    }
+    if !enough_memory(model.startup_memory) {
+        return Err(StartError::LowMemory);
     }
     let child = Arc::new(spawn(mode, assets)?);
     state.child = Some(child.clone());
@@ -520,7 +566,7 @@ fn spawn(mode: ModelMode, assets: Assets) -> Result<Child, StartError> {
     // The only interpolated values are static paths, the fixed alias and a local u16 port.
     let mut command = wide(format!(
         "\"{}\" --offline --host 127.0.0.1 --port {port} --model \"{}\" --alias {MODEL_ALIAS} \
-         --ctx-size 3072 --threads 4 --threads-batch 4 --batch-size 128 --ubatch-size 128 --parallel 1 \
+         --ctx-size {CONTEXT_TOKENS} --threads 4 --threads-batch 4 --batch-size 128 --ubatch-size 128 --parallel 1 \
          --threads-http 2 --n-gpu-layers 0 --no-agent --no-webui --log-disable",
         executable.display(),
         spec(mode).path,
@@ -641,6 +687,33 @@ fn parse_listener_rows(data: &[u8], port: u16) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admission_checks_both_physical_and_commit_headroom() {
+        let required = LIGHTWEIGHT.startup_memory;
+        assert!(
+            MemorySample {
+                physical: required,
+                commit: required
+            }
+            .covers(required)
+        );
+        assert!(
+            !MemorySample {
+                physical: required - 1,
+                commit: required
+            }
+            .covers(required)
+        );
+        assert!(
+            !MemorySample {
+                physical: required,
+                commit: required - 1
+            }
+            .covers(required)
+        );
+        assert!(BALANCED.startup_memory > required);
+    }
 
     #[test]
     fn listener_identity_requires_one_exact_ipv4_loopback_owner() {

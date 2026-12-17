@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
-import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantDestination, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
+import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import "./assistant.css";
 
@@ -17,6 +17,7 @@ function countdown(ms: number) {
 }
 const historyLimit = 12;
 const inputLimit = 512;
+const chatInputLimit = 1024;
 function nativePlannerFact(planner: NativePlanner, vi: boolean) {
   if (planner.provider === "fallback") {
     return vi ? "Qwen chưa sẵn sàng. Milan dùng quy tắc cục bộ." : "Qwen was unavailable. Milan used local rules.";
@@ -50,7 +51,7 @@ const copy = {
     modelStatus: { unsupported: "Dùng quy tắc VI/EN trên thiết bị này.", missingRuntime: "Chưa có llama.cpp trên ổ D.", missingModel: "Chưa có Qwen trên ổ D.", lowMemory: "RAM khả dụng chưa đủ để nạp mô hình.", available: "Qwen sẵn sàng nạp khi cần.", running: "Qwen đang nằm trong bộ nhớ." },
     finished: "Bước đã xử lý",
     goal: "Mục tiêu",
-    providers: { rules: "Quy tắc VI/EN", localModel: "Mô hình cục bộ", fallback: "Quy tắc dự phòng", context: "Ngữ cảnh cuộc trò chuyện" },
+    providers: { rules: "Quy tắc VI/EN", localModel: "Mô hình cục bộ", fallback: "Quy tắc dự phòng", context: "Ngữ cảnh cuộc trò chuyện", chat: "Trò chuyện cục bộ" },
     notices: { modelUnavailable: "Milan chưa khởi động được mô hình tại chỗ.", inferenceFailed: "Lượt suy luận gặp lỗi hoặc hết thời gian.", lowMemory: "RAM khả dụng chưa đủ để nạp mô hình.", invalidPlan: "Kế hoạch không qua kiểm tra. Milan đã dừng.", limit: "Đã đến giới hạn thời gian hoặc số bước.", stopped: "Đã dừng các bước còn lại.", unsupported: "Các công cụ hiện có chưa đáp ứng được yêu cầu này." },
     history: "Cuộc trò chuyện",
     clear: "Xóa cuộc trò chuyện",
@@ -93,7 +94,7 @@ const copy = {
     modelStatus: { unsupported: "This device uses VI/EN rules.", missingRuntime: "llama.cpp is missing on drive D.", missingModel: "Qwen is missing on drive D.", lowMemory: "Available memory is too low to load the model.", available: "Qwen is available to load on demand.", running: "Qwen is loaded in memory." },
     finished: "Steps processed",
     goal: "Goal",
-    providers: { rules: "VI/EN rules", localModel: "Local model", fallback: "Fallback rules", context: "Recent conversation context" },
+    providers: { rules: "VI/EN rules", localModel: "Local model", fallback: "Fallback rules", context: "Recent conversation context", chat: "Local chat" },
     notices: { modelUnavailable: "Milan could not start the local model.", inferenceFailed: "Inference failed or timed out.", lowMemory: "Available memory is too low to load the model.", invalidPlan: "Milan stopped when the plan failed validation.", limit: "The time or step limit was reached.", stopped: "The remaining steps were stopped.", unsupported: "The available tools cannot satisfy this request." },
     history: "Conversation",
     clear: "Clear conversation",
@@ -136,8 +137,8 @@ export function appendExchange(history: Exchange[], exchange: Exchange): Exchang
   return [exchange, ...history].slice(0, historyLimit);
 }
 
-export function assistantInputFits(query: string): boolean {
-  return new TextEncoder().encode(query.trim()).length <= inputLimit;
+export function assistantInputFits(query: string, mode: AssistantMode = "device"): boolean {
+  return new TextEncoder().encode(query.trim()).length <= (mode === "chat" ? chatInputLimit : inputLimit);
 }
 
 export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: boolean, keyCode: number): boolean {
@@ -145,6 +146,11 @@ export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: bool
 }
 
 export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
+  if (response.chat) {
+    if (response.chat.status === "complete") return "completed";
+    if (response.chat.status === "stopped") return "cancelled";
+    return response.chat.status;
+  }
   const statuses = response.steps.map(step => step.status);
   if (statuses.includes("cancelled") || response.agent?.notice === "stopped") return "cancelled";
   if (response.agent?.notice === "invalidPlan") return statuses.includes("completed") ? "partial" : "blocked";
@@ -177,6 +183,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [history, setHistory] = useState<Exchange[]>([]);
   const [waiting, setWaiting] = useState(false);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
+  const [chatText, setChatText] = useState("");
+  const [interactionMode, setInteractionMode] = useState<AssistantMode>("device");
   const [modelControls, setModelControls] = useState(false);
   const [modelMode, setModelMode] = useState<AssistantModelMode>("auto");
   const [models, setModels] = useState<AssistantModelInstallation[]>([]);
@@ -200,7 +208,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const conversation = useRef<HTMLDivElement>(null);
   const stickToEnd = useRef(true);
   const composing = useRef(false);
-  const fits = assistantInputFits(query);
+  const isChat = interactionMode === "chat";
+  const fits = assistantInputFits(query, interactionMode);
   const selectedModel = models.find(item => item.mode === modelMode);
   const selectedStatus = selectedModel?.status ?? modelStatus;
   const canUseModel = selectedStatus === "available" || selectedStatus === "running";
@@ -222,21 +231,25 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   }, [active, query]);
   useLayoutEffect(() => {
     if (active && stickToEnd.current) jumpToEnd();
-  }, [active, history, pendingQuery, progress, error, stopState]);
+  }, [active, history, pendingQuery, progress, chatText, error, stopState]);
 
   useEffect(() => {
     alive.current = true;
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void listen<AssistantProgress>("milan-assistant-progress", ({ payload }) => {
-      if (!disposed && payload.requestId === requestId.current) setProgress(payload.progress);
-    }).then(stopListening => {
+    const unlisteners: (() => void)[] = [];
+    const register = (pending: Promise<() => void>) => void pending.then(stopListening => {
       if (disposed) stopListening();
-      else unlisten = stopListening;
+      else unlisteners.push(stopListening);
     }).catch(() => {});
+    register(listen<AssistantProgress>("milan-assistant-progress", ({ payload }) => {
+      if (!disposed && payload.requestId === requestId.current) setProgress(payload.progress);
+    }));
+    register(listen<AssistantChatDelta>("milan-assistant-chat-delta", ({ payload }) => {
+      if (!disposed && payload.requestId === requestId.current) setChatText(text => text + payload.text);
+    }));
     return () => {
       disposed = true;
-      unlisten?.();
+      unlisteners.forEach(stopListening => stopListening());
       alive.current = false;
       const current = requestId.current;
       if (current) void cancelAssistantRequest(current).catch(() => false);
@@ -276,11 +289,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     const id = ++nextId.current;
     setWaiting(true);
     setPendingQuery(submitted);
+    setChatText("");
     setError(null);
     setStopState(null);
     setProgress(null);
     try {
-      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useModel, modelMode), useModel ? 55_000 : 15_000, "assistant_timeout");
+      const useInference = isChat || useModel;
+      const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useInference, modelMode, interactionMode), useInference ? 55_000 : 15_000, "assistant_timeout");
       if (!alive.current) return;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
       onActivity("assistant", assistantOutcome(response));
@@ -298,6 +313,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       if (alive.current) {
         setWaiting(false);
         setPendingQuery(null);
+        setChatText("");
       }
     }
   }
@@ -429,6 +445,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         setHistory([]);
         input.current?.focus();
       }
+      void getAssistantModelStatus().then(status => { if (alive.current) onModelStatus(status); }).catch(() => {});
     } catch (reason) {
       if (alive.current) setError(reason === "assistant_busy" ? "busy" : "error");
     } finally {
@@ -436,7 +453,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     }
   }
 
-  const mode = useModel ? t.providers.localModel : t.providers.rules;
+  const mode = isChat ? t.providers.chat : useModel ? t.providers.localModel : t.providers.rules;
+  const chatSuggestions = vi ? ["Giải thích RAM hoạt động thế nào", "Viết một email ngắn xin đổi lịch họp"] : ["Explain how RAM works", "Draft a short email to reschedule a meeting"];
   return <section className="assistant-page" hidden={!active} aria-labelledby="milan-assistant-title">
     <header className="assistant-heading">
       <span className="atlas-tile"><AtlasIcon name="assistant" /></span>
@@ -445,7 +463,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       <IconButton icon="activity" label={t.clear} disabled={!history.length || clearing || waiting || approving !== null} onClick={() => void clearConversation()} />
     </header>
     <div className="assistant-model atlas-card" id="assistant-mode" hidden={!modelControls}>
-      {(canUseModel || useModel) && <label><input type="checkbox" role="switch" checked={useModel} disabled={waiting} onChange={event => {
+      {!isChat && (canUseModel || useModel) && <label><input type="checkbox" role="switch" checked={useModel} disabled={waiting} onChange={event => {
         onUseModel(event.target.checked);
         if (!event.target.checked && modelStatus === "running") void unloadModel();
       }} />{t.modelOption}</label>}
@@ -462,6 +480,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         </select>
       </label>}
       <small role="status">{selectedStatus ? t.modelStatus[selectedStatus] : t.pending} {canUseModel && t.modelPrivacy}</small>
+      {(selectedModel ? [selectedModel] : models).map(item => item.memory && <small className="assistant-model-memory" key={item.mode}>
+        {vi
+          ? `${item.mode === "lightweight" ? "Nhẹ" : "Cân bằng"} · RAM còn ${item.memory.physicalMib} MiB · Commit còn ${item.memory.commitMib} MiB · Cần ${item.memory.startupMib} MiB cho mỗi ngưỡng khi nạp`
+          : `${item.mode === "lightweight" ? "Lightweight" : "Balanced"} · ${item.memory.physicalMib} MiB free RAM · ${item.memory.commitMib} MiB commit headroom · ${item.memory.startupMib} MiB required for each at startup`}
+      </small>)}
       {modelStatus === "running" && !waiting && <Button onClick={() => void unloadModel()}>{t.stopModel}</Button>}
     </div>
     <div className="assistant-viewport" ref={conversation} tabIndex={0} aria-label={t.history} onScroll={event => {
@@ -470,9 +493,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       stickToEnd.current = near;
       setAwayFromEnd(!near);
     }}>
-      {!history.length && !waiting && <EmptyState icon="assistant" title={vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
-        <p>{t.subtitle}</p>
-        <div className="assistant-suggestions">{t.suggestions.slice(0, 4).map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
+      {!history.length && !waiting && <EmptyState icon="assistant" title={isChat ? (vi ? "Bạn muốn trò chuyện về điều gì?" : "What would you like to talk about?") : vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
+        <p>{isChat ? (vi ? "Dùng mô hình cục bộ để hỏi đáp, giải thích và soạn thảo." : "Use the local model to ask, explain and draft.") : t.subtitle}</p>
+        <div className="assistant-suggestions">{(isChat ? chatSuggestions : t.suggestions.slice(0, 4)).map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
       </EmptyState>}
       <ol className="assistant-history" aria-live="polite" aria-relevant="additions">
       {[...history].reverse().map(({ id, query: asked, response, decisions, taskFacts }) => <li key={id}>
@@ -481,8 +504,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}{response.agent?.model && <small>{response.agent.model}</small>}</header>
           <h3>{response.title}</h3>
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
-          {(!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
-          {response.agent?.notice && <p role="status">{t.notices[response.agent.notice]}</p>}
+          {response.explanation && (!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
+          {response.chat?.text && <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>}
+          {response.agent?.notice && <p role="status">{response.chat && response.agent.notice === "limit" ? (vi ? "Đã đạt giới hạn độ dài câu trả lời." : "The response reached its length limit.") : t.notices[response.agent.notice]}</p>}
           {response.steps.length > 0 && <ol className="assistant-steps atlas-card">
             {response.steps.map((step, index) => {
               const preview = step.taskPreview ?? step.preview;
@@ -534,14 +558,15 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               }}>{t.destinations[step.relatedView]} <AtlasIcon name="arrow"/></Button>}
             </li>; })}
           </ol>}
-          {response.agent?.notice === "inferenceFailed" && <Button onClick={() => { setQuery(asked); input.current?.focus(); }}>{vi ? "Sửa để thử lại" : "Edit and retry"}</Button>}
+          {(response.chat || response.agent?.notice === "inferenceFailed") && <Button disabled={waiting || clearing} onClick={() => { setInteractionMode(response.chat ? "chat" : "device"); setQuery(asked); input.current?.focus(); }}>{vi ? "Sửa để thử lại" : "Edit and retry"}</Button>}
         </article>
       </li>)}
       </ol>
       {waiting && <div className="assistant-pending">
         {pendingQuery && <p className="assistant-question" dir="auto">{pendingQuery}</p>}
-        <div className="assistant-waiting" role="status"><AtlasIcon name="clock"/><span>{stopState ? t[stopState] : progress?.title ?? (progress?.stage === "planning" ? t.planning : progress?.stage === "loading" ? t.loading : t.pending)}
-          {progress && <small> · {t.finished} {progress.completed}</small>}</span></div>
+        {chatText && <p className="assistant-chat-text" dir="auto">{chatText}</p>}
+        <div className="assistant-waiting" role="status"><AtlasIcon name="clock"/><span>{stopState ? t[stopState] : chatText ? (vi ? "Đang trả lời…" : "Responding…") : progress?.title ?? (progress?.stage === "planning" ? t.planning : progress?.stage === "loading" ? t.loading : t.pending)}
+          {!isChat && progress && <small> · {t.finished} {progress.completed}</small>}</span></div>
       </div>}
       {error && <div className="notice error" role="alert">{t[error]}<Button onClick={() => input.current?.focus()}>{vi ? "Về ô nhập" : "Back to composer"}</Button></div>}
     </div>
@@ -566,6 +591,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             <span role="timer" aria-label={vi ? "Thời gian còn lại" : "Time remaining"}>{countdown(timer.remainingMs)}</span>
           </span>
           <Button disabled={waiting || approving !== null || clearing} onClick={() => {
+            setInteractionMode("device");
             setQuery(vi ? "Hủy bộ đếm giờ" : "Cancel the timer");
             input.current?.focus();
           }}>{vi ? "Yêu cầu hủy" : "Request cancellation"}</Button>
@@ -573,7 +599,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       </div>}
       <form className="assistant-composer atlas-card" onSubmit={submit} aria-busy={waiting}>
         <label htmlFor="assistant-query" className="sr-only">{t.prompt}</label>
-        <textarea ref={input} id="assistant-query" rows={1} value={query} maxLength={inputLimit} placeholder={t.placeholder}
+        <textarea ref={input} id="assistant-query" rows={1} value={query} maxLength={isChat ? chatInputLimit : inputLimit} placeholder={isChat ? (vi ? "Hỏi Milan hoặc nhờ soạn thảo…" : "Ask Milan a question or request a draft…") : t.placeholder}
           aria-invalid={!fits} aria-describedby={!fits ? "assistant-limit" : undefined} onChange={event => setQuery(event.target.value)}
           onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
           onKeyDown={event => {
@@ -581,8 +607,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             event.preventDefault();
             if (!blocked) event.currentTarget.form?.requestSubmit();
           }} />
-        {!fits && <p id="assistant-limit" className="muted">{t.limit}</p>}
-        <div className="assistant-composer-bar"><span>{mode}</span>{waiting ? <IconButton icon="stop" label={t.stop} disabled={stopState !== null} onClick={() => void stop()} /> :
+        {!fits && <p id="assistant-limit" className="muted">{isChat ? (vi ? "Hãy rút gọn tin nhắn xuống 1.024 byte." : "Shorten the message to 1,024 bytes.") : t.limit}</p>}
+        <div className="assistant-composer-bar">
+          <select aria-label={vi ? "Chế độ gửi" : "Request mode"} value={interactionMode} disabled={waiting || clearing} onChange={event => setInteractionMode(event.target.value === "chat" ? "chat" : "device")}>
+            <option value="device">{vi ? "Thiết bị" : "Device"}</option>
+            <option value="chat">{vi ? "Trò chuyện" : "Chat"}</option>
+          </select>
+          {waiting ? <IconButton icon="stop" label={t.stop} disabled={stopState !== null} onClick={() => void stop()} /> :
           <Button type="submit" tone="primary" aria-label={t.send} title={t.send} disabled={blocked}><AtlasIcon name="up" /></Button>}</div>
       </form>
       <small className="assistant-session">{t.session}</small>

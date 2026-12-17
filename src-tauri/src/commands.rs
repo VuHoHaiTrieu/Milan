@@ -12,6 +12,14 @@ use crate::{
 };
 use tauri::Emitter;
 
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AssistantMode {
+    #[default]
+    Device,
+    Chat,
+}
+
 #[tauri::command]
 pub async fn ask_device_assistant(
     app: tauri::AppHandle,
@@ -20,6 +28,7 @@ pub async fn ask_device_assistant(
     request_id: String,
     use_local_model: Option<bool>,
     model_mode: Option<crate::assistant::agent::ModelMode>,
+    interaction_mode: Option<AssistantMode>,
 ) -> Result<AssistantResponse, String> {
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
@@ -32,26 +41,45 @@ pub async fn ask_device_assistant(
             .map_err(|_| "worker_unavailable")?
             .clone()
             .unwrap_or_default();
-        let response = crate::assistant::agent::run(
-            request,
-            use_local_model
-                .unwrap_or(false)
-                .then(|| model_mode.unwrap_or_default()),
-            &mut session,
-            &app,
-            window.label(),
-            || guard.cancelled(),
-            |progress| {
-                // A closed window may stop receiving progress while the collector unwinds.
-                let _ = window.emit(
-                    "milan-assistant-progress",
-                    AssistantProgress {
-                        request_id: &request_id,
-                        progress,
-                    },
-                );
-            },
-        );
+        let selected_model = use_local_model
+            .unwrap_or(false)
+            .then(|| model_mode.unwrap_or_default());
+        let progress = |progress| {
+            let _ = window.emit(
+                "milan-assistant-progress",
+                AssistantProgress {
+                    request_id: &request_id,
+                    progress,
+                },
+            );
+        };
+        let response = match interaction_mode.unwrap_or_default() {
+            AssistantMode::Device => crate::assistant::agent::run(
+                request,
+                selected_model,
+                &mut session,
+                &app,
+                window.label(),
+                || guard.cancelled(),
+                progress,
+            ),
+            AssistantMode::Chat => crate::assistant::agent::converse(
+                request,
+                selected_model,
+                &mut session,
+                || guard.cancelled(),
+                progress,
+                |text| {
+                    let _ = window.emit(
+                        "milan-assistant-chat-delta",
+                        AssistantChatDelta {
+                            request_id: &request_id,
+                            text,
+                        },
+                    );
+                },
+            ),
+        };
         if !guard.cancelled() {
             *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = Some(session);
         }
@@ -72,6 +100,13 @@ pub async fn ask_device_assistant(
 struct AssistantProgress<'a> {
     request_id: &'a str,
     progress: crate::assistant::agent::Progress,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AssistantChatDelta<'a> {
+    request_id: &'a str,
+    text: &'a str,
 }
 
 #[tauri::command]
@@ -135,6 +170,7 @@ pub fn clear_assistant_context(window: tauri::WebviewWindow) -> Result<(), &'sta
     crate::assistant::local_actions::clear_window(window.label())?;
     crate::assistant::tasks::revoke()?;
     *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = None;
+    crate::assistant::agent::stop_model();
     Ok(())
 }
 

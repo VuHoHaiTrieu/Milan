@@ -15,6 +15,7 @@
 .assistant-model label { display: flex; align-items: center; gap: .45rem; min-height: var(--target); cursor: pointer; }
 .assistant-model select { min-width: 0; max-width: min(18rem, 62vw); }
 .assistant-model small, .assistant-session { color: var(--muted); }
+.assistant-model-memory { flex-basis: 100%; }
 .assistant-viewport { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior-y: contain; padding: 1.1rem .28rem .85rem; scrollbar-gutter: stable; }
 .assistant-viewport:focus-visible { outline-offset: -2px; }
 .assistant-viewport .atlas-empty { min-height: 100%; align-content: center; max-width: 42rem; margin-inline: auto; }
@@ -29,6 +30,7 @@
 .assistant-answer > header svg { color: var(--accent); }
 .assistant-answer h3 { margin: .25rem 0; }
 .assistant-answer > p { color: var(--muted); margin: .32rem 0 .65rem; }
+.assistant-answer > .assistant-chat-text, .assistant-chat-text { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .assistant-goal { font-size: var(--fs-caption); }
 .assistant-steps { gap: .55rem; padding: .6rem .8rem; }
 .assistant-steps > li + li { border-top: 1px solid var(--line); padding-top: .55rem; }

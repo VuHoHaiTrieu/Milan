@@ -1,6 +1,6 @@
 use super::{
     ActionId, ActionPlan, ActionStep, AssistantRequest, AssistantResponse, Disposition, Language,
-    PlannedAction, StepStatus, evidence::DeviceContext,
+    PlannedAction, StepStatus, chat, evidence::DeviceContext,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -22,6 +22,16 @@ mod local_model {
     impl Model {
         pub(super) fn name(&self) -> &'static str {
             unreachable!("local inference is unavailable on this platform")
+        }
+
+        pub(super) fn stream_chat(
+            &self,
+            _: Vec<serde_json::Value>,
+            _: Instant,
+            _: &impl Fn() -> bool,
+            _: &mut impl FnMut(&str),
+        ) -> Result<chat::Finish, ProviderError> {
+            Err(ProviderError::Unavailable)
         }
     }
 
@@ -674,7 +684,7 @@ struct PlanningInput<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ProviderError {
+pub(super) enum ProviderError {
     Unavailable,
     #[cfg(windows)]
     Invalid,
@@ -695,6 +705,7 @@ enum Source {
     LocalModel,
     Fallback,
     Context,
+    Chat,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -737,6 +748,7 @@ pub enum Stage {
 
 #[derive(Clone, Default)]
 pub struct Conversation {
+    chat: chat::History,
     ranks: Option<RankedList>,
     ranks_at: Option<Instant>,
     previous: Vec<Receipt>,
@@ -916,6 +928,17 @@ pub struct ModelInstallation {
     model_bytes: u64,
     expected_runtime: Option<&'static str>,
     status: &'static str,
+    context_tokens: u16,
+    memory: Option<ModelMemory>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelMemory {
+    physical_mib: u64,
+    commit_mib: u64,
+    startup_mib: u64,
+    warm_mib: u64,
 }
 
 pub fn model_installation() -> Option<ModelInstallation> {
@@ -1267,6 +1290,85 @@ fn tag(
         notice,
         model: None,
     });
+}
+
+pub(crate) fn converse(
+    request: AssistantRequest,
+    model_mode: Option<ModelMode>,
+    conversation: &mut Conversation,
+    cancelled: impl Fn() -> bool,
+    mut progress: impl FnMut(Progress),
+    mut emit: impl FnMut(&str),
+) -> AssistantResponse {
+    let l = if request.language == "vi" {
+        Language::Vi
+    } else {
+        Language::En
+    };
+    let title = l.text("Trò chuyện", "Chat");
+    let query = request.query.trim();
+    if !matches!(request.language.as_str(), "vi" | "en")
+        || query.is_empty()
+        || query.len() > chat::MAX_QUERY_BYTES
+    {
+        return super::message(
+            Disposition::Clarification,
+            title,
+            l.text(
+                "Nhập câu hỏi tối đa 1.024 byte và chọn ngôn ngữ VI hoặc EN.",
+                "Enter a question of up to 1,024 bytes and choose Vietnamese or English.",
+            ),
+        );
+    }
+    let deadline = Instant::now() + TURN_TIME;
+    let model = if cancelled() {
+        Err(Notice::Stopped)
+    } else if let Some(mode) = model_mode {
+        progress(Progress {
+            stage: Stage::Loading,
+            title: None,
+            completed: 0,
+        });
+        local_model::start(mode, &cancelled, deadline)
+    } else {
+        Err(Notice::ModelUnavailable)
+    };
+    let mut text = String::new();
+    let (status, notice, name) = match model {
+        Ok(model) => {
+            let messages = conversation.chat.messages(query, l);
+            let result = model.stream_chat(messages, deadline, &cancelled, &mut |delta| {
+                if !cancelled() {
+                    text.push_str(delta);
+                    emit(delta);
+                }
+            });
+            let (status, notice) = match result {
+                _ if cancelled() => (chat::Status::Stopped, Some(Notice::Stopped)),
+                Ok(chat::Finish::Complete) if !text.trim().is_empty() => {
+                    conversation.chat.remember(query, &text);
+                    (chat::Status::Complete, None)
+                }
+                Ok(chat::Finish::Limited) => (chat::Status::Partial, Some(Notice::Limit)),
+                Err(_) if !text.trim().is_empty() => {
+                    (chat::Status::Partial, Some(Notice::InferenceFailed))
+                }
+                _ => (chat::Status::Unavailable, Some(Notice::InferenceFailed)),
+            };
+            (status, notice, Some(model.name()))
+        }
+        Err(Notice::Stopped) => (chat::Status::Stopped, Some(Notice::Stopped), None),
+        Err(reason) => (chat::Status::Unavailable, Some(reason), None),
+    };
+    let mut response = super::message(Disposition::Planned, title, "");
+    response.chat = Some(Box::new(chat::Answer { status, text }));
+    response.agent = Some(RunSummary {
+        provider: Source::Chat,
+        goal: None,
+        notice,
+        model: name,
+    });
+    response
 }
 
 fn ranked_step(

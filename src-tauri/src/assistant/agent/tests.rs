@@ -350,6 +350,7 @@ fn context_can_expire_and_folder_decisions_are_handoffs() {
             percent: Some(13),
         }],
         previous_at: Some(now - CONTEXT_TTL),
+        ..Conversation::default()
     };
     context.expire(now);
     assert!(context.ranks.is_none() && context.previous.is_empty());
@@ -374,6 +375,26 @@ fn context_can_expire_and_folder_decisions_are_handoffs() {
         |_| panic!("folder decision starts no collector"),
     );
     assert_eq!(run.storage_handoff, Some(ActionId::Duplicates));
+}
+
+#[test]
+fn chat_without_a_model_does_not_prepare_a_device_action() {
+    let response = converse(
+        AssistantRequest {
+            query: "Start a timer for one minute".into(),
+            language: "en".into(),
+        },
+        None,
+        &mut Conversation::default(),
+        || false,
+        |_| panic!("a disabled model must not start"),
+        |_| panic!("no model output is available"),
+    );
+    assert!(response.steps.is_empty());
+    assert!(matches!(
+        response.chat.unwrap().status,
+        chat::Status::Unavailable
+    ));
 }
 
 #[test]

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 pub mod agent;
 #[cfg(test)]
 mod benchmark;
+pub(crate) mod chat;
 pub mod evidence;
 pub mod local_actions;
 pub mod native;
@@ -360,6 +361,8 @@ pub struct AssistantResponse {
     steps: Vec<ActionStep>,
     #[serde(skip_serializing_if = "Option::is_none")]
     agent: Option<agent::RunSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chat: Option<Box<chat::Answer>>,
 }
 
 pub struct ActionPlan {
@@ -832,6 +835,7 @@ fn message(
         explanation,
         steps: Vec::new(),
         agent: None,
+        chat: None,
     }
 }
 
@@ -963,6 +967,7 @@ pub fn execute(
         ),
         steps,
         agent: None,
+        chat: None,
     }
 }
 

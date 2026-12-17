@@ -1,6 +1,6 @@
 use super::{
     Decision, Gate, Goal, ModelMode, Notice, Planner, PlanningInput, Proposal, ProviderError, Tool,
-    ToolCall, computer, runtime,
+    ToolCall, chat, computer, runtime,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -47,6 +47,44 @@ impl Model {
 
     pub(super) fn interrupt_control(&self) {
         self.runtime.child().stop();
+    }
+
+    pub(super) fn stream_chat(
+        &self,
+        messages: Vec<Value>,
+        deadline: Instant,
+        cancelled: &impl Fn() -> bool,
+        emit: &mut impl FnMut(&str),
+    ) -> Result<chat::Finish, ProviderError> {
+        let body = serde_json::to_vec(&json!({
+            "model": runtime::MODEL_ALIAS,
+            "stream": true,
+            "cache_prompt": false,
+            "temperature": 0.2,
+            "max_tokens": 192,
+            "reasoning_effort": "none",
+            "chat_template_kwargs": {"enable_thinking": false},
+            "messages": messages,
+        }))
+        .map_err(|_| ProviderError::Invalid)?;
+        let mut stream = chat::sse::Stream::default();
+        let result = exchange_chunks(
+            self.runtime.child(),
+            Route::Completion,
+            &body,
+            deadline,
+            |chunk| {
+                if cancelled() {
+                    return Ok(false);
+                }
+                stream.push(chunk, emit)
+            },
+        )
+        .and_then(|()| stream.finish());
+        if result.is_err() {
+            self.runtime.child().stop();
+        }
+        result
     }
 
     pub(super) fn choose_control(
@@ -154,10 +192,11 @@ pub(super) fn start(
     cancelled: &impl Fn() -> bool,
     deadline: Instant,
 ) -> Result<Model, Notice> {
-    let runtime = runtime::checkout(mode, cancelled).map_err(|error| match error {
+    let expired = || cancelled() || Instant::now() >= deadline;
+    let runtime = runtime::checkout(mode, &expired).map_err(|error| match error {
         runtime::StartError::LowMemory => Notice::LowMemory,
-        runtime::StartError::Cancelled => Notice::Stopped,
-        runtime::StartError::Unavailable => Notice::ModelUnavailable,
+        runtime::StartError::Cancelled if cancelled() => Notice::Stopped,
+        _ => Notice::ModelUnavailable,
     })?;
     let deadline = deadline.min(Instant::now() + Duration::from_secs(16));
     let child = runtime.child();
@@ -167,7 +206,7 @@ pub(super) fn start(
                 child,
                 Route::Health,
                 &[],
-                Instant::now() + Duration::from_millis(550),
+                deadline.min(Instant::now() + Duration::from_millis(550)),
             )
             && serde_json::from_slice::<Value>(&bytes).is_ok_and(|value| value["status"] == "ok")
         {
@@ -175,7 +214,7 @@ pub(super) fn start(
                 child,
                 Route::Models,
                 &[],
-                Instant::now() + Duration::from_millis(700),
+                deadline.min(Instant::now() + Duration::from_millis(700)),
             )
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
@@ -501,6 +540,24 @@ fn exchange(
     body: &[u8],
     deadline: Instant,
 ) -> Result<Vec<u8>, ProviderError> {
+    let mut response = Vec::new();
+    exchange_chunks(child, route, body, deadline, |chunk| {
+        if response.len() + chunk.len() > MAX_RESPONSE {
+            return Err(ProviderError::Invalid);
+        }
+        response.extend_from_slice(chunk);
+        Ok(true)
+    })?;
+    Ok(response)
+}
+
+fn exchange_chunks(
+    child: &runtime::Child,
+    route: Route,
+    body: &[u8],
+    deadline: Instant,
+    mut read_chunk: impl FnMut(&[u8]) -> Result<bool, ProviderError>,
+) -> Result<(), ProviderError> {
     if !child.owns_listener() {
         return Err(ProviderError::Unavailable);
     }
@@ -577,7 +634,6 @@ fn exchange(
         }
 
         // Shrink the remaining time before each read so a slow body cannot renew it.
-        let mut response = Vec::new();
         let mut chunk = [0; 2048];
         loop {
             WinHttpSetTimeouts(request.raw(), 500, 500, 750, time_left(deadline)?).map_err(fail)?;
@@ -589,13 +645,9 @@ fn exchange(
                 &mut read,
             )
             .map_err(fail)?;
-            if read == 0 {
-                return Ok(response);
+            if read == 0 || !read_chunk(&chunk[..read as usize])? {
+                return Ok(());
             }
-            if response.len() + read as usize > MAX_RESPONSE {
-                return Err(ProviderError::Invalid);
-            }
-            response.extend_from_slice(&chunk[..read as usize]);
         }
     }
 }

@@ -17,6 +17,8 @@ describe("Milan Assistant", () => {
   it("matches the backend byte limit for multilingual requests", () => {
     expect(assistantInputFits("a".repeat(512))).toBe(true);
     expect(assistantInputFits("ệ".repeat(171))).toBe(false);
+    expect(assistantInputFits("ệ".repeat(341), "chat")).toBe(true);
+    expect(assistantInputFits("ệ".repeat(342), "chat")).toBe(false);
   });
   it("keeps only the latest twelve exchanges", () => {
     const response = responseWith("planned");
@@ -42,6 +44,12 @@ describe("Milan Assistant", () => {
     expect(assistantOutcome({ ...response, steps: [] })).toBe("blocked");
     expect(assistantOutcome({ ...response, agent: { ...response.agent, notice: "limit" } })).toBe("partial");
     expect(assistantOutcome({ ...response, agent: { ...response.agent, notice: "stopped" } })).toBe("cancelled");
+  });
+  it("records completed and interrupted chat separately from tool results", () => {
+    const response = responseWith("planned");
+    expect(assistantOutcome({ ...response, chat: { status: "complete", text: "Hello" } })).toBe("completed");
+    expect(assistantOutcome({ ...response, chat: { status: "partial", text: "Hel" } })).toBe("partial");
+    expect(assistantOutcome({ ...response, chat: { status: "stopped", text: "Hel" } })).toBe("cancelled");
   });
   it("provides a labeled input and a visible entry point in both languages", () => {
     for (const language of ["vi", "en"] as const) {
