@@ -6,6 +6,7 @@ import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../componen
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import PublicSearch from "./PublicSearch";
+import DocumentResearch from "./DocumentResearch";
 import ConversationArchive from "./ConversationArchive";
 import type { ArchivedChat } from "./archiveStorage";
 import ReplyPreference from "./ReplyPreference";
@@ -195,6 +196,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<Exchange[]>([]);
   const [activeConversation, setActiveConversation] = useState<string | null>(null);
+  const [documentSession, setDocumentSession] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [chatText, setChatText] = useState("");
@@ -479,6 +481,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         }));
         setHistory(restored.reverse());
         setActiveConversation(restore?.id ?? null);
+        setDocumentSession(previous => previous + 1);
         setQuery("");
         if (restore) setInteractionMode("auto");
         input.current?.focus();
@@ -546,6 +549,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       setAwayFromEnd(!near);
     }}>
       <PublicSearch language={language} disabled={waiting || clearing || approving !== null} />
+      <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null} />
       <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing || approving !== null}
         activeId={activeConversation} onSaved={setActiveConversation} onResume={chat => void clearConversation(chat)} onNew={() => void clearConversation()} />
       {!history.length && !waiting && <EmptyState icon="assistant" title={isChat ? (vi ? "Bạn muốn trò chuyện về điều gì?" : "What would you like to talk about?") : vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>

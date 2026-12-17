@@ -1,4 +1,169 @@
+use super::knowledge::Passage;
 use serde::{Deserialize, Serialize};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentComparison {
+    pub report_id: Option<String>,
+    pub sources: Vec<DocumentReading>,
+    pub shared_terms: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentReading {
+    url: String,
+    title: Option<String>,
+    retrieved_at_ms: Option<u128>,
+    error: Option<&'static str>,
+    passages: Vec<Passage>,
+}
+
+#[cfg(windows)]
+impl DocumentComparison {
+    pub fn has_evidence(&self) -> bool {
+        self.sources
+            .iter()
+            .any(|source| !source.passages.is_empty())
+    }
+
+    pub fn markdown(&self, question: &str) -> String {
+        use std::fmt::Write;
+        let mut out = String::from("# Milan — RFC comparison\n\n## Research question\n\n");
+        literal(&mut out, question);
+        if !self.shared_terms.is_empty() {
+            out.push_str("\n## Terms found in excerpts from both documents\n\n");
+            literal(&mut out, &self.shared_terms.join(", "));
+        }
+        for (index, source) in self.sources.iter().enumerate() {
+            let id = index + 1;
+            let _ = writeln!(out, "\n## Source [{id}]\n");
+            literal(&mut out, &source.url);
+            if let Some(title) = &source.title {
+                literal(&mut out, title);
+            }
+            if let Some(timestamp) = source.retrieved_at_ms {
+                let _ = writeln!(out, "\nRetrieved at Unix time {timestamp} ms.\n");
+            }
+            if source.error.is_some() {
+                out.push_str("\nThis source could not be read.\n");
+            } else if source.passages.is_empty() {
+                out.push_str("\nNo matching passage was found in the document body.\n");
+            }
+            for passage in &source.passages {
+                let _ = writeln!(
+                    out,
+                    "\n[{id}] Lines {}–{}\n",
+                    passage.first_line, passage.last_line
+                );
+                literal(&mut out, &passage.text);
+            }
+        }
+        out.push_str("\nExcerpts are selected by word overlap. Check the surrounding sections before generalizing.\n");
+        out
+    }
+}
+
+#[cfg(windows)]
+fn literal(out: &mut String, text: &str) {
+    for line in text.lines() {
+        out.push_str("    ");
+        out.extend(line.chars().filter(|ch| {
+            !ch.is_control() && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        }));
+        out.push('\n');
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn compare_documents(
+    urls: [&str; 2],
+    question: &str,
+    cancelled: impl Fn() -> bool,
+) -> Result<DocumentComparison, &'static str> {
+    use std::{
+        collections::BTreeSet,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let query = super::knowledge::query_terms(question)?;
+    // Validate both targets before sending either request.
+    let numbers = [rfc_number(urls[0])?, rfc_number(urls[1])?];
+    if numbers[0] == numbers[1] {
+        return Err("search_duplicate_document");
+    }
+    let mut sources = Vec::with_capacity(2);
+    for number in numbers {
+        let path = format!("/rfc/rfc{number}.txt");
+        let url = format!("https://www.rfc-editor.org{path}");
+        let read = || -> Result<DocumentReading, &'static str> {
+            let bytes = fetch(
+                "www.rfc-editor.org",
+                &path,
+                ResponseBody::RfcDocument,
+                None,
+                &cancelled,
+            )?;
+            let at = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| "search_unavailable")?
+                .as_millis();
+            let abstract_result = decode_rfc(&bytes, number, at)?;
+            let text = std::str::from_utf8(&bytes).map_err(|_| "search_invalid_content")?;
+            // Start with the numbered body to avoid duplicate headings in the contents listing.
+            let start = text
+                .lines()
+                .position(|line| line.starts_with("1. "))
+                .unwrap_or(0);
+            Ok(DocumentReading {
+                url: url.clone(),
+                title: abstract_result
+                    .sources
+                    .into_iter()
+                    .next()
+                    .map(|source| source.title),
+                retrieved_at_ms: Some(at),
+                error: None,
+                passages: super::knowledge::passages(text, &query, start, &cancelled)?,
+            })
+        };
+        let document = read();
+        if cancelled() {
+            return Err("search_stopped");
+        }
+        sources.push(document.unwrap_or_else(|error| DocumentReading {
+            url,
+            title: None,
+            retrieved_at_ms: None,
+            error: Some(error),
+            passages: Vec::new(),
+        }));
+    }
+    let collected_terms = |reading: &DocumentReading| {
+        reading
+            .passages
+            .iter()
+            .flat_map(|passage| passage.terms.iter().cloned())
+            .collect::<BTreeSet<String>>()
+    };
+    let shared_terms = collected_terms(&sources[0])
+        .intersection(&collected_terms(&sources[1]))
+        .cloned()
+        .collect();
+    Ok(DocumentComparison {
+        report_id: None,
+        sources,
+        shared_terms,
+    })
+}
+
+#[cfg(not(windows))]
+pub(crate) fn compare_documents(
+    _: [&str; 2],
+    _: &str,
+    _: impl Fn() -> bool,
+) -> Result<DocumentComparison, &'static str> {
+    Err("search_unsupported")
+}
 
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -8,6 +173,7 @@ pub(crate) enum Provider {
     Crossref,
     RfcEditor,
     Compare,
+    Brave,
 }
 
 #[cfg(any(windows, test))]
@@ -134,6 +300,79 @@ fn crossref_path(query: &str) -> Result<String, &'static str> {
         "/works?rows=3&select=DOI,title,published,container-title&query.bibliographic=".into(),
         query,
     )
+}
+
+#[cfg(any(windows, test))]
+fn brave_path(query: &str, language: &str) -> Result<String, &'static str> {
+    host(language)?;
+    append_query(
+        format!(
+            "/res/v1/web/search?count=5&result_filter=web&text_decorations=false&search_lang={language}&q="
+        ),
+        query,
+    )
+}
+
+#[cfg(any(windows, test))]
+fn decode_brave(bytes: &[u8], retrieved_at_ms: u128) -> Result<SearchResults, &'static str> {
+    #[derive(Deserialize)]
+    struct Envelope {
+        web: Option<Results>,
+        error: Option<serde_json::Value>,
+    }
+    #[derive(Deserialize)]
+    struct Results {
+        results: Vec<Entry>,
+    }
+    #[derive(Deserialize)]
+    struct Entry {
+        url: String,
+        title: String,
+        description: Option<String>,
+    }
+    let payload: Envelope = serde_json::from_slice(bytes).map_err(|_| "search_unavailable")?;
+    if payload.error.is_some() {
+        return Err("search_unavailable");
+    }
+    let mut seen = std::collections::HashSet::new();
+    let sources = payload
+        .web
+        .into_iter()
+        .flat_map(|web| web.results)
+        .filter_map(|entry| {
+            // These are citations only. The collector never follows a result URL.
+            let mut url = tauri::Url::parse(&entry.url).ok()?;
+            let domain = url.domain()?;
+            if url.scheme() != "https"
+                || url.port().is_some()
+                || !url.username().is_empty()
+                || url.password().is_some()
+                || !domain.contains('.')
+                || url.as_str().len() > 512
+                || domain.ends_with(".local")
+            {
+                return None;
+            }
+            url.set_fragment(None);
+            let url: String = url.into();
+            if !seen.insert(url.clone()) {
+                return None;
+            }
+            Some(Source {
+                title: bounded_text(entry.title, 180)?,
+                url,
+                excerpt: entry.description.and_then(|text| bounded_text(text, 280)),
+                provider: "Brave Search",
+                published: None,
+            })
+        })
+        .take(5)
+        .collect();
+    Ok(SearchResults {
+        retrieved_at_ms,
+        sources,
+        failed_providers: Vec::new(),
+    })
 }
 
 #[cfg(any(windows, test))]
@@ -353,6 +592,7 @@ fn search_one(
     cancelled: &impl Fn() -> bool,
 ) -> Result<SearchResults, &'static str> {
     use std::time::{SystemTime, UNIX_EPOCH};
+    let mut token = None;
     let (host, path, number) = match provider {
         Provider::Wikipedia => (host(language)?, endpoint(query)?, None),
         Provider::Crossref => ("api.crossref.org", crossref_path(query)?, None),
@@ -364,9 +604,34 @@ fn search_one(
                 Some(number),
             )
         }
+        Provider::Brave => {
+            let path = brave_path(query, language)?;
+            token = Some(
+                std::env::var("MILAN_BRAVE_SEARCH_TOKEN")
+                    .ok()
+                    .filter(|token| {
+                        (16..=256).contains(&token.len())
+                            && token
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+                    })
+                    .ok_or("search_provider_not_configured")?,
+            );
+            ("api.search.brave.com", path, None)
+        }
         Provider::Compare => unreachable!("comparison is handled by search"),
     };
-    let bytes = fetch(host, &path, number.is_some(), cancelled)?;
+    let bytes = fetch(
+        host,
+        &path,
+        if number.is_some() {
+            ResponseBody::RfcPrefix
+        } else {
+            ResponseBody::Json
+        },
+        token.as_deref(),
+        cancelled,
+    )?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| "search_unavailable")?
@@ -375,15 +640,25 @@ fn search_one(
         Provider::Wikipedia => decode(&bytes, host, now),
         Provider::Crossref => decode_crossref(&bytes, now),
         Provider::RfcEditor => decode_rfc(&bytes, number.ok_or("search_invalid_url")?, now),
+        Provider::Brave => decode_brave(&bytes, now),
         Provider::Compare => unreachable!("comparison is handled by search"),
     }
+}
+
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+enum ResponseBody {
+    Json,
+    RfcPrefix,
+    RfcDocument,
 }
 
 #[cfg(windows)]
 fn fetch(
     host: &'static str,
     path: &str,
-    prefix_only: bool,
+    body: ResponseBody,
+    token: Option<&str>,
     cancelled: impl Fn() -> bool,
 ) -> Result<Vec<u8>, &'static str> {
     use std::{
@@ -416,6 +691,11 @@ fn fetch(
 
     let host_utf16: Vec<u16> = host.encode_utf16().chain([0]).collect();
     let path_utf16: Vec<u16> = path.encode_utf16().chain([0]).collect();
+    let headers = token.map(|token| {
+        format!("Accept: application/json\r\nX-Subscription-Token: {token}\r\n")
+            .encode_utf16()
+            .collect::<Vec<u16>>()
+    });
     let deadline = Instant::now() + Duration::from_secs(10);
     let remaining = || {
         if cancelled() {
@@ -437,6 +717,10 @@ fn fetch(
         }
     };
     let mut bytes = Vec::new();
+    let capacity = match body {
+        ResponseBody::Json | ResponseBody::RfcPrefix => 32 * 1024,
+        ResponseBody::RfcDocument => 768 * 1024,
+    };
     // SAFETY: strings are fixed or locally constructed and NUL-terminated; all
     // buffers outlive these synchronous calls, and handles close in reverse order.
     unsafe {
@@ -477,7 +761,7 @@ fn fetch(
             Some(&8192u32.to_ne_bytes()),
         )
         .map_err(fail)?;
-        WinHttpSendRequest(request.raw(), None, None, 0, 0, 0).map_err(fail)?;
+        WinHttpSendRequest(request.raw(), headers.as_deref(), None, 0, 0, 0).map_err(fail)?;
         WinHttpSetTimeouts(request.raw(), 2000, 2000, 2000, remaining()?).map_err(fail)?;
         WinHttpReceiveResponse(request.raw(), ptr::null_mut()).map_err(fail)?;
         let mut status = 0u32;
@@ -494,8 +778,37 @@ fn fetch(
         if status == 429 {
             return Err("search_rate_limited");
         }
+        if token.is_some() && matches!(status, 401 | 403) {
+            return Err("search_provider_rejected");
+        }
         if status != 200 {
             return Err("search_unavailable");
+        }
+        if matches!(body, ResponseBody::RfcDocument) {
+            let mut content_type = [0u16; 128];
+            let mut size = std::mem::size_of_val(&content_type) as u32;
+            WinHttpQueryHeaders(
+                request.raw(),
+                WINHTTP_QUERY_CONTENT_TYPE,
+                PCWSTR::null(),
+                Some(content_type.as_mut_ptr().cast()),
+                &mut size,
+                ptr::null_mut(),
+            )
+            .map_err(|_| "search_invalid_content")?;
+            let header = String::from_utf16_lossy(
+                &content_type[..content_type
+                    .iter()
+                    .position(|&value| value == 0)
+                    .unwrap_or(content_type.len())],
+            );
+            if !header
+                .split(';')
+                .next()
+                .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("text/plain"))
+            {
+                return Err("search_invalid_content");
+            }
         }
         let mut chunk = [0; 4096];
         loop {
@@ -511,13 +824,13 @@ fn fetch(
             if read == 0 {
                 break;
             }
-            let remaining_capacity = 32 * 1024 - bytes.len();
-            if read as usize >= remaining_capacity && prefix_only {
+            let remaining_capacity = capacity - bytes.len();
+            if read as usize >= remaining_capacity && matches!(body, ResponseBody::RfcPrefix) {
                 bytes.extend_from_slice(&chunk[..remaining_capacity]);
                 break;
             }
             if read as usize > remaining_capacity {
-                return Err("search_unavailable");
+                return Err("search_response_too_large");
             }
             bytes.extend_from_slice(&chunk[..read as usize]);
         }
@@ -557,6 +870,27 @@ mod tests {
             assert!(endpoint(query).is_err());
         }
         assert!(host("other").is_err());
+    }
+
+    #[test]
+    fn general_provider_returns_limited_citations_without_following_result_targets() {
+        let request = brave_path("Bộ nhớ & caching", "vi").unwrap();
+        assert!(request.starts_with("/res/v1/web/search?count=5&result_filter=web"));
+        assert!(request.ends_with("B%E1%BB%99%20nh%E1%BB%9B%20%26%20caching"));
+        assert!(brave_path("data", "untrusted").is_err());
+        let results = decode_brave(br#"{"web":{"results":[
+          {"url":"https://www.rfc-editor.org/rfc/rfc9111#s","title":"HTTP caching","description":"Public technical description"},
+          {"url":"https://www.rfc-editor.org/rfc/rfc9111","title":"Duplicate"},
+          {"url":"https://127.0.0.1/private","title":"Private"},
+          {"url":"http://example.net/plain","title":"Cleartext"},
+          {"url":"https://user@example.net/page","title":"Credentials"}
+        ]}}"#, 5).unwrap();
+        assert_eq!(results.sources.len(), 1);
+        assert_eq!(
+            results.sources[0].url,
+            "https://www.rfc-editor.org/rfc/rfc9111"
+        );
+        assert_eq!(results.sources[0].provider, "Brave Search");
     }
 
     #[test]

@@ -142,6 +142,153 @@ pub async fn search_public_encyclopedia(
     .map_err(|_| "worker_unavailable".to_string())?
 }
 
+#[cfg(windows)]
+struct PreparedRfcReport {
+    id: String,
+    markdown: String,
+    created: std::time::Instant,
+}
+
+#[cfg(windows)]
+static RFC_REPORT: Mutex<Option<PreparedRfcReport>> = Mutex::new(None);
+
+#[tauri::command]
+pub async fn compare_rfc_documents(
+    window: tauri::WebviewWindow,
+    urls: [String; 2],
+    question: String,
+    request_id: String,
+) -> Result<crate::assistant::research::DocumentComparison, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    let worker = AssistantWorker::try_acquire(window.label(), request_id.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(windows)]
+        {
+            *RFC_REPORT.lock().map_err(|_| "worker_unavailable")? = None;
+        }
+        let result =
+            crate::assistant::research::compare_documents([&urls[0], &urls[1]], &question, || {
+                worker.cancelled()
+            })
+            .map_err(str::to_owned)?;
+        #[cfg(windows)]
+        {
+            let mut result = result;
+            if worker.cancelled() {
+                return Err("search_stopped".into());
+            }
+            if result.has_evidence() {
+                *RFC_REPORT.lock().map_err(|_| "worker_unavailable")? = Some(PreparedRfcReport {
+                    id: request_id.clone(),
+                    markdown: result.markdown(&question),
+                    created: std::time::Instant::now(),
+                });
+                result.report_id = Some(request_id);
+            }
+            Ok(result)
+        }
+        #[cfg(not(windows))]
+        Ok(result)
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[tauri::command]
+pub async fn save_rfc_comparison(
+    window: tauri::WebviewWindow,
+    report_id: String,
+    request_id: String,
+    language: String,
+) -> Result<Option<crate::assistant::report_file::SavedReport>, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    #[cfg(windows)]
+    {
+        let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            use tauri_plugin_dialog::DialogExt;
+            let is_current = |report: &PreparedRfcReport| {
+                report.id == report_id && report.created.elapsed().as_secs() < 600
+            };
+            {
+                if !RFC_REPORT
+                    .lock()
+                    .map_err(|_| "worker_unavailable")?
+                    .as_ref()
+                    .is_some_and(is_current)
+                {
+                    return Err("report_expired".into());
+                }
+            }
+            let title = if language == "vi" {
+                "Lưu báo cáo RFC thành tệp mới"
+            } else {
+                "Save the RFC report as a new file"
+            };
+            let Some(selected) = window
+                .dialog()
+                .file()
+                .set_title(title)
+                .set_file_name("milan-research.md")
+                .add_filter("Markdown", &["md"])
+                .set_parent(&window)
+                .blocking_save_file()
+            else {
+                return Ok(None);
+            };
+            let path = selected.into_path().map_err(|_| "report_invalid_path")?;
+            let markdown = {
+                let mut prepared = RFC_REPORT.lock().map_err(|_| "worker_unavailable")?;
+                if worker.cancelled() {
+                    return Err("search_stopped".into());
+                }
+                prepared
+                    .take_if(|report| is_current(report))
+                    .ok_or("report_expired")?
+                    .markdown
+            };
+            crate::assistant::report_file::write_new_markdown(&path, &markdown)
+                .map(Some)
+                .map_err(str::to_owned)
+        })
+        .await
+        .map_err(|_| "worker_unavailable".to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (report_id, request_id, language);
+        Err("search_unsupported".into())
+    }
+}
+
+#[tauri::command]
+pub async fn inspect_local_documents(
+    window: tauri::WebviewWindow,
+    documents: Vec<crate::assistant::knowledge::LocalDocument>,
+    question: String,
+    request_id: String,
+) -> Result<Vec<crate::assistant::knowledge::LocalReading>, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let reading = crate::assistant::knowledge::inspect_local(documents, &question, || {
+            worker.cancelled()
+        })?;
+        if worker.cancelled() {
+            return Err("knowledge_stopped".into());
+        }
+        Ok(reading)
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
 #[tauri::command]
 pub fn assistant_model_status(
     window: tauri::WebviewWindow,
@@ -208,6 +355,10 @@ pub fn clear_assistant_context(
         .transpose()?;
     crate::assistant::local_actions::clear_window(window.label())?;
     crate::assistant::tasks::revoke()?;
+    #[cfg(windows)]
+    {
+        *RFC_REPORT.lock().map_err(|_| "worker_unavailable")? = None;
+    }
     *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = session;
     crate::assistant::agent::stop_model();
     Ok(())

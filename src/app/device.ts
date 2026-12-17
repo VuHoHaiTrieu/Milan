@@ -134,7 +134,7 @@ export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemor
 export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
 export type AssistantModelMode = "auto" | "lightweight" | "balanced";
 export type AssistantMode = "auto" | "device" | "chat";
-export type PublicSearchProvider = "wikipedia" | "crossref" | "rfcEditor" | "compare";
+export type PublicSearchProvider = "wikipedia" | "crossref" | "rfcEditor" | "compare" | "brave";
 
 export interface PublicSearchResults {
   retrievedAtMs: number;
@@ -144,6 +144,30 @@ export interface PublicSearchResults {
 
 export function searchPublicEncyclopedia(query: string, language: "vi" | "en", requestId: string, provider: PublicSearchProvider = "wikipedia"): Promise<PublicSearchResults> {
   return invoke("search_public_encyclopedia", { query, language, requestId, provider });
+}
+
+export interface SourcePassage {
+  firstLine: number;
+  lastLine: number;
+  text: string;
+  terms: string[];
+}
+export interface RfcComparison {
+  reportId: string | null;
+  sharedTerms: string[];
+  sources: { url: string; title: string | null; error: string | null; retrievedAtMs: number | null; passages: SourcePassage[] }[];
+}
+export interface LocalReading { name: string; passages: SourcePassage[] }
+export interface SavedResearchReport { name: string; bytes: number; sha256: string }
+
+export function compareRfcDocuments(urls: [string, string], question: string, requestId: string): Promise<RfcComparison> {
+  return invoke("compare_rfc_documents", { urls, question, requestId });
+}
+export function saveRfcComparison(reportId: string, language: "vi" | "en", requestId: string): Promise<SavedResearchReport | null> {
+  return invoke("save_rfc_comparison", { reportId, language, requestId });
+}
+export function inspectLocalDocuments(documents: { name: string; text: string }[], question: string, requestId: string): Promise<LocalReading[]> {
+  return invoke("inspect_local_documents", { documents, question, requestId });
 }
 export interface AssistantModelInstallation {
   mode: Exclude<AssistantModelMode, "auto">;

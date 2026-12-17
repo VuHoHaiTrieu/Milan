@@ -81,7 +81,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures", "--v15-baseline", "--v151-assessment"].includes(suite));
+assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures", "--v15-baseline", "--v151-assessment", "--v16-documents"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
 assert.match(artifact, /^D:[\\/]/i);
@@ -170,6 +170,96 @@ try {
     return result.result.value;
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
+  if (suite === "--v16-documents") {
+    const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
+    const question = "Cache-Control max-age freshness";
+    const compare = (urls, requestId = randomUUID()) => invoke("compare_rfc_documents", { urls, question, requestId });
+    await assert.rejects(() => compare([urls[0], urls[0]]), /search_duplicate_document/);
+    await assert.rejects(() => compare([urls[0], "https://invalid.example/rfc/rfc9111.txt"]), /search_invalid_url/);
+    const started = performance.now();
+    const result = await compare(urls);
+    record.v16 = { elapsedMs: Math.round(performance.now() - started), comparison: result };
+    await save();
+    assert(result.reportId && result.sources.length === 2);
+    for (const [index, source] of result.sources.entries()) {
+      assert.equal(source.url, urls[index]);
+      assert(source.title && source.retrievedAtMs && !source.error && source.passages.length, JSON.stringify(source));
+      const response = await fetch(source.url, { redirect: "error", signal: AbortSignal.timeout(12_000) });
+      assert(response.ok);
+      const text = await response.text();
+      const lines = text.split(/\r?\n/);
+      for (const passage of source.passages) {
+        assert(passage.firstLine > 0 && passage.lastLine >= passage.firstLine && passage.lastLine <= lines.length);
+        const normalize = text => text.replace(/\s+/g, " ").trim();
+        assert(normalize(lines.slice(passage.firstLine - 1, passage.lastLine).join(" ")).includes(normalize(passage.text)), `Bad citation for ${source.url}`);
+      }
+    }
+    const partial = await compare([urls[1], "https://www.rfc-editor.org/rfc/rfc99999.txt"]);
+    assert(partial.sources[0].passages.length && !partial.sources[0].error);
+    assert(partial.sources[1].error && partial.sources[1].passages.length === 0);
+    record.v16.partial = partial.sources.map(({url, error}) => ({url, error}));
+    const forSave = await compare(urls);
+    const args = { reportId: forSave.reportId, language: "en", requestId: randomUUID() };
+    await evaluate(`(window.milanV16Save=window.__TAURI_INTERNALS__.invoke('save_rfc_comparison',${JSON.stringify(args)}),true)`);
+    const destination = path.join(artifact, `rfc-report-${randomUUID()}.md`);
+    const encoded = Buffer.from(destination, "utf8").toString("base64");
+    await until(() => ps(`
+      Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+      $pidFilter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, [int]${child.pid})
+      $titleFilter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Save the RFC report as a new file')
+      $scope = [Windows.Automation.TreeScope]::Children
+      $dialog = [Windows.Automation.AutomationElement]::RootElement.FindFirst($scope,[Windows.Automation.AndCondition]::new($pidFilter,$titleFilter))
+      if (!$dialog) { return }
+      $desc = [Windows.Automation.TreeScope]::Descendants
+      $edit = $dialog.FindFirst($desc,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'1001'))
+      $button = $dialog.FindFirst($desc,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'1'))
+      if (!$edit -or !$button -or $edit.Current.ProcessId -ne ${child.pid} -or $button.Current.ProcessId -ne ${child.pid}) { return }
+      $path = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))
+      $pattern = $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+      $pattern.SetValue($path)
+      if ($pattern.Current.Value -ne $path) { throw 'Save location did not match the fixture' }
+      $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+      Write-Output accepted
+    `) === "accepted", 18_000, "Could not identify the native save controls in the launched Milan process");
+    const receipt = await evaluate("window.milanV16Save");
+    const report = await readFile(destination);
+    assert.equal(receipt.name, path.basename(destination));
+    assert.equal(receipt.bytes, report.length);
+    assert.equal(receipt.sha256, createHash("sha256").update(report).digest("hex"));
+    for (const url of urls) assert(report.toString().includes(url));
+    await assert.rejects(() => invoke("save_rfc_comparison", {...args, requestId: randomUUID()}), /report_expired/);
+    record.v16.saved = receipt;
+    await save();
+
+    await until(() => evaluate(`[...document.querySelectorAll('.sidebar button')].some(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label')))`), 8000, "Assistant unavailable");
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(), true)`);
+    await until(() => evaluate("document.querySelector('.assistant-documents summary')?.checkVisibility()"), 5000, "Document panel unavailable");
+    await evaluate("(document.querySelector('.assistant-documents summary').click(),true)");
+    const attachment = path.join(profile, "milan-knowledge-fixture.md");
+    await writeFile(attachment, "# Fixture\n\nNgân sách dự án là 12 triệu đồng.\nChốt vào thứ Sáu.\n\nNội dung giả lập khác.\n");
+    const document = await call("DOM.getDocument");
+    const fileInput = await call("DOM.querySelector", { nodeId: document.root.nodeId, selector: ".assistant-documents input[type=file]" });
+    await call("DOM.setFileInputFiles", { nodeId: fileInput.nodeId, files: [attachment] });
+    await evaluate(`(() => {
+      const field=document.querySelector('.assistant-documents input[id$="-question"]');
+      field.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'Ngan sach bao nhieu');
+      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    await until(() => evaluate("!document.querySelector('.assistant-documents button[type=submit]').disabled"), 5000, "Document form rejected the fixture");
+    for (const type of ["rawKeyDown", "keyUp"]) await call("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await until(() => evaluate("document.querySelector('.assistant-documents blockquote')?.textContent.includes('12 triệu đồng')"), 6000, "No matching passage in the Assistant");
+    record.v16.knowledge = await evaluate(`[...document.querySelectorAll('.assistant-documents .assistant-source-passages li')].map(li=>li.innerText)`);
+    assert(record.v16.knowledge.some(line => line.includes("3–4")));
+    for (const [width, height] of [[320,800],[390,844],[1366,900]]) {
+      await call("Emulation.setDeviceMetricsOverride", {width,height,deviceScaleFactor:1,mobile:false});
+      assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+      const image = await call("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
+      await writeFile(path.join(artifact, `local-documents-${width}.png`), Buffer.from(image.data, "base64"));
+    }
+    await save();
+  }
   if (suite === "--v15-baseline" || suite === "--v15-fixtures") {
     record.v15 = { workflow: [] };
     for (const fixture of workflows.cases) {
@@ -287,7 +377,7 @@ try {
     record.v151.ui = { chatCalculator: true, width: 390 };
     await save();
   }
-  if (suite && !["--v15-baseline", "--v151-assessment"].includes(suite)) {
+  if (suite && !["--v15-baseline", "--v151-assessment", "--v16-documents"].includes(suite)) {
     const askAuto = (query, useLocalModel = false) => invoke("ask_device_assistant", {
       request: { query, language: "vi" }, requestId: randomUUID(), interactionMode: "auto", useLocalModel, modelMode: "lightweight",
     });
@@ -494,7 +584,7 @@ try {
       turn.stream += payload.text;
     })});
   })()`);
-  for (const mode of ["--v15-baseline", "--v151-assessment"].includes(suite) ? [] : ["lightweight", "balanced"]) {
+  for (const mode of ["--v15-baseline", "--v151-assessment", "--v16-documents"].includes(suite) ? [] : ["lightweight", "balanced"]) {
     await invoke("stop_assistant_model");
     const readiness = await invoke("assistant_model_status", { modelMode: mode });
     const installation = (await invoke("assistant_model_catalog")).find(model => model.mode === mode);
