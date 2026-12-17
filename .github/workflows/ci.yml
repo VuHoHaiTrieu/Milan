@@ -44,6 +44,9 @@ jobs:
       - name: Frontend tests
         run: npm test
 
+      - name: AI Lab dataset validation
+        run: node scripts/Test-MilanAILab.mjs --validate
+
       - name: Frontend build
         run: npm run build
 

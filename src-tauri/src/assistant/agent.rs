@@ -2,6 +2,7 @@ use super::{
     ActionId, ActionPlan, ActionStep, AssistantRequest, AssistantResponse, Disposition, Language,
     PlannedAction, StepStatus, chat, evidence::DeviceContext,
 };
+use chat::Provider;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -23,8 +24,14 @@ mod local_model {
         pub(super) fn name(&self) -> &'static str {
             unreachable!("local inference is unavailable on this platform")
         }
+    }
 
-        pub(super) fn stream_chat(
+    impl chat::Provider for Model {
+        fn name(&self) -> &'static str {
+            Model::name(self)
+        }
+
+        fn stream_chat(
             &self,
             _: Vec<serde_json::Value>,
             _: Instant,
@@ -1300,6 +1307,26 @@ pub(crate) fn converse(
     mut progress: impl FnMut(Progress),
     mut emit: impl FnMut(&str),
 ) -> AssistantResponse {
+    converse_until(
+        request,
+        model_mode,
+        conversation,
+        cancelled,
+        &mut progress,
+        &mut emit,
+        Instant::now() + TURN_TIME,
+    )
+}
+
+fn converse_until(
+    request: AssistantRequest,
+    model_mode: Option<ModelMode>,
+    conversation: &mut Conversation,
+    cancelled: impl Fn() -> bool,
+    mut progress: impl FnMut(Progress),
+    mut emit: impl FnMut(&str),
+    deadline: Instant,
+) -> AssistantResponse {
     let l = if request.language == "vi" {
         Language::Vi
     } else {
@@ -1337,18 +1364,21 @@ pub(crate) fn converse(
         let mut response = super::message(Disposition::Planned, title, "");
         response.chat = Some(Box::new(chat::Answer {
             status: chat::Status::Unavailable,
-            text: l
-                .text(
-                    "Tìm kiếm Internet chưa khả dụng trong Milan.",
-                    "Internet search is currently unavailable in Milan.",
+            text: if cfg!(windows) {
+                l.text(
+                    "Để tra cứu một chủ đề công khai, mở Tra cứu Wikipedia và kiểm tra nội dung trước khi gửi.",
+                    "To look up a public topic, open Search Wikipedia and review the query before sending.",
                 )
-                .into(),
+            } else {
+                l.text("Tra cứu Wikipedia hiện hỗ trợ Windows.", "Wikipedia search currently supports Windows.")
+            }.into(),
         }));
         return response;
     }
-    let deadline = Instant::now() + TURN_TIME;
     let model = if cancelled() {
         Err(Notice::Stopped)
+    } else if Instant::now() >= deadline {
+        Err(Notice::Limit)
     } else if let Some(mode) = model_mode {
         progress(Progress {
             stage: Stage::Loading,
@@ -1362,13 +1392,18 @@ pub(crate) fn converse(
     let mut text = String::new();
     let (status, notice, name) = match model {
         Ok(model) => {
-            let messages = conversation.chat.messages(query, l);
-            let result = model.stream_chat(messages, deadline, &cancelled, &mut |delta| {
-                if !cancelled() {
+            let result = stream_conversation(
+                &model,
+                &conversation.chat,
+                query,
+                l,
+                deadline,
+                &cancelled,
+                |delta| {
                     text.push_str(delta);
                     emit(delta);
-                }
-            });
+                },
+            );
             let (status, notice) = match result {
                 _ if cancelled() => (chat::Status::Stopped, Some(Notice::Stopped)),
                 Ok(chat::Finish::Complete) if !text.trim().is_empty() => {
@@ -1381,7 +1416,7 @@ pub(crate) fn converse(
                 }
                 _ => (chat::Status::Unavailable, Some(Notice::InferenceFailed)),
             };
-            (status, notice, Some(model.name()))
+            (status, notice, Some(Provider::name(&model)))
         }
         Err(Notice::Stopped) => (chat::Status::Stopped, Some(Notice::Stopped), None),
         Err(reason) => (chat::Status::Unavailable, Some(reason), None),
@@ -1395,6 +1430,79 @@ pub(crate) fn converse(
         model: name,
     });
     response
+}
+
+fn stream_conversation(
+    provider: &impl Provider,
+    history: &chat::History,
+    query: &str,
+    language: Language,
+    deadline: Instant,
+    cancelled: &impl Fn() -> bool,
+    mut emit: impl FnMut(&str),
+) -> Result<chat::Finish, ProviderError> {
+    provider.stream_chat(
+        history.messages(query, language),
+        deadline,
+        cancelled,
+        &mut |delta| {
+            if !cancelled() {
+                emit(delta);
+            }
+        },
+    )
+}
+
+pub(crate) fn run_auto(
+    request: AssistantRequest,
+    model_mode: Option<ModelMode>,
+    conversation: &mut Conversation,
+    app: &tauri::AppHandle,
+    cancelled: impl Fn() -> bool,
+    progress: impl Fn(Progress),
+    emit: impl FnMut(&str),
+) -> AssistantResponse {
+    let deadline = Instant::now() + TURN_TIME;
+    super::auto_route::respond(
+        request,
+        |request| {
+            converse_until(
+                request,
+                model_mode,
+                conversation,
+                &cancelled,
+                &progress,
+                emit,
+                deadline,
+            )
+        },
+        |plan, query| {
+            let mut device = DeviceContext::new(app, wants_application_list(query));
+            let mut completed = 0;
+            super::execute(
+                plan,
+                cfg!(windows),
+                || cancelled() || Instant::now() >= deadline,
+                |_| None,
+                |target, language| {
+                    (
+                        super::native::NativeAvailability::Unavailable,
+                        target.preview(language),
+                    )
+                },
+                |id, language| {
+                    progress(Progress {
+                        stage: Stage::Collecting,
+                        title: Some(id.definition(language).title),
+                        completed,
+                    });
+                    let observation = device.observe(id, language);
+                    completed += 1;
+                    observation
+                },
+            )
+        },
+    )
 }
 
 fn ranked_step(

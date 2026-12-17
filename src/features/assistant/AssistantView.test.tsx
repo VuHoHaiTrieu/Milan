@@ -19,6 +19,7 @@ describe("Milan Assistant", () => {
     expect(assistantInputFits("ệ".repeat(171))).toBe(false);
     expect(assistantInputFits("ệ".repeat(341), "chat")).toBe(true);
     expect(assistantInputFits("ệ".repeat(342), "chat")).toBe(false);
+    expect(assistantInputFits("ệ".repeat(341), "auto")).toBe(true);
   });
   it("keeps only the latest twelve exchanges", () => {
     const response = responseWith("planned");
@@ -56,9 +57,17 @@ describe("Milan Assistant", () => {
     for (const language of ["vi", "en"] as const) {
       const html = renderToStaticMarkup(<AssistantView active language={language} onNavigate={() => {}} onApply={() => false} onActivity={() => {}} useModel={false} onUseModel={() => {}} modelStatus={null} onModelStatus={() => {}} />);
       expect(html).toContain('for="assistant-query"');
+      expect(html).toContain('<option value="auto" selected="">');
       expect(html).toMatch(/<button type="submit"[^>]+ disabled=""/);
       expect(html).not.toContain("assistant-page\" hidden");
     }
+  });
+  it("combines chat and device readings without masking either outcome", () => {
+    const complete = { status: "complete", text: "RAM holds working data." } as const;
+    expect(assistantOutcome({ ...responseWith("planned", "completed"), chat: complete })).toBe("completed");
+    expect(assistantOutcome({ ...responseWith("planned", "failed"), chat: complete })).toBe("partial");
+    expect(assistantOutcome({ ...responseWith("planned", "cancelled"), chat: complete })).toBe("cancelled");
+    expect(assistantOutcome({ ...responseWith("planned", "completed"), chat: { status: "unavailable", text: "" } })).toBe("partial");
   });
   it("keeps Enter in the composer during Vietnamese IME and Shift+Enter", () => {
     expect(canSendOnEnter("Enter", false, false, 13)).toBe(true);

@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 pub mod agent;
+pub(crate) mod auto_route;
 #[cfg(test)]
 mod benchmark;
 pub(crate) mod chat;
 pub mod evidence;
 pub mod local_actions;
 pub mod native;
+pub(crate) mod research;
 pub(crate) mod tasks;
 use local_actions::{LocalChange, LocalPreview};
 use native::{NativeAvailability, NativeTarget};
@@ -612,6 +614,7 @@ fn read_intent(clause: &str) -> Option<&'static [ActionId]> {
         "thiet bi" | "thiet bi cua toi" | "device" | "device health" => &[Health],
         "cpu" | "cpu usage" | "processor usage" => &[Cpu],
         "ram"
+        | "ram may toi"
         | "ram usage"
         | "memory"
         | "memory usage"

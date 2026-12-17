@@ -48,8 +48,14 @@ impl Model {
     pub(super) fn interrupt_control(&self) {
         self.runtime.child().stop();
     }
+}
 
-    pub(super) fn stream_chat(
+impl chat::Provider for Model {
+    fn name(&self) -> &'static str {
+        Model::name(self)
+    }
+
+    fn stream_chat(
         &self,
         messages: Vec<Value>,
         deadline: Instant,
@@ -86,7 +92,9 @@ impl Model {
         }
         result
     }
+}
 
+impl Model {
     pub(super) fn choose_control(
         &self,
         observation: computer::Observation,

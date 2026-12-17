@@ -132,7 +132,16 @@ export type AssistantProvider = "rules" | "localModel" | "fallback" | "context" 
 export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemory" | "invalidPlan" | "limit" | "stopped" | "unsupported";
 export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
 export type AssistantModelMode = "auto" | "lightweight" | "balanced";
-export type AssistantMode = "device" | "chat";
+export type AssistantMode = "auto" | "device" | "chat";
+
+export interface PublicSearchResults {
+  retrievedAtMs: number;
+  sources: { title: string; url: string; excerpt: string | null }[];
+}
+
+export function searchPublicEncyclopedia(query: string, language: "vi" | "en", requestId: string): Promise<PublicSearchResults> {
+  return invoke("search_public_encyclopedia", { query, language, requestId });
+}
 export interface AssistantModelInstallation {
   mode: Exclude<AssistantModelMode, "auto">;
   model: string;

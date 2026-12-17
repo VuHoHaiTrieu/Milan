@@ -5,6 +5,8 @@ import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type TaskPreview, type TimerSnapshot } from "../../app/device";
+import PublicSearch from "./PublicSearch";
+import ConversationArchive from "./ConversationArchive";
 import "./assistant.css";
 
 type Language = "vi" | "en";
@@ -55,7 +57,7 @@ const copy = {
     notices: { modelUnavailable: "Milan chưa khởi động được mô hình tại chỗ.", inferenceFailed: "Lượt suy luận gặp lỗi hoặc hết thời gian.", lowMemory: "RAM khả dụng chưa đủ để nạp mô hình.", invalidPlan: "Kế hoạch không qua kiểm tra. Milan đã dừng.", limit: "Đã đến giới hạn thời gian hoặc số bước.", stopped: "Đã dừng các bước còn lại.", unsupported: "Các công cụ hiện có chưa đáp ứng được yêu cầu này." },
     history: "Cuộc trò chuyện",
     clear: "Xóa cuộc trò chuyện",
-    session: "Lịch sử chỉ giữ trong phiên này.",
+    session: "Cuộc trò chuyện hiện tại giữ tạm trong phiên này.",
     error: "Không đọc được kết quả. Hãy thử lại.",
     busy: "Milan vẫn đang xử lý yêu cầu trước. Hãy thử lại sau.",
     timeout: "Đã hết thời gian chờ. Bộ thu có thể vẫn đang xử lý.",
@@ -98,7 +100,7 @@ const copy = {
     notices: { modelUnavailable: "Milan could not start the local model.", inferenceFailed: "Inference failed or timed out.", lowMemory: "Available memory is too low to load the model.", invalidPlan: "Milan stopped when the plan failed validation.", limit: "The time or step limit was reached.", stopped: "The remaining steps were stopped.", unsupported: "The available tools cannot satisfy this request." },
     history: "Conversation",
     clear: "Clear conversation",
-    session: "History stays in this session.",
+    session: "The current chat stays in this session.",
     error: "Milan could not read the result. Try again.",
     busy: "Milan is still processing the previous request. Try again shortly.",
     timeout: "The wait timed out. The collector may still be working.",
@@ -138,7 +140,7 @@ export function appendExchange(history: Exchange[], exchange: Exchange): Exchang
 }
 
 export function assistantInputFits(query: string, mode: AssistantMode = "device"): boolean {
-  return new TextEncoder().encode(query.trim()).length <= (mode === "chat" ? chatInputLimit : inputLimit);
+  return new TextEncoder().encode(query.trim()).length <= (mode === "device" ? inputLimit : chatInputLimit);
 }
 
 export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: boolean, keyCode: number): boolean {
@@ -146,14 +148,15 @@ export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: bool
 }
 
 export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
-  if (response.chat) {
-    if (response.chat.status === "complete") return "completed";
-    if (response.chat.status === "stopped") return "cancelled";
-    if (response.chat.status === "needsDevice") return "needsReview";
-    return response.chat.status;
-  }
   const statuses = response.steps.map(step => step.status);
   if (statuses.includes("cancelled") || response.agent?.notice === "stopped") return "cancelled";
+  if (response.chat) {
+    if (response.chat.status === "stopped") return "cancelled";
+    if (response.chat.status === "needsDevice") return "needsReview";
+    if (response.chat.status === "complete") return statuses.every(status => status === "completed") ? "completed" : "partial";
+    if (statuses.some(status => status === "completed" || status === "partial")) return "partial";
+    return response.chat.status;
+  }
   if (response.agent?.notice === "invalidPlan") return statuses.includes("completed") ? "partial" : "blocked";
   if (response.agent?.notice === "limit" || response.agent?.notice === "unsupported"
     || (response.agent?.notice === "inferenceFailed" && response.agent.provider === "localModel")) {
@@ -185,7 +188,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [waiting, setWaiting] = useState(false);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [chatText, setChatText] = useState("");
-  const [interactionMode, setInteractionMode] = useState<AssistantMode>("device");
+  const [interactionMode, setInteractionMode] = useState<AssistantMode>("auto");
   const [modelControls, setModelControls] = useState(false);
   const [modelMode, setModelMode] = useState<AssistantModelMode>("auto");
   const [models, setModels] = useState<AssistantModelInstallation[]>([]);
@@ -210,6 +213,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const stickToEnd = useRef(true);
   const composing = useRef(false);
   const isChat = interactionMode === "chat";
+  const isAuto = interactionMode === "auto";
+  const canChat = isChat || isAuto;
   const fits = assistantInputFits(query, interactionMode);
   const selectedModel = models.find(item => item.mode === modelMode);
   const selectedStatus = selectedModel?.status ?? modelStatus;
@@ -295,7 +300,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setStopState(null);
     setProgress(null);
     try {
-      const useInference = isChat || useModel;
+      const useInference = canChat || useModel;
       const response = await withTimeout(askDeviceAssistant({ query: submitted, language }, idForRequest, useInference, modelMode, interactionMode), useInference ? 55_000 : 15_000, "assistant_timeout");
       if (!alive.current) return;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
@@ -454,8 +459,16 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     }
   }
 
-  const mode = isChat ? t.providers.chat : useModel ? t.providers.localModel : t.providers.rules;
+  const automatic = vi ? "Tự động" : "Auto";
+  const mode = isAuto ? automatic : isChat ? t.providers.chat : useModel ? t.providers.localModel : t.providers.rules;
   const chatSuggestions = vi ? ["Giải thích RAM hoạt động thế nào", "Viết một email ngắn xin đổi lịch họp"] : ["Explain how RAM works", "Draft a short email to reschedule a meeting"];
+  const autoExample = vi ? "Giải thích RAM là gì rồi kiểm tra RAM máy tôi" : "Explain what RAM does, then check my RAM";
+  const suggestions = isAuto ? [autoExample, ...t.suggestions.slice(0, 2)] : isChat ? chatSuggestions : t.suggestions.slice(0, 4);
+  const archiveTurns = [...history].reverse().flatMap(({ query, response }) =>
+    response.steps.length === 0 && response.chat?.status === "complete"
+      ? [{ question: query, answer: response.chat.text }]
+      : [],
+  );
   return <section className="assistant-page" hidden={!active} aria-labelledby="milan-assistant-title">
     <header className="assistant-heading">
       <span className="atlas-tile"><AtlasIcon name="assistant" /></span>
@@ -464,7 +477,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       <IconButton icon="activity" label={t.clear} disabled={!history.length || clearing || waiting || approving !== null} onClick={() => void clearConversation()} />
     </header>
     <div className="assistant-model atlas-card" id="assistant-mode" hidden={!modelControls}>
-      {!isChat && (canUseModel || useModel) && <label><input type="checkbox" role="switch" checked={useModel} disabled={waiting} onChange={event => {
+      {!canChat && (canUseModel || useModel) && <label><input type="checkbox" role="switch" checked={useModel} disabled={waiting} onChange={event => {
         onUseModel(event.target.checked);
         if (!event.target.checked && modelStatus === "running") void unloadModel();
       }} />{t.modelOption}</label>}
@@ -494,16 +507,18 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       stickToEnd.current = near;
       setAwayFromEnd(!near);
     }}>
+      <PublicSearch language={language} disabled={waiting || clearing || approving !== null} />
+      <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing} />
       {!history.length && !waiting && <EmptyState icon="assistant" title={isChat ? (vi ? "Bạn muốn trò chuyện về điều gì?" : "What would you like to talk about?") : vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
-        <p>{isChat ? (vi ? "Dùng mô hình cục bộ để hỏi đáp, giải thích và soạn thảo." : "Use the local model to ask, explain and draft.") : t.subtitle}</p>
-        <div className="assistant-suggestions">{(isChat ? chatSuggestions : t.suggestions.slice(0, 4)).map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
+        <p>{isAuto ? (vi ? "Hỏi Milan hoặc kiểm tra thông tin thiết bị trong cùng một cuộc trò chuyện." : "Ask Milan a question or check device information in the same conversation.") : isChat ? (vi ? "Dùng mô hình cục bộ để hỏi đáp, giải thích và soạn thảo." : "Use the local model to ask, explain and draft.") : t.subtitle}</p>
+        <div className="assistant-suggestions">{suggestions.map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
       </EmptyState>}
       <ol className="assistant-history" aria-live="polite" aria-relevant="additions">
       {[...history].reverse().map(({ id, query: asked, response, decisions, taskFacts }) => <li key={id}>
         <p className="assistant-question" dir="auto">{asked}</p>
         <article className="assistant-answer">
           <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}{response.agent?.model && <small>{response.agent.model}</small>}</header>
-          {!response.chat && <h3>{response.title}</h3>}
+          {(!response.chat || response.steps.length > 0) && <h3>{response.title}</h3>}
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.chat?.text && <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>}
@@ -602,7 +617,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       </div>}
       <form className="assistant-composer atlas-card" onSubmit={submit} aria-busy={waiting}>
         <label htmlFor="assistant-query" className="sr-only">{t.prompt}</label>
-        <textarea ref={input} id="assistant-query" rows={1} value={query} maxLength={isChat ? chatInputLimit : inputLimit} placeholder={isChat ? (vi ? "Hỏi Milan hoặc nhờ soạn thảo…" : "Ask Milan a question or request a draft…") : t.placeholder}
+        <textarea ref={input} id="assistant-query" rows={1} value={query} maxLength={canChat ? chatInputLimit : inputLimit} placeholder={canChat ? (vi ? "Hỏi Milan…" : "Ask Milan…") : t.placeholder}
           aria-invalid={!fits} aria-describedby={!fits ? "assistant-limit" : undefined} onChange={event => setQuery(event.target.value)}
           onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
           onKeyDown={event => {
@@ -610,9 +625,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             event.preventDefault();
             if (!blocked) event.currentTarget.form?.requestSubmit();
           }} />
-        {!fits && <p id="assistant-limit" className="muted">{isChat ? (vi ? "Hãy rút gọn tin nhắn xuống 1.024 byte." : "Shorten the message to 1,024 bytes.") : t.limit}</p>}
+        {!fits && <p id="assistant-limit" className="muted">{canChat ? (vi ? "Hãy rút gọn tin nhắn xuống 1.024 byte." : "Shorten the message to 1,024 bytes.") : t.limit}</p>}
         <div className="assistant-composer-bar">
-          <select aria-label={vi ? "Chế độ gửi" : "Request mode"} value={interactionMode} disabled={waiting || clearing} onChange={event => setInteractionMode(event.target.value === "chat" ? "chat" : "device")}>
+          <select aria-label={vi ? "Chế độ gửi" : "Request mode"} value={interactionMode} disabled={waiting || clearing} onChange={event => {
+            const value = event.target.value;
+            if (value === "auto" || value === "chat" || value === "device") setInteractionMode(value);
+          }}>
+            <option value="auto">{automatic}</option>
             <option value="device">{vi ? "Thiết bị" : "Device"}</option>
             <option value="chat">{vi ? "Trò chuyện" : "Chat"}</option>
           </select>

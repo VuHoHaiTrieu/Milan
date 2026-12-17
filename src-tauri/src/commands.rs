@@ -18,6 +18,7 @@ pub enum AssistantMode {
     #[default]
     Device,
     Chat,
+    Auto,
 }
 
 #[tauri::command]
@@ -53,6 +54,15 @@ pub async fn ask_device_assistant(
                 },
             );
         };
+        let emit = |text: &str| {
+            let _ = window.emit(
+                "milan-assistant-chat-delta",
+                AssistantChatDelta {
+                    request_id: &request_id,
+                    text,
+                },
+            );
+        };
         let response = match interaction_mode.unwrap_or_default() {
             AssistantMode::Device => crate::assistant::agent::run(
                 request,
@@ -69,15 +79,16 @@ pub async fn ask_device_assistant(
                 &mut session,
                 || guard.cancelled(),
                 progress,
-                |text| {
-                    let _ = window.emit(
-                        "milan-assistant-chat-delta",
-                        AssistantChatDelta {
-                            request_id: &request_id,
-                            text,
-                        },
-                    );
-                },
+                emit,
+            ),
+            AssistantMode::Auto => crate::assistant::agent::run_auto(
+                request,
+                selected_model,
+                &mut session,
+                &app,
+                || guard.cancelled(),
+                progress,
+                emit,
             ),
         };
         if !guard.cancelled() {
@@ -107,6 +118,25 @@ struct AssistantProgress<'a> {
 struct AssistantChatDelta<'a> {
     request_id: &'a str,
     text: &'a str,
+}
+
+#[tauri::command]
+pub async fn search_public_encyclopedia(
+    window: tauri::WebviewWindow,
+    query: String,
+    language: String,
+    request_id: String,
+) -> Result<crate::assistant::research::SearchResults, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::assistant::research::search(&query, &language, || worker.cancelled())
+            .map_err(str::to_owned)
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
 }
 
 #[tauri::command]

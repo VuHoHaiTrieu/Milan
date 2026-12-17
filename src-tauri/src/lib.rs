@@ -91,6 +91,7 @@ pub fn run() {
             commands::assistant_model_catalog,
             commands::stop_assistant_model,
             commands::clear_assistant_context,
+            commands::search_public_encyclopedia,
             commands::confirm_milan_action,
             assistant::tasks::confirm_milan_task,
             assistant::tasks::stop_milan_execution,
