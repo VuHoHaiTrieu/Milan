@@ -1,5 +1,28 @@
 # Trạng thái dự án
 
+## Milan V11 Advanced · Qwen và pilot Windows — 2026-12-17
+
+Mã nguồn `6322adc0f86cacce57fe74258bc85979ae35995f` trên `feat/android-foundation`. Hai job `checks` và `android-static` thành công trên đúng SHA. Lượt đầu của source trước gặp Maven Central HTTP 429 khi tải Kotlin 2.4.21 cho Gradle, rồi thành công ở lần chạy lại. [CI source cuối #181](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49993030500) · [CI source trước #180](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49890343811)
+
+- `assistant/agent/computer.rs` nối Qwen với lựa chọn UIA typed theo trạng thái thật. `scratchpad.rs`, `desktop_uia.rs` và `notepad_trial.rs` kiểm định danh, foreground, tính hợp lệ của editor và đọc lại. Qwen không nhận văn bản, target handle hay tham số hiệu ứng. Bước bị từ chối hoặc kết quả bất định dừng task. [Thiết kế và threat model](COMPUTER_USE_SECURITY.md)
+- EXE release trên Windows 11 build 26200 xác minh Qwen 1.5B chọn nhập và áp dụng trong 6.187 ms. Phép đọc Win32 độc lập thấy đúng văn bản tại cả hai control của tiến trình con. Qwen 4B chọn nhập và sau đó chọn dừng trong 9.763 ms. Milan xác minh nội dung ô nhập và giữ trạng thái dở dang vì bước áp dụng chưa chạy. Hai model dùng runtime cục bộ với guard RAM và committed memory. Quy tắc VI/EN tiếp tục chuẩn bị preview. Luồng quy tắc trên scratchpad cũng đã được đọc lại độc lập.
+- `assistant/tasks.rs` và thẻ trong `AssistantView.tsx` chuẩn bị hai pilot host. Đã quan sát preview đúng đích ở kích thước desktop và 390 CSS px, nút cao 44 CSS px và không tràn ngang. Test bỏ qua hai thẻ, không mở Notepad và không ghi âm lượng. Thử Core Audio có fixture kiểm giá trị gốc, lệch đầu ra, lỗi đọc và khôi phục. Lượt host cần chủ dự án bấm xác nhận trực tiếp trong Milan. Notepad chỉ nhận binary classic theo SHA đã đo. [Phạm vi host](V11_HOST_ACCEPTANCE_ADR.md)
+- Bộ hồi quy release đạt 12/12 development và 10/10 validation. Hai model chọn bộ thu và đọc âm lượng thật trong ca chỉ đọc. Kiểm lại foreground bằng HWND độc lập khi thu nhỏ cửa sổ fixture. Backend trả `target_changed` ở bước chưa mở đích và không tạo tiến trình con. Stop được nhận ở bước `ready`. Bộ thử ban đầu đọc khả năng của collector thay cho trạng thái foreground và được sửa trước khi ghi kết quả.
+- Frontend lint, typecheck, build, 69 test và npm audit 0 lỗi. Rust fmt, clippy, 113 library tests, 8 confinement tests và fixture junction riêng. Launcher trên D có 6 ca. Kotlin SAF JVM có 11 test và MainActivity compile được với SDK hiện có. ARM64 Rust check và clippy qua. ADB chưa thấy thiết bị.
+- Android `MainActivity.kt` và `audio.rs` đọc min theo API và fixed-volume cùng index/max và mute. Tiếp tục báo giới hạn adapter. Runtime SAF, Intents và âm lượng cần thiết bị. Windows timer nội bộ qua tạo, hủy và elapsed trên EXE. Scheduler nền, reminder, Visual Use, resolver ứng dụng phổ quát và điều khiển UI ngoài hai scope còn mở. Bộ cài Windows cần VM để thử cài mới, nâng cấp và gỡ. [Ma trận năng lực](UNIVERSAL_CAPABILITY_MATRIX.md) · [Roadmap](DEVELOPMENT_PLAN.md)
+
+Artifact, ảnh preview desktop/390 CSS px và JSON runtime nằm trong `D:\MilanTools\artifacts\working-tree-6322adc`. Đã tính lại size và SHA-256 cho cả năm gói. Windows EXE, MSI và NSIS chưa ký. APK ARM64 ký thử Android Debug v2/v3, ZIP và bốn ELF LOAD segment căn 16 KiB. Manifest APK có cùng quyền đã khai báo trước sprint. `verified-artifacts.json` còn ghi hash của bằng chứng runtime. `v11-host-preview-proof.json`, `v11-advanced-runtime.json`, `v11-foreground-and-stop.json` và `v11-runtime-evidence.json` ghi nhận các lần thử tương ứng.
+
+| Tệp | Byte | SHA-256 |
+| --- | ---: | --- |
+| `milan.exe` | 5.918.208 | `02EB884BCB720880CA8060D3229991AB818B5DF6FD63C83BDAF13FD0231BCCD8` |
+| `Milan_0.2.0_x64_en-US.msi` | 2.818.048 | `BC72D808474630256E039D96C9E02130D5C18BF2558B6CDC42D1E66F5795F326` |
+| `Milan_0.2.0_x64-setup.exe` | 1.949.939 | `1A3819D9ECCA5E4379FDC15C6AAF6BCE358F33BEDA8BCE1079911828EAE018A0` |
+| `milan-arm64-release-unsigned.apk` | 9.977.709 | `9D4271D168DC26B5F55E8C6E3C4A8A374807F294DA082D37EE128FDE9BA3B500` |
+| `milan-arm64-release-debug-signed.apk` | 10.038.672 | `D99E33F1DD34C885467BAAB4EA116EAAED96E92BB3DFB503D69C0B6D73E64963` |
+
+Cửa sổ EXE được mở bằng `Start-MilanV11Acceptance.ps1` với hồ sơ hiện có trên D. Trong Trợ lý, nhập `Nghiệm thu Notepad` hoặc `Thử âm lượng 20%`, xem đích và bấm **Xác nhận thay đổi** cho lượt cần chạy. Mỗi lượt có preview riêng có hạn 120 giây. Lần nghiệm thu tiếp theo lấy receipt trực tiếp từ Milan sau xác nhận của chủ dự án.
+
 ## Milan V11 continuation · Thực thi ghi chú Windows — 2026-12-17
 
 Mã nguồn `d8bc6e0af5f9dcdbb2c7c63d1f287a986587e7a0` trên `feat/android-foundation`. `milan.scratchpad.write` dùng sổ xác nhận chung với timer. Trợ lý hiển thị đích và nội dung, nhận xác nhận một lần, mở tiến trình ghi chú của Milan và kiểm kết quả qua Windows UI Automation. Worker nhập một dòng qua Value pattern, đọc lại, gọi Invoke pattern và xác minh ô kết quả. Giữ một cửa sổ ghi chú cho mỗi tiến trình Milan. Nút Stop chặn bước kế tiếp. Cửa sổ lưu văn bản trong bộ nhớ. [Ma trận](UNIVERSAL_CAPABILITY_MATRIX.md) · [Threat model](COMPUTER_USE_SECURITY.md)

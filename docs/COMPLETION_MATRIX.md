@@ -69,3 +69,14 @@ Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riê
 
 - Windows EXE mở cửa sổ ghi chú ở tiến trình riêng, nhập nội dung đã duyệt, đọc lại, gọi nút xác nhận và kiểm tra kết quả. Phép thử fixture qua thao tác từ giao diện, đọc lại Win32 độc lập, sai foreground, Stop, từ chối và replay.
 - Control và ứng dụng bên thứ ba vẫn cần scope và VM đã chỉ định. Android ARM64 build và SAF JVM đã chạy. Nghiệm thu thiết bị Android còn mở. [Bằng chứng theo SHA](PROJECT_STATUS.md) · [Quyết định phạm vi host](V11_HOST_ACCEPTANCE_ADR.md)
+
+## V11 Advanced · Năng lực và gate nghiệm thu
+
+| Hạng mục | Triển khai | Gate còn mở |
+|---|---|---|
+| Điều khiển native theo task | Scratchpad có UI Automation và hậu kiểm. Notepad có profile System32 và yêu cầu editor trống. Thử âm lượng có hậu kiểm và khôi phục có điều kiện. | Chủ dự án xác nhận trực tiếp từng pilot trên host. Resolver app phổ quát, điều khiển cửa sổ và menu cần thử riêng. |
+| Qwen chọn thao tác | Hai model CPU cũ dùng menu verb typed trên trạng thái UIA. Receipt ghi model, verb và hậu điều kiện. Rust giữ quyền và nội dung. | Cần nghiệm thu trên ứng dụng thật và mở corpus độc lập khi có thêm target. |
+| Thời gian và tự động hóa | Timer theo phiên có start, cancel, elapsed và Stop task đang chạy. | Scheduler nền, reminder/alarm, tạm dừng và grant liên ứng dụng còn mở. |
+| Android và Visual Use | AudioManager đọc mức tối thiểu theo API và trạng thái cố định. Kotlin SAF, JNI và APK có kiểm tra static. | Android runtime và installer lifecycle cần thiết bị hoặc VM. Capture, OCR và action theo tọa độ đang ở bước khả thi. |
+
+[Kết quả theo SHA](PROJECT_STATUS.md) · [Ma trận năng lực](UNIVERSAL_CAPABILITY_MATRIX.md)

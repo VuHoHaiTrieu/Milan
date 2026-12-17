@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V11 Advanced · Pilot host và bước UIA có Qwen — 2026-12-17
+
+`f10e1fb` nối trạng thái control với lựa chọn Qwen, thêm pilot Notepad và Core Audio, cập nhật chỉ số AudioManager. `6322adc` bắt buộc kết thúc cây UIA đầy đủ và đối chiếu editor khi đọc hậu kiểm. EXE release chứng minh Qwen 1.5B nhập và áp dụng trên fixture. Qwen 4B xác minh text rồi chọn dừng trước bước Apply. Hai preview host hiển thị và bỏ qua được trên EXE. Gate host yêu cầu chủ dự án xác nhận từng lượt trong Milan, Android runtime chờ thiết bị và installer lifecycle chờ VM. [Bằng chứng và artifacts](PROJECT_STATUS.md) · [CI #181 theo source SHA](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49993030500)
+
 ## Milan V11 continuation · Thực thi Windows — 2026-12-17
 
 `d8bc6e0` mở ghi chú tạm trong một tiến trình Milan riêng, nhập và gọi xác nhận qua UI Automation rồi đọc lại. EXE release qua test UI, đọc lại độc lập qua Win32, sai foreground, Stop và replay. Đã chạy Qwen 1.5B và 4B trên cùng EXE khi host có đủ RAM và commit. Phạm vi host vẫn theo fixture và VM do chủ dự án chọn. [Trạng thái và artifact](PROJECT_STATUS.md) · [Biên thực thi](COMPUTER_USE_SECURITY.md) · [CI #178](https://github.com/VuHoHaiTrieu/Milan/actions/runs/49881400560)

@@ -84,3 +84,9 @@ Quyết định về executor native nhiều ứng dụng, UI Automation và quy
 ### V11 continuation. Thực thi trên cửa sổ ghi chú có định danh
 
 Dùng chung approval book timer cho thao tác ghi chú và giữ nội dung trong operation typed. Chọn cửa sổ native mới trong tiến trình scratchpad của chính Milan làm đích triển khai đầu tiên. API semantic làm việc trên worker MTA, chỉ duyệt control con theo budget của cửa sổ được xác minh. Đọc lại thuộc tính Value trước khi chuyển sang Invoke và sau khi xác nhận. Tách phạm vi kiểm thử app bên thứ ba và thiết lập OS trong đề xuất riêng. Chủ dự án chọn fixture và VM hiện hành. [Phạm vi host](V11_HOST_ACCEPTANCE_ADR.md) · [Mối đe dọa và kiểm soát](COMPUTER_USE_SECURITY.md)
+
+### V11 Advanced. Nghiệm thu giới hạn và lựa chọn UI Automation theo trạng thái
+
+Ngày 17/12/2026. Chủ dự án cho phép chuẩn bị pilot Notepad và Core Audio với xác nhận trực tiếp cho từng lượt. Milan giữ grant trong approval book và dành một marker nguyên tử theo hành động trong hồ sơ D đã ghim. Notepad ghim executable Microsoft đã đo và dùng worker UIA chung với scratchpad. Worker phân biệt điểm kết thúc cây với lỗi provider. Core Audio giữ giá trị gốc và định danh endpoint trong backend để kiểm trước ghi, đọc lại và khôi phục. [ADR nghiệm thu](V11_HOST_ACCEPTANCE_ADR.md) · [Hợp đồng duyệt cây UIA](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomationtreewalker-getnextsiblingelement)
+
+Qwen nhận các trạng thái và verb typed sau khi người dùng đã duyệt task. Worker thực thi giữ định danh, nội dung và hậu kiểm, kiểm deadline độc lập trước khi áp dụng lựa chọn. Tách trước tiên Qwen chọn hành động trong scope hẹp giúp đo độ trễ, nhánh dừng và kết quả đọc lại mà chưa cấp quyền duyệt UI tree bên ngoài scope. [Bảo mật Computer Use](COMPUTER_USE_SECURITY.md)
