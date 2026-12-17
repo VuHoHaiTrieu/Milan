@@ -1,5 +1,18 @@
 # Model tournament V14
 
+## V15.0 · Workflow Auto và đối chứng model trên `52e4cc9`
+
+| Phép đo trên Windows | V14.1 | V15.0 |
+| --- | --- | --- |
+| Sáu câu phân tích VI/EN | 0 kế hoạch nhiều nguồn | 6/6 chọn đúng tập adapter và phạm vi; 2 đủ, 4 có phần thiếu |
+| Ba câu trộn thao tác ngoài phạm vi | 0 bước | 0 bước |
+| Calculator validation | 12/12 | 12/12 |
+| Chat 8 × 6 − 13, kỳ vọng 35 | 1.5B trả 5, 4B trả 45 | 1.5B trả 5 sau 3.974 ms, 4B trả 45 sau 8.167 ms |
+| Nhắc nhãn Cầu Giấy | Cả hai đúng | Cả hai đúng; 1.626 ms và 4.379 ms |
+| VI không dấu và email EN | Chấm tay với cùng fixture | 1.5B khoảng 13,2 s / 5,0 s, 4B khoảng 24,3 s / 10,9 s. 1.5B còn lời dẫn không dấu và vượt hai câu. 4B dùng tiếng Việt có dấu với hai câu. Cả hai giữ đúng ngày tiếng Anh. |
+
+Mỗi model chạy sáu lượt tuần tự. 1.5B có thời gian thấp hơn trong mẫu này. 4B giữ ràng buộc ngôn ngữ tốt hơn ở ca VI đã thử. Các mốc là độ trễ quan sát của một lượt, chưa có peak RAM/VRAM theo tiến trình, benchmark nhiều lượt hay phép chấm độc lập. Corpus 26 ca tổng hợp gồm 27 lượt khác nhau sau chuẩn hóa. Chưa chạy training dry-run, fine-tune hoặc weights mới. [Phần cứng và ứng viên](MILAN_COGNITIVE_ENGINE.md) · [Log](RUNTIME_ACCEPTANCE.md)
+
 ## V14.1 · Đối chiếu V14 với `e44df86`
 
 Hai model chạy cùng 6 lượt trong corpus Chat. Trên phép tính 8 × 6 − 13, Chat vẫn trả 5 và 45 như V14. Auto native trả 35 qua evaluator và qua 12/12 ca validation, gồm 9 kết quả số/đẳng thức/đơn vị và 3 yêu cầu bị từ chối làm rõ. Kết quả này đo công cụ trong phạm vi đã hỗ trợ, chưa cho biết độ chính xác bài toán tự do.

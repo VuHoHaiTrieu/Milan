@@ -1,5 +1,7 @@
 # Chính sách trợ lý
 
+V15 dùng registry read-only cho đồ thị phân tích thiết bị. Một kế hoạch rõ phạm vi phải qua kiểm chính sách trước khi gọi adapter. Nguồn, timestamp và sự hiện diện của dữ liệu được kiểm trước khi tạo kết luận. Lookup catalog ứng dụng không mang đích để chạy chương trình. Khi tiếp tục hội thoại, văn bản chỉ được đưa vào lịch sử Chat có giới hạn. [Cognitive Engine](MILAN_COGNITIVE_ENGINE.md)
+
 V14.1 Auto có máy tính cục bộ với toán tử và đơn vị được khai báo, rồi trả biên nhận số chính xác. Chuỗi số không được dùng làm lệnh. Timer Auto chỉ tạo preview của timer app-owned trong task registry hiện có. Nút xác nhận riêng mới thực hiện thao tác. Sở thích cách trả lời là enum dành cho system prompt, tách khỏi cấp quyền và tham số thao tác. [Checkpoint V14.1](V141_INTELLIGENCE_CHECKPOINT.md)
 AI chỉ đề xuất intent; backend policy là thẩm quyền. V1 rule-based VI/EN, offline; Ollama tùy chọn sau benchmark, kiểm tra license model. Codex không phải runtime API.
 | Action ID đề xuất | Risk | Quyền |

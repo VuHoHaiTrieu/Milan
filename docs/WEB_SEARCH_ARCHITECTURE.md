@@ -1,4 +1,10 @@
-# Tra cứu Wikipedia trong Milan
+# Tra cứu nguồn công khai trong Milan
+
+V15 giữ Wikipedia và bổ sung Crossref cho ấn phẩm khoa học, lựa chọn truy vấn cả hai nguồn và đọc trích đoạn RFC. Crossref dùng metadata công khai với DOI, ngày công bố nếu có, tối đa ba mục và bỏ DOI trùng. Truy vấn hai nguồn có thể trả một phần khi một nguồn lỗi, không tự động thử lại khi HTTP 429. Độ trễ của hai nguồn có ngân sách riêng trong một lượt gửi. [Crossref API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) · [Giới hạn API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/)
+
+Đọc tài liệu hiện chấp nhận đúng `https://www.rfc-editor.org/rfc/rfc<id>.txt`, khớp số RFC trong phần đầu tệp và trích Abstract. WinHTTP dừng ở byte cap phần đầu, không điều hướng WebView. Dấu thời gian truy xuất tách khỏi ngày công bố; nguồn và URL chuẩn hiển thị cạnh nội dung. Phạm vi hiện tại có UI tra cứu đa nguồn theo danh mục và đọc tài liệu thuộc origin cố định. General Web Search, URL mở, tổng hợp bằng model, toàn văn và lưu báo cáo vẫn ở roadmap. [Ví dụ RFC Editor](https://www.rfc-editor.org/rfc/rfc9110.txt)
+
+## Wikipedia từ V14
 
 Người dùng mở Tra cứu Wikipedia, xem tên miền và nhập riêng một chủ đề công khai. Nút gửi chạy `search_public_encyclopedia` từ cửa sổ `main`. Windows dùng WinHTTP HTTPS trên một trong hai host cố định `vi.wikipedia.org` và `en.wikipedia.org`. Chat, model, dữ liệu thiết bị và bản hội thoại lưu không được dùng làm query. Giao diện hiển thị URL nguồn ở dạng văn bản để chuyển sang trình duyệt theo chủ ý người dùng. Android trả trạng thái chưa hỗ trợ cho IPC này.
 

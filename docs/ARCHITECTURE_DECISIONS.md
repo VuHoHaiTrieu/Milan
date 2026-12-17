@@ -106,3 +106,7 @@ Auto dùng parser hiện có để chọn kế hoạch chỉ đọc đủ điề
 ### V14.1. Biên nhận máy tính và language check
 
 Auto chạy evaluator số chính xác với ngữ pháp hẹp và nghĩa tham số rõ ràng. Thẻ timer tái sử dụng registry app-owned với xác nhận riêng. Chat áp dụng bộ kiểm tra dấu khi câu có ràng buộc VI rõ ràng, có một lượt sửa tối đa trong cùng deadline. Sở thích phản hồi dùng enum local versioned lưu theo thao tác người dùng. [Checkpoint V14.1](V141_INTELLIGENCE_CHECKPOINT.md)
+
+### V15.0. Đồ thị đọc và bước tổng hợp
+
+Auto lập tập bước từ registry collector chỉ đọc. Bước tổng hợp phụ thuộc kết quả đọc và giữ ID cho từng bằng chứng đã đối chiếu. Mở lại phiên Chat đặt lại context rồi nạp lịch sử văn bản trong ngân sách hiện có. Tra cứu công khai dùng thao tác gửi riêng và origin cố định đã ghi trong audit bảo mật. [Thiết kế và ranh giới](MILAN_COGNITIVE_ENGINE.md)

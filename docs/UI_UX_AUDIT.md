@@ -1,5 +1,11 @@
 # Kiểm toán Atlas Core · V12
 
+## V15.0 · Báo cáo có bằng chứng trong Assistant
+
+Quan sát build đầu `d2a3815` trên Windows Tauri cho thấy vị trí cuộn tự động làm khuất thẻ tổng hợp ở kích thước điện thoại. Bản `52e4cc9` đặt kết quả mới ở vùng nhìn thấy, thu gọn chi tiết dung lượng ứng dụng và ghi rõ số tổng là dung lượng trống trên các volume đã đọc. Từng nguồn giữ trạng thái, phần mở bằng chứng và đường đi đến màn hình thiết bị.
+
+Ảnh trước sửa nằm ở `D:/MilanTools/artifacts/milan-v15/d2a3815/cognitive-390.png`. Thư mục `D:/MilanTools/artifacts/milan-v15/52e4cc9` chứa hai ảnh VI tối `cognitive-390.png`, `cognitive-1366.png` và ba ảnh EN sáng `cognitive-en-320.png`, `cognitive-en-390.png`, `cognitive-en-1366.png`. Đã quan sát ảnh tối và hai viewport sáng 390/1366. Harness thử phím Enter trên trường đang focus, xác nhận phần tổng hợp hiển thị và kiểm scrollWidth ở 320, 390, 1366 px. Đây là kiểm bố cục hẹp trên Windows WebView2. [Runtime](RUNTIME_ACCEPTANCE.md)
+
 ## V14.1 · Biên nhận tính toán và điều khiển sở thích
 
 EXE `8820c1c` đưa câu `Tính (12 + 4) × 3` vào Chat và hiển thị văn bản của Qwen. EXE `e44df86` dùng thẻ kết quả với 48 và phần mở rộng **Xem phép tính**. Đã xem ảnh trước/sau ở 390 px và ảnh VI tối ở 1366 px, kiểm gửi bằng Enter trong Tauri và mode sáng EN. Không tràn ngang theo CDP ở 320/390/1366. Ảnh `calculator-legacy-*`, `calculator-*` và `calculator-en-*` ở `D:/MilanTools/artifacts/milan-v141/e44df86`.

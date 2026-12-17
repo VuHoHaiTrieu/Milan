@@ -1,5 +1,7 @@
 # Nghiên cứu model và độ tương thích
 
+V15 bổ sung ứng viên **PhoGPT-4B-Chat Q4_K_M** cho đối chứng tiếng Việt. VinAI phát hành GGUF chính thức khoảng 2,36 GB, kiến trúc MPT và license BSD-3-Clause theo card. Bản nguồn llama.cpp `b13171` có mã kiến trúc MPT. Cần thử chat template và codec SSE của chính GGUF ở runtime Milan, đo bộ nhớ và chất lượng VI/EN trước khi dùng cấu hình dự phòng. Budget đề xuất kiểm thử riêng khoảng 2,4 GB tải và 4,8 GB D nếu cần giữ hai bản. Các giới hạn thực tế của host vẫn ưu tiên đo Qwen3.5-2B nhỏ hơn trước. Việc khảo sát này không tải weights mới. [VinAI model card](https://huggingface.co/vinai/PhoGPT-4B-Chat) · [GGUF chính thức](https://huggingface.co/vinai/PhoGPT-4B-Chat-gguf/blob/main/PhoGPT-4B-Chat-Q4_K_M.gguf) · [llama.cpp MPT](https://raw.githubusercontent.com/ggml-org/llama.cpp/b13171/src/llama-arch.cpp)
+
 Kiểm tra ngày 2026-12-17. Thứ tự thử dưới đây dựa trên chi phí bộ nhớ và khả năng chạy kiểm đối chiếu trên CPU hiện tại. Xác minh nhà phát hành, kiến trúc và biến thể GGUF trước khi lấy weights. Tên kiến trúc đã xuất hiện ở bản nguồn llama.cpp ghim là tín hiệu cho thử nghiệm, còn cấu hình quant, chat template, predictor và encoder cần một lượt nạp thật cho đúng bản build. [llama.cpp b13171](https://raw.githubusercontent.com/ggml-org/llama.cpp/b13171/src/llama-arch.cpp)
 
 | Ưu tiên | Model | Bằng chứng tương thích và bước tiếp theo |

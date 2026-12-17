@@ -1,5 +1,7 @@
 # Roadmap AI First V14–V20
 
+V15.0 tiếp tục theo đồ thị read-only và biên nhận. Tra cứu hai provider công khai, đọc RFC, quản lý và tiếp tục hội thoại đã được nối với UI. General Web Search, tool orchestration có hiệu ứng và model ứng viên được theo dõi riêng ở [Cognitive Engine V15](MILAN_COGNITIVE_ENGINE.md).
+
 Checkpoint mã `8820c1cd4519fed519e448dba4921be71855e72b`. Trạng thái triển khai, kiểm định và gate cho tám trụ cột được nối với bằng chứng bên dưới. [Trạng thái dự án](PROJECT_STATUS.md)
 
 | Trụ cột | Bằng chứng hiện có | Cổng nghiệm thu kế tiếp |

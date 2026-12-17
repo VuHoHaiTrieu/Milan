@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Milan V15.0 · Cognitive Intelligence — 2026-12-18
+
+Mã sản phẩm `52e4cc902e5aa8eaed93e9d0ba5b4d1dc1cb6c99` trên `feat/android-foundation`. Auto đọc nhiều nguồn, đối chiếu bằng chứng và tổng hợp theo phạm vi VI/EN. V14.1 không chọn bước nào cho sáu câu phân tích đối chứng. V15 chọn đúng adapter cho 6/6, trong đó hai ca đủ bằng chứng và bốn ca trả dữ liệu một phần. Ba câu có thao tác ngoài phạm vi đều trả 0 bước. [Tám trụ cột](MILAN_COGNITIVE_ENGINE.md) · [CI #194](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50123529553)
+
+- Backend bổ sung `assistant/workflow.rs`, provider cố định trong `assistant/research.rs` và lookup catalog app. Frontend cập nhật Assistant, kho hội thoại, i18n và cách cuộn báo cáo. `scripts/Test-MilanAILab.mjs` ghi đối chứng và kiểm corpus. Windows Tauri đã đọc Wikipedia, Crossref, Abstract RFC 9110, xác minh metadata Edge và tiếp tục hội thoại qua hai tiến trình riêng.
+- Kiểm cục bộ đạt lint/typecheck/build, 80 frontend test, Rust fmt/Clippy, 139 library test với 4 bỏ qua theo fixture, 8 ca conformity và junction chạy riêng, 6 ca launcher, 13 ca SAF JVM, build dev Windows và `cargo check` ARM64 Android. MainActivity compile qua với cảnh báo deprecation có sẵn. npm audit báo 0. Hai job CI qua đúng SHA, gồm build APK ARM64.
+- Bản dev chưa ký, launcher review và manifest SHA-256 ở `D:/MilanTools/artifacts/milan-v15/52e4cc9`. Đã quan sát báo cáo theme tối tiếng Việt và sáng tiếng Anh trong Tauri. Kiểm Enter và không tràn ngang ở 320, 390, 1366 px. [Runtime](RUNTIME_ACCEPTANCE.md) · [UX](UI_UX_AUDIT.md)
+
+Mẫu chốt C còn 0 byte, D còn 55,04 GiB. Dùng cache, build và profile trên D. Giữ ứng viên mới, cài đặt Windows, APK test-signed và Android thật ở các gate tương ứng. Workstream kế tiếp là kiểm tập VI/EN độc lập và khả năng hủy/tiếp tục tác vụ chỉ đọc khi một nguồn lỗi, rồi mở rộng Research có giới hạn và đối chiếu nguồn. [Ledger](AUTONOMOUS_SPRINT_STATUS.md)
+
 ## Milan V14.1 · Tool-Augmented Intelligence — 2026-12-18
 
 Mã `e44df8672a7575b41f032613723bca3835de31b3` trên `feat/android-foundation`. Auto native trả đúng 35 cho bài V14, qua 12/12 ca validation và 64 phép tính đối chiếu BigInt. Hai Qwen đối chứng vẫn trả 5/45 trong Chat. Bộ kiểm tra dấu cải thiện nội dung ca VI đã thử, còn 1.5B vượt số câu yêu cầu. Chưa promote model. Hai job Windows và APK ARM64 static cùng đạt ở đúng SHA. [Tournament](MODEL_TOURNAMENT.md) · [CI #191](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50111893941)

@@ -1,5 +1,22 @@
 # Hồ sơ nghiệm thu V12
 
+## V15.0 · Đồ thị chỉ đọc và hội thoại qua restart — 2026-12-18
+
+Source `52e4cc902e5aa8eaed93e9d0ba5b4d1dc1cb6c99`. Windows 11 build 26200, Tauri và WebView2, profile cách ly trên D. Bản dev custom-protocol chưa ký, EXE SHA-256 `6CBFE559F15BAF342B3C571435B04873ED474D9D16CFC024C70B1717E3D79827`. `ai-lab-runtime.json` SHA-256 `1EB1A3A32F7CD65E63270DABFF05357D369D32F6262854427FC05A8D5488F4D8`. [CI #194](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50123529553)
+
+| Ca | Kết quả quan sát |
+| --- | --- |
+| Auto theo mục tiêu | Đối chứng V14.1 có 0 bước với 6 yêu cầu mới. V15 chọn đúng tập nguồn ở 6/6 ca, gồm hồ sơ thiết bị và các tập hai hoặc ba nguồn được nêu rõ. 3/3 câu trộn yêu cầu ngoài phạm vi trả 0 bước. |
+| Đối chiếu tại bước tổng hợp | Hai kế hoạch đủ nguồn, bốn kế hoạch partial. Lượt toàn thiết bị đọc được 3/4 nguồn; catalog có kích thước ước tính cho 347/373 ứng dụng. Một volume còn 0,0%, dù tổng giữa các volume đã đọc dương. Unit test riêng kiểm dữ liệu quá hạn, rỗng và sai phạm vi. |
+| Public Research | Truy vấn fixture `HTTP caching semantics` trả 3 nguồn Wikipedia và 3 DOI Crossref. RFC Editor trả đúng Abstract của RFC 9110. Chưa có bài tổng hợp toàn văn, kiểm độ mới đa nguồn hay General Web Search. |
+| Ngữ cảnh bền vững | Lượt tải lại WebView nhắc đúng nhãn đã lưu. PID 20928 lưu và đổi tên; PID 10020 tìm, mở lại, nhắc đúng nhãn mới và xóa hội thoại thử nghiệm. Hai log restart riêng ghi cùng source và hash. |
+| Computer Use | Catalog Windows trả Microsoft Edge 158.0.4370.61 và Microsoft Corporation. Lượt này chỉ đọc metadata. Gate riêng cho executable, PID/HWND và hiệu ứng trên host. |
+| Model | Qwen2.5-1.5B và Qwen3-4B chạy sáu lượt mỗi model trên cùng EXE, qua kiểm context và handoff. Cả hai sai mẫu toán trong Chat; Auto qua 12/12 ca calculator trước đó. [Tournament](MODEL_TOURNAMENT.md) |
+| UI | Báo cáo xuất hiện ngay trong vùng hội thoại. Ảnh dark VI ở 390/1366 px, light EN ở 320/390/1366 px. Gửi bằng Enter và kiểm tràn ngang trong Tauri. [UX](UI_UX_AUDIT.md) |
+| Android | CI `android-static` build APK ARM64 release thành công. Local Rust ARM64 check, 13 SAF JVM và compile MainActivity qua. Chưa nghiệm thu thiết bị thật hoặc APK test-signed cục bộ mới. |
+
+Hồ sơ ở `D:/MilanTools/artifacts/milan-v15/52e4cc9`. `Start-MilanV15Review.ps1` đã kiểm hash và chạy WebView2 từ profile riêng với CDP tắt. `verified-checkpoint.json` nối source, log, ảnh, chữ ký và CI. SHA-256 manifest `840E09F5F6D1C9E0CC752A2123FCBB895503724148AFD7B3F40C4C09828C0858`. Vòng đời MSI/NSIS và nghiệm thu trực tiếp với chủ dự án còn mở.
+
 ## V14.1 · Auto và kiểm chứng bằng công cụ — 2026-12-18
 
 Source `e44df8672a7575b41f032613723bca3835de31b3`. Windows 11 build 26200, bản dev custom-protocol từ D với profile cách ly. `milan-dev.exe` chưa ký, SHA-256 `2A5581278FD3FB5C1CB3325AA0D1AB9101D9642F804A1B77F9DBC274B0540E7A`. `ai-lab-runtime.json` SHA-256 `3F3E4DF8444AFE61FB2C4F2141CDF7C53C2DBE06640CCB7EB23430BAF46F362A`. Gói cục bộ `D:/MilanTools/artifacts/milan-v141/e44df86`. [CI #191](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50111893941)

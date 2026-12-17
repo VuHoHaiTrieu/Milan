@@ -1,5 +1,7 @@
 # Milan completion matrix
 
+Checkpoint V15.0 nối phân tích nhiều nguồn, evidence/verification, tra cứu công khai theo provider và tiếp tục hội thoại. Tiến độ theo bằng chứng và gate của tám trụ cột nằm ở [Ma trận V15](MILAN_COGNITIVE_ENGINE.md#ma-trận-tám-trụ-cột).
+
 V14.1 bổ sung validation máy tính trong Auto, thẻ xác nhận timer, một sở thích app-local và kiểm tra yêu cầu VI có dấu. [Ma trận tám trụ cột V14.1](V141_INTELLIGENCE_CHECKPOINT.md)
 
 Checkpoint AI V14 có ma trận tám trụ cột theo bằng chứng thực tế ở [Roadmap AI First](MILAN_AI_MASTER_ROADMAP.md). Tự động, bản sao hội thoại và tra cứu bách khoa có triển khai; Windows runtime của đúng SHA được ghi riêng ở [Nghiệm thu](RUNTIME_ACCEPTANCE.md). Các mục production mutation, Android thực, training và mức hoàn tất tổng thể vẫn dùng gate riêng.

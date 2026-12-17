@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V15.0 · Cognitive Intelligence — 2026-12-18
+
+Đã triển khai và kiểm Windows Tauri cho Auto tổng hợp nhiều nguồn, Research giới hạn origin, hội thoại qua hai tiến trình và lookup catalog. Đối chứng V14.1 và 6/6 tập tool dương tính, 3/3 chặn ngoài phạm vi, 3/4 nguồn hợp lệ trong lượt tổng quát. Đã sửa lỗi vị trí cuộn thấy trên bản đầu. Hai Qwen hiện có chạy đủ 12 lượt; chưa có model mới. [Runtime và artifact](RUNTIME_ACCEPTANCE.md) · [CI #194](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50123529553)
+
+Kế tiếp là đánh giá dữ liệu độc lập, thử nguồn lỗi/hủy trong workflow chỉ đọc và thử khả năng tổng hợp nhiều nguồn đúng trích dẫn. Giữ VM và phê duyệt riêng cho hiệu ứng Windows. Android thật, signer/bộ cài mới và phép đo ứng viên model vẫn ở gate. C còn 0 byte ở lượt chốt. Không phát hành hay merge main. [Ma trận](MILAN_COGNITIVE_ENGINE.md)
+
 ## Milan V14.1 · Kiểm chứng tính toán và sở thích — 2026-12-18
 
 Source `e44df86`. Máy tính Auto sửa kết quả bài toán V14 và qua corpus validation. Verification VI có correction giới hạn, timer giữ approval registry và biên nhận hậu kiểm. Đã chạy lại hai Qwen, nghiệm thu Windows native, đọc sở thích qua restart và dừng inference. Hai job CI cùng qua đúng SHA. C 0 byte nên tiếp tục trên D và dành model ứng viên/build release cho lượt đủ tài nguyên. [Checkpoint và ma trận](V141_INTELLIGENCE_CHECKPOINT.md) · [Runtime](RUNTIME_ACCEPTANCE.md) · [CI #191](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50111893941)
