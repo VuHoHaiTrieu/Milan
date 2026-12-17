@@ -103,21 +103,7 @@ pub(crate) fn respond(
     }
     match route(query, language) {
         Route::Chat => converse(request),
-        Route::Calculate(outcome) => {
-            let title = language.text("Kết quả tính toán", "Calculation result");
-            match outcome {
-                Ok(receipt) => {
-                    let mut response = message(Disposition::Planned, title, "");
-                    response.calculation = Some(Box::new(receipt));
-                    response
-                }
-                Err(error) => message(Disposition::Clarification, title, match error {
-                    calculation::Error::ZeroDivisor => language.text("Không thể chia cho 0.", "Division by zero is undefined."),
-                    calculation::Error::Limit => language.text("Phép tính vượt giới hạn của máy tính. Hãy dùng số hoặc biểu thức ngắn hơn.", "This calculation exceeds the calculator's limits. Use smaller numbers or a shorter expression."),
-                    calculation::Error::Invalid => language.text("Hãy nhập biểu thức như 8 × 6 − 13 hoặc đổi giữa hai đơn vị cùng loại.", "Enter an expression such as 8 × 6 − 13 or convert between units of the same type."),
-                }),
-            }
-        }
+        Route::Calculate(outcome) => calculation::response(language, outcome),
         Route::Read(plan) => read(plan, query, false),
         Route::Analyze(plan) => read(plan, query, true),
         Route::Mixed {

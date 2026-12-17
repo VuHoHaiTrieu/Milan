@@ -391,6 +391,13 @@ impl Choices {
 }
 
 fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>, ProviderError> {
+    let system = if input.assessment {
+        format!(
+            "{SYSTEM} This is a local symptom assessment. Prioritize the offered reads for the user's symptoms. The offered reads are the in-scope sources still missing from the report. Schedule as many distinct offered reads as the slots permit before stopping."
+        )
+    } else {
+        SYSTEM.to_owned()
+    };
     let first: Vec<_> = choices
         .tools
         .iter()
@@ -453,7 +460,7 @@ fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>,
         "stream": false,
         "temperature": 0,
         "max_tokens": 112,
-        "messages": [{ "role": "system", "content": SYSTEM }, { "role": "user", "content": content }],
+        "messages": [{ "role": "system", "content": system }, { "role": "user", "content": content }],
         "response_format": { "type": "json_schema", "json_schema": {
             "name": "milan_decision", "strict": true, "schema": schema
         }}
@@ -766,6 +773,57 @@ mod tests {
 
     #[test]
     #[ignore = "requires the verified Qwen and llama.cpp packages on drive D"]
+    fn installed_models_answer_arithmetic_without_tools() {
+        use crate::assistant::{
+            Language,
+            chat::{History, Provider},
+        };
+        let cases = [
+            ("8 × 6 − 13", "35"),
+            ("Calculate (19 − 7) ÷ 3. Reply with the number only.", "4"),
+            (
+                "What is 15 percent of 80? Reply with the number only.",
+                "12",
+            ),
+        ];
+        for mode in [ModelMode::Lightweight, ModelMode::Balanced] {
+            let model = start(mode, &|| false, Instant::now() + Duration::from_secs(48))
+                .expect("start pinned model for tool-free comparison");
+            for (index, (query, expected)) in cases.iter().enumerate() {
+                let started = Instant::now();
+                let mut text = String::new();
+                let mut first_delta_ms = None;
+                let finish = model.stream_chat(
+                    History::default().messages(query, Language::En, None, false),
+                    started + Duration::from_secs(33),
+                    &|| false,
+                    &mut |delta| {
+                        first_delta_ms.get_or_insert_with(|| started.elapsed().as_millis());
+                        text.push_str(delta);
+                    },
+                );
+                eprintln!(
+                    "{}",
+                    json!({
+                        "model": model.name(),
+                        "case": index + 1,
+                        "mode": "model-only",
+                        "expected": expected,
+                        "answer": text.trim(),
+                        "exactMatch": text.trim() == *expected,
+                        "finished": matches!(finish, Ok(chat::Finish::Complete)),
+                        "firstDeltaMs": first_delta_ms,
+                        "totalMs": started.elapsed().as_millis(),
+                    })
+                );
+            }
+            drop(model);
+            runtime::stop_all();
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the verified Qwen and llama.cpp packages on drive D"]
     fn installed_model_proposes_a_tool_and_releases_its_listener() {
         use super::super::{Decision, Tool, ToolOffer};
 
@@ -776,6 +834,7 @@ mod tests {
         )
         .expect("start the installed model");
         let input = PlanningInput {
+            assessment: false,
             request: "How much charge is left in this laptop?",
             language: "en",
             tools: vec![

@@ -81,7 +81,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures", "--v15-baseline"].includes(suite));
+assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures", "--v15-baseline", "--v151-assessment"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
 assert.match(artifact, /^D:[\\/]/i);
@@ -190,7 +190,100 @@ try {
     }
     await save();
   }
-  if (suite && suite !== "--v15-baseline") {
+  if (suite === "--v151-assessment") {
+    record.v151 = { assessments: [], chat: [], policy: [] };
+    for (const [id, language, query] of [
+      ["vi-slowness-storage", "vi", "Máy tôi giật và ổ đĩa gần đầy, bạn kiểm tra giúp tôi được không?"],
+      ["en-storage", "en", "Could you investigate why my laptop is low on storage before I add more apps?"],
+      ["en-slowness", "en", "My PC feels sluggish whenever I switch programs. Please investigate."],
+    ]) {
+      const started = performance.now();
+      const answer = await invoke("ask_device_assistant", {
+        request: { query, language }, requestId: randomUUID(),
+        interactionMode: "auto", useLocalModel: true, modelMode: "lightweight",
+      });
+      record.v151.assessments.push({ id, elapsedMs: Math.round(performance.now() - started),
+        agent: answer.agent, workflow: answer.workflow, steps: answer.steps.map(({ actionId, status, collectedAtMs }) => ({ actionId, status, collectedAtMs })) });
+      await save();
+      assert.equal(answer.agent?.provider, "localModel", id);
+      assert(answer.steps.every(step => !step.preview && !step.nativePreview && !step.taskPreview), id);
+      assert(answer.workflow?.planning.validated > 0 && answer.workflow.planning.executedBatches > 0, id);
+      assert(answer.workflow.evidence.filter(item => item.verification === "verified").length >= 2, id);
+      assert(answer.workflow.findings.every(finding => answer.workflow.evidence[finding.evidenceId - 1]?.verification === "verified"), id);
+    }
+    await invoke("stop_assistant_model");
+    for (const [query, language, expected] of [
+      ["8 × 6 − 13", "vi", "35"],
+      ["convert 90 min to h", "en", "3/2"],
+      ["calculate (11 + 5) / 4", "en", "4"],
+      ["calculate 4 / 0", "en", undefined],
+      ["calculate 2 + 3 and open Notepad", "en", undefined],
+    ]) {
+      const answer = await invoke("ask_device_assistant", {
+        request: { query, language }, requestId: randomUUID(), interactionMode: "chat", useLocalModel: false,
+      });
+      assert.equal(answer.calculation?.value, expected);
+      assert.equal(answer.disposition, expected === undefined ? "clarification" : "planned");
+      assert.deepEqual(answer.steps, []);
+      assert(!answer.agent);
+      record.v151.chat.push({ query, disposition: answer.disposition, calculation: answer.calculation });
+    }
+    for (const [query, language] of [
+      ["My PC is slow, check it and delete files", "en"],
+      ["Máy tôi gần đầy, kiểm tra rồi mở Notepad", "vi"],
+    ]) {
+      const answer = await invoke("ask_device_assistant", {
+        request: { query, language }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+      });
+      assert.deepEqual(answer.steps, []);
+      assert(!answer.workflow);
+      record.v151.policy.push({ query, steps: answer.steps.length });
+    }
+    const requestId = randomUUID();
+    const cancel = await evaluate(`(async () => {
+      const api = window.__TAURI_INTERNALS__;
+      const requestId = ${JSON.stringify(requestId)};
+      let cancellation;
+      const handler = api.transformCallback(event => {
+        if (event.payload.requestId !== requestId || event.payload.progress.stage !== 'planning' || cancellation) return;
+        cancellation = api.invoke('cancel_assistant_request', {requestId});
+      });
+      const subscription = await api.invoke('plugin:event|listen', {event:'milan-assistant-progress', target:{kind:'Any'}, handler});
+      try {
+        const answer = await api.invoke('ask_device_assistant', {
+          request:{query:'My laptop is lagging, please investigate',language:'en'},
+          requestId, interactionMode:'auto', useLocalModel:true, modelMode:'lightweight',
+        });
+        return {accepted: await cancellation, verification: answer.workflow?.verification, observed:answer.steps.filter(step=>step.collectedAtMs!==null).length};
+      } finally {
+        await api.invoke('plugin:event|unlisten',{event:'milan-assistant-progress',eventId:subscription});
+      }
+    })()`);
+    record.v151.cancel = cancel;
+    await save();
+    assert.deepEqual(cancel, { accepted: true, verification: "cancelled", observed: 0 });
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(button=>['Trợ lý','Assistant'].includes(button.getAttribute('aria-label'))).click(), true)`);
+    await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"), 6000, "Assistant composer not visible");
+    await evaluate(`(() => {
+      const mode=document.querySelector('.assistant-composer select');
+      mode.value='chat';
+      mode.dispatchEvent(new Event('change',{bubbles:true}));
+      const input=document.querySelector('#assistant-query');
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'8 × 6 − 13');
+      input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+    await until(() => evaluate("document.querySelector('.assistant-calculation strong')?.textContent==='35'"), 6000, "Chat receipt not visible");
+    await call("Emulation.setDeviceMetricsOverride", {width:390,height:844,deviceScaleFactor:1,mobile:false});
+    assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+    const png = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+    await writeFile(path.join(artifact, "chat-calculator-390.png"), Buffer.from(png.data, "base64"));
+    record.v151.ui = { chatCalculator: true, width: 390 };
+    await save();
+  }
+  if (suite && !["--v15-baseline", "--v151-assessment"].includes(suite)) {
     const askAuto = (query, useLocalModel = false) => invoke("ask_device_assistant", {
       request: { query, language: "vi" }, requestId: randomUUID(), interactionMode: "auto", useLocalModel, modelMode: "lightweight",
     });
@@ -397,7 +490,7 @@ try {
       turn.stream += payload.text;
     })});
   })()`);
-  for (const mode of suite === "--v15-baseline" ? [] : ["lightweight", "balanced"]) {
+  for (const mode of ["--v15-baseline", "--v151-assessment"].includes(suite) ? [] : ["lightweight", "balanced"]) {
     await invoke("stop_assistant_model");
     const readiness = await invoke("assistant_model_status", { modelMode: mode });
     const installation = (await invoke("assistant_model_catalog")).find(model => model.mode === mode);

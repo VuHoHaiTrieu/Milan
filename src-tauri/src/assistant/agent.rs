@@ -678,6 +678,7 @@ struct ToolOffer {
 struct PlanningInput<'a> {
     request: &'a str,
     language: &'static str,
+    assessment: bool,
     tools: Vec<ToolOffer>,
     ranks: u8,
     requested_rank: Option<u8>,
@@ -1041,6 +1042,7 @@ struct ModelRun {
     notice: Option<Notice>,
     clarification: bool,
     storage_handoff: Option<ActionId>,
+    planning: super::workflow::Planning,
 }
 
 impl ModelRun {
@@ -1059,6 +1061,7 @@ impl ModelRun {
             notice: None,
             clarification: false,
             storage_handoff: None,
+            planning: super::workflow::Planning::default(),
         };
         let stopped = || {
             if cancelled() {
@@ -1070,6 +1073,7 @@ impl ModelRun {
             }
         };
         let mut ranks = environment.ranks;
+        let mut corrected = false;
         let explicit = mentioned_resources(query);
         let conditional = conditional_request(query);
         let guard = conditional.then(|| requested_gate(query)).flatten();
@@ -1152,6 +1156,7 @@ impl ModelRun {
             let input = PlanningInput {
                 request: query,
                 language: environment.language.text("vi", "en"),
+                assessment: environment.assessment,
                 allow_done: environment.requested_actions.is_empty() && turn > 0,
                 // A file request may ask for scope. Storage authorizes collection separately.
                 tools: if storage_handoffs.is_empty() {
@@ -1168,6 +1173,7 @@ impl ModelRun {
                 previous: environment.previous,
                 observed: &run.receipts,
             };
+            run.planning.proposals += 1;
             let proposal = planner.propose(&input, environment.deadline);
             if let Some(reason) = stopped() {
                 run.notice = Some(reason);
@@ -1209,11 +1215,16 @@ impl ModelRun {
                     run.notice = Some(Notice::InferenceFailed);
                     return run;
                 }
+                _ if environment.assessment && !corrected && turn + 1 < MAX_MODEL_CALLS => {
+                    corrected = true;
+                    continue;
+                }
                 _ => {
                     run.notice = Some(Notice::InvalidPlan);
                     return run;
                 }
             };
+            run.planning.validated += 1;
             if run.goal.is_none() {
                 run.goal = Some(proposal.goal);
             }
@@ -1255,6 +1266,9 @@ impl ModelRun {
                     completed: run.steps.len(),
                 });
                 let (step, current_ranks, percent) = execute(call);
+                if index == 0 && step.status != StepStatus::Cancelled {
+                    run.planning.executed_batches += 1;
+                }
                 ranks = current_ranks;
                 run.receipts.push(Receipt {
                     call,
@@ -1281,6 +1295,7 @@ impl ModelRun {
 struct ModelEnvironment<'a> {
     windows: bool,
     language: Language,
+    assessment: bool,
     ranks: u8,
     requested_rank: Option<u8>,
     ranked_tool: Tool,
@@ -1391,6 +1406,20 @@ fn converse_until(
                 l.text("Tra cứu Wikipedia hiện hỗ trợ Windows.", "Wikipedia search currently supports Windows.")
             }.into(),
         }));
+        return response;
+    }
+    if !cancelled()
+        && let Some(outcome) = super::calculation::interpret(query)
+    {
+        let mut response = super::calculation::response(l, outcome);
+        if let Some(receipt) = &response.calculation {
+            let text = receipt.answer();
+            conversation.chat.remember(query, &text);
+            response.chat = Some(Box::new(chat::Answer {
+                status: chat::Status::Complete,
+                text,
+            }));
+        }
         return response;
     }
     let model = if cancelled() {
@@ -1513,6 +1542,33 @@ pub(crate) fn run_auto(
         _ => None,
     };
     if !cancelled()
+        && let Some(l) = language
+        && let Some(scope) = super::workflow::diagnostic_scope(&request.query, l)
+    {
+        return match scope {
+            Ok(scope) => assess_device(
+                scope,
+                &request.query,
+                model_mode,
+                app,
+                &cancelled,
+                &progress,
+                deadline,
+            ),
+            Err(()) => super::message(
+                Disposition::Clarification,
+                l.text(
+                    "Cần làm rõ phạm vi phân tích",
+                    "Clarify the assessment scope",
+                ),
+                l.text(
+                    "Hãy yêu cầu phép đọc thiết bị riêng, ví dụ Phân tích CPU và RAM.",
+                    "Request a separate device reading, for example Analyze CPU and RAM.",
+                ),
+            ),
+        };
+    }
+    if !cancelled()
         && let Some((name, language)) =
             super::workflow::application_goal(&request.query).zip(language)
     {
@@ -1598,6 +1654,153 @@ pub(crate) fn run_auto(
             }
         },
     )
+}
+
+fn assess_device(
+    scope: ActionPlan,
+    query: &str,
+    mode: Option<ModelMode>,
+    app: &tauri::AppHandle,
+    cancelled: &impl Fn() -> bool,
+    progress: &impl Fn(Progress),
+    deadline: Instant,
+) -> AssistantResponse {
+    use super::workflow;
+    let language = scope.language;
+    let stopped = || cancelled() || Instant::now() >= deadline;
+    let mut device = DeviceContext::new(app, false);
+    let mut recoveries = Vec::new();
+    let mut signals = Vec::new();
+    let mut read = |action| {
+        let step = workflow::collect_with_recovery(action, &mut recoveries, stopped, |retry| {
+            if retry {
+                device.refresh_workflow_read(action);
+            }
+            execute_step(
+                PlannedAction {
+                    id: action,
+                    target: None,
+                },
+                language,
+                app,
+                "main",
+                &mut device,
+                stopped,
+            )
+        });
+        signals.push((action, device.workflow_signal(action)));
+        step
+    };
+    let model = mode.map(|mode| {
+        progress(Progress {
+            stage: Stage::Loading,
+            title: None,
+            completed: 0,
+        });
+        local_model::start(mode, cancelled, deadline)
+    });
+    let (mut steps, source, goal, notice, model_name, planning) = match model {
+        Some(Ok(mut model)) => {
+            let run = ModelRun::turn(
+                &mut model,
+                query,
+                ModelEnvironment {
+                    windows: cfg!(windows),
+                    language,
+                    assessment: true,
+                    ranks: 0,
+                    requested_rank: None,
+                    ranked_tool: Tool::InspectRankedProcess,
+                    requested_actions: &scope.actions,
+                    previous: &[],
+                    deadline,
+                },
+                cancelled,
+                progress,
+                |call| (read(call.tool.action()), 0, None),
+            );
+            (
+                run.steps,
+                Source::LocalModel,
+                run.goal,
+                run.notice,
+                Some(model.name()),
+                Some(run.planning),
+            )
+        }
+        fallback => {
+            let notice = fallback.and_then(Result::err);
+            let mut steps = Vec::new();
+            for action in &scope.actions {
+                if stopped() {
+                    break;
+                }
+                progress(Progress {
+                    stage: Stage::Collecting,
+                    title: Some(action.id.definition(language).title),
+                    completed: steps.len(),
+                });
+                steps.push(read(action.id));
+            }
+            (
+                steps,
+                if notice.is_some() {
+                    Source::Fallback
+                } else {
+                    Source::Rules
+                },
+                None,
+                notice,
+                None,
+                None,
+            )
+        }
+    };
+    for action in scope.actions {
+        if !steps.iter().any(|step| step.action_id == action.id) {
+            let mut step = skipped_step(action.id, language, None);
+            if cancelled() {
+                step.status = StepStatus::Cancelled;
+                step.evidence.clear();
+            } else {
+                step.evidence = vec![
+                    language
+                        .text(
+                            "Chưa đọc nguồn này trong lượt phân tích.",
+                            "This assessment did not read this source.",
+                        )
+                        .into(),
+                ];
+            }
+            steps.push(step);
+        }
+    }
+    let notice = if cancelled() {
+        Some(Notice::Stopped)
+    } else if Instant::now() >= deadline {
+        Some(Notice::Limit)
+    } else {
+        notice
+    };
+    let requested: Vec<_> = steps.iter().map(|step| step.action_id).collect();
+    let mut response = workflow::finish(language, &requested, result(language, steps), |id| {
+        signals
+            .iter()
+            .find(|(action, _)| *action == id)
+            .and_then(|(_, signal)| *signal)
+    });
+    if let Some(report) = &mut response.workflow {
+        report.recoveries = recoveries;
+        report.planning = planning;
+        if cancelled() {
+            report.cancel();
+        }
+    }
+    tag(&mut response, source, goal, notice, language);
+    if let Some(summary) = &mut response.agent {
+        summary.model = model_name;
+    }
+    response
 }
 
 fn ranked_step(
@@ -1928,6 +2131,7 @@ pub fn run(
             ModelEnvironment {
                 windows: cfg!(windows),
                 language,
+                assessment: false,
                 ranks: conversation.rank_count(ranked_tool),
                 requested_rank,
                 ranked_tool,

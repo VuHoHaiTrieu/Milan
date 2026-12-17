@@ -183,6 +183,15 @@ pub(super) struct Receipt {
     check: Option<Check>,
 }
 
+impl Receipt {
+    pub(super) fn answer(&self) -> String {
+        match self.unit {
+            Some(unit) => format!("{} {unit}", self.value),
+            None => self.value.clone(),
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Check {
     expected: String,
@@ -303,6 +312,26 @@ fn inventory_problem(query: &str) -> Option<Result<Receipt, Error>> {
             }
         }),
     )
+}
+
+pub(super) fn response(
+    language: super::Language,
+    outcome: Result<Receipt, Error>,
+) -> super::AssistantResponse {
+    use super::{Disposition, message};
+    let title = language.text("Kết quả tính toán", "Calculation result");
+    match outcome {
+        Ok(receipt) => {
+            let mut response = message(Disposition::Planned, title, "");
+            response.calculation = Some(Box::new(receipt));
+            response
+        }
+        Err(error) => message(Disposition::Clarification, title, match error {
+            Error::ZeroDivisor => language.text("Không thể chia cho 0.", "Division by zero is undefined."),
+            Error::Limit => language.text("Phép tính vượt giới hạn của máy tính. Hãy dùng số hoặc biểu thức ngắn hơn.", "This calculation exceeds the calculator's limits. Use smaller numbers or a shorter expression."),
+            Error::Invalid => language.text("Hãy nhập biểu thức như 8 × 6 − 13 hoặc đổi giữa hai đơn vị cùng loại.", "Enter an expression such as 8 × 6 − 13 or convert between units of the same type."),
+        }),
+    }
 }
 
 pub(super) fn interpret(query: &str) -> Option<Result<Receipt, Error>> {

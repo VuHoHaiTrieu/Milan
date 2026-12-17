@@ -559,8 +559,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}{response.agent?.model && <small>{response.agent.model}</small>}</header>
           {(!response.chat || response.steps.length > 0) && <h3>{response.title}</h3>}
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
-          {response.explanation && (!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
-          {response.chat?.text && <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>}
+          {response.explanation && (response.workflow || !response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
+          {response.chat?.text && !response.calculation && <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>}
           {response.workflow && <div className="assistant-workflow atlas-card">
             <p><strong>{evidenceLabels[response.workflow.verification]}</strong> · {response.workflow.evidence.filter(item => item.verification === "verified").length}/{response.workflow.dependsOn.length} {vi ? "nguồn đã đối chiếu" : "sources checked"}</p>
             {response.workflow.findings.length > 0 && <ul>{response.workflow.findings.map(finding => <li key={finding.evidenceId}>
@@ -592,6 +592,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               </div>
               {preview && taskFacts?.[preview.id] && <p className="assistant-first-fact" role="status">{taskFacts[preview.id]}</p>}
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
+              {response.workflow?.recoveries?.some(item => item.source === step.actionId) && <p className="muted">{vi ? "Milan đã thử đọc lại nguồn này một lần." : "Milan retried this source once."}</p>}
               {step.evidence.length > 0 && <details className="assistant-evidence" open={(!response.workflow && step.actionId === "system.applications.storage.read") || undefined}><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
                 {step.collectedAtMs !== null && <time dateTime={new Date(step.collectedAtMs).toISOString()}>
                 {new Date(step.collectedAtMs).toLocaleString(language)}

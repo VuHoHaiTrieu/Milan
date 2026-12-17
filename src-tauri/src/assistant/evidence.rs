@@ -5,7 +5,7 @@ use crate::{
     commands,
     domain::{
         ApplicationInfo, ApplicationReport, DeviceSnapshot, DiagnosticReport, HealthStatus, Metric,
-        MetricStatus, ProcessInfo, ProcessReport,
+        MetricStatus, ProcessInfo, ProcessReport, StorageVolume,
     },
     health, platform,
 };
@@ -340,12 +340,18 @@ impl<'a> DeviceContext<'a> {
                 (total > 0 && used <= total && used * 100 >= total * 90)
                     .then_some(Signal::MemoryHigh)
             }
-            ActionId::Capacity => snapshot.storage.iter().find_map(|volume| {
-                let (&available, &total) =
-                    available(&volume.available_bytes).zip(available(&volume.total_bytes))?;
-                (total > 0 && u128::from(available) * 10 <= u128::from(total))
-                    .then_some(Signal::LowVolume { available, total })
-            }),
+            ActionId::Capacity => snapshot
+                .storage
+                .iter()
+                .filter_map(volume_capacity)
+                .min_by(|(free_a, total_a), (free_b, total_b)| {
+                    (u128::from(*free_a) * u128::from(*total_b))
+                        .cmp(&(u128::from(*free_b) * u128::from(*total_a)))
+                })
+                .and_then(|(available, total)| {
+                    (u128::from(available) * 10 <= u128::from(total))
+                        .then_some(Signal::LowVolume { available, total })
+                }),
             _ => None,
         }
     }
@@ -395,6 +401,21 @@ impl<'a> DeviceContext<'a> {
                     .into(),
             ],
         })
+    }
+
+    pub(super) fn refresh_workflow_read(&mut self, action: ActionId) {
+        match action {
+            ActionId::Cpu | ActionId::Memory | ActionId::Battery | ActionId::Capacity => {
+                self.snapshot.take();
+            }
+            ActionId::Processes => {
+                self.processes.take();
+            }
+            ActionId::ApplicationStorage => {
+                self.applications.take();
+            }
+            _ => {}
+        }
     }
 
     pub fn observe(&mut self, action: ActionId, l: Language) -> Result<Observation, ()> {
@@ -764,6 +785,77 @@ fn observe_application_match(
     }
 }
 
+fn volume_capacity(volume: &StorageVolume) -> Option<(u64, u64)> {
+    let (&free, &total) = available(&volume.available_bytes).zip(available(&volume.total_bytes))?;
+    (total > 0 && free <= total).then_some((free, total))
+}
+
+fn capacity_observation(snapshot: &DeviceSnapshot, l: Language) -> Observation {
+    const DISPLAY_LIMIT: usize = 12;
+    let observed = snapshot.storage.iter().filter_map(volume_capacity).count();
+    let total = snapshot.storage.len();
+    let mut evidence = vec![format!(
+        "{}: {observed}/{total}",
+        l.text("Ổ có số đo dung lượng", "Volumes with capacity readings")
+    )];
+    if observed == total && observed > 0 {
+        let sum = commands::storage_summary(snapshot);
+        if let Some(free) = available(&sum.available_bytes) {
+            evidence.push(format!(
+                "{}: {}",
+                l.text(
+                    "Còn trống trên các ổ đã đọc",
+                    "Available across measured volumes"
+                ),
+                size(*free)
+            ));
+        }
+    }
+    for (index, volume) in snapshot.storage.iter().take(DISPLAY_LIMIT).enumerate() {
+        let label = available(&volume.mount_point)
+            .or_else(|| available(&volume.name))
+            .map(|name| display_text(name))
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| format!("{} {}", l.text("Ổ", "Volume"), index + 1));
+        let value = volume_capacity(volume).map_or_else(
+            || {
+                l.text("Chưa có số đo hợp lệ", "Valid reading unavailable")
+                    .to_owned()
+            },
+            |(free, total)| {
+                format!(
+                    "{:.1}% · {} / {} {}",
+                    free as f64 * 100.0 / total as f64,
+                    size(free),
+                    size(total),
+                    l.text("còn trống", "free")
+                )
+            },
+        );
+        evidence.push(format!("{label}: {value}"));
+    }
+    if total > DISPLAY_LIMIT {
+        evidence.push(
+            l.text(
+                "Xem các ổ còn lại trong Lưu trữ.",
+                "See the remaining volumes in Storage.",
+            )
+            .into(),
+        );
+    }
+    Observation {
+        status: if observed == 0 {
+            StepStatus::Unavailable
+        } else if observed < total {
+            StepStatus::Partial
+        } else {
+            StepStatus::Completed
+        },
+        collected_at_ms: snapshot.collected_at_ms,
+        evidence,
+    }
+}
+
 fn snapshot_observation(action: ActionId, snapshot: &DeviceSnapshot, l: Language) -> Observation {
     let mut facts = Vec::new();
     match action {
@@ -851,23 +943,7 @@ fn snapshot_observation(action: ActionId, snapshot: &DeviceSnapshot, l: Language
                     .map(|degrees| format!("{degrees:.1} °C")),
             ));
         }
-        ActionId::Capacity => {
-            let summary = commands::storage_summary(snapshot);
-            facts.push((
-                l.text(
-                    "Còn trống trên các ổ đã đọc",
-                    "Available across measured volumes",
-                ),
-                available(&summary.available_bytes).map(|&bytes| size(bytes)),
-            ));
-            facts.push((
-                l.text(
-                    "Tổng dung lượng các ổ đã đọc",
-                    "Total across measured volumes",
-                ),
-                available(&summary.total_bytes).map(|&bytes| size(bytes)),
-            ));
-        }
+        ActionId::Capacity => return capacity_observation(snapshot, l),
         _ => unreachable!("only snapshot actions call this adapter"),
     }
     let observed = facts.iter().filter(|(_, value)| value.is_some()).count();

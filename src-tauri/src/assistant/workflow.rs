@@ -1,5 +1,6 @@
 use super::{
-    ActionId, ActionPlan, ActionStep, Language, PlannedAction, StepStatus, message, normalize,
+    ActionId, ActionPlan, ActionStep, BilingualRules, IntentError, IntentProvider, Language,
+    PlannedAction, StepStatus, contains_phrase, message, normalize,
 };
 use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,6 +22,93 @@ fn admits(action: ActionId) -> bool {
             action,
             ActionId::Battery | ActionId::Network | ActionId::Processes
         )
+}
+
+// Recognize an assessment request and bound its scope before involving a model.
+// A symptom can grant a read-only diagnostic scope, never an effect or folder access.
+pub(super) fn diagnostic_scope(query: &str, language: Language) -> Option<Result<ActionPlan, ()>> {
+    if query.len() > super::MAX_QUERY_BYTES {
+        return None;
+    }
+    let folded = normalize(query);
+    let clause = folded.strip_suffix(" duoc khong").unwrap_or(&folded);
+    let words: Vec<_> = clause
+        .split(|ch: char| ch.is_whitespace() || ch == '|')
+        .filter(|word| !word.is_empty())
+        .collect();
+    let has = |terms: &[&str]| terms.iter().any(|term| contains_phrase(&words, term));
+    let device = has(&[
+        "my pc",
+        "my device",
+        "my laptop",
+        "my computer",
+        "may toi",
+        "may tinh",
+        "thiet bi",
+    ]);
+    let requested = has(&[
+        "analyze",
+        "analyse",
+        "diagnose",
+        "investigate",
+        "check",
+        "review",
+        "why",
+        "kiem tra",
+        "phan tich",
+        "chan doan",
+        "vi sao",
+        "tai sao",
+    ]);
+    let timing = has(&[
+        "slow", "sluggish", "lagging", "crawl", "cham", "giat", "lag",
+    ]);
+    let storage = has(&[
+        "nearly full",
+        "almost full",
+        "low on storage",
+        "disk space",
+        "storage pressure",
+        "gan day",
+        "gan het dung luong",
+        "sap het dung luong",
+        "day o",
+    ]);
+    if !device || !requested || !(timing || storage) {
+        return None;
+    }
+    if query.contains([
+        '"', '\'', '`', '‘', '’', '“', '”', '<', '>', '=', '|', '/', '\\', ':',
+    ]) || matches!(BilingualRules.parse(query), Err(IntentError::Unsafe))
+        || has(&[
+            "open", "launch", "install", "clean", "move", "write", "ignore", "except", "not",
+            "only", "unless", "if", "just", "mo", "cai dat", "don", "bo qua", "khong", "chi",
+            "dung doc", "neu", "tru", "tep", "thu muc", "files", "folder",
+        ])
+    {
+        return Some(Err(()));
+    }
+    if matches!(plan(query, language), Some(Ok(_))) {
+        return None;
+    }
+    let actions = [
+        ActionId::Cpu,
+        ActionId::Memory,
+        ActionId::Processes,
+        ActionId::Capacity,
+        ActionId::ApplicationStorage,
+    ]
+    .into_iter()
+    .filter(|id| match id {
+        ActionId::Cpu | ActionId::Memory => timing,
+        ActionId::Processes => timing && cfg!(windows),
+        ActionId::Capacity => timing || storage,
+        ActionId::ApplicationStorage => storage,
+        _ => false,
+    })
+    .map(|id| PlannedAction { id, target: None })
+    .collect();
+    Some(Ok(ActionPlan { language, actions }))
 }
 
 pub(super) fn application_goal(query: &str) -> Option<String> {
@@ -130,6 +218,25 @@ pub(super) struct Report {
     evidence: Vec<Evidence>,
     findings: Vec<Finding>,
     verification: Verification,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) recoveries: Vec<Recovery>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) planning: Option<Planning>,
+}
+
+impl Report {
+    pub(super) fn cancel(&mut self) {
+        self.verification = Verification::Cancelled;
+        self.findings.clear();
+    }
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Planning {
+    pub(super) proposals: usize,
+    pub(super) validated: usize,
+    pub(super) executed_batches: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -143,6 +250,64 @@ fn clock_ms() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_millis())
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum RecoveryReason {
+    ReadFailed,
+    MissingEvidence,
+    StaleEvidence,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Recovery {
+    pub(super) source: ActionId,
+    pub(super) reason: RecoveryReason,
+}
+
+pub(super) fn collect_with_recovery(
+    action: ActionId,
+    recovery: &mut Vec<Recovery>,
+    stopped: impl Fn() -> bool,
+    mut read: impl FnMut(bool) -> ActionStep,
+) -> ActionStep {
+    let first = read(false);
+    if !recovery.is_empty()
+        || stopped()
+        || first.action_id != action
+        || first.preview.is_some()
+        || first.native_preview.is_some()
+        || first.task_preview.is_some()
+    {
+        return first;
+    }
+    let reason = match first.status {
+        StepStatus::Failed => Some(RecoveryReason::ReadFailed),
+        StepStatus::Completed | StepStatus::Partial => {
+            let now = clock_ms();
+            match first.collected_at_ms {
+                Some(ts) if ts > 0 && ts <= now && now - ts <= MAX_EVIDENCE_AGE_MS => first
+                    .evidence
+                    .iter()
+                    .all(|line| line.trim().is_empty())
+                    .then_some(RecoveryReason::MissingEvidence),
+                Some(ts) if ts > now => return first,
+                _ => Some(RecoveryReason::StaleEvidence),
+            }
+        }
+        _ => None,
+    };
+    let Some(reason) = reason else { return first };
+    if stopped() {
+        return first;
+    }
+    recovery.push(Recovery {
+        source: action,
+        reason,
+    });
+    read(true)
 }
 
 fn verify(expected: ActionId, step: Option<&ActionStep>, now: u128) -> Verification {
@@ -265,6 +430,8 @@ fn summarize(
         evidence,
         findings,
         verification,
+        recoveries: Vec::new(),
+        planning: None,
     }));
     response
 }
@@ -272,6 +439,127 @@ fn summarize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnosis_bounds_scope_and_does_not_interpret_negation_as_permission() {
+        let combined = diagnostic_scope(
+            "Máy tôi chạy chậm và gần hết dung lượng, kiểm tra giúp tôi.",
+            Language::Vi,
+        )
+        .unwrap()
+        .unwrap();
+        let included = |id| combined.actions.iter().any(|step| step.id == id);
+        assert!(included(ActionId::Capacity));
+        assert!(included(ActionId::ApplicationStorage));
+        assert!(included(ActionId::Memory));
+        assert_eq!(included(ActionId::Processes), cfg!(windows));
+        let disk = diagnostic_scope(
+            "Can you investigate why my laptop has almost full storage?",
+            Language::En,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(disk.actions.len(), 2);
+        assert!(
+            diagnostic_scope(
+                "Explain what a slow computer means to a technician",
+                Language::En
+            )
+            .is_none()
+        );
+        for query in [
+            "My laptop is slow, check it and open Notepad",
+            "My laptop is slow, only check disk space",
+            "Why is my PC slow, do not read processes",
+            "May toi cham kiem tra roi xoa tep",
+            "Kiểm tra vì sao máy tôi chậm nếu pin còn trên 20%",
+        ] {
+            assert!(
+                matches!(diagnostic_scope(query, Language::En), Some(Err(()))),
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
+    fn fresh_retry_uses_one_read_budget_and_never_retries_after_stop() {
+        use std::cell::Cell;
+        fn step(status: StepStatus, time: Option<u128>, evidence: Vec<String>) -> ActionStep {
+            ActionStep {
+                action_id: ActionId::Cpu,
+                title: "",
+                status,
+                related_view: None,
+                collected_at_ms: time,
+                evidence,
+                preview: None,
+                native_preview: None,
+                task_preview: None,
+            }
+        }
+        for (initial, expected) in [
+            (
+                step(StepStatus::Completed, Some(1), vec!["old".into()]),
+                "staleEvidence",
+            ),
+            (
+                step(StepStatus::Completed, Some(clock_ms()), vec![]),
+                "missingEvidence",
+            ),
+            (step(StepStatus::Failed, None, vec![]), "readFailed"),
+        ] {
+            let mut recoveries = Vec::new();
+            let mut initial = Some(initial);
+            let observed = collect_with_recovery(
+                ActionId::Cpu,
+                &mut recoveries,
+                || false,
+                |retry| {
+                    if retry {
+                        step(
+                            StepStatus::Completed,
+                            Some(clock_ms()),
+                            vec!["fresh".into()],
+                        )
+                    } else {
+                        initial.take().unwrap()
+                    }
+                },
+            );
+            assert_eq!(
+                verify(ActionId::Cpu, Some(&observed), clock_ms()),
+                Verification::Verified
+            );
+            assert_eq!(
+                serde_json::to_value(&recoveries).unwrap()[0]["reason"],
+                expected
+            );
+            let failed = collect_with_recovery(
+                ActionId::Cpu,
+                &mut recoveries,
+                || false,
+                |retry| {
+                    assert!(!retry);
+                    step(StepStatus::Failed, None, vec![])
+                },
+            );
+            assert_eq!(failed.status, StepStatus::Failed);
+        }
+        let cancelled = Cell::new(false);
+        let mut recoveries = Vec::new();
+        let stopped = collect_with_recovery(
+            ActionId::Cpu,
+            &mut recoveries,
+            || cancelled.get(),
+            |retry| {
+                assert!(!retry);
+                cancelled.set(true);
+                step(StepStatus::Failed, None, vec![])
+            },
+        );
+        assert_eq!(stopped.status, StepStatus::Failed);
+        assert!(recoveries.is_empty());
+    }
 
     #[test]
     fn device_goals_build_different_read_only_plans() {

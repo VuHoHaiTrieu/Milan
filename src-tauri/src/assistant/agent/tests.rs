@@ -116,6 +116,7 @@ fn environment(windows: bool) -> ModelEnvironment<'static> {
     ModelEnvironment {
         windows,
         language: Language::En,
+        assessment: false,
         ranks: 0,
         requested_rank: None,
         ranked_tool: Tool::InspectRankedProcess,
@@ -181,6 +182,43 @@ fn observes_typed_facts_and_only_replans_with_a_related_read_after_failure() {
 }
 
 #[test]
+fn chat_calculator_returns_a_receipt_without_model_or_device_calls() {
+    let mut session = Conversation::default();
+    for (question, result) in [
+        ("8 × 6 − 13", Some("35")),
+        ("convert 90 min to h", Some("3/2 h")),
+        ("calculate 5 / 0", None),
+        ("calculate 2 + 3 and open Notepad", None),
+    ] {
+        let response = converse(
+            AssistantRequest {
+                query: question.into(),
+                language: "en".into(),
+                reply_style: None,
+            },
+            None,
+            &mut session,
+            || false,
+            |_| panic!("model start for a deterministic calculation"),
+            |_| panic!("streamed text for a deterministic calculation"),
+        );
+        assert!(response.steps.is_empty() && response.agent.is_none());
+        assert_eq!(
+            response
+                .calculation
+                .as_deref()
+                .map(|receipt| receipt.answer())
+                .as_deref(),
+            result
+        );
+        assert_eq!(
+            response.chat.as_ref().map(|answer| answer.text.as_str()),
+            result
+        );
+    }
+}
+
+#[test]
 fn denies_an_entire_batch_with_an_unsupported_tool_or_invalid_parameters() {
     for proposal in [
         r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_cpu","rank":0},{"tool":"inspect_processes","rank":0}]}"#,
@@ -205,6 +243,35 @@ fn denies_an_entire_batch_with_an_unsupported_tool_or_invalid_parameters() {
                 .contains("inspect_processes")
         );
     }
+}
+
+#[test]
+fn assessment_can_correct_one_invalid_proposal_without_dispatching_it() {
+    let actions = [ActionId::Cpu, ActionId::Capacity].map(|id| PlannedAction { id, target: None });
+    let mut model = Script::new(&[
+        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_audio","rank":0}]}"#,
+        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_capacity","rank":0},{"tool":"inspect_cpu","rank":0}]}"#,
+    ]);
+    let mut calls = Vec::new();
+    let run = ModelRun::turn(
+        &mut model,
+        "Investigate why my laptop is lagging and almost full",
+        ModelEnvironment {
+            assessment: true,
+            requested_actions: &actions,
+            ..environment(true)
+        },
+        || false,
+        |_| {},
+        |call| {
+            calls.push(call.tool);
+            (observed(call, StepStatus::Completed), 0, None)
+        },
+    );
+    assert_eq!(calls, [Tool::InspectCapacity, Tool::InspectCpu]);
+    assert_eq!(run.planning.proposals, 2);
+    assert_eq!(run.planning.validated, 1);
+    assert_eq!(run.planning.executed_batches, 1);
 }
 
 #[test]
