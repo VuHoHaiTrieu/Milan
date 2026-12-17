@@ -16,6 +16,8 @@ Tìm web tổng quát, tự viết/refine query, tải trang tùy ý, tổng h�
 
 ## Phương án tìm web tổng quát từ V13.2
 
+Đối chiếu cho V15.1 xác nhận SearXNG cần instance cho phép trả JSON. Nhiều instance công cộng tắt định dạng này. Brave yêu cầu khóa API, kích hoạt gói và thẻ thanh toán dù có credit. Lượt này chỉ chạy lại provider hiện có. Chưa cấu hình một instance SearXNG được duyệt hay kết nối Brave. [SearXNG Search API](https://docs.searxng.org/dev/search_api.html) · [Brave Quickstart](https://api-dashboard.search.brave.com/documentation/quickstart)
+
 | Phương án | Điều kiện sử dụng |
 |---|---|
 | SearXNG do người dùng cấu hình | Dùng API search có JSON được instance cho phép. Nguồn engine và retention do người quản lý instance quyết định. Kiểm tra điều khoản trước khi kết nối. [SearXNG Search API](https://docs.searxng.org/dev/search_api.html) |

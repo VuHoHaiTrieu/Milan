@@ -1,5 +1,7 @@
 # Chính sách bảo mật
 
+V15.1 thêm chẩn đoán Auto qua danh mục collector chỉ đọc và ngữ cảnh Qwen gồm yêu cầu cùng biên nhận typed. Tên tiến trình, tên ứng dụng, nội dung tệp và đường dẫn từ collector không đi vào model. Retry chỉ thực hiện ở nguồn đã cấp phạm vi và có một lượt cho toàn workflow. Calculator trong Chat chỉ dùng evaluator số. Không thêm capability Tauri, quyền Android hoặc kết nối mạng. [Chính sách trợ lý](docs/AI_ACTION_POLICY.md)
+
 V15 thêm đồ thị phân tích dùng collector chỉ đọc. Bằng chứng được đối chiếu với ID nguồn, mốc thời gian, báo cáo phạm vi và trạng thái đọc. Lookup ứng dụng sử dụng catalog metadata. Khi mở lại hội thoại, engine thay lịch sử Chat có chặn kích thước và thu hồi preview cũ. Crossref và RFC Editor dùng GET HTTPS cố định, chọn trực tiếp trong UI; redirect, credential, cookie, HTML thực thi và truyền nội dung nguồn vào model nằm ngoài đường truy cập này. [Cognitive Engine](docs/MILAN_COGNITIVE_ENGINE.md) · [Nguồn công khai](docs/WEB_SEARCH_ARCHITECTURE.md)
 
 V14.1 bổ sung máy tính Auto với toán tử đóng, giới hạn độ sâu và số, xác minh đẳng thức bằng evaluator và biên nhận typed. Timer app-owned tái sử dụng preview và xác nhận một lần của task registry. Sở thích phản hồi là enum do người dùng lưu; phần đọc lại tách khỏi grant và nhật ký. [Phạm vi](docs/V141_INTELLIGENCE_CHECKPOINT.md)

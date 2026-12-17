@@ -1,5 +1,21 @@
 # Hồ sơ nghiệm thu V12
 
+## V15.1 · Kế hoạch động, phục hồi và Chat calculator — 2026-12-18
+
+Windows 11 build 26200, WebView2, bản dev custom-protocol chưa ký và profile riêng trên D. Mã cuối `4a423ce18249677928b09c26d755bd9f49ca2688`. Thư mục bàn giao `D:/MilanTools/artifacts/milan-v151/4a423ce`. EXE SHA-256 `CD7C77DBB4EB041F9CA8FF317477E977095EA8A284A66FA4CF16FCFAEEC580D1`. `Start-MilanV151Review.ps1` đã kiểm hash và khởi động WebView2 với profile riêng. [CI #196](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50168088346)
+
+| Nhóm | Kết quả và phạm vi |
+| --- | --- |
+| A/C · Planner và quản lý thiết bị | Tauri bản `de395dd` chạy Qwen2.5-1.5B với ba câu VI/EN mới. Rust chấp nhận và thực thi 5/5 đề xuất, tổng cộng 11 bước đọc CPU, RAM, tiến trình, volume và dung lượng ứng dụng. Cả ba báo cáo partial vì nguồn tiến trình hoặc ứng dụng trả một phần. Mốc quan sát 9.400, 2.923 và 7.113 ms. Đối chứng cùng cấu hình bật model trong điều kiện commit thấp trả 0/0/0 bước ở V15.0 và 5/2/4 bước fallback ở mã cuối. |
+| B/I · Recovery và an toàn | Model thật trong Rust nhận fixture có bằng chứng ổ đĩa cũ. Đã thử lại đúng một lượt, xác minh 5 nguồn fixture và thực thi hai batch. Unit test tiêm thêm lỗi đọc, payload rỗng, plan sai và hủy. Native bản `de395dd` hủy tại Planning, backend ghi cancelled và 0 lượt đọc. Bản cuối xác minh yêu cầu loại trừ ứng dụng trả clarification với 0 bước dù bật model. |
+| D · Storage | Capacity hiện từng volume có cặp số hợp lệ, coverage và tổng khi đủ dữ liệu. App storage giữ record có kích thước và nhãn ước tính. Kiểm confinement và fixture metadata/preview qua. Task scan–file–cleanup liên hoàn và thực thi P4 còn mở. |
+| E · Research | Smoke đúng bản cuối trả 3 nguồn Wikipedia và 3 DOI Crossref cho `HTTP caching semantics`, cùng Abstract RFC 9110 trong lượt riêng. General Web Search và tổng hợp toàn văn có citation mapping còn mở. |
+| F · Computer Use | Không có hiệu ứng Notepad, Core Audio, trình duyệt hoặc ngoài fixture trong lượt này. Trong profile host đã duyệt, chọn **Thiết bị**, gửi **Nghiệm thu Notepad** hoặc **Nghiệm thu âm lượng**, rồi kiểm đúng đích trước khi tự xác nhận. Marker, scope và điều kiện dừng vẫn theo ADR. [ADR host](V11_HOST_ACCEPTANCE_ADR.md) |
+| G · Conversation | Tauri bản cuối hiện kết quả 35 trong Chat ở 390 và 1366 px. IPC thử đổi 90 phút, chặn yêu cầu toán ghép mở Notepad và không tạo bước thiết bị. Lưu lại/mở hội thoại qua restart là bằng chứng V15.0. Document creation và memory dự án còn mở. |
+| H · AI Lab và model | Model-only test tách khỏi Chat có calculator. Chạy ba phép đo trên mỗi Qwen theo log. Một lượt native ban đầu cần sửa tiêu chí harness để công nhận evidence partial hợp lệ. Bộ corpus độc lập và ứng viên mới chưa được nghiệm thu. [Tournament](MODEL_TOURNAMENT.md) |
+
+Trong lần chạy lại đúng mã cuối, báo cáo workflow dùng bộ thu thật với fallback `lowMemory`. Sau 13 mẫu chờ tài nguyên, commit vẫn dưới ngưỡng khởi động. Đường Qwen, hủy lúc Planning và fault-injection có bằng chứng từ bản trước khi thêm kiểm loại trừ. Đường Chat, fallback, kiểm loại trừ và Research đã chạy đúng mã cuối. `verified-checkpoint.json` nối từng loại bằng chứng với SHA, chữ ký, log và ảnh tương ứng; SHA-256 của manifest là `038EC5C0049B48AEE8D5947D0419751B421CC74942DD6236C6DE9009E3C875F9`. CI qua hai job ở đúng mã cuối, gồm build APK ARM64 release. Test Windows release installers, APK ký thử cục bộ và Android vật lý tiếp tục ở gate riêng. [CI #196](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50168088346)
+
 ## V15.0 · Đồ thị chỉ đọc và hội thoại qua restart — 2026-12-18
 
 Source `52e4cc902e5aa8eaed93e9d0ba5b4d1dc1cb6c99`. Windows 11 build 26200, Tauri và WebView2, profile cách ly trên D. Bản dev custom-protocol chưa ký, EXE SHA-256 `6CBFE559F15BAF342B3C571435B04873ED474D9D16CFC024C70B1717E3D79827`. `ai-lab-runtime.json` SHA-256 `1EB1A3A32F7CD65E63270DABFF05357D369D32F6262854427FC05A8D5488F4D8`. [CI #194](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50123529553)

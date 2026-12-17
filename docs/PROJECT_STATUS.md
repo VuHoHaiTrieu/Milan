@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Milan V15.1 · Planner chỉ đọc và máy tính trong Chat — 2026-12-18
+
+Mã sản phẩm `4a423ce18249677928b09c26d755bd9f49ca2688` trên `feat/android-foundation`. Auto dùng planner Qwen hiện có để sắp các lượt đọc theo triệu chứng. Rust giới hạn nguồn theo yêu cầu, kiểm từng batch và đưa phần thiếu vào kết quả. Khi trình chạy không đủ commit, Auto vẫn đọc trong cùng scope bằng quy tắc. Chat gọi máy tính Rust và lưu kết quả văn bản vào ngữ cảnh hội thoại. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+- Nối planner, retry và biên nhận trong `src-tauri/src/assistant`, thêm số đo từng volume và hiển thị trạng thái trong Assistant. `scripts/Test-MilanAILab.mjs --v151-assessment` phân biệt nguồn đủ bằng chứng với nguồn trả một phần khi kiểm coverage.
+- Dev Windows build và kiểm cục bộ qua 80 frontend test, lint/typecheck/build, Rust fmt/Clippy, 143 library test với 6 ca bị bỏ qua mặc định, 8 ca confinement và junction riêng, 6 ca launcher, 13 ca SAF JVM, compile MainActivity và Rust check ARM64 Android. npm audit trả 0. CI #196 qua cả `checks` và `android-static`, gồm build APK ARM64 release ở đúng SHA. [CI #196](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50168088346)
+- Research tổng quát, tạo tài liệu, UIA ngoài fixture, host pilot, cleanup P3/P4, Android thật, benchmark độc lập và task bền vững còn ở các gate riêng. [Ma trận và công việc tiếp](MILAN_COGNITIVE_ENGINE.md#v151--planner-động-trong-phạm-vi-chẩn-đoán)
+
+C còn 0 byte, D khoảng 54,46 GiB ở mẫu cuối. Commit giảm xuống dưới ngưỡng Qwen trước khi chạy lại bản cuối. Đã xác minh fallback cho ba câu mới, Chat trong WebView2, kiểm loại trừ và provider Research hiện có trên mã cuối. Phép đo Qwen thật và thử hủy nằm ở bản trước cùng workstream. [Bằng chứng theo revision](RUNTIME_ACCEPTANCE.md)
+
 ## Milan V15.0 · Cognitive Intelligence — 2026-12-18
 
 Mã sản phẩm `52e4cc902e5aa8eaed93e9d0ba5b4d1dc1cb6c99` trên `feat/android-foundation`. Auto đọc nhiều nguồn, đối chiếu bằng chứng và tổng hợp theo phạm vi VI/EN. V14.1 không chọn bước nào cho sáu câu phân tích đối chứng. V15 chọn đúng adapter cho 6/6, trong đó hai ca đủ bằng chứng và bốn ca trả dữ liệu một phần. Ba câu có thao tác ngoài phạm vi đều trả 0 bước. [Tám trụ cột](MILAN_COGNITIVE_ENGINE.md) · [CI #194](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50123529553)

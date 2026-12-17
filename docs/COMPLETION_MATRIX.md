@@ -1,5 +1,7 @@
 # Milan completion matrix
 
+V15.1 bổ sung planner Auto chỉ đọc, một lượt khôi phục bằng chứng, dung lượng từng volume và calculator trong Chat. Xem bằng chứng Windows và các gate độc lập tại [Nghiệm thu V15.1](RUNTIME_ACCEPTANCE.md#v151--kế-hoạch-động-phục-hồi-và-chat-calculator--2026-12-18).
+
 Checkpoint V15.0 nối phân tích nhiều nguồn, evidence/verification, tra cứu công khai theo provider và tiếp tục hội thoại. Tiến độ theo bằng chứng và gate của tám trụ cột nằm ở [Ma trận V15](MILAN_COGNITIVE_ENGINE.md#ma-trận-tám-trụ-cột).
 
 V14.1 bổ sung validation máy tính trong Auto, thẻ xác nhận timer, một sở thích app-local và kiểm tra yêu cầu VI có dấu. [Ma trận tám trụ cột V14.1](V141_INTELLIGENCE_CHECKPOINT.md)

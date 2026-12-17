@@ -1,5 +1,17 @@
 # Model tournament V14
 
+## V15.1 · Model-only và Chat có phép tính
+
+Trên mã `de395dd`, test Rust gọi đúng hai Qwen đã ghim qua route SSE văn bản, tách khỏi Auto và Chat calculator. Mỗi model nhận ba câu với lịch sử rỗng. Biểu thức 8 × 6 − 13 dùng prompt tiếng Anh. Hai câu sau yêu cầu chỉ trả số.
+
+| Câu | Qwen2.5-1.5B | Qwen3-4B |
+| --- | --- | --- |
+| 8 × 6 − 13 | 43, 645 ms | Có phép tính và kết quả 35, 4.032 ms |
+| (19 − 7) ÷ 3 | 6, 671 ms | 4, 3.424 ms |
+| 15% của 80 | 12, 719 ms | 12, 3.471 ms |
+
+Strict exact match theo toàn bộ chuỗi là 1/3 và 2/3. 4B tính đúng câu đầu và diễn giải thêm. Đây là ba bài mẫu do đội phát triển chọn, không đại diện cho số học tổng quát. Chat tích hợp calculator tính ra 35 qua UI trên bản cuối và có biên nhận typed. Hai model dùng cấu hình và ngưỡng RAM/commit đang ghim. Chưa thay đổi cấu hình inference, tải ứng viên, train hoặc chọn model thắng. [Log và giới hạn](RUNTIME_ACCEPTANCE.md)
+
 ## V15.0 · Workflow Auto và đối chứng model trên `52e4cc9`
 
 | Phép đo trên Windows | V14.1 | V15.0 |

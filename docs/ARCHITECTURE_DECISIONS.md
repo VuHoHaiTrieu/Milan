@@ -110,3 +110,7 @@ Auto chạy evaluator số chính xác với ngữ pháp hẹp và nghĩa tham s
 ### V15.0. Đồ thị đọc và bước tổng hợp
 
 Auto lập tập bước từ registry collector chỉ đọc. Bước tổng hợp phụ thuộc kết quả đọc và giữ ID cho từng bằng chứng đã đối chiếu. Mở lại phiên Chat đặt lại context rồi nạp lịch sử văn bản trong ngân sách hiện có. Tra cứu công khai dùng thao tác gửi riêng và origin cố định đã ghi trong audit bảo mật. [Thiết kế và ranh giới](MILAN_COGNITIVE_ENGINE.md)
+
+### V15.1. Đề xuất batch Auto và làm mới bằng chứng
+
+Chẩn đoán Auto tái sử dụng schema, gác cửa tài nguyên, planner và executor Device. Rust khóa scope đọc trước, giữ liên kết số đo với collector thực và giới hạn làm mới bằng chứng. Chat tái sử dụng evaluator và thẻ tính toán của Auto. [Nghiệm thu V15.1](RUNTIME_ACCEPTANCE.md)

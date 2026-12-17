@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V15.1 · Chẩn đoán, xác minh và phục hồi — 2026-12-18
+
+Đã nối Auto với planner local cho chẩn đoán chỉ đọc, đọc lại một lần khi bước lỗi/rỗng/cũ, hiển thị dung lượng từng volume và đưa calculator vào Chat. Windows Tauri chạy ba câu mới với 5 batch đã xác minh. Fault-injection với Qwen thật xác nhận lượt đọc lại sau bằng chứng cũ. Batch cuối thêm kiểm câu loại trừ nguồn và smoke cho fallback lúc commit thấp. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+Ưu tiên tiếp là Research có tổng hợp với nguồn gắn từng nhận định, Storage ghép luồng chọn phạm vi và preview chỉ đọc, và runtime Computer Use trong VM hoặc theo xác nhận host đã ghi. Tiếp tục chuẩn bị thử model ứng viên và thiết bị Android khi có đủ tài nguyên. [Theo dõi tám trụ cột](MILAN_COGNITIVE_ENGINE.md)
+
 ## Milan V15.0 · Cognitive Intelligence — 2026-12-18
 
 Đã triển khai và kiểm Windows Tauri cho Auto tổng hợp nhiều nguồn, Research giới hạn origin, hội thoại qua hai tiến trình và lookup catalog. Đối chứng V14.1 và 6/6 tập tool dương tính, 3/3 chặn ngoài phạm vi, 3/4 nguồn hợp lệ trong lượt tổng quát. Đã sửa lỗi vị trí cuộn thấy trên bản đầu. Hai Qwen hiện có chạy đủ 12 lượt; chưa có model mới. [Runtime và artifact](RUNTIME_ACCEPTANCE.md) · [CI #194](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50123529553)

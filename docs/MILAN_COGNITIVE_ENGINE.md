@@ -1,4 +1,29 @@
-# Milan Cognitive Engine · checkpoint V15.0
+# Milan Cognitive Engine
+
+## V15.1 · Planner động trong phạm vi chẩn đoán
+
+Auto hiểu thêm nhóm yêu cầu mô tả máy chậm hoặc gần đầy. Bộ quy tắc VI/EN ở Rust xác định phạm vi trước khi gọi Qwen. Với yêu cầu ghép thêm hiệu ứng hay loại trừ mà parser chưa diễn giải chắc chắn, Milan trả yêu cầu làm rõ. Kế hoạch đọc đã nhận diện rõ tiếp tục theo parser. Model dùng schema và executor hiện có để chọn thứ tự và nhóm đọc từ nguồn đã duyệt. Backend kiểm danh mục, nền tảng, tham số, replay và ngân sách trước khi gọi collector. Mỗi lượt có tối đa ba lần đề xuất trong 48 giây và tối đa sáu bước. Phiên này chưa có đồ thị bền vững hay truyền tham số bất kỳ giữa tool.
+
+Lượt đọc có một ngân sách khôi phục chung. Bước lỗi đọc, thiếu bằng chứng hoặc quá hạn có thể làm mới collector một lần trong deadline. Một batch đề xuất sai có thể yêu cầu model đề xuất lại một lần. Bước còn thiếu xuất hiện trong báo cáo, dữ liệu một phần được giữ và hủy chặn bước tiếp theo. Cảnh báo dung lượng lấy cặp số hợp lệ trên volume có tỷ lệ trống thấp nhất. Một mẫu chỉ cho biết trạng thái lúc đo. Catalog dùng dung lượng do nguồn cài đặt báo và ghi rõ phần ước tính. [Runtime và fault-injection](RUNTIME_ACCEPTANCE.md)
+
+| Trụ cột | Bằng chứng V15.1 | Phần còn mở |
+| --- | --- | --- |
+| Intelligence | Qwen lập batch đọc thực cho yêu cầu triệu chứng mới. Chat dùng evaluator chung có biên nhận. | Goal động ngoài chẩn đoán, biểu thức từ bài toán nhiều điều kiện, tập đánh giá độc lập. |
+| Research | Kiểm lại Wikipedia, Crossref và Abstract RFC trong Tauri bản cuối. | General Web Search, tổng hợp toàn văn, citation mapping và xuất sản phẩm. |
+| Memory | Chat nhớ kết quả số trong lịch sử phiên. Hội thoại bền vững đã kiểm ở V15.0. | Trích hồi ngữ cảnh theo mục tiêu, memory dự án, tạo và xuất tài liệu. |
+| Perception | Giữ cơ sở UIA và hậu kiểm scratchpad đã có. | OCR, quan sát cửa sổ ngoài fixture và quyền màn hình. |
+| Computer Use | Lookup catalog từ V15.0, vạch đường nghiệm thu hai pilot đã duyệt. | Generic resolver định danh executable và hiệu ứng có xác nhận trên host/VM. |
+| Mobile Use | Rust ARM64 Android, SAF và compile MainActivity. | Runtime trên thiết bị, inference và quyền perception. |
+| Autonomous Agent | Kế hoạch đọc theo scope, giới hạn retry, recovery và hủy. | Grant theo task, kế hoạch bền vững, storage scan liên hoàn và P4. |
+| AI Lab | Corpus 26 ca, smoke ba câu mới, sáu lượt model-only và fixture tiêm bằng chứng cũ với Qwen thật. | Đánh giá độc lập, ứng viên mới, training dry-run và tiêu chí promotion. |
+
+### Đo tài nguyên chỉ đọc ngày 2026-12-18
+
+C có tổng 159.894.204.416 byte và mẫu đầu/cuối còn 0 byte. Chỉ đếm các file trực tiếp, bỏ reparse point. Windows Update Download có 5 file với tổng 225.922.142 byte logic. Windows Temp có 19 file với tổng 2.504.280 byte logic. Kích thước logic trong mẫu không cho biết dung lượng Windows có thể thu hồi. Không quét cây dữ liệu cá nhân, không sửa pagefile hoặc dừng ứng dụng. Chủ máy có thể mở **Settings → System → Storage → Cleanup recommendations** và xem riêng từng nhóm Windows báo. [Microsoft Support](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/free-up-drive-space-in-windows)
+
+Máy Windows build 26200, Intel i5-1340P và Iris Xe. Mẫu trước build có RAM khả dụng 3.534 MiB, commit còn khoảng 3.963 MiB, CPU 21,5% và GPU shared đang dùng khoảng 649 MiB. Đây là mẫu host, chưa có peak theo tiến trình. Một lượt chạy lại bản cuối chỉ còn khoảng 1.908 MiB commit trong mẫu đối chiếu và báo lowMemory theo ngưỡng 2.700 MiB của 1.5B. D dùng cho cache, model, profile và bản dev. Gói cài, tải GGUF và training giữ nguyên gate tài nguyên. [Model-only](MODEL_TOURNAMENT.md)
+
+Ví dụ có thể thử trong Auto là **Máy tôi chạy chậm và gần hết dung lượng, kiểm tra giúp tôi**, **My PC feels sluggish whenever I switch programs. Please investigate.** hoặc **Phân tích CPU và RAM**. Trong Chat thử **8 × 6 − 13** và **Đổi 2.5 km sang m**.
 
 Ngày 2026-12-18. Điểm đối chứng `e44df8672a7575b41f032613723bca3835de31b3` trên Windows. V15.0 kết nối mục tiêu đọc nhiều nguồn với collector, đồ thị phụ thuộc, đối chiếu bằng chứng và kết quả tổng hợp trong Auto. Công việc đưa vào checkpoint theo năng lực đã kiểm thử. [Roadmap](MILAN_AI_MASTER_ROADMAP.md)
 
