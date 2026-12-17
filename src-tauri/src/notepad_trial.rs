@@ -19,7 +19,7 @@ use windows::{
         },
         UI::Accessibility::{IUIAutomation, IUIAutomationElement, UIA_EditControlTypeId},
     },
-    core::{BSTR, Interface, PWSTR},
+    core::{BSTR, PWSTR},
 };
 
 use crate::{
@@ -122,14 +122,17 @@ fn editor(
         let mut next = walker.GetFirstChildElement(root);
         let mut editor = None;
         for _ in 0..20 {
-            let Ok(element) = next else {
-                return editor.ok_or("control_unavailable");
+            let element = match next {
+                Ok(element) => element,
+                // A successful UIA call with a null interface becomes an empty windows-rs error.
+                Err(error) if error.code().is_ok() => return editor.ok_or("control_unavailable"),
+                Err(_) => return Err("control_changed"),
             };
-            if element.as_raw().is_null() {
-                return editor.ok_or("control_unavailable");
-            }
-            if element.CurrentControlType().ok() == Some(UIA_EditControlTypeId)
-                && element.CurrentClassName().is_ok_and(|name| name == "Edit")
+            if element
+                .CurrentControlType()
+                .map_err(|_| "control_changed")?
+                == UIA_EditControlTypeId
+                && element.CurrentClassName().map_err(|_| "control_changed")? == "Edit"
             {
                 if editor.is_some() {
                     return Err("control_changed");
@@ -240,7 +243,14 @@ pub(crate) fn execute(
                 .SetValue(&BSTR::from(TEXT))
                 .map_err(|_| "effect_unverified")?;
             guard(target, pid, stopped, deadline)?;
-            if !value.CurrentValue().is_ok_and(|contents| contents == TEXT) {
+            let checked = editor(&client, &root)?;
+            if !client
+                .CompareElements(&current, &checked)
+                .is_ok_and(|same| same.as_bool())
+                || !editable_value(&checked, pid)?
+                    .CurrentValue()
+                    .is_ok_and(|contents| contents == TEXT)
+            {
                 return Err("effect_unverified");
             }
         }
