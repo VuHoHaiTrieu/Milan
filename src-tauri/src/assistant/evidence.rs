@@ -702,6 +702,7 @@ mod tests {
             version: Metric::available("2.0".into()),
             publisher: Metric::unavailable("fixture"),
             installed_size_bytes: Metric::unavailable("fixture"),
+            installed_size_estimated: false,
             source: "fixture".into(),
         };
         let reference = ApplicationReference::from_application(&app).unwrap();

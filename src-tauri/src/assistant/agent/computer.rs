@@ -15,12 +15,10 @@ use std::{
 pub(crate) enum Action {
     SetText,
     Invoke,
-    Finish,
     Stop,
 }
 
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy)]
 pub(crate) enum Observation {
     ScratchpadBlank,
     ScratchpadTextVerifiedWithApply,
@@ -69,7 +67,7 @@ impl Planner {
         observation: Observation,
         stopped: &AtomicBool,
         deadline: Instant,
-    ) -> Result<Action, &'static str> {
+    ) -> Result<(), &'static str> {
         if self.trace.choices.len() >= 2 {
             return Err("step_limit");
         }
@@ -80,10 +78,9 @@ impl Planner {
             Observation::ScratchpadBlank | Observation::NotepadBlank => {
                 (Action::SetText, &[Action::SetText, Action::Stop][..])
             }
-            Observation::ScratchpadTextVerifiedWithApply => (
-                Action::Invoke,
-                &[Action::Invoke, Action::Finish, Action::Stop][..],
-            ),
+            Observation::ScratchpadTextVerifiedWithApply => {
+                (Action::Invoke, &[Action::Invoke, Action::Stop][..])
+            }
         };
         let action = if let Some(model) = &self.model {
             choose_bounded(model, observation, offered, stopped, deadline)?
@@ -97,7 +94,7 @@ impl Planner {
         if Instant::now() >= deadline {
             return Err("timed_out");
         }
-        Ok(action)
+        Ok(())
     }
 }
 

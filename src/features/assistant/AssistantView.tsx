@@ -23,8 +23,8 @@ function nativePlannerFact(planner: NativePlanner, vi: boolean) {
   }
   if (planner.provider === "rules") return vi ? "Milan dùng quy tắc cục bộ." : "Milan used local rules.";
   const labels = vi
-    ? { set_text: "Nhập văn bản", invoke: "Áp dụng", finish: "Kết thúc", stop: "Dừng" }
-    : { set_text: "Enter text", invoke: "Apply", finish: "Finish", stop: "Stop" };
+    ? { set_text: "Nhập văn bản", invoke: "Áp dụng", stop: "Dừng" }
+    : { set_text: "Enter text", invoke: "Apply", stop: "Stop" };
   return [planner.model ?? "Qwen", ...planner.choices.map(choice => labels[choice])].join(" · ");
 }
 function nativeModelError(error: string | null, vi: boolean) {

@@ -55,7 +55,22 @@ impl Model {
         offered: &[computer::Action],
         deadline: Instant,
     ) -> Result<computer::Action, ProviderError> {
-        let content = serde_json::to_string(&observation).map_err(|_| ProviderError::Invalid)?;
+        let (goal, editor_blank, text_verified, apply_available) = match observation {
+            computer::Observation::ScratchpadBlank => ("apply_scratchpad_text", true, false, false),
+            computer::Observation::ScratchpadTextVerifiedWithApply => {
+                ("apply_scratchpad_text", false, true, true)
+            }
+            computer::Observation::NotepadBlank => ("enter_text_in_notepad", true, false, false),
+        };
+        let content = json!({
+            "goal": goal,
+            "approved": true,
+            "editor_blank": editor_blank,
+            "text_verified": text_verified,
+            "apply_available": apply_available,
+            "allowed_actions": offered
+        })
+        .to_string();
         let schema = json!({
             "type": "object", "required": ["next"], "additionalProperties": false,
             "properties": {"next": {"type": "string", "enum": offered}}
@@ -67,7 +82,7 @@ impl Model {
             "max_tokens": 24,
             "chat_template_kwargs": {"enable_thinking": false},
             "messages": [
-                {"role": "system", "content": "Complete an approved note. In a blank editor choose set_text. With verified scratchpad text and Apply available choose invoke. Stop if unsafe. Return next as JSON."},
+                {"role": "system", "content": "Choose the next action for the approved goal. A blank editor requires set_text. For apply_scratchpad_text, when text_verified and apply_available are true, invoke is the remaining approved step. Choose stop if no offered action fits. Return next as JSON."},
                 {"role": "user", "content": content}
             ],
             "response_format": {"type": "json_schema", "json_schema": {
@@ -126,6 +141,7 @@ fn native_decisions_must_be_offered_and_contain_no_arguments() {
     ));
     for bad in [
         r#"{"next":"invoke"}"#,
+        r#"{"next":"finish"}"#,
         r#"{"next":"set_text","text":"replace this"}"#,
         r#"{"next":"shell"}"#,
     ] {

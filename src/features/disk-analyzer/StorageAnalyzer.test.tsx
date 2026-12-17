@@ -58,6 +58,21 @@ describe("scan result states (render tests, not native runtime)", () => {
     expect(html).toContain("Confirming a duplicate requires comparing the contents.");
     expect(html).toContain("one.bin");
   });
+  it("renders scope-wide matches independently from the largest-file sample", () => {
+    const job = fixture();
+    job.progress.filesProcessed = 2;
+    job.result!.largestFiles = [{ relativePath: "large.bin", sizeBytes: 10_000, isDirectory: false }];
+    job.result!.search = {
+      matched: 1,
+      unknownMetadata: 1,
+      entries: [{ relativePath: "nested/Báo cáo.PDF", sizeBytes: 40, isDirectory: false }],
+    };
+    const html = renderToStaticMarkup(<ScanResultView job={job} language="en" />);
+    expect(html).toContain("File search results");
+    expect(html).toContain("nested/Báo cáo.PDF");
+    expect(html).toContain("Missing metadata for");
+    expect(html).toContain("large.bin");
+  });
 });
 describe("serial IPC polling", () => {
   it("protects cancellation and terminal states from out-of-order status reads", () => {

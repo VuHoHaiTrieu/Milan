@@ -384,6 +384,7 @@ pub struct ApplicationInfo {
     pub version: Metric<String>,
     pub publisher: Metric<String>,
     pub installed_size_bytes: Metric<u64>,
+    pub installed_size_estimated: bool,
     pub source: String,
 }
 
@@ -413,6 +414,8 @@ pub struct ScanScope {
 pub struct ScanRequest {
     pub scope_id: String,
     pub top_n: usize,
+    #[serde(default)]
+    pub search: Option<crate::file_search::Query>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -484,6 +487,8 @@ pub struct ScanResult {
     pub duplicate_candidates: Vec<MetadataDuplicateGroup>,
     #[serde(default)]
     pub duplicate_candidates_truncated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<crate::file_search::Report>,
     pub errors: Vec<ScanIssue>,
     pub partial: bool,
 }

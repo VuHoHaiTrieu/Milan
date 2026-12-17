@@ -17,6 +17,7 @@ mod domain;
 mod duplicate_bytes;
 #[cfg(windows)]
 mod duplicates;
+mod file_search;
 #[cfg(all(test, windows))]
 mod fixture_verification;
 mod health;

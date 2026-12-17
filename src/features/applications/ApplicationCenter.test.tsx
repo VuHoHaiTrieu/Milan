@@ -13,6 +13,12 @@ describe("Application Center collection helpers", () => {
     const result = filterAndSortApplications([item("unknown", "Unknown", null, null), item("large", "Large", null, 100)], "", "size");
     expect(result.map(value => value.identity)).toEqual(["large", "unknown"]);
   });
+  it("excludes a stale value when the size is unavailable", () => {
+    const stale = item("stale", "Stale", null, 500);
+    stale.installedSizeBytes.status = "unavailable";
+    const usable = item("known", "Known", null, 50);
+    expect(filterAndSortApplications([stale, usable], "", "size")).toEqual([usable, stale]);
+  });
   it("preserves distinct identities with the same display name", () => {
     const result = filterAndSortApplications([item("one", "Same", "1", 1), item("two", "Same", "2", 1)], "same", "name");
     expect(result).toHaveLength(2);

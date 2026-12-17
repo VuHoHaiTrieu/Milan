@@ -479,6 +479,7 @@ pub fn collect_android_application_report(
                     .unwrap_or_else(|| {
                         Metric::unavailable("Android PackageManager did not report installed size")
                     }),
+                installed_size_estimated: false,
                 source: "android:PackageManager".into(),
             })
             .collect(),
@@ -665,20 +666,24 @@ pub fn scan_android_storage(
     id: &str,
     uri: &str,
     top_n: usize,
+    search: Option<&crate::file_search::Query>,
 ) -> Result<String, String> {
+    let search = crate::file_search::Query::android_payload(search)?;
     with_android_activity(app, |env, activity| {
         use jni::objects::{JObject, JString, JValue};
         let id = JObject::from(env.new_string(id).map_err(|_| "bridge_error")?);
         let uri = JObject::from(env.new_string(uri).map_err(|_| "bridge_error")?);
+        let search = JObject::from(env.new_string(&search).map_err(|_| "bridge_error")?);
         let value = env
             .call_method(
                 &activity,
                 "scanMilanTree",
-                "(Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/String;",
+                "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)Ljava/lang/String;",
                 &[
                     JValue::Object(&id),
                     JValue::Object(&uri),
                     JValue::Int(top_n as i32),
+                    JValue::Object(&search),
                 ],
             )
             .map_err(|_| "provider_error")?
@@ -698,6 +703,7 @@ pub fn scan_android_storage(
     _id: &str,
     _uri: &str,
     _top_n: usize,
+    _search: Option<&crate::file_search::Query>,
 ) -> Result<String, String> {
     Err("unsupported_scope".into())
 }

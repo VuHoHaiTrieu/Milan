@@ -175,9 +175,34 @@ class MainActivity : TauriActivity() {
       .toString()
   }
 
-  @Keep fun scanMilanTree(jobId: String, uriText: String, topN: Int): String {
+  private fun parseSafSearch(json: String): SafSearchQuery? {
+    if (json == "null") return null
+    val value = JSONObject(json)
+    fun string(key: String) = if (value.isNull(key)) null else value.getString(key)
+    fun number(key: String) = if (value.isNull(key)) null else value.getLong(key)
+    val extensions = value.optJSONArray("categoryExtensions")?.let { list ->
+      (0 until list.length()).map(list::getString).toSet()
+    }
+    val sort = when (value.getString("sort")) {
+      "largest" -> SafSearchSort.LARGEST
+      "recent" -> SafSearchSort.RECENT
+      "name" -> SafSearchSort.NAME
+      else -> error("invalid_search_sort")
+    }
+    return SafSearchQuery(string("nameContains"), string("extension"), extensions,
+      number("minBytes"), number("maxBytes"), number("modifiedAfterMs"), number("modifiedBeforeMs"), sort)
+  }
+
+  private fun safFiles(files: List<SafFile>) = JSONArray(files.map { file ->
+    JSONObject().put("relativePath", file.relativePath).put("isDirectory", false)
+      .put("sizeBytes", file.sizeBytes ?: JSONObject.NULL)
+      .put("modifiedAtMs", file.modifiedAtMs ?: JSONObject.NULL)
+  })
+
+  @Keep fun scanMilanTree(jobId: String, uriText: String, topN: Int, searchJson: String): String {
     val job = jobs.get(jobId) ?: throw IllegalStateException("invalid_job")
     try {
+      val search = parseSafSearch(searchJson)
       val tree = Uri.parse(uriText)
       val provider = object : SafMetadataProvider {
         private fun verifyGrant() {
@@ -190,29 +215,35 @@ class MainActivity : TauriActivity() {
         override fun children(id: String, cancelled: AtomicBoolean, emit: (SafEntry) -> Boolean) {
           verifyGrant()
           val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
-          val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+          val standard = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE)
+          val columns = if (search == null) standard else standard + DocumentsContract.Document.COLUMN_LAST_MODIFIED
           val cursor = contentResolver.query(uri, columns, null, null, null) ?: throw IllegalStateException("provider_error")
           cursor.use {
             val idCol = it.getColumnIndexOrThrow(columns[0])
             val nameCol = it.getColumnIndexOrThrow(columns[1])
             val mimeCol = it.getColumnIndexOrThrow(columns[2])
             val sizeCol = it.getColumnIndex(columns[3])
+            val modifiedCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
             while (!cancelled.get() && it.moveToNext()) {
               if (it.isNull(mimeCol)) throw IllegalStateException("invalid_metadata")
               val size = if (sizeCol < 0 || it.isNull(sizeCol)) null else it.getLong(sizeCol)
+              val modified = if (modifiedCol < 0 || it.isNull(modifiedCol)) null else it.getLong(modifiedCol)
               if (!emit(SafEntry(it.getString(idCol) ?: "", it.getString(nameCol) ?: "",
-                  it.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR, size))) break
+                  it.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR, size, modified))) break
             }
           }
         }
       }
-      val result = SafScanner(provider).scan(job, topN)
-      val files = JSONArray()
-      result.files.forEach { files.put(JSONObject().put("relativePath", it.relativePath).put("isDirectory", false).put("sizeBytes", it.sizeBytes ?: JSONObject.NULL)) }
-      return JSONObject().put("progress", progressJson(result.progress)).put("largestFiles", files)
+      val result = SafScanner(provider).scan(job, topN, search)
+      val response = JSONObject().put("progress", progressJson(result.progress)).put("largestFiles", safFiles(result.files))
         .put("errors", JSONArray(result.errors.map { JSONObject().put("code", it.code).put("relativePath", it.relativePath ?: JSONObject.NULL) })).put("cancelled", result.cancelled)
-        .put("failure", result.failure ?: JSONObject.NULL).toString()
+        .put("failure", result.failure ?: JSONObject.NULL)
+      result.search?.let { report ->
+        response.put("search", JSONObject().put("entries", safFiles(report.entries))
+          .put("matched", report.matched).put("unknownMetadata", report.unknownMetadata))
+      }
+      return response.toString()
     } finally { jobs.remove(jobId) }
   }
 

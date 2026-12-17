@@ -18,7 +18,7 @@ use crate::{
     assistant::{
         agent::{
             ModelMode,
-            computer::{Action, Observation, Planner, Trace},
+            computer::{Observation, Planner, Trace},
         },
         tasks::SCRATCHPAD_TEXT_LIMIT as MAX_TEXT,
     },
@@ -177,14 +177,11 @@ fn automate(
         let _: IUIAutomationInvokePattern = apply_control
             .GetCurrentPatternAs(UIA_InvokePatternId)
             .map_err(|_| "control_unavailable")?;
-        if planner.choose(
+        planner.choose(
             Observation::ScratchpadTextVerifiedWithApply,
             stopped,
             deadline,
-        )? == Action::Finish
-        {
-            return Err("goal_incomplete");
-        }
+        )?;
         let current_button = button()?;
         if !automation
             .CompareElements(&apply_control, &current_button)

@@ -7,12 +7,16 @@ import { AtlasIcon, Badge, Button, Dialog, EmptyState, Pagination } from "../../
 type Language = "vi" | "en";
 type SortKey = "name" | "version" | "size";
 
+function reportedSize(item: ApplicationInfo) {
+  return item.installedSizeBytes.status === "available" ? item.installedSizeBytes.value : null;
+}
+
 export function filterAndSortApplications(applications: ApplicationInfo[], query: string, sort: SortKey): ApplicationInfo[] {
   const normalized = query.trim().toLocaleLowerCase();
   return applications
     .filter(item => !normalized || [item.name.value, item.version.value, item.publisher.value, item.identity].some(value => value?.toLocaleLowerCase().includes(normalized)))
     .sort((left, right) => {
-      if (sort === "size") return (right.installedSizeBytes.value ?? -1) - (left.installedSizeBytes.value ?? -1);
+      if (sort === "size") return (reportedSize(right) ?? -1) - (reportedSize(left) ?? -1);
       return (sort === "version" ? right.version.value ?? "" : left.name.value ?? left.identity).localeCompare(sort === "version" ? left.version.value ?? "" : right.name.value ?? right.identity, undefined, { numeric: true, sensitivity: "base" });
     });
 }
@@ -59,8 +63,16 @@ export default function ApplicationCenter({ language }: { language: Language }) 
   const appName = vi ? "Ứng dụng" : "Application";
   const publisher = vi ? "Nhà phát hành" : "Publisher";
   const version = vi ? "Phiên bản" : "Version";
-  const size = vi ? "Kích thước" : "Size";
-  const installedSize = (item: ApplicationInfo) => item.installedSizeBytes.status === "available" && item.installedSizeBytes.value !== null ? formatBytes(item.installedSizeBytes.value) : "—";
+  const size = vi ? "Dung lượng cài đặt" : "Installed size";
+  const estimated = vi ? "Ước tính từ bộ cài" : "Installer estimate";
+  const installedSize = (item: ApplicationInfo) => {
+    const value = reportedSize(item);
+    if (value === null) return "—";
+    return <span title={item.installedSizeEstimated ? estimated : undefined}>
+      {item.installedSizeEstimated && <><span aria-hidden="true">≈ </span><span className="sr-only">{estimated} </span></>}
+      {formatBytes(value, language)}
+    </span>;
+  };
 
   return <section className="panel application-center" aria-labelledby="application-center-title">
     <div className="panel-heading"><h2 id="application-center-title">{vi ? "Ứng dụng đã cài" : "Installed applications"}</h2><Button onClick={() => void refresh()} disabled={loading}>{vi ? "Làm mới" : "Refresh"}</Button></div>
@@ -69,6 +81,8 @@ export default function ApplicationCenter({ language }: { language: Language }) 
     {report && <>
       <div className="application-coverage" role="status"><span><strong>{report.returnedCount}</strong> / {report.observedCount} {vi ? "mục quan sát được" : "observed entries"}</span>{report.status === "partiallySupported" && <Badge state="warning">{vi ? "Dữ liệu một phần" : "Partial coverage"}</Badge>}{report.truncated && <Badge>{vi ? "Đã giới hạn ở 1.000 mục" : "Limited to 1,000 entries"}</Badge>}{report.inaccessibleCount > 0 && <Badge state="warning">{report.inaccessibleCount} {vi ? "nguồn bị từ chối" : "sources inaccessible"}</Badge>}</div>
       {report.status === "unsupported" ? <div className="notice">{vi ? "Nền tảng này chưa cung cấp bộ đọc ứng dụng." : "This platform does not provide an application reader."}</div> : <>
+        {report.applications.some(item => item.installedSizeEstimated && reportedSize(item) !== null) &&
+          <p className="muted">{vi ? "≈ Dung lượng do bộ cài ước tính." : "≈ Size estimated by the installer."}</p>}
         <div className="result-toolbar application-toolbar"><input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={vi ? "Tìm ứng dụng" : "Search applications"} aria-label={vi ? "Tìm ứng dụng" : "Search applications"} />
           <select value={sort} onChange={event => { setSort(event.target.value as SortKey); setPage(0); }} aria-label={vi ? "Sắp xếp" : "Sort applications"}><option value="name">{vi ? "Tên" : "Name"}</option><option value="version">{version}</option><option value="size">{size}</option></select>
           {sources.length > 1 && <select value={source} onChange={event => { setSource(event.target.value); setPage(0); }} aria-label={vi ? "Nguồn ứng dụng" : "Application source"}><option value="">{vi ? "Mọi nguồn" : "All sources"}</option>{sources.map(value => <option key={value} value={value}>{presentApplicationSource(value, language)}</option>)}</select>}

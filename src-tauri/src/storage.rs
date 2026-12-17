@@ -3,7 +3,7 @@ use crate::{
         AgeSummary, CategorySummary, MetadataDuplicateGroup, ScanEntry, ScanIssue, ScanJob,
         ScanProgress, ScanRequest, ScanResult, ScanScope, ScanStatus,
     },
-    platform,
+    file_search, platform,
     scan_limits::*,
 };
 use serde::{Deserialize, Serialize};
@@ -175,6 +175,10 @@ pub fn start_scan(request: ScanRequest, app: Option<tauri::AppHandle>) -> Result
     if request.top_n == 0 || request.top_n > MAX_TOP_N {
         return Err("invalid_top_n".into());
     }
+    let search = request
+        .search
+        .map(file_search::Query::validate)
+        .transpose()?;
     let (scope, target, job, control) = {
         let mut s = state().lock().map_err(|_| "state_unavailable")?;
         let (scope, target) = s.resolve_scope(&request.scope_id)?;
@@ -205,14 +209,22 @@ pub fn start_scan(request: ScanRequest, app: Option<tauri::AppHandle>) -> Result
             match target {
                 #[cfg(windows)]
                 ScopeTarget::Windows(root, identity) => {
-                    run_windows(scope, root, identity, request.top_n, &control)
+                    run_windows(scope, root, identity, request.top_n, search, &control)
                 }
                 ScopeTarget::AndroidUri(uri) => {
                     let payload = app
                         .as_ref()
                         .ok_or_else(|| "bridge_unavailable".into())
-                        .and_then(|a| platform::scan_android_storage(a, &id, &uri, request.top_n));
-                    finish_android(scope, payload, &control);
+                        .and_then(|a| {
+                            platform::scan_android_storage(
+                                a,
+                                &id,
+                                &uri,
+                                request.top_n,
+                                search.as_ref(),
+                            )
+                        });
+                    finish_android(scope, payload, search.is_some(), &control);
                     if let Some(a) = app.as_ref()
                         && platform::release_android_storage_scan(a, &id).is_err()
                     {
@@ -725,32 +737,6 @@ fn record_path_error(
 }
 
 #[cfg(windows)]
-fn classify_extension(path: &std::path::Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("jpg") | Some("jpeg") | Some("png") | Some("gif") | Some("webp") | Some("svg")
-        | Some("bmp") => "images",
-        Some("mp4") | Some("mkv") | Some("mov") | Some("avi") | Some("webm") => "videos",
-        Some("mp3") | Some("wav") | Some("flac") | Some("m4a") | Some("ogg") => "audio",
-        Some("pdf") | Some("doc") | Some("docx") | Some("xls") | Some("xlsx") | Some("ppt")
-        | Some("pptx") | Some("txt") | Some("md") => "documents",
-        Some("zip") | Some("7z") | Some("rar") | Some("tar") | Some("gz") => "archives",
-        Some("msi") | Some("exe") | Some("dmg") | Some("pkg") => "installers",
-        Some("apk") | Some("aab") => "apk",
-        Some("rs") | Some("ts") | Some("tsx") | Some("js") | Some("jsx") | Some("py")
-        | Some("java") | Some("kt") | Some("go") | Some("c") | Some("cpp") | Some("h") => "source",
-        Some("tmp") | Some("temp") | Some("bak") => "temporary",
-        Some("log") => "logs",
-        Some(_) => "other",
-        None => "unknown",
-    }
-}
-
-#[cfg(windows)]
 fn age_bucket(modified_at_ms: Option<u128>, now_ms: u128) -> &'static str {
     let Some(value) = modified_at_ms else {
         return "unknown";
@@ -777,6 +763,7 @@ fn finish(
     files: Vec<ScanEntry>,
     duplicate_candidates: Vec<MetadataDuplicateGroup>,
     duplicate_candidates_truncated: bool,
+    search: Option<file_search::Report>,
     errors: Vec<ScanIssue>,
     cancelled: bool,
     failure: Option<String>,
@@ -791,6 +778,7 @@ fn finish(
         vec![],
         duplicate_candidates,
         duplicate_candidates_truncated,
+        search,
         errors,
         cancelled,
         failure,
@@ -808,6 +796,7 @@ fn finish_with_analysis(
     ages: Vec<AgeSummary>,
     duplicate_candidates: Vec<MetadataDuplicateGroup>,
     duplicate_candidates_truncated: bool,
+    search: Option<file_search::Report>,
     errors: Vec<ScanIssue>,
     cancelled: bool,
     failure: Option<String>,
@@ -822,6 +811,7 @@ fn finish_with_analysis(
         ages,
         duplicate_candidates,
         duplicate_candidates_truncated,
+        search,
         partial: cancelled
             || failure.is_some()
             || !errors.is_empty()
@@ -913,6 +903,7 @@ fn run_windows(
     root: std::path::PathBuf,
     expected: crate::scan_windows::Identity,
     top_n: usize,
+    search: Option<file_search::Query>,
     c: &JobControl,
 ) {
     use crate::scan_windows::{open_metadata, pin};
@@ -935,6 +926,7 @@ fn run_windows(
     let mut ages = std::collections::HashMap::<String, (u64, u64)>::new();
     let mut directory_sizes = std::collections::HashMap::<String, u64>::new();
     let mut duplicate_tracker = DuplicateTracker::new();
+    let mut search = search.map(file_search::Collector::new);
     let mut content_candidates = Vec::new();
     let mut content_limited = false;
     let scan_now_ms = std::time::SystemTime::now()
@@ -1046,14 +1038,26 @@ fn run_windows(
                     .ok()
                     .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_millis());
-                let category = classify_extension(&path).to_string();
-                let tracked = duplicate_tracker.observe(ScanEntry {
+                let ext = path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(str::to_ascii_lowercase);
+                let category = file_search::category(ext.as_deref()).to_string();
+                let observed = ScanEntry {
                     relative_path: relative.clone(),
                     is_directory: false,
                     size_bytes: Some(size),
                     category: Some(category.clone()),
                     modified_at_ms,
-                });
+                };
+                if let Some(search) = &mut search {
+                    let filename = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy())
+                        .unwrap_or_default();
+                    search.observe(&observed, &filename, ext.as_deref());
+                }
+                let tracked = duplicate_tracker.observe(observed);
                 if tracked {
                     match crate::duplicates::Candidate::observe(relative_path, &file, &meta) {
                         Some(candidate) => content_candidates.push(candidate),
@@ -1148,6 +1152,7 @@ fn run_windows(
         ages,
         duplicate_candidates,
         duplicate_candidates_truncated,
+        search.map(file_search::Collector::finish),
         errors,
         c.cancel.load(Ordering::Acquire),
         root_failed.then(|| "permission_denied".into()),
@@ -1164,28 +1169,48 @@ struct AndroidPayload {
     duplicate_candidates: Vec<MetadataDuplicateGroup>,
     #[serde(default)]
     duplicate_candidates_truncated: bool,
+    #[serde(default)]
+    search: Option<file_search::Report>,
     errors: Vec<ScanIssue>,
     cancelled: bool,
     failure: Option<String>,
 }
-fn finish_android(scope: ScanScope, payload: Result<String, String>, c: &JobControl) {
+fn finish_android(
+    scope: ScanScope,
+    payload: Result<String, String>,
+    searched: bool,
+    c: &JobControl,
+) {
     match payload.and_then(|text| {
-        if text.len() > 1_000_000 {
+        if text.len() > 2_000_000 {
             return Err("payload_quota".into());
         }
         serde_json::from_str::<AndroidPayload>(&text).map_err(|_| "invalid_provider_result".into())
     }) {
-        Ok(p) if p.largest_files.len() <= MAX_TOP_N && p.errors.len() <= MAX_ERRORS => finish(
-            scope,
-            p.progress,
-            p.largest_files,
-            p.duplicate_candidates,
-            p.duplicate_candidates_truncated,
-            p.errors,
-            p.cancelled || c.cancel.load(Ordering::Acquire),
-            p.failure,
-            c,
-        ),
+        Ok(p)
+            if p.largest_files.len() <= MAX_TOP_N
+                && p.errors.len() <= MAX_ERRORS
+                && p.search.is_some() == searched
+                && p.search.as_ref().is_none_or(|report| {
+                    report.entries.len() <= file_search::RESULT_LIMIT
+                        && report.matched >= report.entries.len() as u64
+                        && report.matched.saturating_add(report.unknown_metadata)
+                            <= p.progress.files_processed
+                }) =>
+        {
+            finish(
+                scope,
+                p.progress,
+                p.largest_files,
+                p.duplicate_candidates,
+                p.duplicate_candidates_truncated,
+                p.search,
+                p.errors,
+                p.cancelled || c.cancel.load(Ordering::Acquire),
+                p.failure,
+                c,
+            )
+        }
         Ok(_) => fail(c, "payload_quota"),
         Err(e) => fail(c, &e),
     }
@@ -1293,7 +1318,18 @@ mod tests {
         publish(&c, &p);
         assert_eq!(c.state.lock().unwrap().progress.files_processed, 42);
         assert!(!terminal(&c.state.lock().unwrap().status));
-        finish(scope(), p, vec![], vec![], false, errors, true, None, &c);
+        finish(
+            scope(),
+            p,
+            vec![],
+            vec![],
+            false,
+            None,
+            errors,
+            true,
+            None,
+            &c,
+        );
         let j = c.state.lock().unwrap();
         assert!(matches!(j.status, ScanStatus::Cancelled));
         assert!(j.result.as_ref().unwrap().partial);
@@ -1302,7 +1338,7 @@ mod tests {
     fn revoked_permission_cannot_be_success() {
         let (_, c) = StorageState::new().reserve(true).unwrap();
         let json = r#"{"progress":{"filesProcessed":0,"directoriesProcessed":0,"bytesKnown":0,"inaccessibleEntries":1,"unknownSizeEntries":0,"isIndeterminate":true},"largestFiles":[],"errors":[{"code":"permission_denied","relativePath":null}],"cancelled":false,"failure":"permission_denied"}"#;
-        finish_android(scope(), Ok(json.into()), &c);
+        finish_android(scope(), Ok(json.into()), false, &c);
         assert!(matches!(c.state.lock().unwrap().status, ScanStatus::Failed));
     }
     #[test]
@@ -1310,6 +1346,7 @@ mod tests {
         assert!(
             start_scan(
                 ScanRequest {
+                    search: None,
                     scope_id: "missing".into(),
                     top_n: 20
                 },
@@ -1460,6 +1497,7 @@ mod tests {
         let scope = register_selected_windows_scope(&root).unwrap();
         let job = start_scan(
             ScanRequest {
+                search: None,
                 scope_id: scope.scope_id,
                 top_n: 20,
             },
@@ -1491,5 +1529,58 @@ mod tests {
         );
         // Isolated fixture only. Retained on assertion failure for diagnosis.
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn scoped_search_finds_a_small_nested_file_beyond_the_largest_sample() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let fixture =
+            std::env::temp_dir().join(format!("milan-search-{}-{nonce}", std::process::id()));
+        let root = fixture.join("scope");
+        std::fs::create_dir_all(root.join("nested")).unwrap();
+        std::fs::write(root.join("large.bin"), [0; 256]).unwrap();
+        std::fs::write(root.join("nested/Báo cáo.PDF"), [1; 10]).unwrap();
+        std::fs::write(fixture.join("Báo cáo.pdf"), [1; 20]).unwrap();
+        let scope = register_selected_windows_scope(&root).unwrap();
+        let search = serde_json::from_str(
+            r#"{"nameContains":"BÁO CÁO","kind":"documents","minBytes":5,"maxBytes":100}"#,
+        )
+        .unwrap();
+        let job = start_scan(
+            ScanRequest {
+                scope_id: scope.scope_id,
+                top_n: 1,
+                search: Some(search),
+            },
+            None,
+        )
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let result = loop {
+            let job = get_job(&job.job_id, None).unwrap();
+            if terminal(&job.status) {
+                assert!(
+                    matches!(job.status, ScanStatus::Completed),
+                    "{:?}",
+                    job.error
+                );
+                break job.result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "fixture search timed out");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(result.largest_files[0].relative_path, "large.bin");
+        let report = result.search.unwrap();
+        assert_eq!(report.matched, 1);
+        assert_eq!(report.entries[0].relative_path, r"nested\Báo cáo.PDF");
+        assert_eq!(
+            std::fs::read(root.join("nested/Báo cáo.PDF")).unwrap(),
+            [1; 10]
+        );
+        std::fs::remove_dir_all(fixture).unwrap();
     }
 }

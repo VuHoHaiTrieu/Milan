@@ -103,8 +103,25 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 input, select, textarea { min-width: 0; max-width: 100%; padding: .5rem .65rem; }
 input[type="number"] { padding-inline-end: .4rem; }
 input[type="checkbox"], input[type="radio"] { width: 1.125rem; height: 1.125rem; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
+input[type="checkbox"] { appearance: none; display: inline-grid; flex: 0 0 auto; place-items: center; border-radius: .25rem; }
+input[type="checkbox"]:checked { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+input[type="checkbox"]:checked::before { content: ""; width: .47rem; height: .27rem; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+input[type="checkbox"]:hover:not(:disabled) { border-color: var(--accent); }
+input[type="checkbox"][role="switch"] { width: 2.1rem; height: 1.2rem; border-radius: 1rem; place-items: center start; padding-inline: .15rem; }
+input[type="checkbox"][role="switch"]::before { content: ""; width: .75rem; height: .75rem; border: 0; border-radius: 50%; background: currentColor; transform: none; }
+input[type="checkbox"][role="switch"]:checked { place-items: center end; }
 input::placeholder, textarea::placeholder { color: var(--muted); }
-select { padding-inline-end: 1.25rem; }
+select, select:disabled {
+  appearance: none; padding-inline-end: 1.85rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right .96rem center, right .66rem center;
+  background-size: .32rem .32rem; background-repeat: no-repeat;
+}
+select:hover:not(:disabled), input:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--accent); }
+@media (forced-colors: active) {
+  select, select:disabled, input[type="checkbox"] { appearance: auto; background-image: none; }
+  input[type="checkbox"]::before { display: none; }
+}
 summary { width: fit-content; padding-block: .5rem; cursor: pointer; overflow-wrap: anywhere; }
 progress { appearance: none; display: block; width: 100%; height: 7px; border: 0; border-radius: 99px; overflow: hidden; background: var(--line); color: var(--accent); }
 progress::-webkit-progress-bar { background: var(--line); }

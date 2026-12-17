@@ -2,19 +2,71 @@ package com.vuhohaitrieu.milan
 
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.Locale
 
 /** Metadata seam only. A provider never exposes a stream or a mutation operation. */
 interface SafMetadataProvider {
   fun root(): String
   fun children(id: String, cancelled: AtomicBoolean, emit: (SafEntry) -> Boolean)
 }
-data class SafEntry(val id: String, val name: String, val directory: Boolean, val size: Long?)
-data class SafFile(val relativePath: String, val sizeBytes: Long?)
+data class SafEntry(val id: String, val name: String, val directory: Boolean, val size: Long?,
+  val modifiedAtMs: Long? = null)
+data class SafFile(val relativePath: String, val sizeBytes: Long?, val modifiedAtMs: Long? = null)
 data class SafProgress(val filesProcessed: Long = 0, val directoriesProcessed: Long = 0,
   val bytesKnown: Long = 0, val inaccessibleEntries: Long = 0, val unknownSizeEntries: Long = 0)
 data class SafIssue(val code: String, val relativePath: String? = null)
 data class SafResult(val progress: SafProgress, val files: List<SafFile>, val errors: List<SafIssue>,
-  val cancelled: Boolean, val failure: String?)
+  val cancelled: Boolean, val failure: String?, val search: SafSearchReport? = null)
+enum class SafSearchSort { LARGEST, RECENT, NAME }
+data class SafSearchQuery(val nameContains: String? = null, val extension: String? = null,
+  val categoryExtensions: Set<String>? = null, val minBytes: Long? = null, val maxBytes: Long? = null,
+  val modifiedAfterMs: Long? = null, val modifiedBeforeMs: Long? = null,
+  val sort: SafSearchSort = SafSearchSort.LARGEST)
+data class SafSearchReport(val entries: List<SafFile>, val matched: Long, val unknownMetadata: Long)
+
+private class SafSearch(private val query: SafSearchQuery) {
+  private val retained = mutableListOf<SafFile>()
+  private var matched = 0L
+  private var unknown = 0L
+  private val comparator = Comparator<SafFile> { left, right ->
+    val order = when (query.sort) {
+      SafSearchSort.LARGEST -> compareValues(right.sizeBytes, left.sizeBytes)
+      SafSearchSort.RECENT -> compareValues(right.modifiedAtMs, left.modifiedAtMs)
+      SafSearchSort.NAME -> 0
+    }
+    if (order != 0) order else left.relativePath.compareTo(right.relativePath)
+  }
+
+  fun observe(name: String, file: SafFile) {
+    if (query.nameContains?.let { !name.lowercase(Locale.ROOT).contains(it) } == true) return
+    val dot = name.lastIndexOf('.')
+    val ext = if (dot > 0) name.substring(dot + 1).lowercase(Locale.ROOT) else null
+    if (query.extension?.let { it != ext } == true ||
+      query.categoryExtensions?.let { ext !in it } == true) return
+
+    val size = file.sizeBytes
+    val modified = file.modifiedAtMs
+    if (size != null && outside(size, query.minBytes, query.maxBytes) ||
+      modified != null && outside(modified, query.modifiedAfterMs, query.modifiedBeforeMs)) return
+    if (size == null && (query.minBytes != null || query.maxBytes != null) ||
+      modified == null && (query.modifiedAfterMs != null || query.modifiedBeforeMs != null)) {
+      unknown++
+      return
+    }
+    matched++
+    val location = retained.binarySearch(file, comparator)
+    val index = if (location < 0) -location - 1 else location
+    if (index < 100) {
+      retained.add(index, file)
+      if (retained.size > 100) retained.removeAt(retained.lastIndex)
+    }
+  }
+
+  private fun outside(value: Long, min: Long?, max: Long?) =
+    (min != null && value < min) || (max != null && value > max)
+
+  fun report() = SafSearchReport(retained.toList(), matched, unknown)
+}
 class SafJob {
   val cancelled = AtomicBoolean(false)
   val progress = AtomicReference(SafProgress())
@@ -45,10 +97,11 @@ class SafPickerState {
 }
 
 class SafScanner(private val provider: SafMetadataProvider, private val now: () -> Long = System::nanoTime) {
-  fun scan(job: SafJob, requestedTop: Int): SafResult {
+  fun scan(job: SafJob, requestedTop: Int, query: SafSearchQuery? = null): SafResult {
     require(requestedTop in 1..100) { "invalid_top_n" }
     var p = SafProgress()
     val top = mutableListOf<SafFile>()
+    val search = query?.let { SafSearch(it) }
     val errors = mutableListOf<SafIssue>()
     val pending = ArrayDeque<Pair<String, String>>()
     val seen = HashSet<String>()
@@ -96,7 +149,8 @@ class SafScanner(private val provider: SafMetadataProvider, private val now: () 
               } else p.bytesKnown + size
               p = p.copy(filesProcessed = p.filesProcessed + 1, bytesKnown = total,
                 unknownSizeEntries = p.unknownSizeEntries + if (size == null) 1 else 0)
-              val item = SafFile(relative, size)
+              val item = SafFile(relative, size, entry.modifiedAtMs?.takeIf { it >= 0 })
+              search?.observe(entry.name, item)
               val index = top.indexOfFirst { (it.sizeBytes ?: -1) < (size ?: -1) }.let { if (it < 0) top.size else it }
               if (index < requestedTop) { top.add(index, item); if (top.size > requestedTop) top.removeAt(top.lastIndex) }
             }
@@ -116,6 +170,6 @@ class SafScanner(private val provider: SafMetadataProvider, private val now: () 
       p = p.copy(inaccessibleEntries = p.inaccessibleEntries + 1); failure = "provider_error"; error("provider_error")
     }
     publish(true)
-    return SafResult(p, top.toList(), errors.toList(), job.cancelled.get(), failure)
+    return SafResult(p, top.toList(), errors.toList(), job.cancelled.get(), failure, search?.report())
   }
 }

@@ -17,6 +17,35 @@ class SafScannerTest {
     assertEquals(4095L, result.files.first().sizeBytes)
     assertTrue(result.errors.any { it.code == "entry_quota" })
   }
+  @Test fun searchVisitsNonTopEntriesAndKeepsUnknownDatesSeparate() {
+    val source = provider { id, _, emit ->
+      if (id == "root") {
+        emit(SafEntry("large", "large.bin", false, 4096, 50))
+        emit(SafEntry("folder", "nested", true, null))
+      } else {
+        emit(SafEntry("matched", "BÁO CÁO.PDF", false, 4, 20))
+        emit(SafEntry("unknown", "báo cáo khác.pdf", false, 5))
+        emit(SafEntry("wrong", "báo cáo.zip", false, 8, 20))
+      }
+    }
+    val result = SafScanner(source).scan(SafJob(), 1, SafSearchQuery(nameContains = "báo cáo",
+      categoryExtensions = setOf("pdf"), modifiedAfterMs = 20))
+    assertEquals("large.bin", result.files.single().relativePath)
+    val found = result.search!!
+    assertEquals(listOf("nested/BÁO CÁO.PDF"), found.entries.map { it.relativePath })
+    assertEquals(1L, found.matched)
+    assertEquals(1L, found.unknownMetadata)
+  }
+  @Test fun searchKeepsBestHundredEvenWhenLaterEntriesRankHigher() {
+    val source = provider { _, _, emit ->
+      for (i in 1..135) emit(SafEntry("id$i", "file-$i", false, i.toLong(), i.toLong()))
+    }
+    val found = SafScanner(source).scan(SafJob(), 1, SafSearchQuery(sort = SafSearchSort.RECENT)).search!!
+    assertEquals(135L, found.matched)
+    assertEquals(100, found.entries.size)
+    assertEquals(135L, found.entries.first().modifiedAtMs)
+    assertEquals(36L, found.entries.last().modifiedAtMs)
+  }
   @Test fun revokedPermissionIsFailureNotEmptySuccess() {
     val source = object : SafMetadataProvider {
       override fun root(): String = throw SecurityException()

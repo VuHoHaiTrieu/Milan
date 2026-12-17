@@ -106,7 +106,7 @@ type NativeTextOutcome = { stage: "ready" | "windowOpened" | "textVerified" | "a
 export type NativePlanner = {
   provider: "qwen" | "rules" | "fallback";
   model: string | null;
-  choices: ("set_text" | "invoke" | "finish" | "stop")[];
+  choices: ("set_text" | "invoke" | "stop")[];
 };
 export type TaskReceipt = { status: "started"; timer: TimerSnapshot } | { status: "cancelled" } | { status: "declined" }
   | { status: "scratchpad"; outcome: NativeTextOutcome; planner: NativePlanner }
@@ -190,7 +190,7 @@ export function getNetworkReport(): Promise<NetworkReport> { return invoke<Netwo
 export interface ResourceSample { collectedAtMs: number; cpuUsagePercent: Metric<number>; memoryUsagePercent: Metric<number>; gpuUsagePercent: Metric<number>; diskReadBytesPerSecond: Metric<number>; diskWriteBytesPerSecond: Metric<number>; networkReceiveBytesPerSecond: Metric<number>; networkTransmitBytesPerSecond: Metric<number>; }
 export interface ResourceReport { schemaVersion: number; collectedAtMs: number; sample: ResourceSample; history: ResourceSample[]; network: NetworkReport; capabilities: PlatformCapability[]; recommendations: string[]; }
 export function getResourceReport(): Promise<ResourceReport> { return invoke<ResourceReport>("get_resource_report"); }
-export interface ApplicationInfo { identity: string; name: Metric<string>; version: Metric<string>; publisher: Metric<string>; installedSizeBytes: Metric<number>; source: string; }
+export interface ApplicationInfo { identity: string; name: Metric<string>; version: Metric<string>; publisher: Metric<string>; installedSizeBytes: Metric<number>; installedSizeEstimated?: boolean; source: string; }
 export interface ApplicationReport { collectedAtMs: number; status: MetricStatus; applications: ApplicationInfo[]; observedCount: number; returnedCount: number; inaccessibleCount: number; truncated: boolean; reason: string | null; }
 export function getApplicationReport(): Promise<ApplicationReport> { return invoke<ApplicationReport>("get_application_report"); }
 
@@ -198,17 +198,32 @@ export interface ScanScope { scopeId: string; displayName: string; platform: str
 export interface ScanProgress { filesProcessed: number; directoriesProcessed: number; bytesKnown: number; inaccessibleEntries: number; unknownSizeEntries: number; isIndeterminate: boolean; }
 export type ScanStatus = "pending" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
 export interface ScanEntry { relativePath: string; isDirectory: boolean; sizeBytes: number | null; category?: string | null; modifiedAtMs?: number | null; }
+export type FileSearchKind = "images" | "videos" | "audio" | "documents" | "archives" | "installers" | "apk";
+export type FileSearchSort = "largest" | "recent" | "name";
+export interface FileSearchQuery {
+  nameContains?: string;
+  extension?: string;
+  kind?: FileSearchKind;
+  minBytes?: number;
+  maxBytes?: number;
+  modifiedAfterMs?: number;
+  modifiedBeforeMs?: number;
+  sort: FileSearchSort;
+}
+export interface FileSearchReport { entries: ScanEntry[]; matched: number; unknownMetadata: number; }
 export interface CategorySummary { category: string; fileCount: number; logicalBytes: number; }
 export interface AgeSummary { bucket: string; fileCount: number; logicalBytes: number; }
 export interface MetadataDuplicateGroup { logicalSizeBytes: number; entries: ScanEntry[]; contentHashVerified: boolean; }
-export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; categories?: CategorySummary[]; ages?: AgeSummary[]; duplicateCandidates?: MetadataDuplicateGroup[]; duplicateCandidatesTruncated?: boolean; errors: Array<{ code: string; relativePath: string | null }>; partial: boolean } | null; error: string | null; }
+export interface ScanJob { jobId: string; status: ScanStatus; progress: ScanProgress; result: { scope: ScanScope; progress: ScanProgress; largestFiles: ScanEntry[]; largestDirectories: ScanEntry[]; categories?: CategorySummary[]; ages?: AgeSummary[]; duplicateCandidates?: MetadataDuplicateGroup[]; duplicateCandidatesTruncated?: boolean; search?: FileSearchReport; errors: Array<{ code: string; relativePath: string | null }>; partial: boolean } | null; error: string | null; }
 export function requestWindowsScanScope(language: "vi" | "en"): Promise<ScanScope | null> {
   return invoke<ScanScope | null>("request_windows_scan_scope", { request: { language } });
 }
 export function requestAndroidScanScope(): Promise<void> { return invoke<void>("request_android_scan_scope"); }
 export interface PickerOutcome { status: "idle" | "pending" | "selected" | "cancelled" | "error"; scope: ScanScope | null; }
 export function pollAndroidScanScope(): Promise<PickerOutcome> { return invoke<PickerOutcome>("poll_android_scan_scope"); }
-export function startStorageScan(scopeId: string, topN = 20): Promise<ScanJob> { return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN } }); }
+export function startStorageScan(scopeId: string, topN = 20, search?: FileSearchQuery): Promise<ScanJob> {
+  return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN, ...(search && { search }) } });
+}
 export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("get_storage_scan", { jobId }); }
 export interface DuplicateVerification {
   status: "awaitingConsent" | "running" | "declined" | "completed" | "cancelled" | "failed";

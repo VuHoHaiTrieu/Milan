@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelStorageScan, getStorageScan, getStorageSnapshotHistory, pollAndroidScanScope, requestAndroidScanScope, requestWindowsScanScope, saveStorageSnapshot,
-  getSystemSnapshotWithTimeout, startStorageScan, type DeviceSnapshot, type ScanJob, type ScanScope, type ScanStatus, type StorageSnapshot } from "../../app/device";
+  getSystemSnapshotWithTimeout, startStorageScan, type DeviceSnapshot, type FileSearchQuery, type ScanJob, type ScanScope, type ScanStatus, type StorageSnapshot } from "../../app/device";
 import { poll } from "./poll";
 import DuplicateVerification from "./DuplicateVerification";
 import { RankedFileList, StorageTreemap } from "../../components/visualization";
@@ -9,6 +9,7 @@ import type { SnapshotComparison } from "./snapshotComparison";
 import { getOrCreateSharedRequest, type SharedRequestRef } from "../../app/asyncRequest";
 import { AtlasIcon, Badge, Button, EmptyState } from "../../components/atlas";
 import VolumeList from "../../components/VolumeList";
+import { StorageSearch, StorageSearchResults } from "./StorageSearch";
 
 const copy = {
   vi: {
@@ -68,6 +69,7 @@ export function isEmptyComplete(job: ScanJob): boolean {
 }
 function errorText(code: string, language: Language): string {
   const t = copy[language];
+  if (code.startsWith("invalid_search")) return language === "vi" ? "Kiểm tra lại điều kiện tìm tệp." : "Check the file search filters.";
   if (code === "errors_truncated") return language === "vi" ? "Danh sách lỗi đã đạt giới hạn; không phải mọi lỗi đều được hiển thị." : "Error retention limit reached; not every issue is listed.";
   if (code.includes("quota")) return t.quota;
   if (code.includes("permission") || code.includes("inaccessible")) return t.denied;
@@ -136,6 +138,7 @@ export function ScanResultView({ job, language, snapshots = [] }: { job: ScanJob
     {job.result && <StorageInsights job={job} language={language} />}
     {job.error && <p role="alert">{errorText(job.error, language)}</p>}
     {job.result?.partial && <p className="notice">{t.partial}</p>}
+    {job.result?.search && <StorageSearchResults report={job.result.search} language={language} />}
     {job.result && <>
       {(job.result.categories?.length || job.result.ages?.length) ? <div className="analysis-breakdown">
         <div><h3>{language === "vi" ? "Loại tệp" : "File type"}</h3><ul>{[...(job.result.categories ?? [])].sort((a, b) => b.logicalBytes - a.logicalBytes).map(item =>
@@ -324,15 +327,21 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     }
     finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
-  const start = async () => {
+  const start = async (search?: FileSearchQuery) => {
     if (actionInFlight.current || !scope) return;
     actionInFlight.current = true;
     setBusy(true); setError(null);
     try {
-      const started = await startStorageScan(scope.scopeId);
+      const started = await startStorageScan(scope.scopeId, 20, search);
       if (alive.current) { setSaved(false); setSnapshotError(null); publishJob(started, true); }
       else onJobChange?.(started);
-    } catch (e) { if (alive.current) { setError(typeof e === "string" ? e : "scan_error"); setScope(null); } }
+    } catch (e) {
+      if (alive.current) {
+        const code = typeof e === "string" ? e : "scan_error";
+        setError(code);
+        if (["invalid_scope", "stale_scope", "stale_or_unsafe_scope"].includes(code)) setScope(null);
+      }
+    }
     finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
   const cancel = async () => {
@@ -355,6 +364,7 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
       <Button tone="primary" disabled={disabled || !scope} onClick={() => void start()}>{t.start}</Button>
       {!terminal && <Button onClick={() => void cancel()}>{t.cancel}</Button>}
     </div>
+    {scope && <StorageSearch language={language} disabled={disabled} onSearch={query => void start(query)} />}
     {picking && <p role="status">{t.picking}</p>}{pickerCancelled && <p role="status">{t.pickerCancelled}</p>}
     {error && <div role="alert"><p>{errorText(error, language)}</p>{job && !terminal && <button type="button" onClick={() => { setError(null); setPollEpoch(value => value + 1); }}>{language === "vi" ? "Đọc lại trạng thái" : "Retry status query"}</button>}</div>}
     {snapshotError && <div className="notice error" role="alert"><span>{snapshotPersistenceMessage(snapshotError.kind, language, snapshotError.code)}</span>

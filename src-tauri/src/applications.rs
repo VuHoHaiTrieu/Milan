@@ -143,16 +143,18 @@ fn collect_windows(collected_at_ms: u128) -> Result<ApplicationReport, Applicati
                 continue;
             }
             observed_count = observed_count.saturating_add(1);
+            let estimated_kib = read_dword(child, "EstimatedSize");
             let item = ApplicationInfo {
                 identity: identity.clone(),
                 name: metric(display),
                 version: metric(value("DisplayVersion")),
                 publisher: metric(value("Publisher")),
-                installed_size_bytes: read_dword(child, "EstimatedSize")
+                installed_size_bytes: estimated_kib
                     .map(|kb| Metric::available(kb.saturating_mul(1024)))
                     .unwrap_or_else(|| {
                         Metric::unavailable("Windows did not report installed size")
                     }),
+                installed_size_estimated: estimated_kib.is_some(),
                 source: source.into(),
             };
             insert_application(&mut by_identity, item);
@@ -332,6 +334,7 @@ mod tests {
             version: metric(Some("1".into())),
             publisher: Metric::unavailable("missing"),
             installed_size_bytes: Metric::unavailable("missing"),
+            installed_size_estimated: false,
             source: "first".into(),
         };
         let second = ApplicationInfo {
@@ -340,6 +343,7 @@ mod tests {
             version: metric(Some("2".into())),
             publisher: Metric::unavailable("missing"),
             installed_size_bytes: Metric::unavailable("missing"),
+            installed_size_estimated: false,
             source: "second".into(),
         };
         insert_application(&mut entries, first);
