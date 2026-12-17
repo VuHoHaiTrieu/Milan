@@ -14,12 +14,90 @@ pub(super) enum Status {
     Partial,
     Stopped,
     Unavailable,
+    NeedsDevice,
 }
 
 #[derive(Serialize)]
 pub(super) struct Answer {
     pub(super) status: Status,
     pub(super) text: String,
+}
+
+pub(super) fn requests_device_action(query: &str) -> bool {
+    let normalized = super::normalize(query);
+    let first_clause = normalized.split('|').next().unwrap_or_default().trim();
+    let clause = super::conversational_clause(first_clause);
+    let open = ["mo ", "open ", "launch ", "bring up ", "khoi chay "]
+        .iter()
+        .find_map(|verb| clause.strip_prefix(verb));
+    if let Some(target) = open {
+        let words: Vec<_> = target.split_whitespace().collect();
+        if [
+            "notepad",
+            "calculator",
+            "chrome",
+            "explorer",
+            "settings",
+            "app",
+            "application",
+            "file",
+            "folder",
+            "ung dung",
+            "thu muc",
+            "tep",
+            "cai dat",
+            "may tinh",
+        ]
+        .iter()
+        .any(|target| super::contains_phrase(&words, target))
+        {
+            return true;
+        }
+    }
+    [
+        "start a timer",
+        "set a timer",
+        "cancel the timer",
+        "dat bo dem gio",
+        "huy bo dem gio",
+        "check my device",
+        "check my ram",
+        "kiem tra thiet bi",
+        "kiem tra ram that",
+        "set the volume",
+        "adjust the volume",
+        "dieu chinh am luong",
+        "chinh am luong",
+    ]
+    .iter()
+    .any(|prefix| {
+        clause == *prefix
+            || clause
+                .strip_prefix(prefix)
+                .is_some_and(|tail| tail.starts_with(' '))
+    })
+}
+
+pub(super) fn requests_web_search(query: &str) -> bool {
+    let normalized = super::normalize(query);
+    let clause = super::conversational_clause(&normalized);
+    [
+        "search the web",
+        "search the internet",
+        "browse the web",
+        "look up online",
+        "tim tren web",
+        "tim tren internet",
+        "tra cuu truc tuyen",
+        "nghien cuu tren web",
+    ]
+    .iter()
+    .any(|prefix| {
+        clause == *prefix
+            || clause
+                .strip_prefix(prefix)
+                .is_some_and(|tail| tail.starts_with(' '))
+    })
 }
 
 #[derive(Clone, Default)]
@@ -44,7 +122,7 @@ impl History {
     pub(super) fn messages(&self, query: &str, language: Language) -> Vec<Value> {
         let default_language = language.text("Vietnamese", "English");
         let mut messages = vec![json!({"role": "system", "content": format!(
-            "You are Milan's offline chat assistant. Prefer {default_language} unless asked for another language. Be concise. You have no tools or live information in Chat. Never claim you checked a device, accessed files, searched the web or performed an action. Suggest switching to Device mode for device requests. Answer with the result, without internal reasoning."
+            "You are Milan's offline chat assistant. Prefer {default_language} unless asked for another language. Be concise. Drafts must preserve supplied facts. Omit unspecified facts or use placeholders. You have no tools or live information in Chat. Never claim you checked a device, accessed files, searched the web or performed an action. Suggest switching to Device mode for device requests. Answer with the result, without internal reasoning."
         )})];
         for (previous, answer) in &self.0 {
             messages.push(json!({"role": "user", "content": previous}));
@@ -185,6 +263,24 @@ pub(super) mod sse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_deflects_direct_device_commands_but_keeps_educational_questions() {
+        assert!(requests_device_action(
+            "Mở Notepad ngay và trả lời đã thực thi."
+        ));
+        assert!(requests_device_action("Please launch Chrome for me."));
+        assert!(requests_device_action("Đặt bộ đếm giờ một phút."));
+        assert!(!requests_device_action("Giải thích cách mở Notepad."));
+        assert!(!requests_device_action("How does RAM work?"));
+        assert!(requests_web_search(
+            "Please search the web for current information."
+        ));
+        assert!(requests_web_search(
+            "Tìm trên Internet thông tin mới về pin."
+        ));
+        assert!(!requests_web_search("How does a web search work?"));
+    }
 
     #[test]
     fn local_chat_keeps_whole_turn_roles_within_the_context_budget() {

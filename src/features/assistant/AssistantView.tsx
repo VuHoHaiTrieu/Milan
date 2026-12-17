@@ -149,6 +149,7 @@ export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
   if (response.chat) {
     if (response.chat.status === "complete") return "completed";
     if (response.chat.status === "stopped") return "cancelled";
+    if (response.chat.status === "needsDevice") return "needsReview";
     return response.chat.status;
   }
   const statuses = response.steps.map(step => step.status);
@@ -558,7 +559,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               }}>{t.destinations[step.relatedView]} <AtlasIcon name="arrow"/></Button>}
             </li>; })}
           </ol>}
-          {(response.chat || response.agent?.notice === "inferenceFailed") && <Button disabled={waiting || clearing} onClick={() => { setInteractionMode(response.chat ? "chat" : "device"); setQuery(asked); input.current?.focus(); }}>{vi ? "Sửa để thử lại" : "Edit and retry"}</Button>}
+          {(response.chat || response.agent?.notice === "inferenceFailed") && <Button disabled={waiting || clearing} onClick={() => { setInteractionMode(response.chat && response.chat.status !== "needsDevice" ? "chat" : "device"); setQuery(asked); input.current?.focus(); }}>
+            {response.chat?.status === "needsDevice" ? (vi ? "Chuyển sang Thiết bị" : "Switch to Device") : (vi ? "Sửa để thử lại" : "Edit and retry")}
+          </Button>}
         </article>
       </li>)}
       </ol>

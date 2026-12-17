@@ -157,7 +157,7 @@ export interface AssistantResponse {
   explanation: string;
   steps: AssistantStep[];
   agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
-  chat?: { status: "complete" | "partial" | "stopped" | "unavailable"; text: string };
+  chat?: { status: "complete" | "partial" | "stopped" | "unavailable" | "needsDevice"; text: string };
 }
 export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto", interactionMode: AssistantMode = "device"): Promise<AssistantResponse> {
   return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel, modelMode, interactionMode });

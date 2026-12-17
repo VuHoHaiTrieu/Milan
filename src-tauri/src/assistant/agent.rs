@@ -1320,6 +1320,32 @@ pub(crate) fn converse(
             ),
         );
     }
+    if !cancelled() && chat::requests_device_action(query) {
+        let mut response = super::message(Disposition::Planned, title, "");
+        response.chat = Some(Box::new(chat::Answer {
+            status: chat::Status::NeedsDevice,
+            text: l
+                .text(
+                    "Hãy chuyển sang chế độ Thiết bị để Milan kiểm tra yêu cầu thao tác này.",
+                    "Switch to Device mode so Milan can check this action request.",
+                )
+                .into(),
+        }));
+        return response;
+    }
+    if !cancelled() && chat::requests_web_search(query) {
+        let mut response = super::message(Disposition::Planned, title, "");
+        response.chat = Some(Box::new(chat::Answer {
+            status: chat::Status::Unavailable,
+            text: l
+                .text(
+                    "Tìm kiếm Internet chưa khả dụng trong Milan.",
+                    "Internet search is currently unavailable in Milan.",
+                )
+                .into(),
+        }));
+        return response;
+    }
     let deadline = Instant::now() + TURN_TIME;
     let model = if cancelled() {
         Err(Notice::Stopped)

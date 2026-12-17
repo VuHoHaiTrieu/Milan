@@ -393,7 +393,7 @@ fn chat_without_a_model_does_not_prepare_a_device_action() {
     assert!(response.steps.is_empty());
     assert!(matches!(
         response.chat.unwrap().status,
-        chat::Status::Unavailable
+        chat::Status::NeedsDevice
     ));
 }
 

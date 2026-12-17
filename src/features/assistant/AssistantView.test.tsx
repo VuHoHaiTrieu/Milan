@@ -50,6 +50,7 @@ describe("Milan Assistant", () => {
     expect(assistantOutcome({ ...response, chat: { status: "complete", text: "Hello" } })).toBe("completed");
     expect(assistantOutcome({ ...response, chat: { status: "partial", text: "Hel" } })).toBe("partial");
     expect(assistantOutcome({ ...response, chat: { status: "stopped", text: "Hel" } })).toBe("cancelled");
+    expect(assistantOutcome({ ...response, chat: { status: "needsDevice", text: "Switch to Device" } })).toBe("needsReview");
   });
   it("provides a labeled input and a visible entry point in both languages", () => {
     for (const language of ["vi", "en"] as const) {
