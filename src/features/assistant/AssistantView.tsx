@@ -503,7 +503,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         <p className="assistant-question" dir="auto">{asked}</p>
         <article className="assistant-answer">
           <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}{response.agent?.model && <small>{response.agent.model}</small>}</header>
-          <h3>{response.title}</h3>
+          {!response.chat && <h3>{response.title}</h3>}
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.chat?.text && <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>}

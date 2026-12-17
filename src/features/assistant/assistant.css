@@ -26,7 +26,8 @@
 .assistant-history > li, .assistant-pending { display: grid; gap: .65rem; min-width: 0; }
 .assistant-question { justify-self: end; max-width: min(88%, 43rem); margin: 0; padding: .65rem .85rem; border-radius: .95rem .95rem .25rem .95rem; background: var(--surface-strong); overflow-wrap: anywhere; white-space: pre-wrap; }
 .assistant-answer { max-width: 54rem; min-width: 0; overflow-wrap: anywhere; }
-.assistant-answer > header { display: flex; align-items: center; gap: .5rem; margin-block: .4rem .25rem; }
+.assistant-answer > header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .4rem .25rem; }
+.assistant-answer > header > strong, .assistant-answer > header > svg { flex: none; white-space: nowrap; }
 .assistant-answer > header svg { color: var(--accent); }
 .assistant-answer h3 { margin: .25rem 0; }
 .assistant-answer > p { color: var(--muted); margin: .32rem 0 .65rem; }
