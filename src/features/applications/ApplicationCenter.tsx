@@ -59,6 +59,7 @@ export default function ApplicationCenter({ language }: { language: Language }) 
   const pages = Math.max(1, Math.ceil(applications.length / pageSize));
   const current = Math.min(page, pages - 1);
   const rows = applications.slice(current * pageSize, (current + 1) * pageSize);
+  const sizeCount = report?.applications.filter(item => reportedSize(item) !== null).length ?? 0;
   const unavailable = vi ? "Không khả dụng" : "Unavailable";
   const appName = vi ? "Ứng dụng" : "Application";
   const publisher = vi ? "Nhà phát hành" : "Publisher";
@@ -67,7 +68,7 @@ export default function ApplicationCenter({ language }: { language: Language }) 
   const estimated = vi ? "Ước tính từ bộ cài" : "Installer estimate";
   const installedSize = (item: ApplicationInfo) => {
     const value = reportedSize(item);
-    if (value === null) return "—";
+    if (value === null) return <><span aria-hidden="true">—</span><span className="sr-only">{unavailable}</span></>;
     return <span title={item.installedSizeEstimated ? estimated : undefined}>
       {item.installedSizeEstimated && <><span aria-hidden="true">≈ </span><span className="sr-only">{estimated} </span></>}
       {formatBytes(value, language)}
@@ -81,17 +82,20 @@ export default function ApplicationCenter({ language }: { language: Language }) 
     {report && <>
       <div className="application-coverage" role="status"><span><strong>{report.returnedCount}</strong> / {report.observedCount} {vi ? "mục quan sát được" : "observed entries"}</span>{report.status === "partiallySupported" && <Badge state="warning">{vi ? "Dữ liệu một phần" : "Partial coverage"}</Badge>}{report.truncated && <Badge>{vi ? "Đã giới hạn ở 1.000 mục" : "Limited to 1,000 entries"}</Badge>}{report.inaccessibleCount > 0 && <Badge state="warning">{report.inaccessibleCount} {vi ? "nguồn bị từ chối" : "sources inaccessible"}</Badge>}</div>
       {report.status === "unsupported" ? <div className="notice">{vi ? "Nền tảng này chưa cung cấp bộ đọc ứng dụng." : "This platform does not provide an application reader."}</div> : <>
-        {report.applications.some(item => item.installedSizeEstimated && reportedSize(item) !== null) &&
-          <p className="muted">{vi ? "≈ Dung lượng do bộ cài ước tính." : "≈ Size estimated by the installer."}</p>}
+        {report.returnedCount > 0 && <p className="muted">
+          {vi ? `${sizeCount}/${report.returnedCount} mục có thông tin dung lượng cài đặt.` : `${sizeCount}/${report.returnedCount} entries report an installed size.`}
+          {report.applications.some(item => item.installedSizeEstimated && reportedSize(item) !== null) &&
+            <> {vi ? "≈ Dung lượng do bộ cài ước tính." : "≈ Size estimated by the installer."}</>}
+        </p>}
         <div className="result-toolbar application-toolbar"><input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={vi ? "Tìm ứng dụng" : "Search applications"} aria-label={vi ? "Tìm ứng dụng" : "Search applications"} />
           <select value={sort} onChange={event => { setSort(event.target.value as SortKey); setPage(0); }} aria-label={vi ? "Sắp xếp" : "Sort applications"}><option value="name">{vi ? "Tên" : "Name"}</option><option value="version">{version}</option><option value="size">{size}</option></select>
           {sources.length > 1 && <select value={source} onChange={event => { setSource(event.target.value); setPage(0); }} aria-label={vi ? "Nguồn ứng dụng" : "Application source"}><option value="">{vi ? "Mọi nguồn" : "All sources"}</option>{sources.map(value => <option key={value} value={value}>{presentApplicationSource(value, language)}</option>)}</select>}
         </div>
         {rows.length === 0 ? <EmptyState icon="applications" title={vi ? "Không có ứng dụng phù hợp" : "No matching applications"} /> : <>
-          <table className="application-table"><thead><tr><th scope="col">{appName}</th><th scope="col">{publisher}</th><th scope="col">{version}</th><th scope="col">{size}</th></tr></thead>
+          <table className="application-table"><thead><tr><th scope="col" className="app-name-column">{appName}</th><th scope="col" className="app-publisher-column">{publisher}</th><th scope="col" className="app-version-column">{version}</th><th scope="col" className="app-size-column">{size}</th></tr></thead>
             <tbody>{rows.map(item => <tr key={item.identity}><td><Button tone="quiet" onClick={() => setSelected(item)}>
               <span className="app-fallback"><AtlasIcon name="applications" /></span><span><strong>{metric(item.name, unavailable)}</strong><small className="app-mobile-publisher">{metric(item.publisher, "—")}</small></span></Button></td>
-              <td>{metric(item.publisher, "—")}</td><td>{metric(item.version, "—")}</td><td>{installedSize(item)}</td></tr>)}</tbody></table>
+              <td className="app-publisher-column">{metric(item.publisher, "—")}</td><td className="app-version-column">{metric(item.version, "—")}</td><td>{installedSize(item)}</td></tr>)}</tbody></table>
           <Pagination page={current} pages={pages} count={applications.length} language={language} onPage={setPage} />
         </>}
       </>}

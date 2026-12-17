@@ -329,7 +329,9 @@ impl Choices {
             Tool::InspectCapacity => Goal::Storage,
             Tool::GenerateReport => Goal::Report,
             Tool::InspectProcesses | Tool::InspectRankedProcess => Goal::Process,
-            Tool::InspectApplications | Tool::InspectRankedApplication => Goal::Applications,
+            Tool::InspectApplications
+            | Tool::InspectApplicationStorage
+            | Tool::InspectRankedApplication => Goal::Applications,
             _ => Goal::Device,
         };
         Ok(Proposal {

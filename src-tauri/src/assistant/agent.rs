@@ -56,6 +56,7 @@ enum Tool {
     InspectAudio,
     InspectMilanForeground,
     InspectApplications,
+    InspectApplicationStorage,
     InspectProcesses,
     InspectCapacity,
     GenerateReport,
@@ -65,7 +66,7 @@ enum Tool {
 }
 
 impl Tool {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::InspectDevice,
         Self::InspectCpu,
         Self::InspectMemory,
@@ -74,6 +75,7 @@ impl Tool {
         Self::InspectAudio,
         Self::InspectMilanForeground,
         Self::InspectApplications,
+        Self::InspectApplicationStorage,
         Self::InspectProcesses,
         Self::InspectCapacity,
         Self::GenerateReport,
@@ -92,6 +94,7 @@ impl Tool {
             Self::InspectAudio => ActionId::Audio,
             Self::InspectMilanForeground => ActionId::MilanForeground,
             Self::InspectApplications | Self::InspectRankedApplication => ActionId::Applications,
+            Self::InspectApplicationStorage => ActionId::ApplicationStorage,
             Self::InspectProcesses | Self::InspectRankedProcess => ActionId::Processes,
             Self::InspectCapacity => ActionId::Capacity,
             Self::GenerateReport => ActionId::Report,
@@ -118,6 +121,9 @@ impl Tool {
             }
             Self::InspectApplications => {
                 "Count installed applications or list a sample when asked / số lượng hoặc danh sách ứng dụng đã cài"
+            }
+            Self::InspectApplicationStorage => {
+                "Rank installed apps by reported installation size / ứng dụng chiếm nhiều dung lượng cài đặt"
             }
             Self::InspectProcesses => {
                 "Rank running processes by RAM. Use for 'which apps hog memory' / ứng dụng nào ngốn RAM"
@@ -237,6 +243,20 @@ fn mentioned_resources(query: &str) -> Vec<Tool> {
                 "installed programs",
                 "installed apps",
                 "ung dung da cai",
+            ][..],
+        ),
+        (
+            Tool::InspectApplicationStorage,
+            &[
+                "installed application sizes",
+                "installed app sizes",
+                "largest installed apps",
+                "apps take up the most disk space",
+                "apps taking up the most storage",
+                "apps use the most storage",
+                "dung luong cai dat ung dung",
+                "ung dung nao chiem nhieu dung luong",
+                "ung dung chiem nhieu dung luong",
             ][..],
         ),
         (
@@ -758,6 +778,9 @@ impl Conversation {
             ActionId::Applications if list_applications => {
                 results.listed_applications().map(RankedList::Applications)
             }
+            ActionId::ApplicationStorage => results
+                .applications_ranked_by_size()
+                .map(RankedList::Applications),
             _ => return,
         };
         self.ranks = list;

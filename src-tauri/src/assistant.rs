@@ -58,6 +58,8 @@ pub enum ActionId {
     Processes,
     #[serde(rename = "system.applications.read")]
     Applications,
+    #[serde(rename = "system.applications.storage.read")]
+    ApplicationStorage,
     #[serde(rename = "diagnostic.report.read")]
     Report,
     #[serde(rename = "automation.evaluate")]
@@ -195,6 +197,11 @@ impl ActionId {
             ),
             Applications => (
                 l.text("Ứng dụng quan sát được", "Observed applications"),
+                Some(View::Applications),
+                Policy::Read,
+            ),
+            ApplicationStorage => (
+                l.text("Dung lượng cài đặt ứng dụng", "Installed application sizes"),
                 Some(View::Applications),
                 Policy::Read,
             ),
@@ -647,6 +654,17 @@ fn read_intent(clause: &str) -> Option<&'static [ActionId]> {
         | "installed applications"
         | "danh sach ung dung"
         | "danh sach ung dung da cai" => &[Applications],
+        "dung luong cai dat ung dung"
+        | "tim ung dung chiem nhieu dung luong nhat"
+        | "ung dung nao chiem nhieu dung luong"
+        | "ung dung nao chiem nhieu dung luong nhat"
+        | "ung dung nao chiem nhieu dung luong o dia nhat"
+        | "installed application sizes"
+        | "which apps use the most storage"
+        | "which installed apps use the most storage"
+        | "which apps take up the most disk space"
+        | "find the apps taking up the most storage"
+        | "largest installed apps" => &[ApplicationStorage],
         "what is eating ram right now"
         | "processes using the most ram"
         | "ung dung nao dang dung nhieu bo nho"
@@ -1007,6 +1025,29 @@ mod tests {
         );
         assert_eq!(
             BilingualRules.parse("ram; run powershell").unwrap_err(),
+            IntentError::Unsafe
+        );
+    }
+
+    #[test]
+    fn application_storage_questions_do_not_select_disk_capacity_or_running_processes() {
+        for question in [
+            "Tìm ứng dụng chiếm nhiều dung lượng nhất.",
+            "Ứng dụng nào chiếm nhiều dung lượng nhất?",
+            "Which apps take up the most disk space?",
+            "Which installed apps use the most storage?",
+        ] {
+            assert_eq!(ids(plan(question)), [ActionId::ApplicationStorage]);
+        }
+        assert_eq!(ids(plan("check disk space")), [ActionId::Capacity]);
+        assert_eq!(
+            ids(plan("what is eating RAM right now")),
+            [ActionId::Processes]
+        );
+        assert_eq!(
+            BilingualRules
+                .parse("Which apps use the most storage, then uninstall them")
+                .unwrap_err(),
             IntentError::Unsafe
         );
     }

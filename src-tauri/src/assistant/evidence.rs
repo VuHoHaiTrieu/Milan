@@ -76,6 +76,93 @@ fn ranked_processes(report: &ProcessReport) -> Vec<(&ProcessInfo, u64)> {
     measured
 }
 
+const APPLICATION_SIZE_RANKS: usize = 3;
+
+fn ranked_application_sizes(report: &ApplicationReport) -> Vec<(&ApplicationInfo, u64)> {
+    let mut entries: Vec<_> = report
+        .applications
+        .iter()
+        .filter_map(|item| available(&item.installed_size_bytes).map(|&bytes| (item, bytes)))
+        .collect();
+    entries.sort_unstable_by(|(left, a), (right, b)| {
+        b.cmp(a)
+            .then(available(&left.name).cmp(&available(&right.name)))
+            .then(left.source.cmp(&right.source))
+            .then(left.identity.cmp(&right.identity))
+    });
+    entries
+}
+
+fn application_storage_observation(report: &ApplicationReport, l: Language) -> Observation {
+    let inventory_status = report_status(&report.status);
+    let ranked = ranked_application_sizes(report);
+    let status = match inventory_status {
+        StepStatus::Completed | StepStatus::Partial if ranked.is_empty() => StepStatus::Unavailable,
+        StepStatus::Completed
+            if ranked.len() < report.applications.len()
+                || report.truncated
+                || report.inaccessible_count > 0 =>
+        {
+            StepStatus::Partial
+        }
+        status => status,
+    };
+    let mut evidence = vec![format!(
+        "{}: {}/{}",
+        l.text(
+            "Mục có dung lượng / mục trong danh sách",
+            "Entries with size / listed entries"
+        ),
+        ranked.len(),
+        report.returned_count
+    )];
+    match status {
+        StepStatus::Completed | StepStatus::Partial => {
+            evidence.extend(
+                ranked
+                    .into_iter()
+                    .take(APPLICATION_SIZE_RANKS)
+                    .enumerate()
+                    .map(|(index, (item, bytes))| {
+                        let name = available(&item.name).map(|name| display_text(name));
+                        let name = name
+                            .as_deref()
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or_else(|| {
+                                l.text("Ứng dụng chưa có tên", "Unnamed application")
+                            });
+                        let provenance = if item.installed_size_estimated {
+                            l.text(" · ước tính từ bộ cài", " · installer estimate")
+                        } else {
+                            ""
+                        };
+                        format!("{}. {name} · {}{provenance}", index + 1, size(bytes))
+                    }),
+            );
+        }
+        StepStatus::Unavailable => evidence.push(
+            l.text(
+                "Thiết bị chưa cung cấp dung lượng cài đặt cho các ứng dụng trong danh sách.",
+                "The device did not provide installed sizes for the listed apps.",
+            )
+            .into(),
+        ),
+        StepStatus::Unsupported => evidence.push(
+            l.text(
+                "Nền tảng này chưa hỗ trợ đọc danh sách ứng dụng đã cài.",
+                "This platform does not support reading installed applications.",
+            )
+            .into(),
+        ),
+        _ => {}
+    }
+    Observation {
+        status,
+        collected_at_ms: report.collected_at_ms,
+        evidence,
+    }
+}
+
 fn process_name(process: &ProcessInfo, language: Language) -> String {
     let value = available(&process.name).map_or_else(String::new, |name| display_text(name));
     if value.is_empty() {
@@ -120,6 +207,21 @@ impl<'a> DeviceContext<'a> {
             })
             .as_ref()
             .map_err(|_| ())
+    }
+
+    pub fn applications_ranked_by_size(&self) -> Option<Vec<ApplicationReference>> {
+        let report = self.applications.get()?.as_ref().ok()?;
+        if !matches!(
+            report.status,
+            MetricStatus::Available | MetricStatus::PartiallySupported
+        ) {
+            return None;
+        }
+        ranked_application_sizes(report)
+            .into_iter()
+            .take(APPLICATION_SIZE_RANKS)
+            .map(|(item, _)| ApplicationReference::from_application(item))
+            .collect()
     }
 
     pub fn listed_applications(&self) -> Option<Vec<ApplicationReference>> {
@@ -456,6 +558,10 @@ impl<'a> DeviceContext<'a> {
                     evidence,
                 })
             }
+            ApplicationStorage => Ok(application_storage_observation(
+                self.application_report()?,
+                l,
+            )),
             Report | Signals => {
                 let report = self
                     .report
@@ -693,6 +799,101 @@ fn size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn application(name: &str, size: Metric<u64>, estimated: bool) -> ApplicationInfo {
+        ApplicationInfo {
+            identity: name.into(),
+            name: Metric::available(name.into()),
+            version: Metric::unavailable("fixture"),
+            publisher: Metric::unavailable("fixture"),
+            installed_size_bytes: size,
+            installed_size_estimated: estimated,
+            source: "fixture".into(),
+        }
+    }
+
+    fn application_report(
+        applications: Vec<ApplicationInfo>,
+        status: MetricStatus,
+    ) -> ApplicationReport {
+        ApplicationReport {
+            collected_at_ms: 42,
+            status,
+            observed_count: applications.len() as u32,
+            returned_count: applications.len() as u32,
+            applications,
+            inaccessible_count: 0,
+            truncated: false,
+            reason: None,
+        }
+    }
+
+    #[test]
+    fn installed_size_ranking_excludes_missing_sizes_and_labels_estimates() {
+        let report = application_report(
+            vec![
+                application("Small", Metric::available(16), false),
+                application("Missing", Metric::unavailable("fixture"), false),
+                application("Medium", Metric::available(1024), false),
+                application("Large\u{202e}", Metric::available(2048), true),
+                application("Also medium", Metric::available(1024), false),
+            ],
+            MetricStatus::Available,
+        );
+        let english = application_storage_observation(&report, Language::En);
+        assert_eq!(english.status, StepStatus::Partial);
+        assert_eq!(english.collected_at_ms, 42);
+        assert_eq!(
+            english.evidence,
+            [
+                "Entries with size / listed entries: 4/5",
+                "1. Large · 2.0 KiB · installer estimate",
+                "2. Also medium · 1.0 KiB",
+                "3. Medium · 1.0 KiB",
+            ]
+        );
+        let vietnamese = application_storage_observation(&report, Language::Vi);
+        assert_eq!(
+            vietnamese.evidence[1],
+            "1. Large · 2.0 KiB · ước tính từ bộ cài"
+        );
+    }
+
+    #[test]
+    fn application_storage_handles_missing_unsupported_and_truncated_reports() {
+        let mut report = application_report(
+            vec![application(
+                "Unknown",
+                Metric::unavailable("fixture"),
+                false,
+            )],
+            MetricStatus::PartiallySupported,
+        );
+        let observation = application_storage_observation(&report, Language::En);
+        assert_eq!(observation.status, StepStatus::Unavailable);
+        assert_eq!(
+            observation.evidence[0],
+            "Entries with size / listed entries: 0/1"
+        );
+        report = application_report(Vec::new(), MetricStatus::Unsupported);
+        assert_eq!(
+            application_storage_observation(&report, Language::En).status,
+            StepStatus::Unsupported
+        );
+        report = application_report(
+            vec![application("Known", Metric::available(20), false)],
+            MetricStatus::Available,
+        );
+        assert_eq!(
+            application_storage_observation(&report, Language::En).status,
+            StepStatus::Completed
+        );
+        report.truncated = true;
+        assert_eq!(
+            application_storage_observation(&report, Language::En).status,
+            StepStatus::Partial
+        );
+    }
 
     #[test]
     fn a_ranked_app_must_still_match_its_source_identity_display_name_and_version() {
