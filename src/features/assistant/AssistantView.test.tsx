@@ -58,6 +58,8 @@ describe("Milan Assistant", () => {
       const html = renderToStaticMarkup(<AssistantView active language={language} onNavigate={() => {}} onApply={() => false} onActivity={() => {}} useModel={false} onUseModel={() => {}} modelStatus={null} onModelStatus={() => {}} />);
       expect(html).toContain('for="assistant-query"');
       expect(html).toContain('<option value="auto" selected="">');
+      expect(html).toContain(language === "vi" ? "Kiểm tra dung lượng còn trống" : "Check available storage");
+      expect(html).not.toContain(language === "vi" ? "Đặt bộ đếm giờ" : "Start a timer");
       expect(html).toMatch(/<button type="submit"[^>]+ disabled=""/);
       expect(html).not.toContain("assistant-page\" hidden");
     }

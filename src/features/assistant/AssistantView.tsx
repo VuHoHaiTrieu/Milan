@@ -462,8 +462,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const automatic = vi ? "Tự động" : "Auto";
   const mode = isAuto ? automatic : isChat ? t.providers.chat : useModel ? t.providers.localModel : t.providers.rules;
   const chatSuggestions = vi ? ["Giải thích RAM hoạt động thế nào", "Viết một email ngắn xin đổi lịch họp"] : ["Explain how RAM works", "Draft a short email to reschedule a meeting"];
-  const autoExample = vi ? "Giải thích RAM là gì rồi kiểm tra RAM máy tôi" : "Explain what RAM does, then check my RAM";
-  const suggestions = isAuto ? [autoExample, ...t.suggestions.slice(0, 2)] : isChat ? chatSuggestions : t.suggestions.slice(0, 4);
+  const autoSuggestions = vi ? ["Giải thích RAM là gì rồi kiểm tra RAM máy tôi", "Kiểm tra RAM và âm lượng", "Kiểm tra dung lượng còn trống"]
+    : ["Explain what RAM does, then check my RAM", "Check RAM and volume", "Check available storage"];
+  const suggestions = isAuto ? autoSuggestions : isChat ? chatSuggestions : t.suggestions.slice(0, 4);
   const archiveTurns = [...history].reverse().flatMap(({ query, response }) =>
     response.steps.length === 0 && response.chat?.status === "complete"
       ? [{ question: query, answer: response.chat.text }]
@@ -589,7 +590,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       {error && <div className="notice error" role="alert">{t[error]}<Button onClick={() => input.current?.focus()}>{vi ? "Về ô nhập" : "Back to composer"}</Button></div>}
     </div>
     <div className="assistant-dock">
-      {awayFromEnd && <Button className="assistant-jump" onClick={jumpToEnd}>{vi ? "Về cuối cuộc trò chuyện" : "Jump to latest"}</Button>}
+      {awayFromEnd && history.length > 0 && <Button className="assistant-jump" onClick={jumpToEnd}>{vi ? "Về cuối cuộc trò chuyện" : "Jump to latest"}</Button>}
       {nativeExecution && <div className="assistant-timer atlas-card">
         <span role="status">{nativeExecution.stopping ? t.stopping : t.executingNative}</span>
         <Button disabled={nativeExecution.stopping} onClick={() => {

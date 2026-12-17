@@ -197,8 +197,11 @@ try {
     for (const [width, height] of [[320, 800], [390, 844], [1366, 900]]) {
       await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await wait(120);
+      await evaluate("(document.querySelector('.assistant-viewport').scrollTop=0, true)");
+      await wait(100);
       const layout = await evaluate(`(() => { const pane=document.querySelector('.assistant-viewport'); return { viewport:innerWidth, document:document.documentElement.scrollWidth, pane:pane.scrollWidth, client:pane.clientWidth, modeHeight:document.querySelector('.assistant-composer select').getBoundingClientRect().height }; })()`);
       assert(layout.document <= width + 1 && layout.pane <= layout.client + 1 && layout.modeHeight >= 44);
+      assert.equal(await evaluate("Boolean(document.querySelector('.assistant-jump'))"), false);
       record.v14.layout.push(layout);
       await snap(`assistant-v14-${width}`);
     }
