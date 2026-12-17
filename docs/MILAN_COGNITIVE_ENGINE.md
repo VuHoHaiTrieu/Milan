@@ -1,5 +1,22 @@
 # Milan Cognitive Engine
 
+## V16 · Research, Knowledge và kết quả có thể đọc lại
+
+Assistant dùng chung cổng worker và hủy cho câu hỏi về tệp người dùng chọn và đối chiếu tài liệu RFC. Bộ truy xuất dùng từ khóa VI/EN để tìm tối đa hai đoạn cho mỗi nguồn. Kết quả chứa số dòng, tiêu đề, địa chỉ và thời điểm truy xuất nếu có. Báo cáo ghi đúng đoạn đã tìm và hiển thị nguồn lỗi riêng. Đây là đối chiếu ở mức đoạn văn bản; kết luận suy luận đa nguồn bằng model còn mở. Auto Storage có thể đọc số đo ứng dụng, sau đó trả yêu cầu chọn thư mục cho bước tệp lớn.
+
+| Trụ cột | Bằng chứng của phiên triển khai | Phần còn mở |
+| --- | --- | --- |
+| Intelligence | Hỏi tệp local bằng VI không dấu, đối chiếu theo từ khóa, 12 lượt calculator và 9 lượt workflow cũ qua trên EXE cuối. | Hiểu mục tiêu mở và tổng hợp bằng model, suy luận điều kiện phức tạp. |
+| Research | Đọc và kiểm 4 trích đoạn từ RFC 9110/9111, giữ kết quả partial, Windows lưu báo cáo Markdown có read-back. Brave có adapter thật và fixture, gói truy cập thật chưa được cung cấp. | Kiểm provider có cấu hình thật, retrieval URL linh hoạt và tổng hợp bằng chứng đáng tin cậy. |
+| Memory | Ghim báo cáo theo thao tác riêng và mở lại qua hai tiến trình, không lưu mã export. | Bộ nhớ dự án có tìm kiếm rộng, phục hồi sau crash, dữ liệu đa định dạng. |
+| Perception | Scratchpad dùng UIA với đọc lại trong cửa sổ native do Milan sở hữu. | OCR VI/EN, ảnh và phân tích màn hình có quyền. |
+| Computer Use | Fixture ghi chú tạm thành công, lượt từ chối và replay chặn. | Resolver xác minh executable tổng quát, điều khiển ứng dụng bên ngoài, hai pilot host cần chủ xác nhận. |
+| Mobile Use | Shared local-document IPC qua ARM64 static, SAF và MainActivity compile. | Android thật, AI runtime, picker ảnh/tài liệu và voice trên điện thoại. |
+| Autonomous Agent | Phần đọc và yêu cầu picker được điều phối cùng lượt. Kết quả RFC có lịch sử chỉ đọc và tách khỏi quyền lưu. | Runtime bền vững, scheduling, revoke/phục hồi đa ứng dụng, scan liên hoàn và cleanup P3/P4. |
+| AI Lab | 126 ca tổng hợp, retrieval nội bộ 100/100, SQuAD độc lập 38/48 có đoạn chứa đáp án tham chiếu. | Benchmark VI độc lập, model-only mới, training dry-run, promotion và kiểm 95% task completion. |
+
+[Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [AI Lab](AI_LAB_ARCHITECTURE.md)
+
 ## V15.1 · Planner động trong phạm vi chẩn đoán
 
 Auto hiểu thêm nhóm yêu cầu mô tả máy chậm hoặc gần đầy. Bộ quy tắc VI/EN ở Rust xác định phạm vi trước khi gọi Qwen. Với yêu cầu ghép thêm hiệu ứng hay loại trừ mà parser chưa diễn giải chắc chắn, Milan trả yêu cầu làm rõ. Kế hoạch đọc đã nhận diện rõ tiếp tục theo parser. Model dùng schema và executor hiện có để chọn thứ tự và nhóm đọc từ nguồn đã duyệt. Backend kiểm danh mục, nền tảng, tham số, replay và ngân sách trước khi gọi collector. Mỗi lượt có tối đa ba lần đề xuất trong 48 giây và tối đa sáu bước. Phiên này chưa có đồ thị bền vững hay truyền tham số bất kỳ giữa tool.

@@ -1,5 +1,16 @@
 # Trạng thái dự án
 
+## Milan V16 · Nghiên cứu có nguồn và tài liệu cục bộ — 2026-12-18
+
+Source `6df383b11473f36f9608d71b68ddaa7abe137f77` trên `feat/android-foundation`. Assistant đọc hai RFC chính thức, đối chiếu trích đoạn theo dòng và lưu Markdown qua hộp thoại Windows. Tệp TXT/Markdown do người dùng chọn được tra cứu cục bộ theo câu hỏi. Đối chiếu có thể ghim và mở lại qua restart với trạng thái chỉ đọc. Auto kết hợp dung lượng ứng dụng đã cài với lời mời chọn phạm vi tìm tệp lớn. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [CI #200](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50176423365)
+
+- Các module `assistant/research`, `assistant/knowledge`, `assistant/report_file` dùng chung worker/hủy hiện có. UI thêm `DocumentResearch` và kho ghim riêng. Brave endpoint chỉ dùng cấu hình tùy chọn. Ca thiếu cấu hình đã qua trong Tauri và phản hồi hợp lệ đã được kiểm bằng fixture. Chưa gọi tài khoản Brave thật.
+- Tauri Windows đọc RFC 9110 và RFC 9111, đối chiếu 4 trích đoạn với số dòng trong văn bản gốc, giữ tài liệu khả dụng khi nguồn còn lại lỗi, lưu 2.014 byte Markdown và so SHA-256 với file đã đọc lại. Kho ghim mở lại qua hai tiến trình. Tệp Markdown tổng hợp truy ra ngân sách VI không dấu. Native scratchpad của Milan chạy với văn bản fixture, từ chối replay và có hậu kiểm.
+- AI Lab có 126 ca tổng hợp, 127 lượt khác nhau và 0 cặp gần trùng giữa split theo validator. Tra cứu chấm 100/100 trong corpus nội bộ. Tập SQuAD v1.1 bên ngoài đội phát triển đạt 38/48 trích đoạn có câu trả lời ở top 2, 41/48 đến đúng đoạn nguồn. [AI Lab](AI_LAB_ARCHITECTURE.md)
+- Local build Windows, 82 frontend test, 150 Rust library test với 6 ca bỏ qua mặc định, 8 ca confinement và junction riêng, 6 ca launcher, 13 SAF JVM, compile MainActivity, Android ARM64 Rust check, npm audit 0. CI #200 qua hai job ở đúng source, gồm build APK ARM64 release. Giữ các gate Windows installers, physical Android, host effects và cleanup production. [CI #200](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50176423365)
+
+C còn 0 byte, D còn khoảng 54,19 GiB. Mẫu chốt có RAM khả dụng 3.856 MiB và commit còn 2.426 MiB, dưới ngưỡng khởi động Qwen 1.5B đã ghim. Công việc chạy với toolchain và profile trên D. Tập SQuAD dùng làm đầu vào đánh giá. Tiếp theo ưu tiên ranking nhiều tài liệu, kiểm nghiệm provider tìm web có cấu hình thật, nối scan vào task đã có scope, và các pilot Win/Android được duyệt. [Ma trận](MILAN_COGNITIVE_ENGINE.md)
+
 ## Milan V15.1 · Planner chỉ đọc và máy tính trong Chat — 2026-12-18
 
 Mã sản phẩm `4a423ce18249677928b09c26d755bd9f49ca2688` trên `feat/android-foundation`. Auto dùng planner Qwen hiện có để sắp các lượt đọc theo triệu chứng. Rust giới hạn nguồn theo yêu cầu, kiểm từng batch và đưa phần thiếu vào kết quả. Khi trình chạy không đủ commit, Auto vẫn đọc trong cùng scope bằng quy tắc. Chat gọi máy tính Rust và lưu kết quả văn bản vào ngữ cảnh hội thoại. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

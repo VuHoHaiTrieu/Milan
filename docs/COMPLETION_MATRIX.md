@@ -1,5 +1,16 @@
 # Milan completion matrix
 
+V16 đã có Windows runtime cho đối chiếu hai RFC, báo cáo Markdown read-back, chọn tệp local và mở lại bản ghim qua restart. Auto Storage dừng ở picker khi chưa có scope. AI Lab có đối chứng ngoài dự án. General Web Search còn ở fixture/thiếu credential. Windows host effects, Android vật lý, OCR, P4 cleanup và durable execution chưa đạt gate. [Ma trận theo trụ cột](MILAN_COGNITIVE_ENGINE.md) · [Nghiệm thu V16](RUNTIME_ACCEPTANCE.md)
+
+| Nhóm nghiệm thu của chỉ thị V16–V20+ | Trạng thái phiên này |
+| --- | --- |
+| A/B/C | A giữ Chat VI/EN và archive V15.1; chưa chạy đối chứng model mới. B kiểm 12 ca calculator trong Tauri. C kiểm lại 9 ca workflow đọc V15 và giữ cách báo giới hạn của mẫu đo. |
+| D/E/F | D có đọc dung lượng ứng dụng và bàn giao chọn scope cho tệp lớn; fixture quét metadata qua. E có báo cáo chẩn đoán và preview read-only theo P3 trước đây. F chưa nghiệm thu bộ thực thi cleanup production. |
+| G/H/I/J | G đọc RFC thật; General Web Search đã có adapter, còn thiếu configured runtime. H lưu báo cáo Markdown kiểm read-back. I tra cứu TXT/Markdown. J mở báo cáo đã ghim qua hai tiến trình, chưa có memory dự án hoặc tác vụ tổng quát. |
+| K/L/M/N/O | K/L hỗ trợ điều khiển trong scratchpad fixture; mở và thao tác bên ngoài chưa nghiệm thu. M cần xác nhận trực tiếp theo ADR. N đạt các lượt nhiều nguồn chỉ đọc. O chưa có OCR, ảnh hoặc visual grounding. |
+| P/Q/R/S | P kiểm timer trong phiên với xác nhận và hậu kiểm bắt đầu/hủy; chưa có lịch bền vững. Q chưa có Teach/Replay. R giữ nguồn hợp lệ khi RFC thứ hai lỗi; chưa replan với nguồn web thay thế. S ngăn replay và ngăn quét thiếu scope, giữ cancel sẵn có. |
+| T/U/V/W/X | T chỉ Android static/SAF. U chưa nghiệm thu Voice. V giữ resource guard và model pins hiện hành. W kiểm URL, scope, replay và kiểm file đầu ra trong fixture. X có corpus 126 ca và đối chứng SQuAD 48 ca; chưa training dry-run hoặc promotion. |
+
 V15.1 bổ sung planner Auto chỉ đọc, một lượt khôi phục bằng chứng, dung lượng từng volume và calculator trong Chat. Xem bằng chứng Windows và các gate độc lập tại [Nghiệm thu V15.1](RUNTIME_ACCEPTANCE.md#v151--kế-hoạch-động-phục-hồi-và-chat-calculator--2026-12-18).
 
 Checkpoint V15.0 nối phân tích nhiều nguồn, evidence/verification, tra cứu công khai theo provider và tiếp tục hội thoại. Tiến độ theo bằng chứng và gate của tám trụ cột nằm ở [Ma trận V15](MILAN_COGNITIVE_ENGINE.md#ma-trận-tám-trụ-cột).

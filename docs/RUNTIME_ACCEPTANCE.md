@@ -1,5 +1,22 @@
 # Hồ sơ nghiệm thu V12
 
+## V16 · Đọc nguồn, lưu Markdown và mở lại báo cáo — 2026-12-18
+
+Windows 11 build 26200, Tauri/WebView2, profile riêng trên D. Source `6df383b11473f36f9608d71b68ddaa7abe137f77`. Thư mục bằng chứng `D:/MilanTools/artifacts/milan-v16/6df383b`. EXE dev chưa ký, SHA-256 `9262B381C9D6A991DF8EEEB38B155FBCABF16E5A1C1AB50BAF9CEC7B2A476ADD`. [CI #200](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50176423365)
+
+| Ca | Thực thi và hậu kiểm |
+| --- | --- |
+| RFC | Câu `Cache-Control max-age freshness` đọc toàn văn bản RFC 9110 và 9111 trong giới hạn. Harness dùng nguồn gốc độc lập để kiểm 4 trích đoạn, số dòng và URL. Mốc hai truy xuất trong Tauri khoảng 0,91 giây. RFC 99999 lỗi nhưng vẫn giữ phần RFC 9111. Địa chỉ khác origin và cặp trùng bị từ chối trước đọc. |
+| File đầu ra | Người thử chọn Save cho bản báo cáo snapshot. EXE tạo và đọc lại 2.014 byte, báo SHA-256 `928e34b78209a5e19c51b515bd34241d1942b813dcb5a41b9aa3048c99c2c575`. Harness đọc tệp trong profile D và đối chiếu hash, kiểm mở lại mã lưu cũ bị từ chối. Một lượt harness sớm đã chấp nhận tên mặc định trong repo; tệp tổng hợp này đã chuyển vào artifacts. Lượt cuối dùng thư mục profile D làm đích mặc định và kiểm đúng tệp. |
+| Tài liệu cục bộ | Chọn `milan-knowledge-fixture.md` và nhập `Ngan sach bao nhieu` bằng Enter. Milan hiện đúng văn bản 12 triệu đồng ở dòng 3–4. Input chỉ có TXT/Markdown UTF-8 trong giới hạn. |
+| Trí nhớ | PID 22420 ghim báo cáo, PID 24744 mở lại nội dung từ kho local. Chức năng mở lại không truy vấn mạng và kho không chứa report ID hay quyền xuất. |
+| Thiết bị | Auto nhận `Dung lượng cài đặt ứng dụng rồi tìm tệp lớn`, đọc số đo ứng dụng thật ở trạng thái partial, rồi trả requiresScope cho tệp lớn. Bước đó không có timestamp hoặc quyền scan. Tạo scan bằng scope không được cấp trả invalid_scope. Các ca quét metadata có thư mục fixture ở suite Storage riêng. |
+| Calculator, timer và UIA | 12 ca calculator và 9 ca workflow V15 pass trên cùng EXE. Timer chờ xác nhận trước khi chạy và trả đúng trạng thái sau hai lần đọc lại khi bắt đầu/hủy trong fixture. Scratchpad từ chối khi bấm bỏ qua và khi replay. Ca chấp nhận chỉ thao tác cửa sổ scratchpad mới của Milan, đọc lại và trả applied. Qwen tắt ở lượt UIA. Notepad và Core Audio host vẫn theo ADR xác nhận trực tiếp. |
+| UI/UX | Panel tài liệu Tauri được kiểm bố cục 320, 390 và 1366 px. Ảnh VI tối và EN sáng, kích thước nút 44 px trong ba viewport EN sáng, có focus rõ và media query reduced motion. Kiểm Enter với tệp VI. Kiểm IME của composer tiếp tục chạy ở Vitest; chưa nghiệm thu VI IME và zoom trên thiết bị Android. |
+| Research tổng quát | Fixture Brave kiểm parsing, loại URL không đạt và trùng nguồn. Windows Tauri xác nhận thiếu token không gửi truy vấn. Chưa dùng provider thật có khóa/gói truy cập. |
+
+Android ARM64 compile, 13 SAF JVM và MainActivity compile-only đã qua. CI #200 qua cả hai job và build APK ARM64 release ở cùng SHA. Bản dev dùng `Start-MilanV16Review.ps1`, đã chạy đúng EXE và WebView2 trên profile D. `verified-checkpoint.json` có SHA-256 `6F681E46A85C5BEB9E45663EC0AC2122B747417C159AB0057B3D32D55FEB3C66`. Phép nghiệm thu này chưa cài APK lên điện thoại, thử MSI/NSIS hoặc mở khóa cleanup. [CI #200](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50176423365) · [AI Lab](AI_LAB_ARCHITECTURE.md)
+
 ## V15.1 · Kế hoạch động, phục hồi và Chat calculator — 2026-12-18
 
 Windows 11 build 26200, WebView2, bản dev custom-protocol chưa ký và profile riêng trên D. Mã cuối `4a423ce18249677928b09c26d755bd9f49ca2688`. Thư mục bàn giao `D:/MilanTools/artifacts/milan-v151/4a423ce`. EXE SHA-256 `CD7C77DBB4EB041F9CA8FF317477E977095EA8A284A66FA4CF16FCFAEEC580D1`. `Start-MilanV151Review.ps1` đã kiểm hash và khởi động WebView2 với profile riêng. [CI #196](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50168088346)

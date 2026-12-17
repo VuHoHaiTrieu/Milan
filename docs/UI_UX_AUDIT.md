@@ -1,5 +1,12 @@
 # Kiểm toán Atlas Core · V12
 
+## V16 · Chọn tệp và đọc bằng chứng
+
+Thay nút file mặc định bằng nút Atlas đã địa phương hóa VI/EN. Ô file native vẫn nhận thao tác chọn của người dùng. Danh sách tệp và nguồn dài có wrapping. Panel có trạng thái chờ, dừng, nguồn lỗi, đoạn không khớp, mất mã lưu và read-back thất bại. Kết quả ghi nguồn và dòng, các nút lưu và ghim là hai thao tác riêng. Chế độ đọc tài liệu ẩn gợi ý Chat khi mở panel và chưa có hội thoại.
+
+Kiểm Windows Tauri ở 320/390/1366 px trên theme VI tối và EN sáng. Đã thấy focus ring, nút 44 px và Enter ở ca tài liệu. Media reduced-motion được giả lập và kiểm khớp. Vitest kiểm IME của composer, chưa có kiểm IME/zoom toàn luồng trên Android thật. [Ảnh và runtime](RUNTIME_ACCEPTANCE.md)
+
+
 ## V15.0 · Báo cáo có bằng chứng trong Assistant
 
 Quan sát build đầu `d2a3815` trên Windows Tauri cho thấy vị trí cuộn tự động làm khuất thẻ tổng hợp ở kích thước điện thoại. Bản `52e4cc9` đặt kết quả mới ở vùng nhìn thấy, thu gọn chi tiết dung lượng ứng dụng và ghi rõ số tổng là dung lượng trống trên các volume đã đọc. Từng nguồn giữ trạng thái, phần mở bằng chứng và đường đi đến màn hình thiết bị.

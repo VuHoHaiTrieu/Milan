@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V16 · Research và trí nhớ báo cáo — 2026-12-18
+
+Đã triển khai read/compare/save RFC, đọc tài liệu local, bản ghim có thể mở qua restart, Auto Storage phối hợp đọc và chọn scope. Bổ sung 100 ca corpus nội bộ và 48 ca retrieval SQuAD bên ngoài. Kiểm scratchpad do Milan sở hữu, UI Atlas EN/VI 320/390/1366 và Android static. Không kích hoạt pilot host, task scheduler hoặc cleanup production. [Nghiệm thu và backlog](RUNTIME_ACCEPTANCE.md)
+
 ## Milan V15.1 · Chẩn đoán, xác minh và phục hồi — 2026-12-18
 
 Đã nối Auto với planner local cho chẩn đoán chỉ đọc, đọc lại một lần khi bước lỗi/rỗng/cũ, hiển thị dung lượng từng volume và đưa calculator vào Chat. Windows Tauri chạy ba câu mới với 5 batch đã xác minh. Fault-injection với Qwen thật xác nhận lượt đọc lại sau bằng chứng cũ. Batch cuối thêm kiểm câu loại trừ nguồn và smoke cho fallback lúc commit thấp. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

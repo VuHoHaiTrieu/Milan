@@ -1,4 +1,9 @@
 # Nhật ký quyết định (ADR)
+
+### V16. Đọc tài liệu trong phạm vi chọn và xuất báo cáo đã xác minh
+
+Assistant dùng chung worker có hủy cho RFC và tệp TXT/Markdown được chọn. Bộ truy xuất lexical gắn trích đoạn với số dòng và nguồn. Backend lưu một snapshot Markdown tạm, rồi yêu cầu hộp thoại đích để tạo file mới và xác minh trên handle. Kho ghim local chỉ giữ bản đọc và bỏ quyền xuất. Auto đưa lựa chọn thư mục vào kết quả Storage mà không tạo scope. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 Tất cả mục dưới đây là đề xuất chờ chủ dự án duyệt.
 | ID | Quyết định | Lý do / đánh đổi |
 |---|---|---|
