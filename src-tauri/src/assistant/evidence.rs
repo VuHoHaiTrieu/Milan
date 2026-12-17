@@ -854,11 +854,11 @@ fn snapshot_observation(action: ActionId, snapshot: &DeviceSnapshot, l: Language
         ActionId::Capacity => {
             let summary = commands::storage_summary(snapshot);
             facts.push((
-                l.text("Còn trống", "Available space"),
+                l.text("Còn trống trên các ổ đã đọc", "Available across measured volumes"),
                 available(&summary.available_bytes).map(|&bytes| size(bytes)),
             ));
             facts.push((
-                l.text("Tổng dung lượng", "Total capacity"),
+                l.text("Tổng dung lượng các ổ đã đọc", "Total across measured volumes"),
                 available(&summary.total_bytes).map(|&bytes| size(bytes)),
             ));
         }

@@ -250,7 +250,15 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     field.style.height = `${field.scrollHeight}px`;
   }, [active, query]);
   useLayoutEffect(() => {
-    if (active && stickToEnd.current) jumpToEnd();
+    if (!active || !stickToEnd.current) return;
+    const viewport = conversation.current;
+    const latest = !pendingQuery && history[0]?.response.workflow
+      ? viewport?.querySelector(".assistant-history > li:last-child") : null;
+    if (viewport && latest) {
+      viewport.scrollTop += latest.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      return;
+    }
+    jumpToEnd();
   }, [active, history, pendingQuery, progress, chatText, error, stopState]);
 
   useEffect(() => {
@@ -304,6 +312,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     const submitted = query.trim();
     if (!submitted || !fits || inFlight.current || approvalInFlight.current || clearing) return;
     inFlight.current = true;
+    stickToEnd.current = true;
     const idForRequest = crypto.randomUUID();
     requestId.current = idForRequest;
     const id = ++nextId.current;
@@ -583,7 +592,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               </div>
               {preview && taskFacts?.[preview.id] && <p className="assistant-first-fact" role="status">{taskFacts[preview.id]}</p>}
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
-              {step.evidence.length > 0 && <details className="assistant-evidence" open={step.actionId === "system.applications.storage.read" || undefined}><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
+              {step.evidence.length > 0 && <details className="assistant-evidence" open={(!response.workflow && step.actionId === "system.applications.storage.read") || undefined}><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
                 {step.collectedAtMs !== null && <time dateTime={new Date(step.collectedAtMs).toISOString()}>
                 {new Date(step.collectedAtMs).toLocaleString(language)}
                 </time>}

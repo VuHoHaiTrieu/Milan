@@ -353,6 +353,7 @@ try {
         await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
         await wait(120);
         assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        assert(await evaluate(`(() => {const view=document.querySelector('.assistant-viewport').getBoundingClientRect();const panel=document.querySelector('.assistant-workflow').getBoundingClientRect();return panel.top >= view.top-1 && panel.top < view.bottom;})()`),"Workflow summary is outside the visible conversation");
         await snap(`cognitive-${width}`);
       }
       await call("Emulation.clearDeviceMetricsOverride");
