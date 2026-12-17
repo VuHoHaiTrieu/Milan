@@ -19,3 +19,11 @@ Gói thử là APK ARM64. Trên thiết bị được duyệt, cài APK bằng l
 Điều hướng chạm, TalkBack, bàn phím và phục hồi khi chuyển nền cần quan sát trực tiếp trên thiết bị. Build, JVM fixture và kiểm chữ ký là bằng chứng riêng. [Trạng thái và source SHA](PROJECT_STATUS.md)
 
 `d884115` đã build APK ARM64 và xác minh Android Debug v2/v3, 16 KiB cùng bốn ELF LOAD segment. `adb devices -l` chưa ghi nhận thiết bị trong lượt Application Center. [Trạng thái gói và CI](PROJECT_STATUS.md)
+
+## V13 · Chat và Windows Computer Use
+
+EXE `58c3dad` chạy trong profile WebView2 cô lập trên D. Đã gửi câu Chat qua composer, đối chiếu delta với phản hồi cuối, thử dừng giữa stream, thu hồi ngữ cảnh và kiểm yêu cầu mở ứng dụng đi qua hướng dẫn chuyển mode. Chế độ Thiết bị tiếp tục đọc RAM qua rules trong cùng phiên. Tên Milan giữ một dòng tại 320 và 390 CSS px. [Benchmark Chat](AI_ACCURACY_BENCHMARK.md)
+
+Hai lượt scratchpad tổng hợp trên cùng EXE đạt `applied`. Phép kiểm Win32 độc lập đọc lại cả ô nhập lẫn ô kết quả. Lượt host Notepad/Core Audio và vòng đời bộ cài có gate riêng. Các log chính tại D:/MilanTools/artifacts/milan-v13-chat/delivery và D:/MilanTools/artifacts/milan-v13-chat/computer-use. [Biên Computer Use](COMPUTER_USE_SECURITY.md)
+
+APK ARM64 đúng ABI và SHA source. Gói test-signed qua Android Debug v2/v3, ZIP và bốn ELF LOAD segment căn 16 KiB. `adb devices -l` chưa nhận thiết bị trong lượt kiểm. [Manifest gói](V13_HANDOFF.md)

@@ -91,3 +91,12 @@ Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riê
 | AI và execution | Typed state UIA nói rõ bước Apply còn thiếu, giữ Stop và hậu kiểm. | Chất lượng lựa chọn và completion trên app thật phải đo riêng. |
 
 [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Backlog](MASTER_ROADMAP.md)
+
+## V13 · AI Foundation và Conversational Intelligence
+
+| Hạng mục | Triển khai | Gate còn mở |
+|---|---|---|
+| Resource guard | RAM/commit quan sát được, ngưỡng cũ và fallback Auto có giới hạn | Đo context/KV thích ứng và peak RAM trên cấu hình khác |
+| Local Chat | Mode Chat, stream, context phiên, Stop và gửi lại từ nội dung đã sửa | Chấm chất lượng VI/EN độc lập, render Markdown và lịch sử có opt-in |
+| Web, Research và Knowledge | Hợp đồng nguồn, consent, truy hồi và quyền ghi đã được mô tả | Chọn provider, adapter, phạm vi nội dung, tests đối kháng và runtime |
+| Android và Computer Use | IPC Chat dùng chung, Android giữ route Thiết bị. Windows giữ giới hạn fixture/pilot được duyệt. | Model Android, thiết bị thật, foreground fixture, VM bộ cài và xác nhận host |

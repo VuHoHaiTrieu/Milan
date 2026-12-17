@@ -94,3 +94,7 @@ Qwen nhận các trạng thái và verb typed sau khi người dùng đã duyệ
 ### V12. Tìm metadata trong lúc duyệt
 
 Thêm tiêu chí typed tùy chọn vào job scanner hiện có. Walker đối chiếu tệp khi đã mở metadata trong scope, giữ kết quả theo thứ tự yêu cầu và đếm tệp đã quan sát. Cách này tránh index bền vững và IPC liệt kê toàn bộ cây. Mẫu tệp lớn và nhóm trùng giữ hợp đồng cũ. Android dùng cùng định nghĩa loại tệp với danh sách extension do Rust chuyển qua JNI. [Kiến trúc Lưu trữ](STORAGE_AND_CLEANUP_ARCHITECTURE.md)
+
+### V13. Route Chat cùng runtime local
+
+Tách phát sinh văn bản khỏi planner action tại IPC typed. Dùng cùng job worker, process lease, guard RAM/commit và Stop. Stream có giới hạn byte, yêu cầu terminal có kiểm tra và dùng request ID của lượt để ghép UI. Context Chat giữ trong RAM riêng với quan sát thiết bị. [Intelligence Core](V13_INTELLIGENCE_ARCHITECTURE.md)

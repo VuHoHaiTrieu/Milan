@@ -1,5 +1,7 @@
 # Threat model · Windows Computer Use
 
+V13 đã chạy lại scratchpad trên EXE `58c3dad` với hai model. Harness quan sát cửa sổ chính thuộc đúng PID và Windows session, hiển thị và có foreground trước mỗi lượt. Cả hai model chọn `set_text` rồi `invoke`. UIA báo `applied` và phép kiểm Win32 độc lập đọc đúng chuỗi tổng hợp ở hai control. 1.5B mất 4.643 ms và 4B mất 8.974 ms từ lúc xác nhận. Harness không cần gọi đưa cửa sổ lên foreground trong hai lượt. Probe cũ ở V12 dừng trước bước xác nhận và log còn lại không đủ để xác định chính xác lý do lịch sử. Bằng chứng V13 ở D:/MilanTools/artifacts/milan-v13-chat/computer-use/v13-model-control.json.
+
 Ngày 17/12/2026. Windows có task ghi chú tạm qua UI Automation trên cửa sổ trong tiến trình riêng do Milan tạo. Preview và thao tác thử trên host theo đúng [ADR nghiệm thu](V11_HOST_ACCEPTANCE_ADR.md). Capture và các tác động vào ứng dụng khác có phạm vi và gate riêng.
 
 ## Tài sản và biên tin cậy

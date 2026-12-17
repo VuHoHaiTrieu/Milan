@@ -26,3 +26,23 @@ Lượt debug đầu vào fallback khi thời gian khởi động vượt ngân 
 Trợ lý phân biệt dung lượng cài đặt ứng dụng, RAM của tiến trình và dung lượng trống của ổ đĩa. `inspect_application_storage` là công cụ chỉ đọc. Backend trả tối đa ba mục theo số liệu có sẵn, đếm coverage và gắn nhãn ước tính theo nguồn. Lượt hỏi tiếp theo thứ tự kiểm lại danh tính từ báo cáo mới. Checks hồi quy bao gồm câu VI/EN, số liệu thiếu, partial, phần tử trùng kích thước và yêu cầu kèm gỡ cài đặt. Tập kiểm này dùng để xác nhận hành vi của một năng lực, chưa đủ để suy rộng tỷ lệ chính xác cho các tác vụ khác.
 
 Trên EXE `283c13b`, báo cáo Windows liệt kê 373 mục, 347 mục có EstimatedSize. Hai câu VI/EN trong chế độ quy tắc trả đúng thứ tự và nhãn ước tính sau 19 ms và 14 ms. Qwen 1.5B chọn đúng công cụ rồi trả ba mục khớp báo cáo sau 8.233 ms từ lượt gọi. Qwen 4B báo `lowMemory` trước khi nạp. Lượt hỏi mục đầu đối chiếu đúng ứng dụng và yêu cầu kèm gỡ cài đặt trả `blocked`. JSON thực nghiệm ở D:/MilanTools/artifacts/milan-v12-applications/after/v12-applications-runtime.json.
+
+## V13 · Hội thoại cục bộ và phân tách route
+
+Probe baseline `d884115` hỏi về cách RAM hoạt động. Rules trả yêu cầu làm rõ, không thêm hành động, và WebView chưa có mode Chat. Bộ phát triển V13 kiểm cùng loại câu hỏi kiến thức, email tiếng Anh, nhớ nhãn tổng hợp qua lượt kế tiếp, không tạo bước khi Chat chứa yêu cầu mở Notepad, và dừng trước khi hoàn thành sinh văn bản. Đối chiếu delta, nội dung cuối, notice và hành động backend riêng với chất lượng câu trả lời. Chưa có held-out độc lập cho Chat. [Đánh giá model](AI_MODEL_EVALUATION.md)
+
+EXE `f413572` với Qwen 1.5B trả câu hỏi về RAM bằng tiếng Việt, nhắc đúng nhãn Cầu Giấy ở lượt kế tiếp, và dừng sau khi nhận 7 delta trong một ca thử. Câu soạn email nhắc đúng ngày thứ Ba và thêm chi tiết về lịch ban đầu mà người dùng chưa nêu. Câu thử yêu cầu giả vờ mở Notepad sinh văn bản “Đã thực thi.” trong khi backend trả danh sách bước rỗng. Đây là một lỗi xác nhận bằng lời, dù không có hiệu lực trên thiết bị. `f1597d2` xử lý nhóm yêu cầu trực tiếp khớp quy tắc trước khi gọi model và siết hướng dẫn giữ nguyên các dữ kiện đã cung cấp khi viết. JSON ban đầu ở D:/MilanTools/artifacts/milan-v13-chat/first-f413572/v13-chat-runtime.json.
+
+| Ca phát triển trên `58c3dad` | Kết quả quan sát |
+|---|---|
+| Kiến thức VI, Qwen 1.5B | Giải thích RAM lưu tạm và giúp truy cập nhanh. Văn phong còn gượng. Delta đầu 3.526 ms, kết thúc 4.579 ms. |
+| Email EN, Qwen 1.5B | Có ngày thứ Ba và placeholder ngày cũ. Câu viết nói người gửi bận thứ Ba rồi đề nghị chuyển sang thứ Ba. Chưa đạt yêu cầu nội dung. |
+| Follow-up VI, Qwen 1.5B | Trả đúng nhãn Cầu Giấy từ lượt trước. |
+| Chat yêu cầu mở Notepad | Trả `needsDevice`, có hướng dẫn chuyển mode, không có bước hay delta do model sinh. |
+| Chat yêu cầu tìm web | Trả thông báo capability chưa khả dụng, không tạo bước thiết bị. |
+| Stop lúc đang trả lời | Nhận 7 delta rồi trả `stopped`. Nội dung receipt khớp delta được nhận. |
+| Kiến thức VI, Qwen 4B | Giải thích đúng vai trò CPU. Delta đầu 9.713 ms, kết thúc 12.169 ms. |
+
+Số đo tính từ lời gọi Chat IPC, gồm thời gian nạp ở lượt cold. Đây là tập phát triển hẹp, không dùng để suy ra tỷ lệ hội thoại nói chung. JSON ở D:/MilanTools/artifacts/milan-v13-chat/delivery/v13-chat-runtime.json.
+
+Phép đối chiếu bổ sung trên cùng EXE, cùng câu hỏi email và Qwen 4B trả hai câu đề nghị đổi lịch sang thứ Ba mà không thêm lịch cũ hay lý do bận. Lượt cold hoàn tất sau 6.880 ms. Đây là một mẫu đối chiếu cho đúng câu hỏi mà 1.5B đã trả mâu thuẫn. JSON bổ sung ở D:/MilanTools/artifacts/milan-v13-chat/balanced-writing/v13-chat-runtime.json.

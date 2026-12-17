@@ -1,5 +1,7 @@
 # Milan V12+ · Roadmap theo bằng chứng
 
+V13 bắt đầu với diagnostic RAM/commit, vòng đời model và hội thoại local. Thứ tự Web/Research, agent, Computer Use, Knowledge, Android, automation và release readiness nằm trong [Ledger V13](V13_DEVELOPMENT_LEDGER.md). Các gate mutation, cleanup và thiết bị thật theo pha tiếp tục áp dụng.
+
 | Thứ tự | Checkpoint | Nghiệm thu và phụ thuộc |
 |---|---|---|
 | 1 | Tìm tệp trong scope, sửa form chung và nhãn dung lượng app | Windows native picker tìm được tệp ngoài top. Android SAF JVM và APK. Form VI/EN có kiểm ảnh theo theme và viewport. |

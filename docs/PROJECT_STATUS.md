@@ -1,5 +1,19 @@
 # Trạng thái dự án
 
+## Milan V13 · Runtime AI và hội thoại cục bộ — 2026-12-17
+
+Source bàn giao `58c3dad7f6d4c60a84a05b3fe8c9dcf3c6585542` trên `feat/android-foundation`. Baseline `d884115` và CI #184. Chat và resource guard ở `f413572`, route xử lý yêu cầu trực tiếp ở `f1597d2`, sửa tiêu đề Chat mobile ở `58c3dad`. Hai job của CI #187 đã qua theo đúng SHA bàn giao. [Ledger V13](V13_DEVELOPMENT_LEDGER.md) · [CI #187](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50057997987)
+
+- Panel model báo RAM/commit còn lại và ngưỡng nạp. Auto có thể lùi một lần sang model Nhẹ nếu nạp Cân bằng không còn đủ tài nguyên. Ngưỡng cũ tiếp tục áp dụng. Probe baseline trong WebView báo cả hai model `lowMemory` khi host có khoảng 2.324 MiB RAM và 3.578 MiB commit còn lại. RAM vật lý là điều kiện không đạt trong lượt đó. [Model và tài nguyên](AI_PROVIDER_ARCHITECTURE.md)
+- Chế độ Trò chuyện cho văn bản trực tiếp từ Qwen qua stream, ngữ cảnh RAM giới hạn và Stop. Chế độ Thiết bị vẫn dùng quy tắc/planner typed. Hai route dùng chung worker và quản lý model. Xóa hội thoại thu hồi ngữ cảnh, preview và yêu cầu dừng runtime. [Hội thoại](CONVERSATION_ARCHITECTURE.md) · [Quyền riêng tư](MEMORY_AND_PRIVACY.md)
+- EXE bàn giao sinh văn bản thật bằng Qwen 1.5B và 4B. 1.5B dùng đúng nhãn tổng hợp từ lượt trước, Stop giữ đúng phần đã nhận. Câu trực tiếp yêu cầu mở Notepad trả hướng dẫn chuyển sang Thiết bị với 0 bước và 0 delta. 1.5B viết email có mâu thuẫn về lịch thứ Ba. 4B trả yêu cầu đổi lịch rõ ràng trên cùng prompt trong một lượt đối chiếu. [Đánh giá AI](AI_ACCURACY_BENCHMARK.md)
+- Hai model đều chọn `set_text` rồi `invoke` trên scratchpad tổng hợp. Kiểm Win32 đọc đúng nội dung ở cả hai control độc lập. Cửa sổ fixture thuộc đúng PID/session và có foreground trước khi xác nhận trong harness. Đây là scope app-owned. [Computer Use](COMPUTER_USE_SECURITY.md)
+- Đã xem 40 ảnh của 10 view ở desktop/mobile, dark/light và kiểm 120 bố cục không tràn ngang. Cột metadata của Chat có thể xuống dòng theo mục, giữ nguyên tên Milan ở 320/390 CSS px. [UI audit](UI_UX_AUDIT.md)
+- Local lint, typecheck, 72 frontend test, 124 Rust library test, 8 ca confinement, junction riêng, 6 ca launcher, 13 ca SAF JVM và MainActivity compile qua. npm audit 0. Rust fmt, Windows Clippy, Android ARM64 check và Clippy qua. OSV so 422 gói trên cùng lockfiles, báo cảnh báo bảo trì `chrono`. [RustSec](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) · [Hồ sơ chạy](RUNTIME_ACCEPTANCE.md)
+- Trình bày Markdown/copy, lịch sử bền vững, Web Search, Research, Knowledge và mở rộng Computer Use còn backlog. Android hiện giữ công cụ Thiết bị và cần thiết bị để nghiệm thu runtime. [Lộ trình](MASTER_ROADMAP.md)
+
+Năm gói ở D:/MilanTools/artifacts/working-tree-58c3dad đã được tính lại SHA-256. Windows EXE/MSI/NSIS chưa ký. APK ARM64 ký thử Android Debug v2/v3, ZIP và bốn ELF LOAD segment căn 16 KiB, cùng manifest quyền với V12. `verified-artifacts.json` kết nối SHA gói, CI và bốn log runtime của đúng EXE. Mẫu cuối sau build cho thấy ổ D còn khoảng 61 GiB, ổ C còn khoảng 20 MiB. [Bàn giao V13](V13_HANDOFF.md)
+
 ## Milan V12 · Dung lượng ứng dụng và bảng mobile — 2026-12-17
 
 Mã backend và bố cục `283c13b044d8f3bdef439fa63db4e211e06c86f3` trên `feat/android-foundation` đã qua hai job của CI #183. Mã bàn giao `d88411532381cc032579663239d33b485957acf9` mở sẵn kết quả xếp hạng và dịch các nguồn Windows Registry trong bộ lọc và chi tiết. Windows và Android static cùng qua CI #184 trên đúng SHA ở lần chạy đầu. [CI #183](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50040805580) · [CI #184](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50042820003)

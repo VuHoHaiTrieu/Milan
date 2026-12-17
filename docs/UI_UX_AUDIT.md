@@ -15,3 +15,9 @@
 Ở bản `283c13b`, cột tên rộng 215 px tại 390 CSS px, so với 156 px trước đó. Tại 320 CSS px, cột rộng 145 px, trước đó là 122 px. Bảng không tràn ngang ở 320/390/1366 CSS px trong light/dark. Chi tiết có phiên bản và đóng được bằng Escape. Lượt quan sát đầu phát hiện tên nguồn Windows chưa qua bản địa hóa và danh sách xếp hạng cần mở bằng chứng. Bản `d884115` dịch ba nguồn registry sang nhãn VI/EN và mở sẵn kết quả xếp hạng trong câu trả lời.
 
 Đã quan sát EXE `d884115`, gồm ảnh Application Center ở 390/320 CSS px, chi tiết tiếng Anh ở desktop và câu trả lời có đủ ba mục trên mobile. Các cặp chữ/nền đo trên tiêu đề cột, tên app, chú thích dung lượng, trạng thái Trợ lý, điều khiển bằng chứng và danh sách kết quả đạt từ 6,59:1 trở lên sau khi theme ổn định. Lần lấy mẫu đầu rơi trong khoảng chuyển màu và được lưu riêng. Ảnh và log tại D:/MilanTools/artifacts/milan-v12-applications/final.
+
+## V13 · Composer và bố cục
+
+Đã xem 40 ảnh của 10 view qua WebView2 trên EXE `58c3dad`, desktop/mobile và light/dark. 120 phép đo document/workspace ở nhiều viewport không thấy tràn ngang. Control chọn chế độ trong composer cao 44 CSS px tại 320, 390 và 1366 px. Field tìm tệp có focus ring qua bàn phím, select trở về giao diện hệ thống trong forced colors. Đã kiểm lại trình chọn thư mục native và tệp PDF nằm ngoài mẫu top. Ảnh tại D:/MilanTools/artifacts/milan-v13-ui-final.
+
+Ảnh V13 trước sửa cho thấy tên Milan bị tách dòng cạnh tên model dài ở 390 px. Tiêu đề trả lời dùng hàng có thể xuống dòng theo từng mục và giữ nguyên tên Milan. Probe EXE bàn giao đo tên trên đúng một dòng ở 320 và 390 px. Ảnh Chat sáng/tối, log và ảnh baseline ở D:/MilanTools/artifacts/milan-v13-chat. Kiểm TalkBack/Narrator, bàn phím Android và zoom hệ thống 200% còn cần nghiệm thu riêng.

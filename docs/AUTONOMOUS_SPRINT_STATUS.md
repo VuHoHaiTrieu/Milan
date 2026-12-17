@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V13 · AI Foundation, Chat và scratchpad — 2026-12-17
+
+`f413572` thêm Chat stream và chỉ số admission model, `f1597d2` chuyển yêu cầu trực tiếp đã nhận diện khỏi model, `58c3dad` sửa tiêu đề Chat hẹp. EXE cuối qua Chat thật với hai Qwen, follow-up, Stop, giữ tách route và hậu kiểm scratchpad qua Win32 độc lập. Đã xem 40 ảnh, kiểm 120 bố cục và picker Search Windows. CI #187 qua hai job, đã tính lại hash năm gói. Web/Research, Android runtime, Windows installer VM và các grant host tiếp tục có điều kiện riêng. [Bàn giao](V13_HANDOFF.md) · [Ledger V13](V13_DEVELOPMENT_LEDGER.md)
+
 ## Milan V12 · Application Center — 2026-12-17
 
 `283c13b` thêm tool dung lượng chỉ đọc, báo coverage, giữ nguồn ước tính và mở rộng cột tên trên màn hình hẹp. Windows native runtime đối chiếu đúng danh sách VI/EN và Qwen 1.5B với bộ thu. Ảnh runtime phát hiện nhãn nguồn thô và kết quả xếp hạng đang thu gọn mặc định. `d884115` dịch nhãn nguồn và hiện sẵn xếp hạng, đã kiểm lại trên EXE. CI #184 qua hai job ở lần đầu. Năm gói đã đối chiếu hash và nguồn. Android runtime và vòng đời Windows installer còn chờ thiết bị/VM. [Trạng thái và bằng chứng](PROJECT_STATUS.md) · [CI #183](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50040805580) · [CI #184](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50042820003)

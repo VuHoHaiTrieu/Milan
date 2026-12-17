@@ -185,3 +185,7 @@ unknown IPC requests fail closed before storage access.
 Search thêm bộ lọc vào walker đã được cấp scope. Tên, phần mở rộng, số byte và mốc thời gian chỉ là tiêu chí. Backend dùng ID scope đã cấp với cùng pin Windows hoặc kiểm grant SAF. Không có path IPC mới, stream nội dung mới hoặc quyền manifest mới. Kết quả giữ tối đa 100 mục, báo lỗi traversal/cancel và giữ tên tệp trong job theo phiên. Mở file, ghi, đổi tên và cleanup cần gate riêng. [Storage và cleanup](docs/STORAGE_AND_CLEANUP_ARCHITECTURE.md)
 
 `system.applications.storage.read` xếp hạng từ báo cáo ứng dụng chỉ đọc có sẵn. Rust chuẩn hóa tên hiển thị và kiểm lại nguồn, định danh, tên và phiên bản khi đối chiếu theo hạng. Planner cục bộ nhận ID công cụ và trạng thái bước. Tên ứng dụng và số liệu dung lượng được đưa trực tiếp vào kết quả để hiển thị. [Ma trận hành động](docs/ACTION_CAPABILITY_MATRIX.md)
+
+## Milan V13 · Sinh văn bản cục bộ
+
+Route Chat gửi văn bản đến runtime offline đã ghim qua kết nối loopback hiện có. Payload Chat không chứa tool schema. Backend nhận delta văn bản từ SSE có ngân sách và trạng thái kết thúc, chặn tool call trong delta và bỏ trường reasoning. React chỉ trình bày văn bản, sự kiện gắn mã yêu cầu hiện hành. Ngữ cảnh Chat trong RAM tách khỏi receipt thiết bị. Clear thu hồi preview và yêu cầu dừng tiến trình model do Milan sở hữu. [Threat model AI](docs/AI_THREAT_MODEL.md) · [Quyền riêng tư](docs/MEMORY_AND_PRIVACY.md)
