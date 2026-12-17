@@ -1,5 +1,18 @@
 # Trạng thái dự án
 
+## Milan V12 · Dung lượng ứng dụng và bảng mobile — 2026-12-17
+
+Mã backend và bố cục `283c13b044d8f3bdef439fa63db4e211e06c86f3` trên `feat/android-foundation` đã qua hai job của CI #183. Mã bàn giao `d88411532381cc032579663239d33b485957acf9` mở sẵn kết quả xếp hạng và dịch các nguồn Windows Registry trong bộ lọc và chi tiết. Windows và Android static cùng qua CI #184 trên đúng SHA ở lần chạy đầu. [CI #183](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50040805580) · [CI #184](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50042820003)
+
+- `ApplicationCenter.tsx` và `App.css` ưu tiên cột tên và dung lượng ở màn hình tối đa 540 CSS px. Chi tiết vẫn hiển thị phiên bản, nhà phát hành và dung lượng. Bảng báo số mục có dữ liệu, phân biệt nguồn ước tính từ bộ cài và kích thước không khả dụng. Đã khôi phục phần hướng dẫn thiết kế Atlas từ trước V12 trong tài liệu, kèm phần cập nhật form.
+- `assistant.rs`, `assistant/agent.rs`, `assistant/agent/local_model.rs` và `assistant/evidence.rs` thêm action chỉ đọc cho ba ứng dụng có dung lượng cài đặt lớn nhất trong dữ liệu hiện có. Kết quả tiếng Việt và tiếng Anh có nhãn ước tính, giữ trạng thái một phần và dùng lại kiểm tra nhận dạng khi hỏi tiếp theo hạng. Rule kiểm chọn đúng bộ thu và tiếp tục chặn yêu cầu gỡ ứng dụng. [Ma trận hành động](ACTION_CAPABILITY_MATRIX.md)
+- EXE `283c13b` báo 347/373 mục có dung lượng và đối chiếu đúng ba mục đứng đầu với báo cáo. Hai câu VI/EN qua rules và Qwen 1.5B qua native IPC. Qwen 4B dừng ở ngưỡng bộ nhớ. Đã xem ảnh desktop/mobile và kiểm Escape trong chi tiết. [Nghiệm thu runtime](RUNTIME_ACCEPTANCE.md) · [Đánh giá AI](AI_ACCURACY_BENCHMARK.md)
+- EXE `d884115` hiển thị ba kết quả ngay khi nhận phản hồi, đối chiếu lại đúng thứ hạng với bộ thu, và hiển thị tên nguồn VI/EN trong chi tiết. Không thấy tràn ngang ở 320/390/1366 CSS px, cả light/dark. Tương phản nhỏ nhất trong các cặp chữ/nền đã đo ở hai view là 6,59:1 khi theme ổn định. Hai model báo thiếu RAM trong lượt UI cuối. [Kiểm toán giao diện](UI_UX_AUDIT.md)
+- Frontend lint, typecheck, build, 71 test và npm audit 0. Rust fmt, clippy, 119 test thư viện và 8 test confinement đạt. Ca junction riêng, 6 ca launcher, 13 ca SAF JVM và MainActivity compile đạt. ARM64 check và clippy đạt với `283c13b`. OSV so 422 gói trong lockfile, trả một cảnh báo bảo trì `chrono` ngoài cây dependency bật hiện tại. Lockfiles giữ nguyên ở `d884115`. [RustSec](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
+- Đo dung lượng trên đĩa, nguồn icon thực tế và resolver theo danh tính còn mở. Gỡ cài đặt và quyền đo dung lượng Android cần gate theo nền tảng. Android runtime và vòng đời Windows installer còn chờ thiết bị/VM. [Roadmap](MASTER_ROADMAP.md)
+
+Năm gói ở D:/MilanTools/artifacts/working-tree-d884115 đã được tính lại SHA-256. Windows EXE/MSI/NSIS chưa ký. APK ARM64 test-signed dùng Android Debug v2/v3, ZIP và bốn ELF LOAD segment căn 16 KiB. Manifest quyền Android khớp baseline V12. `verified-artifacts.json` ghi hash từng gói, log runtime, CI và kiểm tra chữ ký, ABI. [Bàn giao](V12_HANDOFF.md)
+
 ## Milan V12 · Tìm tệp, Atlas Core và kiểm toán hệ thống — 2026-12-17
 
 Mã sản phẩm `c3760c76ffd8005c77e38c1a7e1df6b48fa2c3e9` trên `feat/android-foundation`. Hai job Windows và Android static cùng qua [CI #182](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50025004525). Kiểm toán và thứ tự công việc ở [Full system audit](FULL_SYSTEM_AUDIT.md) và [Master roadmap](MASTER_ROADMAP.md).

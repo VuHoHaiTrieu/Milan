@@ -6,6 +6,10 @@ Môi trường Windows 11 x64 build 26200, EXE Tauri và WebView2, hồ sơ D c�
 
 EXE c3760c7 qua native picker và tìm đúng PDF 40 byte ở thư mục con, ngoài mẫu top. IPC từ chối tiêu chí trông như đường dẫn và scope chưa cấp. Từ Tab đến field tên có focus ring, forced colors khôi phục select native. 40 ảnh view và 5 ảnh luồng tìm ở D:/MilanTools/artifacts/milan-v12-ui/after. Probe end-to-end cho Qwen Windows cần cửa sổ fixture được hệ điều hành cho foreground. Phép đo riêng xác nhận 4/4 lựa chọn typed từ hai model thật. [UI audit](UI_UX_AUDIT.md) · [Đánh giá AI](AI_ACCURACY_BENCHMARK.md)
 
+Lượt Application Center trên EXE `283c13b` đối chiếu bộ sắp xếp và ba kết quả Trợ lý với báo cáo Windows. Đã kiểm tra VI/EN, Qwen 1.5B, yêu cầu hỏi mục đầu, yêu cầu kèm gỡ ứng dụng và Escape trong hộp chi tiết. Bằng chứng, harness và ảnh nằm ở D:/MilanTools/artifacts/milan-v12-applications.
+
+Trên EXE `d884115`, cửa sổ chi tiết hiển thị nhãn nguồn VI/EN. Ba mục xếp hạng hiển thị khi Trợ lý trả lời và được đối chiếu với bộ thu. Probe kiểm Escape, chuyển locale, tương phản sau khi chuyển theme hoàn tất và chiều rộng document/workspace. JSON ở D:/MilanTools/artifacts/milan-v12-applications/final/v12-applications-runtime.json ghi SHA-256 của EXE được mở.
+
 Hai pilot V11 vẫn yêu cầu chủ dự án xác nhận trực tiếp. Trong Trợ lý, nhập **Nghiệm thu Notepad** hoặc **Thử âm lượng 20%** rồi đối chiếu thẻ trước khi thao tác. Ghi lại hậu điều kiện của từng lượt. MSI/NSIS cần VM đã duyệt cho cài mới, nâng cấp và gỡ. [ADR host](V11_HOST_ACCEPTANCE_ADR.md)
 
 ## Android
@@ -13,3 +17,5 @@ Hai pilot V11 vẫn yêu cầu chủ dự án xác nhận trực tiếp. Trong T
 Gói thử là APK ARM64. Trên thiết bị được duyệt, cài APK bằng luồng của hệ điều hành. Mở Lưu trữ, chọn một thư mục tổng hợp qua SAF rồi chạy ca có tệp nhỏ bên ngoài top, ngày sửa, tệp thiếu metadata, hủy và thu hồi quyền. Ghi lại API level, loại provider, trạng thái chọn thư mục, kết quả và ảnh. Không dùng app data thật để thử quy trình cleanup.
 
 Điều hướng chạm, TalkBack, bàn phím và phục hồi khi chuyển nền cần quan sát trực tiếp trên thiết bị. Build, JVM fixture và kiểm chữ ký là bằng chứng riêng. [Trạng thái và source SHA](PROJECT_STATUS.md)
+
+`d884115` đã build APK ARM64 và xác minh Android Debug v2/v3, 16 KiB cùng bốn ELF LOAD segment. `adb devices -l` chưa ghi nhận thiết bị trong lượt Application Center. [Trạng thái gói và CI](PROJECT_STATUS.md)

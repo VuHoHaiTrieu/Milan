@@ -28,5 +28,5 @@ Cập nhật 17/12/2026. Bảng áp dụng cho V11 Advanced. Chứng cứ và SH
 | Năng lực | Mức | Biên |
 |---|---|---|
 | Search toàn scope đã chọn | Query tên, extension, loại, bytes, ngày sửa và sắp xếp tích hợp trong traversal Windows/SAF | ID picker có hạn, metadata-only, tối đa 100 dòng, bộ đếm mục khớp và thiếu metadata. [Thiết kế](STORAGE_AND_CLEANUP_ARCHITECTURE.md) |
-| Kích thước ứng dụng | Windows đánh dấu ước tính từ bộ cài. Android giữ unavailable nếu thiếu quan sát. | Đo thư mục cài đặt và uninstall có gate riêng. |
+| Kích thước ứng dụng | Trợ lý VI/EN xếp hạng ba mục có dung lượng lớn nhất trong báo cáo cài đặt. Windows đánh dấu ước tính từ bộ cài, Android báo thiếu dữ liệu khi bộ thu không cung cấp kích thước. | Dùng bộ thu inventory hiện có và kiểm lại danh tính ở lượt hỏi tiếp. Đo thư mục cài đặt và uninstall có gate riêng. |
 | Qwen trong UI Automation | Nhận rõ mục tiêu được duyệt, text đã xác minh và tình trạng Apply. | Backend giữ cùng grant và revalidation. Chỉ cho lựa chọn đang khả dụng trong scope. [Đánh giá](AI_ACCURACY_BENCHMARK.md) |

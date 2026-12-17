@@ -183,3 +183,5 @@ unknown IPC requests fail closed before storage access.
 ## Milan V12 · Metadata search
 
 Search thêm bộ lọc vào walker đã được cấp scope. Tên, phần mở rộng, số byte và mốc thời gian chỉ là tiêu chí. Backend dùng ID scope đã cấp với cùng pin Windows hoặc kiểm grant SAF. Không có path IPC mới, stream nội dung mới hoặc quyền manifest mới. Kết quả giữ tối đa 100 mục, báo lỗi traversal/cancel và giữ tên tệp trong job theo phiên. Mở file, ghi, đổi tên và cleanup cần gate riêng. [Storage và cleanup](docs/STORAGE_AND_CLEANUP_ARCHITECTURE.md)
+
+`system.applications.storage.read` xếp hạng từ báo cáo ứng dụng chỉ đọc có sẵn. Rust chuẩn hóa tên hiển thị và kiểm lại nguồn, định danh, tên và phiên bản khi đối chiếu theo hạng. Planner cục bộ nhận ID công cụ và trạng thái bước. Tên ứng dụng và số liệu dung lượng được đưa trực tiếp vào kết quả để hiển thị. [Ma trận hành động](docs/ACTION_CAPABILITY_MATRIX.md)

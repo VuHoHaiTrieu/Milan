@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V12 · Application Center — 2026-12-17
+
+`283c13b` thêm tool dung lượng chỉ đọc, báo coverage, giữ nguồn ước tính và mở rộng cột tên trên màn hình hẹp. Windows native runtime đối chiếu đúng danh sách VI/EN và Qwen 1.5B với bộ thu. Ảnh runtime phát hiện nhãn nguồn thô và kết quả xếp hạng đang thu gọn mặc định. `d884115` dịch nhãn nguồn và hiện sẵn xếp hạng, đã kiểm lại trên EXE. CI #184 qua hai job ở lần đầu. Năm gói đã đối chiếu hash và nguồn. Android runtime và vòng đời Windows installer còn chờ thiết bị/VM. [Trạng thái và bằng chứng](PROJECT_STATUS.md) · [CI #183](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50040805580) · [CI #184](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50042820003)
+
 ## Milan V12 · Tìm tệp trong scope và audit Atlas — 2026-12-17
 
 c3760c7 thêm bộ lọc vào traversal Windows/SAF, phân trang kết quả, làm rõ dung lượng app ước tính và đồng bộ form. EXE tìm thấy PDF ngoài mẫu top qua picker native. Đã xem 10 màn hình trước/sau theo light/dark và desktop/mobile. CI #182 qua hai job và đã kiểm lại hash năm gói. Qwen chọn đúng 4/4 bước ở hai trạng thái cho hai model. Phép thử end-to-end cửa sổ ghi chú chưa đạt điều kiện foreground. Android runtime, installer VM và lượt host do chủ dự án xác nhận tiếp tục có gate. [Bàn giao](V12_HANDOFF.md) · [CI theo source](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50025004525)

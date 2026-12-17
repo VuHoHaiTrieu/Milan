@@ -86,8 +86,8 @@ Ngày rà soát 2026-12-14. Các gate nghiệm thu thủ công được ghi riê
 | Hạng mục | Evidence triển khai và chạy thật | Gate |
 |---|---|---|
 | Tìm tệp | Tìm toàn scope theo metadata, bản Windows xác minh bằng picker và PDF ngoài mẫu top. | SAF JVM/build đạt. Cần thử provider và quyền trên Android thật. |
-| Atlas Core | 10 view desktop/mobile, hai theme. Checkbox/select dùng style chung, form tìm có label và Tab. | TalkBack/Narrator, date picker theo locale và mật độ App Center hẹp còn mở. |
-| Application Center | Phân biệt EstimatedSize của Windows. Android giữ trạng thái thiếu dữ liệu. | Đo dung lượng, resolver xác minh, activation và uninstall có gate riêng. |
+| Atlas Core | 10 view desktop/mobile, hai theme. Checkbox/select dùng style chung, form tìm có label và Tab. Trên màn hình hẹp bảng Ứng dụng ưu tiên tên và dung lượng, phần chi tiết giữ phiên bản. | TalkBack/Narrator và date picker theo locale cần kiểm thêm. |
+| Application Center | Hiển thị số mục có dung lượng. Windows đánh dấu EstimatedSize. Trợ lý VI/EN xếp hạng ba ứng dụng từ cùng báo cáo. Android giữ trạng thái thiếu dữ liệu. | Đo dung lượng, resolver xác minh, activation và uninstall có gate riêng. |
 | AI và execution | Typed state UIA nói rõ bước Apply còn thiếu, giữ Stop và hậu kiểm. | Chất lượng lựa chọn và completion trên app thật phải đo riêng. |
 
 [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Backlog](MASTER_ROADMAP.md)
