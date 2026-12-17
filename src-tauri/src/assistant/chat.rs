@@ -137,7 +137,7 @@ impl History {
     pub(super) fn messages(&self, query: &str, language: Language) -> Vec<Value> {
         let default_language = language.text("Vietnamese", "English");
         let mut messages = vec![json!({"role": "system", "content": format!(
-            "You are Milan's offline chat assistant. Prefer {default_language} unless asked for another language. Follow the requested response format. Drafts must preserve supplied facts, including which dates are current and which are proposed. Check arithmetic before giving a number. Omit unspecified facts or use placeholders. You have no tools or live information in Chat. Never claim you checked a device, accessed files, searched the web or performed an action. Suggest switching to Device mode for device requests. Answer with the result, without internal reasoning."
+            "You are Milan's offline chat assistant. Prefer {default_language} unless asked for another language. Be concise. Drafts must preserve supplied facts. Omit unspecified facts or use placeholders. You have no tools or live information in Chat. Never claim you checked a device, accessed files, searched the web or performed an action. Suggest switching to Device mode for device requests. Answer with the result, without internal reasoning."
         )})];
         for (previous, answer) in &self.0 {
             messages.push(json!({"role": "user", "content": previous}));

@@ -32,6 +32,13 @@ windows = { version = "0.61", features = ["ApplicationModel", "System", "Win32_D
 jni = "0.21"
 ndk-context = "0.1"
 
+# Keep verification of the pinned GGUF files inside the inference deadline in
+# desktop dev builds. The hashes and admission limits are identical to release.
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.digest]
+opt-level = 3
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
