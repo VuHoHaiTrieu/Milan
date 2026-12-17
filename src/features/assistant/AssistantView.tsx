@@ -7,6 +7,7 @@ import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, 
 import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import ConversationArchive from "./ConversationArchive";
+import type { ArchivedChat } from "./archiveStorage";
 import ReplyPreference from "./ReplyPreference";
 import { readReplyPreference } from "./replyPreferenceStorage";
 import "./assistant.css";
@@ -152,6 +153,11 @@ export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: bool
 export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
   const statuses = response.steps.map(step => step.status);
   if (statuses.includes("cancelled") || response.agent?.notice === "stopped") return "cancelled";
+  if (response.workflow) {
+    if (response.workflow.verification === "verified") return "completed";
+    if (response.workflow.verification === "cancelled") return "cancelled";
+    return response.workflow.verification === "partial" ? "partial" : "unavailable";
+  }
   if (response.calculation) return "completed";
   if (response.chat) {
     if (response.chat.status === "stopped") return "cancelled";
@@ -188,6 +194,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const vi = language === "vi";
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<Exchange[]>([]);
+  const [activeConversation, setActiveConversation] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [chatText, setChatText] = useState("");
@@ -209,6 +216,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [timerReadFailed, setTimerReadFailed] = useState(false);
   const timerVersion = useRef(0);
   const inFlight = useRef(false);
+  const changingConversation = useRef(false);
   const approvalInFlight = useRef(false);
   const requestId = useRef<string | null>(null);
   const alive = useRef(false);
@@ -447,29 +455,42 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     }
   }
 
-  async function clearConversation() {
-    if (inFlight.current || approvalInFlight.current || clearing) return;
+  async function clearConversation(restore?: ArchivedChat) {
+    if (inFlight.current || approvalInFlight.current || changingConversation.current) return;
+    changingConversation.current = true;
     setClearing(true);
     setError(null);
     try {
-      await withTimeout(clearAssistantContext(), 5_000);
+      await withTimeout(clearAssistantContext(restore?.turns), 5_000);
       if (alive.current) {
-        setHistory([]);
+        const restored: Exchange[] = (restore?.turns ?? []).map(turn => ({
+          id: ++nextId.current,
+          query: turn.question,
+          response: { schemaVersion: 2, disposition: "planned", title: "", explanation: "", steps: [], chat: { status: "complete", text: turn.answer } },
+        }));
+        setHistory(restored.reverse());
+        setActiveConversation(restore?.id ?? null);
+        setQuery("");
+        if (restore) setInteractionMode("auto");
         input.current?.focus();
       }
       void getAssistantModelStatus().then(status => { if (alive.current) onModelStatus(status); }).catch(() => {});
     } catch (reason) {
       if (alive.current) setError(reason === "assistant_busy" ? "busy" : "error");
     } finally {
+      changingConversation.current = false;
       if (alive.current) setClearing(false);
     }
   }
 
   const automatic = vi ? "Tự động" : "Auto";
+  const evidenceLabels = vi
+    ? { verified: "Đã đối chiếu", partial: "Một phần", rejected: "Không đạt xác minh", missing: "Thiếu dữ liệu", cancelled: "Đã dừng" }
+    : { verified: "Checked", partial: "Partial", rejected: "Verification failed", missing: "Missing evidence", cancelled: "Stopped" };
   const mode = isAuto ? automatic : isChat ? t.providers.chat : useModel ? t.providers.localModel : t.providers.rules;
   const chatSuggestions = vi ? ["Giải thích RAM hoạt động thế nào", "Viết một email ngắn xin đổi lịch họp"] : ["Explain how RAM works", "Draft a short email to reschedule a meeting"];
-  const autoSuggestions = vi ? ["Giải thích RAM là gì rồi kiểm tra RAM máy tôi", "Tính (12 + 4) × 3", "Kiểm tra dung lượng còn trống"]
-    : ["Explain what RAM does, then check my RAM", "Calculate (12 + 4) × 3", "Check available storage"];
+  const autoSuggestions = vi ? ["Giải thích RAM là gì rồi kiểm tra RAM máy tôi", "Phân tích thiết bị", "Tính (12 + 4) × 3", "Kiểm tra dung lượng còn trống"]
+    : ["Explain what RAM does, then check my RAM", "Analyze my device", "Calculate (12 + 4) × 3", "Check available storage"];
   const suggestions = isAuto ? autoSuggestions : isChat ? chatSuggestions : t.suggestions.slice(0, 4);
   const archiveTurns = [...history].reverse().flatMap(({ query, response }) =>
     response.steps.length === 0 && response.chat?.status === "complete"
@@ -516,7 +537,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       setAwayFromEnd(!near);
     }}>
       <PublicSearch language={language} disabled={waiting || clearing || approving !== null} />
-      <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing} />
+      <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing || approving !== null}
+        activeId={activeConversation} onSaved={setActiveConversation} onResume={chat => void clearConversation(chat)} onNew={() => void clearConversation()} />
       {!history.length && !waiting && <EmptyState icon="assistant" title={isChat ? (vi ? "Bạn muốn trò chuyện về điều gì?" : "What would you like to talk about?") : vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
         <p>{isAuto ? (vi ? "Hỏi Milan hoặc kiểm tra thông tin thiết bị trong cùng một cuộc trò chuyện." : "Ask Milan a question or check device information in the same conversation.") : isChat ? (vi ? "Dùng mô hình cục bộ để hỏi đáp, giải thích và soạn thảo." : "Use the local model to ask, explain and draft.") : t.subtitle}</p>
         <div className="assistant-suggestions">{suggestions.map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
@@ -530,6 +552,12 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (!response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.chat?.text && <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>}
+          {response.workflow && <div className="assistant-workflow atlas-card">
+            <p><strong>{evidenceLabels[response.workflow.verification]}</strong> · {response.workflow.evidence.filter(item => item.verification === "verified").length}/{response.workflow.dependsOn.length} {vi ? "nguồn đã đối chiếu" : "sources checked"}</p>
+            {response.workflow.findings.length > 0 && <ul>{response.workflow.findings.map(finding => <li key={finding.evidenceId}>
+              <strong>{response.steps[finding.evidenceId - 1]?.title}</strong> · {finding.text}
+            </li>)}</ul>}
+          </div>}
           {response.calculation && <div className="assistant-calculation atlas-card">
             <p><strong dir="ltr">{response.calculation.value}{response.calculation.unit ? ` ${response.calculation.unit}` : ""}</strong></p>
             {response.calculation.check && <p>{response.calculation.check.matches
@@ -544,13 +572,14 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.agent?.notice && <p role="status">{response.chat && response.agent.notice === "limit" ? (vi ? "Đã đạt giới hạn độ dài câu trả lời." : "The response reached its length limit.") : t.notices[response.agent.notice]}</p>}
           {response.steps.length > 0 && <ol className="assistant-steps atlas-card">
             {response.steps.map((step, index) => {
+              const verification = response.workflow?.evidence.find(item => item.id === index + 1)?.verification;
               const preview = step.taskPreview ?? step.preview;
               const decision = preview ? decisions?.[preview.id] : undefined;
               const operation = step.taskPreview?.operation;
               return <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">
                 <h4><AtlasIcon name={step.status === "completed" ? "check" : step.status === "partial" || step.status === "failed" ? "warning" : "clock"} />{step.title}</h4>
-                <span className="assistant-step-status" data-status={decision ?? step.status}>{decision ? t[decision] : t.status[step.status]}</span>
+                <span className="assistant-step-status" data-status={decision ?? step.status}>{decision ? t[decision] : verification ? evidenceLabels[verification] : t.status[step.status]}</span>
               </div>
               {preview && taskFacts?.[preview.id] && <p className="assistant-first-fact" role="status">{taskFacts[preview.id]}</p>}
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}

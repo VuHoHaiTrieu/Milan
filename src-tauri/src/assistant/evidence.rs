@@ -209,6 +209,18 @@ impl<'a> DeviceContext<'a> {
             .map_err(|_| ())
     }
 
+    pub(super) fn lookup_application(
+        &self,
+        name: &str,
+        language: Language,
+    ) -> Result<Observation, ()> {
+        Ok(observe_application_match(
+            self.application_report()?,
+            name,
+            language,
+        ))
+    }
+
     pub fn applications_ranked_by_size(&self) -> Option<Vec<ApplicationReference>> {
         let report = self.applications.get()?.as_ref().ok()?;
         if !matches!(
@@ -313,6 +325,29 @@ impl<'a> DeviceContext<'a> {
         (0.0..=100.0)
             .contains(&percent)
             .then(|| percent.round() as u8)
+    }
+
+    pub(super) fn workflow_signal(&self, action: ActionId) -> Option<super::workflow::Signal> {
+        use super::workflow::Signal;
+        let snapshot = self.snapshot.get()?.as_ref().ok()?;
+        match action {
+            ActionId::Cpu => {
+                (available(&snapshot.cpu.usage_percent)? >= &90.0).then_some(Signal::CpuHigh)
+            }
+            ActionId::Memory => {
+                let total = u128::from(*available(&snapshot.memory.total_bytes)?);
+                let used = u128::from(*available(&snapshot.memory.used_bytes)?);
+                (total > 0 && used <= total && used * 100 >= total * 90)
+                    .then_some(Signal::MemoryHigh)
+            }
+            ActionId::Capacity => snapshot.storage.iter().find_map(|volume| {
+                let (&available, &total) =
+                    available(&volume.available_bytes).zip(available(&volume.total_bytes))?;
+                (total > 0 && u128::from(available) * 10 <= u128::from(total))
+                    .then_some(Signal::LowVolume { available, total })
+            }),
+            _ => None,
+        }
     }
 
     pub fn ranked_references(&self) -> Vec<Option<ProcessReference>> {
@@ -646,6 +681,89 @@ impl<'a> DeviceContext<'a> {
     }
 }
 
+fn observe_application_match(
+    report: &ApplicationReport,
+    folded_name: &str,
+    l: Language,
+) -> Observation {
+    let mut status = report_status(&report.status);
+    let mut evidence = Vec::new();
+    if matches!(status, StepStatus::Completed | StepStatus::Partial) {
+        let matches: Vec<_> = report
+            .applications
+            .iter()
+            .filter(|app| {
+                available(&app.name).is_some_and(|name| super::normalize(name) == folded_name)
+                    && ApplicationReference::from_application(app).is_some()
+            })
+            .collect();
+        let full_catalog =
+            status == StepStatus::Completed && !report.truncated && report.inaccessible_count == 0;
+        match matches.as_slice() {
+            [entry] => {
+                let missing = l.text("Chưa có dữ liệu", "Unavailable");
+                let version = available(&entry.version).map(|value| display_text(value));
+                let publisher = available(&entry.publisher).map(|value| display_text(value));
+                if !full_catalog || version.is_none() || publisher.is_none() {
+                    status = StepStatus::Partial;
+                }
+                evidence.push(display_text(
+                    available(&entry.name).expect("matching display name"),
+                ));
+                evidence.push(format!(
+                    "{} · {}",
+                    l.text("Phiên bản", "Version"),
+                    version.as_deref().unwrap_or(missing)
+                ));
+                evidence.push(format!(
+                    "{} · {}",
+                    l.text("Nhà phát hành", "Publisher"),
+                    publisher.as_deref().unwrap_or(missing)
+                ));
+                evidence.push(l.text("Định danh từ danh mục cài đặt. Chưa đối chiếu tệp thực thi.", "Identity from the installed-app inventory. The executable itself has not been verified.").into());
+            }
+            [] => {
+                status = StepStatus::Unavailable;
+                evidence.push(
+                    l.text(
+                        "Không thấy tên khớp trong các mục đã đọc.",
+                        "No exact name match in the observed entries.",
+                    )
+                    .into(),
+                );
+            }
+            _ => {
+                status = StepStatus::RequiresInput;
+                evidence.push(l.text("Nhiều mục trùng tên. Hãy kiểm tra phiên bản và nhà phát hành ở trang Ứng dụng.", "Multiple installed entries share this name. Review versions and publishers in Applications.").into());
+            }
+        }
+        if !full_catalog {
+            evidence.push(format!(
+                "{} · {}/{}",
+                l.text(
+                    "Phạm vi danh mục chưa đầy đủ",
+                    "Inventory coverage is incomplete"
+                ),
+                report.returned_count,
+                report.observed_count
+            ));
+        }
+    } else {
+        evidence.push(
+            l.text(
+                "Danh mục ứng dụng chưa khả dụng.",
+                "The installed-app inventory is unavailable.",
+            )
+            .into(),
+        );
+    }
+    Observation {
+        status,
+        collected_at_ms: report.collected_at_ms,
+        evidence,
+    }
+}
+
 fn snapshot_observation(action: ActionId, snapshot: &DeviceSnapshot, l: Language) -> Observation {
     let mut facts = Vec::new();
     match action {
@@ -826,6 +944,33 @@ mod tests {
             truncated: false,
             reason: None,
         }
+    }
+
+    #[test]
+    fn catalog_lookup_requires_an_exact_unique_observed_entry() {
+        let mut editor = application("Fixture Editor", Metric::available(10), false);
+        editor.version = Metric::available("1.0".into());
+        editor.publisher = Metric::available("Fixture Publisher".into());
+        let one = application_report(vec![editor.clone()], MetricStatus::Available);
+        let match_ = observe_application_match(&one, "fixture editor", Language::En);
+        assert_eq!(match_.status, StepStatus::Completed);
+        assert!(
+            match_
+                .evidence
+                .iter()
+                .any(|line| line.contains("Fixture Publisher"))
+        );
+        assert_eq!(
+            observe_application_match(&one, "editor", Language::En).status,
+            StepStatus::Unavailable
+        );
+        let mut second = editor.clone();
+        second.identity = "another installed identity".into();
+        let duplicate = application_report(vec![editor, second], MetricStatus::Available);
+        assert_eq!(
+            observe_application_match(&duplicate, "fixture editor", Language::En).status,
+            StepStatus::RequiresInput
+        );
     }
 
     #[test]

@@ -53,6 +53,11 @@ describe("Milan Assistant", () => {
     expect(assistantOutcome({ ...response, chat: { status: "stopped", text: "Hel" } })).toBe("cancelled");
     expect(assistantOutcome({ ...response, chat: { status: "needsDevice", text: "Switch to Device" } })).toBe("needsReview");
   });
+  it("uses workflow verification even if a collector reported a completed step", () => {
+    const workflow = { taskId: 7, dependsOn: [1], verification: "partial" as const, evidence: [], findings: [] };
+    expect(assistantOutcome({ ...responseWith("planned", "completed"), workflow })).toBe("partial");
+    expect(assistantOutcome({ ...responseWith("planned", "completed"), workflow: { ...workflow, verification: "missing" } })).toBe("unavailable");
+  });
   it("provides a labeled input and a visible entry point in both languages", () => {
     for (const language of ["vi", "en"] as const) {
       const html = renderToStaticMarkup(<AssistantView active language={language} onNavigate={() => {}} onApply={() => false} onActivity={() => {}} useModel={false} onUseModel={() => {}} modelStatus={null} onModelStatus={() => {}} />);

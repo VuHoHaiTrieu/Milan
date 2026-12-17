@@ -770,6 +770,23 @@ enum RankedList {
 }
 
 impl Conversation {
+    pub(crate) fn from_archive(turns: Vec<super::ArchivedChatTurn>) -> Result<Self, &'static str> {
+        if turns.is_empty() || turns.len() > 12 {
+            return Err("assistant_invalid_history");
+        }
+        let mut session = Self::default();
+        for turn in turns {
+            if turn.question.len() > chat::MAX_QUERY_BYTES
+                || turn.answer.len() > 4096
+                || turn.question.trim().is_empty()
+                || turn.answer.trim().is_empty()
+            {
+                return Err("assistant_invalid_history");
+            }
+            session.chat.remember(&turn.question, &turn.answer);
+        }
+        Ok(session)
+    }
     fn expire(&mut self, now: Instant) {
         if self
             .ranks_at
@@ -1292,12 +1309,12 @@ fn tag(
     notice: Option<Notice>,
     language: Language,
 ) {
-    response.agent = Some(RunSummary {
+    response.agent = Some(Box::new(RunSummary {
         provider,
         goal: goal.map(|goal| goal.label(language)),
         notice,
         model: None,
-    });
+    }));
 }
 
 pub(crate) fn converse(
@@ -1367,8 +1384,8 @@ fn converse_until(
             status: chat::Status::Unavailable,
             text: if cfg!(windows) {
                 l.text(
-                    "Để tra cứu một chủ đề công khai, mở Tra cứu Wikipedia và kiểm tra nội dung trước khi gửi.",
-                    "To look up a public topic, open Search Wikipedia and review the query before sending.",
+                    "Để tra cứu một chủ đề công khai, mở Tra cứu nguồn công khai và kiểm tra nội dung trước khi gửi.",
+                    "To look up a public topic, open Public research and review the query before sending.",
                 )
             } else {
                 l.text("Tra cứu Wikipedia hiện hỗ trợ Windows.", "Wikipedia search currently supports Windows.")
@@ -1457,12 +1474,12 @@ fn converse_until(
     };
     let mut response = super::message(Disposition::Planned, title, "");
     response.chat = Some(Box::new(chat::Answer { status, text }));
-    response.agent = Some(RunSummary {
+    response.agent = Some(Box::new(RunSummary {
         provider: Source::Chat,
         goal: None,
         notice,
         model: name,
-    });
+    }));
     response
 }
 
@@ -1495,6 +1512,31 @@ pub(crate) fn run_auto(
         "en" => Some(Language::En),
         _ => None,
     };
+    if !cancelled()
+        && let Some((name, language)) =
+            super::workflow::application_goal(&request.query).zip(language)
+    {
+        let device = DeviceContext::new(app, false);
+        return super::execute(
+            ActionPlan {
+                language,
+                actions: vec![PlannedAction {
+                    id: ActionId::Applications,
+                    target: None,
+                }],
+            },
+            cfg!(windows),
+            || cancelled() || Instant::now() >= deadline,
+            |_| None,
+            |target, language| {
+                (
+                    super::native::NativeAvailability::Unavailable,
+                    target.preview(language),
+                )
+            },
+            |_, language| device.lookup_application(&name, language),
+        );
+    }
     if request.query.len() <= super::MAX_QUERY_BYTES
         && !cancelled()
         && let Some(language) = language
@@ -1519,10 +1561,13 @@ pub(crate) fn run_auto(
                 deadline,
             )
         },
-        |plan, query| {
+        |plan, query, summarize| {
             let mut device = DeviceContext::new(app, wants_application_list(query));
             let mut completed = 0;
-            super::execute(
+            let language = plan.language;
+            let requested =
+                summarize.then(|| plan.actions.iter().map(|step| step.id).collect::<Vec<_>>());
+            let response = super::execute(
                 plan,
                 cfg!(windows),
                 || cancelled() || Instant::now() >= deadline,
@@ -1543,7 +1588,14 @@ pub(crate) fn run_auto(
                     completed += 1;
                     observation
                 },
-            )
+            );
+            if let Some(requested) = requested {
+                super::workflow::finish(language, &requested, response, |action| {
+                    device.workflow_signal(action)
+                })
+            } else {
+                response
+            }
         },
     )
 }

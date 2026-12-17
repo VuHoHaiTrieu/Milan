@@ -4,7 +4,11 @@ const rawLimit = 240_000;
 export const archiveLimit = 8;
 
 export type ArchivedTurn = { question: string; answer: string };
-export type ArchivedChat = { id: string; savedAt: number; turns: ArchivedTurn[] };
+export type ArchivedChat = { id: string; savedAt: number; title?: string; turns: ArchivedTurn[] };
+
+export function validArchiveTitle(title: string): boolean {
+  return title === title.trim() && Boolean(title) && title.length <= 80 && !/\p{Cc}/u.test(title);
+}
 
 function validTurn(value: unknown): value is ArchivedTurn {
   if (!value || typeof value !== "object") return false;
@@ -16,9 +20,10 @@ function validTurn(value: unknown): value is ArchivedTurn {
 
 function validChat(value: unknown): value is ArchivedChat {
   if (!value || typeof value !== "object") return false;
-  const { id, savedAt, turns } = value as Partial<ArchivedChat>;
+  const { id, savedAt, title, turns } = value as Partial<ArchivedChat>;
   return typeof id === "string" && /^[a-f0-9-]{36}$/i.test(id)
     && typeof savedAt === "number" && Number.isSafeInteger(savedAt) && savedAt > 0
+    && (title === undefined || (typeof title === "string" && validArchiveTitle(title)))
     && Array.isArray(turns) && turns.length > 0 && turns.length <= 12 && turns.every(validTurn);
 }
 
@@ -31,7 +36,7 @@ export function readArchive(storage: LocalArchive, now = Date.now()): ArchivedCh
   const record: unknown = JSON.parse(raw);
   if (!record || typeof record !== "object") throw new Error("archive_invalid");
   const { version, chats } = record as { version?: unknown; chats?: unknown };
-  if (version !== 1 || !Array.isArray(chats) || chats.length > archiveLimit || !chats.every(validChat)
+  if ((version !== 1 && version !== 2) || !Array.isArray(chats) || chats.length > archiveLimit || !chats.every(validChat)
     || new Set(chats.map(chat => chat.id)).size !== chats.length) throw new Error("archive_invalid");
   const current = chats.filter(chat => chat.savedAt > now - retentionMs);
   if (current.length !== chats.length) writeArchive(storage, current);
@@ -44,7 +49,7 @@ export function writeArchive(storage: LocalArchive, chats: ArchivedChat[]) {
     storage.removeItem(key);
     return;
   }
-  const record = JSON.stringify({ version: 1, chats });
+  const record = JSON.stringify({ version: 2, chats });
   if (record.length > rawLimit) throw new Error("archive_full");
   storage.setItem(key, record);
 }

@@ -134,14 +134,16 @@ export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemor
 export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
 export type AssistantModelMode = "auto" | "lightweight" | "balanced";
 export type AssistantMode = "auto" | "device" | "chat";
+export type PublicSearchProvider = "wikipedia" | "crossref" | "rfcEditor" | "compare";
 
 export interface PublicSearchResults {
   retrievedAtMs: number;
-  sources: { title: string; url: string; excerpt: string | null }[];
+  failedProviders?: string[];
+  sources: { title: string; url: string; excerpt: string | null; provider: string; published: string | null }[];
 }
 
-export function searchPublicEncyclopedia(query: string, language: "vi" | "en", requestId: string): Promise<PublicSearchResults> {
-  return invoke("search_public_encyclopedia", { query, language, requestId });
+export function searchPublicEncyclopedia(query: string, language: "vi" | "en", requestId: string, provider: PublicSearchProvider = "wikipedia"): Promise<PublicSearchResults> {
+  return invoke("search_public_encyclopedia", { query, language, requestId, provider });
 }
 export interface AssistantModelInstallation {
   mode: Exclude<AssistantModelMode, "auto">;
@@ -160,6 +162,7 @@ export interface AssistantProgress {
   progress: { stage: "loading" | "planning" | "collecting"; title: string | null; completed: number };
 }
 export interface AssistantChatDelta { requestId: string; text: string; }
+export type EvidenceVerification = "verified" | "partial" | "missing" | "rejected" | "cancelled";
 export interface AssistantResponse {
   schemaVersion: 2;
   disposition: "planned" | "clarification" | "blocked";
@@ -169,13 +172,22 @@ export interface AssistantResponse {
   agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
   chat?: { status: "complete" | "partial" | "stopped" | "unavailable" | "needsDevice"; text: string };
   calculation?: { expression: string; value: string; unit?: string; check?: { expected: string; matches: boolean } };
+  workflow?: {
+    taskId: number;
+    dependsOn: number[];
+    verification: EvidenceVerification;
+    evidence: { id: number; source: string; scope: "localDeviceRead"; observedAtMs: number | null; verification: EvidenceVerification }[];
+    findings: { evidenceId: number; text: string }[];
+  };
 }
 export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto", interactionMode: AssistantMode = "device"): Promise<AssistantResponse> {
   return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel, modelMode, interactionMode });
 }
 export function getAssistantModelStatus(modelMode: AssistantModelMode = "auto"): Promise<AssistantModelStatus> { return invoke("assistant_model_status", { modelMode }); }
 export function stopAssistantModel(): Promise<boolean> { return invoke("stop_assistant_model"); }
-export function clearAssistantContext(): Promise<void> { return invoke("clear_assistant_context"); }
+export function clearAssistantContext(restored?: { question: string; answer: string }[]): Promise<void> {
+  return invoke("clear_assistant_context", { restored });
+}
 export function cancelAssistantRequest(requestId: string): Promise<boolean> {
   return invoke<boolean>("cancel_assistant_request", { requestId });
 }

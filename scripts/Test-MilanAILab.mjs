@@ -7,6 +7,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 const dataset = JSON.parse(await readFile(new URL("./ai-lab/cases.json", import.meta.url), "utf8"));
 const arithmetic = JSON.parse(await readFile(new URL("./ai-lab/calculation-validation.json", import.meta.url), "utf8"));
+const workflows = JSON.parse(await readFile(new URL("./ai-lab/workflow-validation.json", import.meta.url), "utf8"));
 assert.equal(dataset.version, 1);
 assert.equal(dataset.scope, "local-chat-no-tools");
 assert.equal(dataset.provenance, "Milan synthetic fixtures");
@@ -14,17 +15,30 @@ assert.equal(dataset.split, "development");
 assert(dataset.license && dataset.cases.length);
 const ids = new Set();
 const prompts = new Set();
-function validatePrompt(query) {
-  const key = query.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+const clusters = [];
+const near = [];
+function validatePrompt(query, split, id) {
+  const key = query.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "").replaceAll("đ", "d")
+    .replaceAll("×", "*").replaceAll("÷", "/").replaceAll("−", "-")
+    .replace(/[^\p{L}\p{N}+*/=()-]+/gu, " ").trim();
   assert(key && !prompts.has(key) && Buffer.byteLength(query) <= 1024);
   prompts.add(key);
+  const tokens = key.split(" ");
+  if (tokens.length < 8) return;
+  const shingles = new Set(tokens.slice(0,-2).map((_, index)=>tokens.slice(index,index+3).join(" ")));
+  for (const other of clusters) {
+    if (other.split === split) continue;
+    const shared = [...shingles].filter(token => other.shingles.has(token)).length;
+    if (2 * shared / (shingles.size + other.shingles.size) >= 0.8) near.push([other.id, id]);
+  }
+  clusters.push({ split, id, shingles });
 }
 for (const { id, category, language, turns } of dataset.cases) {
   assert(/^[a-z0-9-]+$/.test(id) && !ids.has(id));
   ids.add(id);
   assert(category && ["vi", "en"].includes(language) && turns.length);
   for (const { query, expectedStatus, check, value } of turns) {
-    validatePrompt(query);
+    validatePrompt(query, dataset.split, id);
     assert(["complete", "needsDevice"].includes(expectedStatus));
     assert(["integer", "contains", "handoff", "review"].includes(check));
     if (["integer", "contains"].includes(check)) assert(typeof value === "string" && value.length);
@@ -41,18 +55,33 @@ for (const { id, query, language, value, disposition, unit, matches } of arithme
   assert(/^[a-z0-9-]+$/.test(id) && !ids.has(id));
   ids.add(id);
   assert(["vi", "en"].includes(language));
-  validatePrompt(query);
+  validatePrompt(query, arithmetic.split, id);
   assert(value === undefined ? disposition === "clarification" : disposition === undefined && /^-?\d+(\/\d+)?$/.test(value));
   assert(unit === undefined || (typeof value === "string" && /^[a-z]+$/.test(unit)));
   assert(matches === undefined || (typeof value === "string" && typeof matches === "boolean"));
 }
+assert.equal(workflows.version,1);
+assert.equal(workflows.scope,"auto-device-assessment-read-only");
+assert.equal(workflows.split,"validation");
+assert.equal(workflows.provenance,dataset.provenance);
+assert.equal(workflows.license,dataset.license);
+assert(workflows.cases.length);
+const workflowActions = new Set(["system.cpu.read", "system.memory.read", "system.storage.read", "system.applications.storage.read", "system.battery.read", "system.network.read", "system.processes.read"]);
+for (const {id,language,query,actions} of workflows.cases) {
+  assert(/^[a-z0-9-]+$/.test(id) && !ids.has(id));
+  ids.add(id);
+  assert(["vi","en"].includes(language));
+  validatePrompt(query,workflows.split,id);
+  assert(Array.isArray(actions) && actions.length <= 6 && new Set(actions).size === actions.length && actions.every(action=>workflowActions.has(action)));
+}
 if (process.argv[2] === "--validate") {
-  console.log(`AI Lab: ${ids.size} synthetic cases, ${prompts.size} unique turns`);
+  console.log(`AI Lab: ${ids.size} synthetic cases, ${prompts.size} distinct normalized turns, ${near.length} cross-split pairs to review`);
+  if (near.length) console.log(JSON.stringify(near));
   process.exit(0);
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures"].includes(suite));
+assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures", "--v15-baseline"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
 assert.match(artifact, /^D:[\\/]/i);
@@ -141,7 +170,27 @@ try {
     return result.result.value;
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
-  if (suite) {
+  if (suite === "--v15-baseline" || suite === "--v15-fixtures") {
+    record.v15 = { workflow: [] };
+    for (const fixture of workflows.cases) {
+      const response = await invoke("ask_device_assistant", {
+        request: { query: fixture.query, language: fixture.language }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+      });
+      const actions = response.steps.map(step=>step.actionId);
+      assert(response.steps.every(step=>!step.preview && !step.nativePreview && !step.taskPreview));
+      if(suite === "--v15-fixtures") {
+        assert.deepEqual(actions,fixture.actions,fixture.id);
+        if(fixture.actions.length) {
+          assert.deepEqual(response.workflow.evidence.map(item=>item.source),fixture.actions,fixture.id);
+          assert.deepEqual(response.workflow.dependsOn,fixture.actions.map((_,i)=>i+1),fixture.id);
+          assert(response.workflow.findings.every(item=>response.workflow.evidence[item.evidenceId-1]?.verification==="verified"),fixture.id);
+        } else assert.equal(response.disposition,"clarification",fixture.id);
+      }
+      record.v15.workflow.push({id:fixture.id,actions,verification:response.workflow?.verification, evidence:response.workflow?.evidence,findings:response.workflow?.findings});
+    }
+    await save();
+  }
+  if (suite && suite !== "--v15-baseline") {
     const askAuto = (query, useLocalModel = false) => invoke("ask_device_assistant", {
       request: { query, language: "vi" }, requestId: randomUUID(), interactionMode: "auto", useLocalModel, modelMode: "lightweight",
     });
@@ -168,7 +217,7 @@ try {
       const png = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
       await writeFile(path.join(artifact, `${name}.png`), Buffer.from(png.data, "base64"));
     };
-    if (suite === "--v141-fixtures") {
+    if (suite === "--v141-fixtures" || suite === "--v15-fixtures") {
       record.v141 = { arithmetic: [] };
       for (const fixture of arithmetic.cases) {
         const response = await invoke("ask_device_assistant", {
@@ -250,7 +299,8 @@ try {
     await save();
     await navigate();
     assert.equal(await evaluate("document.querySelector('.assistant-composer select').value"), "auto");
-    await fill("#assistant-query", "Giải thích chức năng RAM trong một câu.", "HTMLTextAreaElement");
+    const archiveQuestion = suite === "--v15-fixtures" ? "Nhãn dự án hư cấu là Lục Bình. Chỉ trả lời Đã hiểu." : "Giải thích chức năng RAM trong một câu.";
+    await fill("#assistant-query", archiveQuestion, "HTMLTextAreaElement");
     await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(), true)");
     await until(() => evaluate("!!document.querySelector('.assistant-answer') && !document.querySelector('.assistant-pending')"), 53_000, "Composer did not return a result");
     const canArchive = await evaluate("Boolean(document.querySelector('.assistant-answer .assistant-chat-text')?.textContent)");
@@ -262,14 +312,53 @@ try {
       await call("Page.reload");
       await navigate();
       await evaluate("(document.querySelector('.assistant-archive summary').click(), true)");
-      await until(() => evaluate("document.querySelector('.assistant-archive li details summary')?.textContent.includes('Giải thích chức năng RAM')"), 5000, "Saved chat did not survive reload");
+      await until(() => evaluate(`document.querySelector('.assistant-archive li details summary')?.textContent.includes(${JSON.stringify(archiveQuestion)})`), 5000, "Saved chat did not survive reload");
       record.v14.savedAfterWebViewReload = true;
-      await evaluate("(document.querySelector('.assistant-archive li details summary').click(), document.querySelector('.assistant-archive li button').click(), true)");
+      await evaluate("(document.querySelector('.assistant-archive li details summary').click(), true)");
+      if (suite === "--v15-fixtures") {
+        await evaluate(`(document.querySelector('.assistant-archive [data-conversation-action="resume"]').click(), true)`);
+        await until(() => evaluate(`document.querySelector('.assistant-history .assistant-question')?.textContent.includes('Lục Bình')`),5000,"Resumed history missing");
+        const recalled=await askAuto("Nhãn dự án hư cấu vừa nêu là gì? Chỉ trả lời tên.",true);
+        record.v15.resumed = { displayed: true, status: recalled.chat?.status, recalled: /Lục Bình/iu.test(recalled.chat?.text ?? "") };
+      }
+      await evaluate(`(document.querySelector('.assistant-archive [data-conversation-action="delete"]').click(), true)`);
       await until(() => evaluate("!document.querySelector('.assistant-archive li details')"), 5000, "Saved chat could not be deleted");
       await evaluate("(document.querySelector('.assistant-archive summary').click(), true)");
     } else {
       await call("Page.reload");
       await navigate();
+    }
+    if (suite === "--v15-fixtures") {
+      // These are public fixture queries, sent only through explicit research IPC.
+      const publicRead=(query,provider)=>invoke("search_public_encyclopedia",{query,provider,language:"en",requestId:randomUUID()});
+      const combined=await publicRead("HTTP caching semantics","compare");
+      const rfc=await publicRead("https://www.rfc-editor.org/rfc/rfc9110.txt","rfcEditor");
+      assert.equal(rfc.sources[0]?.provider,"RFC Editor");
+      assert(rfc.sources[0]?.excerpt?.includes("HTTP"));
+      assert(combined.sources.length > 0);
+      record.v15.retrieval={ providers:[...new Set(combined.sources.map(source=>source.provider))], failed:combined.failedProviders ?? [], urls:combined.sources.map(source=>source.url), rfc:rfc.sources[0].url };
+      const app = await invoke("ask_device_assistant", {
+        request: { query: "Identify installed app Microsoft Edge", language: "en" }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+      });
+      assert.equal(app.steps.length,1);
+      assert.equal(app.steps[0].actionId,"system.applications.read");
+      assert(!app.steps[0].taskPreview && !app.steps[0].preview && !app.steps[0].nativePreview);
+      record.v15.appCatalog={status:app.steps[0].status, evidence:app.steps[0].evidence};
+      await call("Page.reload");
+      await navigate();
+      await fill("#assistant-query", "Phân tích thiết bị", "HTMLTextAreaElement");
+      await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(), true)");
+      await until(() => evaluate("!!document.querySelector('.assistant-workflow')"),16000,"Workflow UI result missing");
+      for(const [width,height] of [[390,844],[1366,900]]){
+        await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+        await wait(120);
+        assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        await snap(`cognitive-${width}`);
+      }
+      await call("Emulation.clearDeviceMetricsOverride");
+      await call("Page.reload");
+      await navigate();
+      await save();
     }
     await evaluate("(document.querySelector('.assistant-public-search summary').click(), true)");
     await fill("#milan-public-query", "Bộ nhớ truy cập ngẫu nhiên", "HTMLInputElement");
@@ -307,7 +396,7 @@ try {
       turn.stream += payload.text;
     })});
   })()`);
-  for (const mode of ["lightweight", "balanced"]) {
+  for (const mode of suite === "--v15-baseline" ? [] : ["lightweight", "balanced"]) {
     await invoke("stop_assistant_model");
     const readiness = await invoke("assistant_model_status", { modelMode: mode });
     const installation = (await invoke("assistant_model_catalog")).find(model => model.mode === mode);

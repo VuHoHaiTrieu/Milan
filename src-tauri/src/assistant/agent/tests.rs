@@ -2,6 +2,28 @@ use super::super::IntentProvider;
 use super::*;
 
 #[test]
+fn archived_text_restores_only_bounded_chat_context() {
+    let turns = vec![super::super::ArchivedChatTurn {
+        question: "Fixture label".into(),
+        answer: "Amber".into(),
+    }];
+    let restored = Conversation::from_archive(turns).unwrap();
+    let prompt = restored
+        .chat
+        .messages("Follow-up", Language::En, None, false);
+    assert_eq!(prompt[1]["content"], "Fixture label");
+    assert_eq!(prompt[2]["content"], "Amber");
+    assert!(restored.ranks.is_none() && restored.previous.is_empty());
+    assert!(
+        Conversation::from_archive(vec![super::super::ArchivedChatTurn {
+            question: "x".repeat(1025),
+            answer: "Amber".into()
+        }])
+        .is_err()
+    );
+}
+
+#[test]
 fn conditional_pair_requires_two_distinct_reads_and_never_prepares_an_effect() {
     assert_eq!(
         observed_read_pair("If the volume reading is available, check memory"),

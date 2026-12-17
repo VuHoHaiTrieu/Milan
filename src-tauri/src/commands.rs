@@ -126,14 +126,17 @@ pub async fn search_public_encyclopedia(
     query: String,
     language: String,
     request_id: String,
+    provider: Option<crate::assistant::research::Provider>,
 ) -> Result<crate::assistant::research::SearchResults, String> {
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
     }
     let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        crate::assistant::research::search(&query, &language, || worker.cancelled())
-            .map_err(str::to_owned)
+        crate::assistant::research::search(&query, &language, provider.unwrap_or_default(), || {
+            worker.cancelled()
+        })
+        .map_err(str::to_owned)
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?
@@ -189,7 +192,10 @@ pub fn stop_assistant_model(window: tauri::WebviewWindow) -> bool {
 }
 
 #[tauri::command]
-pub fn clear_assistant_context(window: tauri::WebviewWindow) -> Result<(), &'static str> {
+pub fn clear_assistant_context(
+    window: tauri::WebviewWindow,
+    restored: Option<Vec<crate::assistant::ArchivedChatTurn>>,
+) -> Result<(), &'static str> {
     if window.label() != "main" {
         return Err("assistant_invalid_window");
     }
@@ -197,9 +203,12 @@ pub fn clear_assistant_context(window: tauri::WebviewWindow) -> Result<(), &'sta
     if active.is_some() {
         return Err("assistant_busy");
     }
+    let session = restored
+        .map(crate::assistant::agent::Conversation::from_archive)
+        .transpose()?;
     crate::assistant::local_actions::clear_window(window.label())?;
     crate::assistant::tasks::revoke()?;
-    *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = None;
+    *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = session;
     crate::assistant::agent::stop_model();
     Ok(())
 }

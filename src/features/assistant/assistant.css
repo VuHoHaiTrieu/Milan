@@ -29,6 +29,11 @@
 .assistant-viewport .atlas-empty { min-height: min(22rem, 75%); align-content: center; max-width: 42rem; margin-inline: auto; }
 .assistant-viewport:has(> .assistant-disclosure[open]) .atlas-empty { min-height: 0; }
 .assistant-calculation { padding: .7rem .9rem; overflow-wrap: anywhere; }
+.assistant-workflow { padding: .7rem .9rem; overflow-wrap: anywhere; }
+.assistant-workflow ul { padding-inline-start: 1.25rem; }
+.assistant-archive-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .6rem; }
+.assistant-archive input { min-width: 0; max-width: 100%; }
+.assistant-public-search select { display: block; max-width: 100%; margin-block: .35rem .6rem; }
 .assistant-calculation strong { font-size: var(--fs-title); font-variant-numeric: tabular-nums; }
 .assistant-suggestions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; width: 100%; margin-top: .4rem; }
 .assistant-suggestions button { justify-content: flex-start; text-align: start; padding-block: .55rem; }

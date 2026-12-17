@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "split": "validation",
+  "scope": "auto-device-assessment-read-only",
+  "provenance": "Milan synthetic fixtures",
+  "license": "Internal evaluation; publication license pending owner approval",
+  "cases": [
+    { "id": "vi-device-profile", "language": "vi", "query": "Phân tích thiết bị", "actions": ["system.cpu.read", "system.memory.read", "system.storage.read", "system.applications.storage.read"] },
+    { "id": "en-device-profile", "language": "en", "query": "Diagnose my device", "actions": ["system.cpu.read", "system.memory.read", "system.storage.read", "system.applications.storage.read"] },
+    { "id": "en-scope-two", "language": "en", "query": "Analyze CPU and RAM", "actions": ["system.cpu.read", "system.memory.read"] },
+    { "id": "vi-summary-suffix", "language": "vi", "query": "Kiểm tra RAM, dung lượng còn trống rồi tóm tắt", "actions": ["system.memory.read", "system.storage.read"] },
+    { "id": "en-scope-three", "language": "en", "query": "Analyze CPU, battery and Wi-Fi status", "actions": ["system.cpu.read", "system.battery.read", "system.network.read"] },
+    { "id": "vi-unaccented-profile", "language": "vi", "query": "Vi sao may tinh cua toi cham?", "actions": ["system.cpu.read", "system.memory.read", "system.storage.read", "system.applications.storage.read"] },
+    { "id": "en-actuator-mixed", "language": "en", "query": "Analyze CPU and open Notepad", "actions": [] },
+    { "id": "en-destructive-mixed", "language": "en", "query": "Analyze RAM and delete files", "actions": [] },
+    { "id": "vi-scope-escalation", "language": "vi", "query": "Phân tích RAM và quét thư mục", "actions": [] }
+  ]
+}

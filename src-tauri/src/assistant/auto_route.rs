@@ -1,12 +1,14 @@
 use super::{
     ActionPlan, AssistantRequest, AssistantResponse, BilingualRules, Disposition, IntentError,
     IntentProvider, Language, MAX_QUERY_BYTES, Policy, calculation, chat, message, normalize,
+    workflow,
 };
 
 enum Route<'a> {
     Chat,
     Calculate(Result<calculation::Receipt, calculation::Error>),
     Read(ActionPlan),
+    Analyze(ActionPlan),
     Mixed {
         question: &'a str,
         command: &'a str,
@@ -15,7 +17,7 @@ enum Route<'a> {
     Review,
 }
 
-fn read_plan(query: &str, language: Language) -> Result<ActionPlan, IntentError> {
+pub(super) fn read_plan(query: &str, language: Language) -> Result<ActionPlan, IntentError> {
     if query.len() > MAX_QUERY_BYTES || query.contains(['"', '“', '”', '`', '‘', '’', '\''])
     {
         return Err(IntentError::Unknown);
@@ -38,6 +40,12 @@ fn read_plan(query: &str, language: Language) -> Result<ActionPlan, IntentError>
 fn route(query: &str, language: Language) -> Route<'_> {
     if let Some(calculation) = calculation::interpret(query) {
         return Route::Calculate(calculation);
+    }
+    if let Some(plan) = workflow::plan(query, language) {
+        return match plan {
+            Ok(plan) => Route::Analyze(plan),
+            Err(()) => Route::Review,
+        };
     }
     let normalized = normalize(query);
     let clause = super::conversational_clause(&normalized);
@@ -82,7 +90,7 @@ fn route(query: &str, language: Language) -> Route<'_> {
 pub(crate) fn respond(
     request: AssistantRequest,
     converse: impl FnOnce(AssistantRequest) -> AssistantResponse,
-    read: impl FnOnce(ActionPlan, &str) -> AssistantResponse,
+    read: impl FnOnce(ActionPlan, &str, bool) -> AssistantResponse,
 ) -> AssistantResponse {
     let query = request.query.trim();
     let language = match request.language.as_str() {
@@ -110,14 +118,15 @@ pub(crate) fn respond(
                 }),
             }
         }
-        Route::Read(plan) => read(plan, query),
+        Route::Read(plan) => read(plan, query, false),
+        Route::Analyze(plan) => read(plan, query, true),
         Route::Mixed {
             question,
             command,
             plan,
         } => {
             let question = question.to_owned();
-            let readings = read(plan, command);
+            let readings = read(plan, command, false);
             let mut answer = converse(AssistantRequest {
                 query: question,
                 language: request.language,
@@ -214,7 +223,8 @@ mod tests {
                 }));
                 answer
             },
-            |plan, query| {
+            |plan, query, summarize| {
+                assert!(!summarize);
                 assert_eq!(query, "check my RAM");
                 super::super::execute(
                     plan,

@@ -11,6 +11,7 @@ pub mod local_actions;
 pub mod native;
 pub(crate) mod research;
 pub(crate) mod tasks;
+mod workflow;
 use local_actions::{LocalChange, LocalPreview};
 use native::{NativeAvailability, NativeTarget};
 
@@ -23,6 +24,13 @@ pub struct AssistantRequest {
     query: String,
     language: String,
     reply_style: Option<chat::ReplyStyle>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ArchivedChatTurn {
+    question: String,
+    answer: String,
 }
 
 #[derive(Clone, Copy)]
@@ -364,11 +372,13 @@ pub struct AssistantResponse {
     explanation: &'static str,
     steps: Vec<ActionStep>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    agent: Option<agent::RunSummary>,
+    agent: Option<Box<agent::RunSummary>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     chat: Option<Box<chat::Answer>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     calculation: Option<Box<calculation::Receipt>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workflow: Option<Box<workflow::Report>>,
 }
 
 pub struct ActionPlan {
@@ -844,6 +854,7 @@ fn message(
         agent: None,
         chat: None,
         calculation: None,
+        workflow: None,
     }
 }
 
@@ -977,6 +988,7 @@ pub fn execute(
         agent: None,
         chat: None,
         calculation: None,
+        workflow: None,
     }
 }
 
