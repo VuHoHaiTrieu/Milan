@@ -27,6 +27,7 @@
 .assistant-disclosure p { margin-block: .45rem; }
 .assistant-disclosure li { margin-block: .6rem; overflow-wrap: anywhere; }
 .assistant-source-passages { padding-inline-start: .25rem; list-style: none; }
+.assistant-file-selection { overflow-wrap: anywhere; }
 .assistant-source-passages blockquote {
   border-inline-start: 2px solid var(--line);
   margin: .35rem 0 .75rem;
@@ -35,6 +36,7 @@
 }
 .assistant-viewport .atlas-empty { min-height: min(22rem, 75%); align-content: center; max-width: 42rem; margin-inline: auto; }
 .assistant-viewport:has(> .assistant-disclosure[open]) .atlas-empty { min-height: 0; }
+.assistant-viewport:has(> .assistant-documents[open]) > .atlas-empty { display: none; }
 .assistant-calculation { padding: .7rem .9rem; overflow-wrap: anywhere; }
 .assistant-workflow { padding: .7rem .9rem; overflow-wrap: anywhere; }
 .assistant-workflow ul { padding-inline-start: 1.25rem; }

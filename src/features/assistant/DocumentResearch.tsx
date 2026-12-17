@@ -52,6 +52,7 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
   const [archive, setArchive] = useState<ArchivedResearch[]>([]);
   const [archiveStatus, setArchiveStatus] = useState<"saved" | "deleted" | "error" | "full" | null>(null);
   const active = useRef<{ id: string; cancelled: boolean } | null>(null);
+  const filePicker = useRef<HTMLInputElement>(null);
   const invalidFiles = files.length > 3 || files.some(file => !/\.(txt|md)$/i.test(file.name) || file.size === 0 || file.size > maxDocumentBytes);
   const invalidQuestion = !question.trim() || new TextEncoder().encode(question.trim()).length > 512;
   const validUrls = urls.every(url => rfcDocumentUrl.test(url.trim())) && urls[0].trim() !== urls[1].trim();
@@ -187,11 +188,16 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
         <option value="rfc">{vi ? "Hai tài liệu RFC công khai · Windows" : "Two public RFC documents · Windows"}</option>
       </select>
       {mode === "local" ? <>
-        <label htmlFor={id + "-files"}>{vi ? "Chọn tệp TXT hoặc Markdown" : "Choose TXT or Markdown files"}</label>
-        <input id={id + "-files"} type="file" accept=".txt,.md" multiple disabled={busy} onChange={event => {
+        <Button disabled={disabled || busy} aria-describedby={id + "-scope"} onClick={() => filePicker.current?.click()}>
+          {vi ? "Chọn tệp TXT hoặc Markdown…" : "Choose TXT or Markdown files…"}
+        </Button>
+        <input ref={filePicker} type="file" accept=".txt,.md" multiple hidden disabled={disabled || busy} onChange={event => {
           setFiles(Array.from(event.target.files ?? []));
           clearResults();
-        }} aria-describedby={id + "-scope"} aria-invalid={invalidFiles} />
+        }} />
+        {files.length > 0 && <p role="status" className="assistant-file-selection" dir="auto">
+          {files.slice(0, 3).map(file => file.name).join(" · ")}
+        </p>}
         <p id={id + "-scope"} className="muted">{vi ? "Tối đa 3 tệp UTF-8, 96 KiB mỗi tệp. Milan chỉ đọc tệp đã chọn và giữ kết quả trong phiên này." : "Up to 3 UTF-8 files, 96 KiB each. Milan reads only the selected files and keeps results in this session."}</p>
       </> : <>
         {urls.map((url, index) => <div key={index}>

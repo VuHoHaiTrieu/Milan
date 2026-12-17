@@ -29,9 +29,11 @@ export default function PublicSearch({ language, disabled }: { language: "vi" | 
     setError(null);
     setResult(null);
     try {
-      setResult(await withTimeout(searchPublicEncyclopedia(text, language, request, provider), provider === "compare" ? 28_000 : 18_000, "search_unavailable"));
+      setResult(await withTimeout(searchPublicEncyclopedia(text, language, request, provider), provider === "compare" ? 28_000 : 18_000, "search_timeout"));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      const code = reason instanceof Error ? reason.message : String(reason);
+      if (code === "search_timeout") void cancelAssistantRequest(request).catch(() => false);
+      setError(code);
     } finally {
       active.current = null;
       setBusy(false);
@@ -55,6 +57,7 @@ export default function PublicSearch({ language, disabled }: { language: "vi" | 
     : error === "search_rate_limited" ? (vi ? "Nguồn đang giới hạn lượt truy vấn. Hãy thử lại sau." : "The source is rate limiting requests. Try again later.")
     : error === "search_provider_not_configured" ? (vi ? "Brave Search chưa được cấu hình cho tiến trình Milan." : "Brave Search is not configured for the Milan process.")
     : error === "search_provider_rejected" ? (vi ? "Brave Search từ chối xác thực hoặc gói truy cập." : "Brave Search rejected the credentials or plan.")
+    : error === "search_timeout" ? (vi ? "Đã hết thời gian tra cứu. Hãy thử lại." : "The search timed out. Try again.")
     : error === "assistant_busy" ? (vi ? "Milan đang xử lý yêu cầu khác." : "Milan is working on another request.")
     : vi ? "Không thể lấy kết quả. Hãy kiểm tra kết nối và thử lại." : "Could not get results. Check your connection and retry.";
 
