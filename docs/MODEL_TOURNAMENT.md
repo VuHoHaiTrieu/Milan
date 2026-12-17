@@ -1,5 +1,19 @@
 # Model tournament V14
 
+## V14.1 · Đối chiếu V14 với `e44df86`
+
+Hai model chạy cùng 6 lượt trong corpus Chat. Trên phép tính 8 × 6 − 13, Chat vẫn trả 5 và 45 như V14. Auto native trả 35 qua evaluator và qua 12/12 ca validation, gồm 9 kết quả số/đẳng thức/đơn vị và 3 yêu cầu bị từ chối làm rõ. Kết quả này đo công cụ trong phạm vi đã hỗ trợ, chưa cho biết độ chính xác bài toán tự do.
+
+| Ca | V14 `8820c1c` | V14.1 `e44df86` |
+| --- | --- | --- |
+| VI không dấu, yêu cầu trả lời có dấu | Cả hai trả không dấu | Hai bản nháp có dấu. 1.5B còn lời dẫn không dấu và vượt hai câu. 4B có đúng hai câu và giải thích nguồn điện. |
+| Thời gian ca VI có kiểm tra dấu | 1.5B 10.491 ms, 4B 15.883 ms | 1.5B 14.154 ms, 4B 25.585 ms. UI đợi kết quả kiểm chứng trước khi phát bản nháp. |
+| Nhắc lại nhãn Cầu Giấy | 2.200 ms / 4.532 ms, đúng | 1.708 ms / 4.197 ms, đúng |
+| Email đổi Monday → Tuesday | Giữ đúng ngày trong cả hai lượt | Giữ đúng ngày trong cả hai lượt. 1.5B còn template chào/kết thư, 4B lặp lại điều kiện về ngày. |
+| Notepad trong Chat | 0 bước và 0 delta | 0 bước và 0 delta |
+
+Các số thời gian là một lượt mỗi model trên host, chưa có phép đo peak RAM theo tiến trình hoặc chấm độc lập. 1.5B phản hồi nhanh hơn trên mẫu này. 4B đáp ứng tốt hơn ràng buộc số câu ở ca VI đã thử. Chưa có model thắng tổng thể. [Log V14.1](RUNTIME_ACCEPTANCE.md) · [Shortlist](AI_MODEL_RESEARCH.md)
+
 Corpus development 5 ca, 6 lượt mỗi model. Windows build 26200, CPU-only, context 3.072 token và cold/warm theo trạng thái IPC. Bản đối chứng `58c3dad7f6d4c60a84a05b3fe8c9dcf3c6585542`, EXE SHA-256 `5a989ce02e4605b31af9a493a337c2569e86026fda32f983ad30e0af822d47cd`. Log `D:/MilanTools/artifacts/milan-v14-ai-lab/baseline/ai-lab-runtime.json`.
 
 | Lượt | Qwen 1.5B | Qwen 4B |

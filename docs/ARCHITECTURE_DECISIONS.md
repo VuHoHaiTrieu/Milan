@@ -102,3 +102,7 @@ Tách phát sinh văn bản khỏi planner action tại IPC typed. Dùng cùng j
 ### V14. Auto chỉ đọc, bản sao hội thoại và provider bách khoa
 
 Auto dùng parser hiện có để chọn kế hoạch chỉ đọc đủ điều kiện. Với câu kết hợp, parser xác định phạm vi cho mệnh đề đọc và provider nhận mệnh đề giải thích. Các thao tác cần quyền được xem xét trong chế độ Thiết bị. Bản sao Chat dùng khóa local versioned và thao tác lưu riêng. Tra cứu Wikipedia có IPC từ UI `main`, query gửi theo thao tác của người dùng đến origin HTTPS cố định. [Hội thoại](CONVERSATION_ARCHITECTURE.md) · [Web Search](WEB_SEARCH_ARCHITECTURE.md)
+
+### V14.1. Biên nhận máy tính và language check
+
+Auto chạy evaluator số chính xác với ngữ pháp hẹp và nghĩa tham số rõ ràng. Thẻ timer tái sử dụng registry app-owned với xác nhận riêng. Chat áp dụng bộ kiểm tra dấu khi câu có ràng buộc VI rõ ràng, có một lượt sửa tối đa trong cùng deadline. Sở thích phản hồi dùng enum local versioned lưu theo thao tác người dùng. [Checkpoint V14.1](V141_INTELLIGENCE_CHECKPOINT.md)

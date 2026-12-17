@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V14.1 · Kiểm chứng tính toán và sở thích — 2026-12-18
+
+Source `e44df86`. Máy tính Auto sửa kết quả bài toán V14 và qua corpus validation. Verification VI có correction giới hạn, timer giữ approval registry và biên nhận hậu kiểm. Đã chạy lại hai Qwen, nghiệm thu Windows native, đọc sở thích qua restart và dừng inference. Hai job CI cùng qua đúng SHA. C 0 byte nên tiếp tục trên D và dành model ứng viên/build release cho lượt đủ tài nguyên. [Checkpoint và ma trận](V141_INTELLIGENCE_CHECKPOINT.md) · [Runtime](RUNTIME_ACCEPTANCE.md) · [CI #191](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50111893941)
+
 ## Milan V14 · AI First, checkpoint đầu — 2026-12-17
 
 Source `8820c1c`. Auto chỉ đọc, Chat streaming, kho bản chụp cục bộ, tra cứu Wikipedia Windows và AI Lab đã chạy trong app Tauri. Phép thử tối ưu hash đưa lượt nạp dev trở lại trong thời hạn. Đã nghiệm thu archive qua restart, đối chiếu 12 lượt model và kiểm giao diện sau sửa trên ba viewport của cả VI tối và EN sáng. Đóng gói release cục bộ còn chờ tài nguyên C, VRAM/model mới và mobile runtime còn gate riêng. [Ledger V14](V14_DEVELOPMENT_LEDGER.md) · [Runtime](RUNTIME_ACCEPTANCE.md) · [CI #190](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50104052337)

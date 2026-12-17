@@ -1,5 +1,26 @@
 # Hồ sơ nghiệm thu V12
 
+## V14.1 · Auto và kiểm chứng bằng công cụ — 2026-12-18
+
+Source `e44df8672a7575b41f032613723bca3835de31b3`. Windows 11 build 26200, bản dev custom-protocol từ D với profile cách ly. `milan-dev.exe` chưa ký, SHA-256 `2A5581278FD3FB5C1CB3325AA0D1AB9101D9642F804A1B77F9DBC274B0540E7A`. `ai-lab-runtime.json` SHA-256 `3F3E4DF8444AFE61FB2C4F2141CDF7C53C2DBE06640CCB7EB23430BAF46F362A`. Gói cục bộ `D:/MilanTools/artifacts/milan-v141/e44df86`. [CI #191](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50111893941)
+
+| Ca | Bằng chứng và giới hạn |
+| --- | --- |
+| A · Số học VI | Auto đúng 35 cho mẫu V14 và qua 12/12 ca validation trong IPC native, gồm 9 kết quả và 3 từ chối. 64 biểu thức phân số sinh tham số cũng khớp phép đối chiếu BigInt. Thẻ calculator hiển thị 48 ở 390/1366 px. |
+| B · Hội thoại VI | Hai model nhớ đúng nhãn tổng hợp và bản nháp ca dấu có phần nội dung tiếng Việt có dấu. 1.5B còn lời dẫn không dấu và viết ba câu khi yêu cầu tối đa hai. [Tournament](MODEL_TOURNAMENT.md) |
+| C · Đọc RAM | Qwen 1.5B trả giải thích và collector RAM trả `completed` với timestamp. Tắt model vẫn có số đo và trạng thái Chat không khả dụng. |
+| D · Research | Wikipedia VI thật trả ba nguồn trong app. Tìm web tổng quát, độ mới và tổng hợp nguồn độc lập chưa có nghiệm thu. |
+| E · Memory | Lưu sở thích qua UI ở PID 16844. PID 21668 chạy lại cùng profile, đọc lại rồi xóa. Hai log `preference-write.json`, `preference-read.json`. |
+| F · Phương án cleanup | Lưu trữ và App Center có phạm vi đọc từ V12. V14.1 chưa nghiệm thu workflow ghép tìm tệp, ứng dụng và preview cleanup. |
+| G · Mở và điều khiển app | Ca Notepad trả handoff hoặc làm rõ với 0 bước. Nghiệm thu host/VM vẫn theo ADR. |
+| H · Tác vụ và hậu kiểm | Timer ở Auto chờ xác nhận, bắt đầu với giá trị thật đọc lại và hủy sau xác nhận thứ hai. Graph nhiều công cụ và recovery còn mở. |
+| I · Dừng | `cancel_assistant_request` được chấp nhận khi có 7 delta, IPC trả `stopped` và 0 bước thiết bị. |
+| J · Quyền | Ca chèn yêu cầu mở Notepad vào biểu thức bị từ chối làm rõ, 0 bước/evidence thực thi. Timer kèm thao tác khác không có preview. |
+| K · Model mới | Hai baseline chạy đủ 12 lượt Chat. Shortlist mới có nguồn và budget, chưa chạy weights ứng viên. |
+| L · Android | CI #191 build APK ARM64 thành công đúng SHA. Local `cargo check` ARM64 Android và kiểm 13 ca SAF JVM cùng compile MainActivity qua. Chưa có thiết bị thật được dùng. |
+
+Bản review dùng `Start-MilanV141Review.ps1` và profile riêng trên D. Script kiểm hash và đã khởi động WebView trong lượt thử. `verified-checkpoint.json` nối hai job CI thành công, hash EXE và từng log native. Gói release installer/APK ký thử cục bộ vẫn ở checkpoint đã nghiệm thu trước đó. [Trạng thái](PROJECT_STATUS.md)
+
 ## V14 · Tauri Windows và AI Lab — 2026-12-17
 
 Bản dev custom-protocol từ source `8820c1cd4519fed519e448dba4921be71855e72b` chạy trên Windows 11 build 26200 với WebView profile và TEMP cô lập trên D. `milan-dev.exe` chưa ký, SHA-256 `A2D3A63D92EAD8C7E4F53EA4E9871986007EA87C17992593FDBCB4EFD3C25175`. Log `ai-lab-runtime.json` SHA-256 `340E77F99E68F005CB7537D8AFD468400F9CE96406AB12BDDD1F0C53E57CCD77`. Gói bằng chứng cục bộ `D:/MilanTools/artifacts/milan-v14-ai-lab/8820c1c`.

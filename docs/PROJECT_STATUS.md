@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Milan V14.1 · Tool-Augmented Intelligence — 2026-12-18
+
+Mã `e44df8672a7575b41f032613723bca3835de31b3` trên `feat/android-foundation`. Auto native trả đúng 35 cho bài V14, qua 12/12 ca validation và 64 phép tính đối chiếu BigInt. Hai Qwen đối chứng vẫn trả 5/45 trong Chat. Bộ kiểm tra dấu cải thiện nội dung ca VI đã thử, còn 1.5B vượt số câu yêu cầu. Chưa promote model. Hai job Windows và APK ARM64 static cùng đạt ở đúng SHA. [Tournament](MODEL_TOURNAMENT.md) · [CI #191](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50111893941)
+
+- Auto tạo thẻ xác nhận timer trong Milan. Đã kiểm chưa chạy trước khi xác nhận, đọc lại timer sau xác nhận và đọc lại trạng thái sau hủy. Ca Notepad kèm biểu thức không có bước thực thi.
+- Đọc lại và xóa sở thích sau restart thật trên profile cách ly. Stop inference sau delta hoạt động. Nghiệm thu app Windows, collector RAM, Wikipedia có ba nguồn và ảnh nội dung calculator. [Runtime](RUNTIME_ACCEPTANCE.md)
+- Frontend 78 test, lint/typecheck/build. Rust 133 library test, fmt, Clippy, 8 ca confinement và junction riêng, 6 ca launcher, 13 ca SAF JVM, compile MainActivity và `cargo check` ARM64 Android. npm audit 0. OSV đối chiếu 422 crate, thấy advisory của `chrono` 0.4.45 ngoài cây Windows và Android đang bật. [Ma trận](V141_INTELLIGENCE_CHECKPOINT.md) · [RustSec](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
+
+C báo 0 byte xuyên suốt. D từ khoảng 55,88 GiB xuống khoảng 55,75 GiB sau build dev và fixture. Đã điều tra metadata của các khu vực C có liên quan và ghi ước tính, chưa thực hiện dọn. Gói Windows release và APK ký thử địa phương, model ứng viên, Android thật, Research tổng quát và Computer Use ngoài fixture còn ở gate. Scope lớn hơn được theo dõi ở [checkpoint V14.1](V141_INTELLIGENCE_CHECKPOINT.md).
+
 ## Milan V14 · Auto, bản sao hội thoại và tra cứu bách khoa — 2026-12-17
 
 Mã sản phẩm `8820c1cd4519fed519e448dba4921be71855e72b` trên `feat/android-foundation`. `453202d` thêm các tính năng và AI Lab. `3658a9f` tối ưu bước xác minh SHA-256 trong dev build và giữ prompt đối chứng sau phép thử prompt ứng viên. `8820c1c` sửa nút nhảy trong phiên trống và gợi ý chỉ đọc ở Auto. CI #190 qua `checks` và `android-static` đúng SHA, bao gồm build APK ARM64 trên CI. [CI #190](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50104052337) · [Roadmap tám trụ cột](MILAN_AI_MASTER_ROADMAP.md)

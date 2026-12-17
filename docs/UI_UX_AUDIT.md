@@ -1,5 +1,11 @@
 # Kiểm toán Atlas Core · V12
 
+## V14.1 · Biên nhận tính toán và điều khiển sở thích
+
+EXE `8820c1c` đưa câu `Tính (12 + 4) × 3` vào Chat và hiển thị văn bản của Qwen. EXE `e44df86` dùng thẻ kết quả với 48 và phần mở rộng **Xem phép tính**. Đã xem ảnh trước/sau ở 390 px và ảnh VI tối ở 1366 px, kiểm gửi bằng Enter trong Tauri và mode sáng EN. Không tràn ngang theo CDP ở 320/390/1366. Ảnh `calculator-legacy-*`, `calculator-*` và `calculator-en-*` ở `D:/MilanTools/artifacts/milan-v141/e44df86`.
+
+Control sở thích ghi sau bấm lưu và đọc/xóa lại ở tiến trình mới. Một lỗi tên file component và storage chỉ phân biệt hoa/thường làm TypeScript Windows biên dịch lỗi khi thêm sở thích; đã đổi tên phần lưu trữ và lint/build lại. Các kiểm Narrator/TalkBack, IME thiết bị thật và zoom hệ thống còn cần lượt riêng. [Runtime](RUNTIME_ACCEPTANCE.md)
+
 ## V14 · Auto, bản sao hội thoại và tra cứu
 
 WebView Windows 11 báo 320/320, 390/390 và 1366/1366 CSS px cho chiều rộng trang/viewport. Ảnh `3658a9f` cho thấy nút nhảy che gợi ý ở viewport hẹp khi phiên trống và người dùng cuộn phần Wiki. `8820c1c` ẩn nút khi chưa có lượt chat và đổi gợi ý timer thành phép đọc dung lượng. Lượt chạy lại không tràn ngang, mode select cao 44 CSS px ở cả ba kích thước. Đã xem ảnh 320 và 1366 sau sửa, phần nhập vẫn ở đáy, kết quả tra cứu cuộn trong vùng hội thoại. Ảnh sau sửa ở `D:/MilanTools/artifacts/milan-v14-ai-lab/8820c1c/assistant-v14-{320,390,1366}.png`. Ảnh baseline V13 ở `D:/MilanTools/artifacts/milan-v13-chat/delivery`.

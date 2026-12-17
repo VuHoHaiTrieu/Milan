@@ -1,4 +1,6 @@
 # Chính sách trợ lý
+
+V14.1 Auto có máy tính cục bộ với toán tử và đơn vị được khai báo, rồi trả biên nhận số chính xác. Chuỗi số không được dùng làm lệnh. Timer Auto chỉ tạo preview của timer app-owned trong task registry hiện có. Nút xác nhận riêng mới thực hiện thao tác. Sở thích cách trả lời là enum dành cho system prompt, tách khỏi cấp quyền và tham số thao tác. [Checkpoint V14.1](V141_INTELLIGENCE_CHECKPOINT.md)
 AI chỉ đề xuất intent; backend policy là thẩm quyền. V1 rule-based VI/EN, offline; Ollama tùy chọn sau benchmark, kiểm tra license model. Codex không phải runtime API.
 | Action ID đề xuất | Risk | Quyền |
 |---|---|---|

@@ -1,5 +1,7 @@
 # Chính sách bảo mật
 
+V14.1 bổ sung máy tính Auto với toán tử đóng, giới hạn độ sâu và số, xác minh đẳng thức bằng evaluator và biên nhận typed. Timer app-owned tái sử dụng preview và xác nhận một lần của task registry. Sở thích phản hồi là enum do người dùng lưu; phần đọc lại tách khỏi grant và nhật ký. [Phạm vi](docs/V141_INTELLIGENCE_CHECKPOINT.md)
+
 V14 bổ sung tra cứu Wikipedia Windows theo một thao tác gửi riêng. Kết nối dùng hai host HTTPS cố định, giới hạn query và response, tắt redirect/cookie/auth. Trường gửi tách khỏi context chat và collector. Bản hội thoại hoàn tất chỉ ghi vào profile sau thao tác lưu của người dùng. [Threat model AI](docs/AI_THREAT_MODEL.md) · [Quyền riêng tư](docs/MEMORY_AND_PRIVACY.md)
 
 ## Phase 2 remediation boundary — 2026-12-10
