@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { win32 as path } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
 const dataset = JSON.parse(await readFile(new URL("./ai-lab/cases.json", import.meta.url), "utf8"));
 const arithmetic = JSON.parse(await readFile(new URL("./ai-lab/calculation-validation.json", import.meta.url), "utf8"));
 const workflows = JSON.parse(await readFile(new URL("./ai-lab/workflow-validation.json", import.meta.url), "utf8"));
+const documentDataset = JSON.parse(await readFile(new URL("./ai-lab/document-validation.json", import.meta.url), "utf8"));
 assert.equal(dataset.version, 1);
 assert.equal(dataset.scope, "local-chat-no-tools");
 assert.equal(dataset.provenance, "Milan synthetic fixtures");
@@ -74,6 +75,26 @@ for (const {id,language,query,actions} of workflows.cases) {
   validatePrompt(query,workflows.split,id);
   assert(Array.isArray(actions) && actions.length <= 6 && new Set(actions).size === actions.length && actions.every(action=>workflowActions.has(action)));
 }
+assert.equal(documentDataset.version, 1);
+assert.equal(documentDataset.scope, "local-document-lexical-retrieval");
+assert.equal(documentDataset.split, "validation");
+assert.equal(documentDataset.provenance, dataset.provenance);
+assert.equal(documentDataset.license, dataset.license);
+const documentIds = new Set();
+for (const {id,language,paragraphs,checks} of documentDataset.documents) {
+  assert(/^[a-z0-9-]+$/.test(id) && !documentIds.has(id));
+  documentIds.add(id);
+  assert(["vi", "en"].includes(language) && paragraphs.length && checks.length);
+  assert(new Set(paragraphs).size === paragraphs.length && paragraphs.every(text => typeof text === "string" && text.trim() === text && text));
+  for (const [index, [query, expected]] of checks.entries()) {
+    const caseId = `doc-${id}-${index + 1}`;
+    assert(!ids.has(caseId));
+    ids.add(caseId);
+    validatePrompt(query, documentDataset.split, caseId);
+    assert(Buffer.byteLength(query) <= 512);
+    assert(expected === null || (typeof expected === "string" && expected.length && paragraphs.some(p => p.includes(expected))));
+  }
+}
 if (process.argv[2] === "--validate") {
   console.log(`AI Lab: ${ids.size} synthetic cases, ${prompts.size} distinct normalized turns, ${near.length} cross-split pairs to review`);
   if (near.length) console.log(JSON.stringify(near));
@@ -81,7 +102,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures", "--v15-baseline", "--v151-assessment", "--v16-documents"].includes(suite));
+assert(suite === undefined || ["--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures", "--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-reopen"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
 assert.match(artifact, /^D:[\\/]/i);
@@ -93,8 +114,14 @@ const hash = createHash("sha256").update(await readFile(executable)).digest("hex
 assert.equal(hash, expectedHash.toLowerCase());
 const record = { source, sha256: hash, dataset: dataset.version, models: [] };
 await mkdir(artifact, { recursive: true });
-const save = () => writeFile(path.join(artifact, "ai-lab-runtime.json"), JSON.stringify(record, null, 2) + "\n");
-const profile = await mkdtemp("D:/MilanTools/temp/milan-ai-lab-");
+const reopening = suite === "--v16-reopen";
+const profileRecord = path.join(artifact, "document-profile.txt");
+const save = () => writeFile(path.join(artifact, reopening ? "document-reopen.json" : "ai-lab-runtime.json"), JSON.stringify(record, null, 2) + "\n");
+const profile = reopening ? (await readFile(profileRecord,"utf8")).trim() : await mkdtemp("D:/MilanTools/temp/milan-ai-lab-");
+if (reopening) {
+  assert.match(path.normalize(profile), /^D:\\MilanTools\\temp\\milan-ai-lab-[a-zA-Z0-9]+$/i);
+  assert.equal(path.normalize(await realpath(profile)).toLowerCase(), path.normalize(profile).toLowerCase());
+}
 const local = path.join(profile, "local");
 const roaming = path.join(profile, "roaming");
 await Promise.all([path.join(local, "Milan"), roaming, path.join(profile, "storage"), path.join(profile, "webview")]
@@ -121,7 +148,8 @@ async function until(check, timeout, description) {
 const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
 for (const name of ["MILAN_PROFILE_ROOT", "MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
-const child = spawn(executable, [], { env, stdio: "ignore", windowsHide: true });
+if (suite === "--v16-documents" || reopening) delete env.MILAN_BRAVE_SEARCH_TOKEN;
+const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: true });
 let childError;
 child.on("error", error => { childError = error; });
 let socket;
@@ -174,8 +202,12 @@ try {
     const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
     const question = "Cache-Control max-age freshness";
     const compare = (urls, requestId = randomUUID()) => invoke("compare_rfc_documents", { urls, question, requestId });
-    await assert.rejects(() => compare([urls[0], urls[0]]), /search_duplicate_document/);
-    await assert.rejects(() => compare([urls[0], "https://invalid.example/rfc/rfc9111.txt"]), /search_invalid_url/);
+    const rejected = (command, args) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)}).then(()=>null,error=>String(error))`);
+    assert.equal(await rejected("search_public_encyclopedia", {
+      query: "HTTP caching", language: "en", provider: "brave", requestId: randomUUID(),
+    }), "search_provider_not_configured");
+    assert.equal(await rejected("compare_rfc_documents", { urls: [urls[0], urls[0]], question, requestId: randomUUID() }), "search_duplicate_document");
+    assert.equal(await rejected("compare_rfc_documents", { urls: [urls[0], "https://invalid.example/rfc/rfc9111.txt"], question, requestId: randomUUID() }), "search_invalid_url");
     const started = performance.now();
     const result = await compare(urls);
     record.v16 = { elapsedMs: Math.round(performance.now() - started), comparison: result };
@@ -183,7 +215,7 @@ try {
     assert(result.reportId && result.sources.length === 2);
     for (const [index, source] of result.sources.entries()) {
       assert.equal(source.url, urls[index]);
-      assert(source.title && source.retrievedAtMs && !source.error && source.passages.length, JSON.stringify(source));
+      assert(source.title && source.published === "2022-06" && source.retrievedAtMs && !source.error && source.passages.length, JSON.stringify(source));
       const response = await fetch(source.url, { redirect: "error", signal: AbortSignal.timeout(12_000) });
       assert(response.ok);
       const text = await response.text();
@@ -201,34 +233,74 @@ try {
     const forSave = await compare(urls);
     const args = { reportId: forSave.reportId, language: "en", requestId: randomUUID() };
     await evaluate(`(window.milanV16Save=window.__TAURI_INTERNALS__.invoke('save_rfc_comparison',${JSON.stringify(args)}),true)`);
-    const destination = path.join(artifact, `rfc-report-${randomUUID()}.md`);
+    const destination = path.join(profile, "storage", "milan-research.md");
     const encoded = Buffer.from(destination, "utf8").toString("base64");
     await until(() => ps(`
       Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
       $pidFilter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, [int]${child.pid})
       $titleFilter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Save the RFC report as a new file')
       $scope = [Windows.Automation.TreeScope]::Children
-      $dialog = [Windows.Automation.AutomationElement]::RootElement.FindFirst($scope,[Windows.Automation.AndCondition]::new($pidFilter,$titleFilter))
-      if (!$dialog) { return }
       $desc = [Windows.Automation.TreeScope]::Descendants
-      $edit = $dialog.FindFirst($desc,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'1001'))
-      $button = $dialog.FindFirst($desc,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'1'))
-      if (!$edit -or !$button -or $edit.Current.ProcessId -ne ${child.pid} -or $button.Current.ProcessId -ne ${child.pid}) { return }
+      $top = [Windows.Automation.AutomationElement]::RootElement.FindFirst($scope,
+        [Windows.Automation.AndCondition]::new($pidFilter,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ClassNameProperty,'Tauri Window')))
+      if (!$top) { return }
+      $dialog = $top.FindFirst($desc,[Windows.Automation.AndCondition]::new($pidFilter,$titleFilter))
+      if (!$dialog -or $dialog.Current.ClassName -ne '#32770') { return }
+      Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class MilanSaveFixture {
+    public delegate bool Visit(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, Visit visit, IntPtr data);
+    [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr window);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr window, StringBuilder buffer, int size);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", EntryPoint="SendMessageTimeoutW", CharSet=CharSet.Unicode)]
+    private static extern IntPtr WriteValue(IntPtr h, uint m, UIntPtr w, string l, uint flags, uint ms, out UIntPtr result);
+    [DllImport("user32.dll", EntryPoint="SendMessageTimeoutW", CharSet=CharSet.Unicode)]
+    private static extern IntPtr ReadValue(IntPtr h, uint m, UIntPtr w, StringBuilder l, uint flags, uint ms, out UIntPtr result);
+    [DllImport("user32.dll", EntryPoint="PostMessageW")]
+    private static extern bool Post(IntPtr h, uint m, UIntPtr w, IntPtr l);
+    public static bool ChooseFixtureFile(IntPtr dialog, uint pid, string path) {
+        var filename = IntPtr.Zero;
+        var save = IntPtr.Zero;
+        EnumChildWindows(dialog, delegate(IntPtr hwnd, IntPtr data) {
+            uint owner;
+            GetWindowThreadProcessId(hwnd, out owner);
+            if (owner != pid) return true;
+            var kind = new StringBuilder(128);
+            GetClassName(hwnd, kind, kind.Capacity);
+            int id = GetDlgCtrlID(hwnd);
+            if ((id == 1001 || id == 1152) && kind.ToString() == "Edit") filename = hwnd;
+            if (id == 1 && kind.ToString() == "Button") save = hwnd;
+            return true;
+        }, IntPtr.Zero);
+        if (filename == IntPtr.Zero || save == IntPtr.Zero) return false;
+        UIntPtr result;
+        if (WriteValue(filename, 0x000c, UIntPtr.Zero, path, 2, 1500, out result) == IntPtr.Zero) return false;
+        var readback = new StringBuilder(path.Length + 2);
+        if (ReadValue(filename, 0x000d, new UIntPtr((uint)readback.Capacity), readback, 2, 1500, out result) == IntPtr.Zero) return false;
+        if (readback.ToString() != path) throw new InvalidOperationException("Wrong fixture path");
+        return Post(dialog, 0x0111, new UIntPtr(1), save);
+    }
+}
+'@
+      $hwnd = [IntPtr]$dialog.Current.NativeWindowHandle
       $path = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))
-      $pattern = $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-      $pattern.SetValue($path)
-      if ($pattern.Current.Value -ne $path) { throw 'Save location did not match the fixture' }
-      $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-      Write-Output accepted
+      if ([MilanSaveFixture]::ChooseFixtureFile($hwnd,[uint32]${child.pid},$path)) { Write-Output accepted }
     `) === "accepted", 18_000, "Could not identify the native save controls in the launched Milan process");
     const receipt = await evaluate("window.milanV16Save");
+    assert(receipt, "The native picker returned no save receipt");
+    record.v16.saved = receipt;
+    await save();
     const report = await readFile(destination);
     assert.equal(receipt.name, path.basename(destination));
     assert.equal(receipt.bytes, report.length);
     assert.equal(receipt.sha256, createHash("sha256").update(report).digest("hex"));
     for (const url of urls) assert(report.toString().includes(url));
-    await assert.rejects(() => invoke("save_rfc_comparison", {...args, requestId: randomUUID()}), /report_expired/);
-    record.v16.saved = receipt;
+    assert.equal(await rejected("save_rfc_comparison", {...args, requestId: randomUUID()}), "report_expired");
+    await writeFile(path.join(artifact, "verified-comparison.md"), report);
     await save();
 
     await until(() => evaluate(`[...document.querySelectorAll('.sidebar button')].some(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label')))`), 8000, "Assistant unavailable");
@@ -258,6 +330,45 @@ try {
       const image = await call("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
       await writeFile(path.join(artifact, `local-documents-${width}.png`), Buffer.from(image.data, "base64"));
     }
+    await evaluate(`(() => {
+      const field=document.querySelector('.assistant-documents select');
+      field.value='rfc';
+      field.dispatchEvent(new Event('change',{bubbles:true}));
+      return true;
+    })()`);
+    await until(() => evaluate("document.querySelectorAll('.assistant-documents input[type=url]').length===2"), 5000, "RFC comparison form unavailable");
+    await evaluate(`(() => {
+      const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      const fields=[...document.querySelectorAll('.assistant-documents input[type=url],.assistant-documents input[id$="-question"]')];
+      const values=${JSON.stringify([...urls,question])};
+      fields.forEach((field,index)=>{setter.call(field,values[index]);field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));});
+      return true;
+    })()`);
+    await until(() => evaluate("!document.querySelector('.assistant-documents button[type=submit]').disabled"), 5000,"RFC submit unavailable");
+    await evaluate("(document.querySelector('.assistant-documents button[type=submit]').click(),true)");
+    const pinSelector = `[...document.querySelectorAll('.assistant-documents button')].find(b=>['Ghim đối chiếu trên thiết bị','Keep comparison on device'].includes(b.textContent))`;
+    await until(() => evaluate(`Boolean(${pinSelector})`), 20000, "Comparison did not offer a local archive");
+    await evaluate(`(${pinSelector}.click(),true)`);
+    await until(() => evaluate("Boolean(document.querySelector('.assistant-research-archive ol li'))"), 5000, "Comparison did not appear in the local archive");
+    assert(await evaluate("!localStorage.getItem('milan.assistant.research.v1').includes('reportId')"));
+    record.v16.archive = { pid: child.pid, written: true, permissionStored: false };
+    await writeFile(profileRecord, profile + "\n");
+    const png = await call("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
+    await writeFile(path.join(artifact,"rfc-comparison-1366.png"),Buffer.from(png.data,"base64"));
+    await save();
+  }
+  if (reopening) {
+    const original = JSON.parse(await readFile(path.join(artifact,"ai-lab-runtime.json"),"utf8"));
+    assert(original.v16.archive.written && original.v16.archive.pid !== child.pid && original.source === source);
+    await until(() => evaluate(`[...document.querySelectorAll('.sidebar button')].some(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label')))`), 8000, "Assistant unavailable after restart");
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(), true)`);
+    await until(() => evaluate("document.querySelector('.assistant-documents summary')?.checkVisibility()"), 5000, "Document panel unavailable");
+    await evaluate("(document.querySelector('.assistant-documents summary').click(),true)");
+    await until(() => evaluate("Boolean(document.querySelector('.assistant-research-archive ol li'))"), 5000,"Saved comparison unavailable after process restart");
+    await evaluate("(document.querySelector('.assistant-research-archive summary').click(),document.querySelector('.assistant-research-archive button').click(),true)");
+    assert(await evaluate("document.querySelector('.assistant-documents section blockquote')?.textContent.length > 0"));
+    assert(await evaluate(`[...document.querySelectorAll('.assistant-documents button')].every(button=>!['Lưu báo cáo Markdown…','Save Markdown report…'].includes(button.textContent))`));
+    record.reopened = { originalPid: original.v16.archive.pid, pid: child.pid, offline: true, restoredExport: false };
     await save();
   }
   if (suite === "--v15-baseline" || suite === "--v15-fixtures") {
@@ -377,7 +488,7 @@ try {
     record.v151.ui = { chatCalculator: true, width: 390 };
     await save();
   }
-  if (suite && !["--v15-baseline", "--v151-assessment", "--v16-documents"].includes(suite)) {
+  if (suite && !["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-reopen"].includes(suite)) {
     const askAuto = (query, useLocalModel = false) => invoke("ask_device_assistant", {
       request: { query, language: "vi" }, requestId: randomUUID(), interactionMode: "auto", useLocalModel, modelMode: "lightweight",
     });
@@ -584,7 +695,7 @@ try {
       turn.stream += payload.text;
     })});
   })()`);
-  for (const mode of ["--v15-baseline", "--v151-assessment", "--v16-documents"].includes(suite) ? [] : ["lightweight", "balanced"]) {
+  for (const mode of ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-reopen"].includes(suite) ? [] : ["lightweight", "balanced"]) {
     await invoke("stop_assistant_model");
     const readiness = await invoke("assistant_model_status", { modelMode: mode });
     const installation = (await invoke("assistant_model_catalog")).find(model => model.mode === mode);

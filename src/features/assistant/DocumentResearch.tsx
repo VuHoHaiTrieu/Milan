@@ -5,8 +5,8 @@ import {
 } from "../../app/device";
 import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
+import { readResearchArchive, researchArchiveLimit, rfcDocumentUrl, writeResearchArchive, type ArchivedResearch } from "./researchArchive";
 
-const rfcUrl = /^https:\/\/www\.rfc-editor\.org\/rfc\/rfc[1-9][0-9]{0,4}\.txt$/;
 const maxDocumentBytes = 96 * 1024;
 
 function Passages({ items, source, vi }: { items: SourcePassage[]; source: number; vi: boolean }) {
@@ -43,16 +43,18 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
   const [question, setQuestion] = useState("");
   const [urls, setUrls] = useState<[string, string]>(["", ""]);
   const [files, setFiles] = useState<File[]>([]);
-  const [comparison, setComparison] = useState<RfcComparison | null>(null);
+  const [comparison, setComparison] = useState<(RfcComparison & { question: string; archived?: boolean }) | null>(null);
   const [reading, setReading] = useState<LocalReading[] | null>(null);
   const [saved, setSaved] = useState<SavedResearchReport | null>(null);
   const [status, setStatus] = useState<"reading" | "saving" | null>(null);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [archive, setArchive] = useState<ArchivedResearch[]>([]);
+  const [archiveStatus, setArchiveStatus] = useState<"saved" | "deleted" | "error" | "full" | null>(null);
   const active = useRef<{ id: string; cancelled: boolean } | null>(null);
   const invalidFiles = files.length > 3 || files.some(file => !/\.(txt|md)$/i.test(file.name) || file.size === 0 || file.size > maxDocumentBytes);
   const invalidQuestion = !question.trim() || new TextEncoder().encode(question.trim()).length > 512;
-  const validUrls = urls.every(url => rfcUrl.test(url.trim())) && urls[0].trim() !== urls[1].trim();
+  const validUrls = urls.every(url => rfcDocumentUrl.test(url.trim())) && urls[0].trim() !== urls[1].trim();
   const busy = status !== null;
 
   function clearResults() {
@@ -60,6 +62,7 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
     setReading(null);
     setSaved(null);
     setError(null);
+    setArchiveStatus(null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -72,7 +75,7 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
     try {
       if (mode === "rfc") {
         const result = await withTimeout(compareRfcDocuments([urls[0].trim(), urls[1].trim()], question.trim(), request.id), 25_000, "document_timeout");
-        if (!request.cancelled) setComparison(result);
+        if (!request.cancelled) setComparison({ ...result, question: question.trim() });
       } else {
         let docs: { name: string; text: string }[];
         try {
@@ -127,7 +130,51 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
     }
   }
 
-  return <details className="assistant-disclosure assistant-public-search assistant-documents atlas-card">
+  function pin() {
+    if (!comparison || comparison.archived || !comparison.sources.some(source => source.passages.length)) return;
+    try {
+      const current = readResearchArchive(window.localStorage);
+      if (current.length >= researchArchiveLimit) {
+        setArchiveStatus("full");
+        return;
+      }
+      const next = [{ id: crypto.randomUUID(), savedAt: Date.now(), question: comparison.question, comparison }, ...current];
+      writeResearchArchive(window.localStorage, next);
+      setArchive(readResearchArchive(window.localStorage));
+      setComparison({ ...comparison, archived: true });
+      setArchiveStatus("saved");
+    } catch {
+      setArchiveStatus("error");
+    }
+  }
+
+  function remove(id: string) {
+    try {
+      const next = readResearchArchive(window.localStorage).filter(item => item.id !== id);
+      writeResearchArchive(window.localStorage, next);
+      setArchive(next);
+      setArchiveStatus("deleted");
+    } catch {
+      setArchiveStatus("error");
+    }
+  }
+
+  function reopen(item: ArchivedResearch) {
+    clearResults();
+    setMode("rfc");
+    setUrls([item.comparison.sources[0].url, item.comparison.sources[1].url]);
+    setQuestion(item.question);
+    setComparison({ ...item.comparison, reportId: null, question: item.question, archived: true });
+  }
+
+  return <details className="assistant-disclosure assistant-public-search assistant-documents atlas-card" onToggle={event => {
+    if (!event.currentTarget.open) return;
+    try {
+      setArchive(readResearchArchive(window.localStorage));
+    } catch {
+      setArchiveStatus("error");
+    }
+  }}>
     <summary>{vi ? "Đọc và đối chiếu tài liệu" : "Read and compare documents"}</summary>
     <form onSubmit={submit} aria-busy={busy}>
       <label htmlFor={id + "-mode"}>{vi ? "Nguồn tài liệu" : "Document source"}</label>
@@ -150,7 +197,7 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
         {urls.map((url, index) => <div key={index}>
           <label htmlFor={id + "-rfc-" + index}>{vi ? "Địa chỉ RFC" : "RFC address"} {index + 1}</label>
           <input id={id + "-rfc-" + index} type="url" maxLength={64} value={url} disabled={busy}
-            aria-invalid={!!url.trim() && (!rfcUrl.test(url.trim()) || urls[0].trim() === urls[1].trim())}
+            aria-invalid={!!url.trim() && (!rfcDocumentUrl.test(url.trim()) || urls[0].trim() === urls[1].trim())}
             placeholder={`https://www.rfc-editor.org/rfc/rfc${9110 + index}.txt`}
             onChange={event => setUrls(current => index === 0 ? [event.target.value, current[1]] : [current[0], event.target.value])} />
         </div>)}
@@ -176,13 +223,30 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
       <ol>{comparison.sources.map((source, index) => <li key={source.url}>
         {source.title && <strong dir="auto">{source.title}</strong>}
         <p dir="ltr"><small>{source.url}</small></p>
+        {source.published && <p className="muted">{vi ? "Công bố" : "Published"} · {source.published}</p>}
         {source.retrievedAtMs !== null && <p className="muted">{vi ? "Truy xuất lúc" : "Retrieved at"} {new Date(source.retrievedAtMs).toLocaleString(language)}</p>}
         {source.error ? <p className="muted">{vi ? "Không đọc được nguồn này." : "This source could not be read."}</p> : <Passages items={source.passages} source={index + 1} vi={vi} />}
       </li>)}</ol>
       {comparison.reportId && <Button disabled={disabled || busy} onClick={() => void save()}>
         {status === "saving" ? (vi ? "Đang lưu…" : "Saving…") : (vi ? "Lưu báo cáo Markdown…" : "Save Markdown report…")}
       </Button>}
+      {!comparison.archived && comparison.sources.some(source => source.passages.length > 0) && <Button
+        disabled={disabled || busy} onClick={pin}>{vi ? "Ghim đối chiếu trên thiết bị" : "Keep comparison on device"}</Button>}
       {saved && <p role="status">{vi ? "Đã lưu và đọc lại" : "Saved and read back"} · {saved.name} · {saved.bytes.toLocaleString(language)} byte</p>}
     </section>}
+    {archiveStatus && <p role="status">{{
+      saved: vi ? "Đã ghim đối chiếu trong tối đa 30 ngày." : "Comparison saved for up to 30 days.",
+      deleted: vi ? "Đã xóa bản đối chiếu đã ghim." : "Saved comparison deleted.",
+      error: vi ? "Không thể truy cập bản đối chiếu đã ghim." : "Could not access saved comparisons.",
+      full: vi ? "Đã đủ 5 bản đối chiếu. Xóa một bản để lưu tiếp." : "All five comparison slots are in use. Delete one to save another.",
+    }[archiveStatus]}</p>}
+    {archive.length > 0 && <details className="assistant-research-archive">
+      <summary>{vi ? "Đối chiếu đã ghim" : "Saved comparisons"}</summary>
+      <ol>{archive.map(item => <li key={item.id}>
+        <p dir="auto">{item.question}</p>
+        <Button disabled={disabled || busy} onClick={() => reopen(item)}>{vi ? "Xem lại ngoại tuyến" : "Review offline"}</Button>{" "}
+        <Button disabled={disabled || busy} onClick={() => remove(item.id)}>{vi ? "Xóa bản ghim" : "Delete saved copy"}</Button>
+      </li>)}</ol>
+    </details>}
   </details>;
 }

@@ -14,6 +14,7 @@ pub(crate) struct DocumentComparison {
 pub(crate) struct DocumentReading {
     url: String,
     title: Option<String>,
+    published: Option<String>,
     retrieved_at_ms: Option<u128>,
     error: Option<&'static str>,
     passages: Vec<Passage>,
@@ -41,6 +42,9 @@ impl DocumentComparison {
             literal(&mut out, &source.url);
             if let Some(title) = &source.title {
                 literal(&mut out, title);
+            }
+            if let Some(published) = &source.published {
+                let _ = writeln!(out, "\nPublished {published}.\n");
             }
             if let Some(timestamp) = source.retrieved_at_ms {
                 let _ = writeln!(out, "\nRetrieved at Unix time {timestamp} ms.\n");
@@ -121,6 +125,7 @@ pub(crate) fn compare_documents(
                     .into_iter()
                     .next()
                     .map(|source| source.title),
+                published: rfc_publication(text),
                 retrieved_at_ms: Some(at),
                 error: None,
                 passages: super::knowledge::passages(text, &query, start, &cancelled)?,
@@ -133,6 +138,7 @@ pub(crate) fn compare_documents(
         sources.push(document.unwrap_or_else(|error| DocumentReading {
             url,
             title: None,
+            published: None,
             retrieved_at_ms: None,
             error: Some(error),
             passages: Vec::new(),
@@ -154,6 +160,38 @@ pub(crate) fn compare_documents(
         sources,
         shared_terms,
     })
+}
+
+#[cfg(any(windows, test))]
+fn rfc_publication(text: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    text.lines()
+        .take(16)
+        .take_while(|line| line.trim() != "Abstract")
+        .find_map(|line| {
+            let mut words = line.split_whitespace().rev();
+            let year = words.next()?;
+            let month = words.next()?;
+            let month = MONTHS.iter().position(|name| *name == month)? + 1;
+            let year = year
+                .parse::<u16>()
+                .ok()
+                .filter(|year| (1969..=9999).contains(year))?;
+            Some(format!("{year:04}-{month:02}"))
+        })
 }
 
 #[cfg(not(windows))]
@@ -523,7 +561,7 @@ fn decode_rfc(
                     excerpt: Some(excerpt),
                     url: format!("https://www.rfc-editor.org/rfc/rfc{number}.txt"),
                     provider: "RFC Editor",
-                    published: None,
+                    published: rfc_publication(&text),
                 }],
                 failed_providers: Vec::new(),
             });

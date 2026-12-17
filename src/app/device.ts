@@ -155,7 +155,7 @@ export interface SourcePassage {
 export interface RfcComparison {
   reportId: string | null;
   sharedTerms: string[];
-  sources: { url: string; title: string | null; error: string | null; retrievedAtMs: number | null; passages: SourcePassage[] }[];
+  sources: { url: string; title: string | null; published: string | null; error: string | null; retrievedAtMs: number | null; passages: SourcePassage[] }[];
 }
 export interface LocalReading { name: string; passages: SourcePassage[] }
 export interface SavedResearchReport { name: string; bytes: number; sha256: string }

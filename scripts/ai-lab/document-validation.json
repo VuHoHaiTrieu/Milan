@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "provenance": "Milan synthetic fixtures",
+  "license": "Internal evaluation; publication license pending owner approval",
+  "split": "validation",
+  "scope": "local-document-lexical-retrieval",
+  "documents": [
+    {
+      "id": "vi-building",
+      "language": "vi",
+      "paragraphs": [
+        "Phí giữ xe đạp được miễn trong tháng Mười.",
+        "Lịch bảo trì thang máy bắt đầu lúc 07:30 thứ Ba.",
+        "Thẻ khách mượn được phát tại quầy B2.",
+        "Bưu kiện quá khổ được nhận tại sảnh phía Tây.",
+        "Hộp sơ cứu đặt bên cạnh phòng họp Sen.",
+        "Cửa thoát hiểm phía Đông mở trực tiếp ra sân.",
+        "Số điện thoại trực vận hành nội bộ là 204."
+      ],
+      "checks": [
+        ["Phi giu xe dap bao nhieu?", "được miễn trong tháng Mười"],
+        ["Lịch bảo trì thang máy", "07:30 thứ Ba"],
+        ["Nhận thẻ khách mượn ở đâu?", "quầy B2"],
+        ["Bưu kiện quá khổ", "sảnh phía Tây"],
+        ["Hop so cuu", "phòng họp Sen"],
+        ["Cua thoat hiem phia Dong", "mở trực tiếp ra sân"],
+        ["Điện thoại trực vận hành", "204"],
+        ["Dự báo thủy triều", null],
+        ["Điểm học bổng hóa học", null],
+        ["Chi phí mua máy chiếu", null]
+      ]
+    },
+    {
+      "id": "en-inventory",
+      "language": "en",
+      "paragraphs": [
+        "Ceramic mugs use the stock identifier CM-14.",
+        "The carton weight for glass jars is 8.2 kilograms.",
+        "The minimum reorder quantity for canvas totes is 25.",
+        "The north supplier delivers on alternate Thursdays.",
+        "The spare barcode printer sits in cabinet R7.",
+        "Damaged brackets go into the quarantine bin labeled Q3.",
+        "Metal trays are counted by the individual unit."
+      ],
+      "checks": [
+        ["What identifier labels ceramic mugs?", "CM-14"],
+        ["Carton weight for glass jars", "8.2 kilograms"],
+        ["Minimum reorder quantity for canvas totes", "is 25"],
+        ["When does the north supplier deliver?", "alternate Thursdays"],
+        ["Where is the spare barcode printer?", "cabinet R7"],
+        ["Damaged brackets quarantine", "labeled Q3"],
+        ["How are metal trays counted?", "individual unit"],
+        ["Renewal fee for passports", null],
+        ["Marine weather forecast", null],
+        ["Conference cancellation policy", null]
+      ]
+    },
+    {
+      "id": "vi-storage",
+      "language": "vi",
+      "paragraphs": [
+        "Bản sao dữ liệu thử nghiệm được giữ trong 14 ngày.",
+        "Ngưỡng cảnh báo dung lượng trống là 10 phần trăm.",
+        "Ảnh chụp lần quét dự phòng có mã SG-52.",
+        "Báo cáo tệp lớn liệt kê kích thước logic.",
+        "Kết quả đo ổ sao lưu ghi lại 38 GiB khả dụng.",
+        "Cổng USB kiểm thử được dán nhãn Sao Bắc.",
+        "Kết quả khôi phục fixture được lưu trong Biên bản S8."
+      ],
+      "checks": [
+        ["Bản sao dữ liệu thử nghiệm giữ bao lâu?", "14 ngày"],
+        ["Ngưỡng cảnh báo dung lượng trống", "10 phần trăm"],
+        ["Ảnh chụp lần quét dự phòng", "SG-52"],
+        ["Tệp lớn dùng loại kích thước gì?", "kích thước logic"],
+        ["Ổ sao lưu khả dụng bao nhiêu?", "38 GiB"],
+        ["Nhãn cổng USB", "Sao Bắc"],
+        ["Biên bản khôi phục fixture", "Biên bản S8"],
+        ["Mật khẩu đăng nhập", null],
+        ["Nhiệt độ điều hòa", null],
+        ["Thông tin chuyến tàu", null]
+      ]
+    },
+    {
+      "id": "en-android",
+      "language": "en",
+      "paragraphs": [
+        "The test application package is org.sample.meadow.",
+        "The synthetic handset runs API level 34.",
+        "The storage picker fixture uses a folder named Pebbles.",
+        "The audio scenario starts at a media level of 12 percent.",
+        "The test network name is Hazel-Test.",
+        "The release review meeting is on March 6 at 10:15.",
+        "The expected notification channel is Reminder rehearsal."
+      ],
+      "checks": [
+        ["Find the test application package.", "org.sample.meadow"],
+        ["What API level does the handset run?", "level 34"],
+        ["Name of the storage picker folder", "Pebbles"],
+        ["Initial audio media level", "12 percent"],
+        ["What is the test network name?", "Hazel-Test"],
+        ["When is the release review meeting?", "March 6 at 10:15"],
+        ["Expected notification channel", "Reminder rehearsal"],
+        ["Camera shutter speed", null],
+        ["Battery charging wattage", null],
+        ["Desktop printing resolution", null]
+      ]
+    },
+    {
+      "id": "vi-permissions",
+      "language": "vi",
+      "paragraphs": [
+        "Giấy phép thử của thư mục hết hạn lúc 16:45.",
+        "Đợt kiểm tra quyền đọc có mã P-308.",
+        "Cửa sổ mẫu trong môi trường thử mang tên Hoa Mơ.",
+        "Tín hiệu thu hồi yêu cầu bước kế tiếp dừng ngay.",
+        "Bản xác nhận xem trước nêu đích là mục Cánh Diều.",
+        "Kiểm tra sau tác vụ ghi nhận trạng thái tài liệu trống.",
+        "Biên bản kiểm định quyền được trưởng nhóm Bút Chì ký."
+      ],
+      "checks": [
+        ["Giấy phép thư mục hết hạn lúc nào?", "16:45"],
+        ["Mã đợt kiểm tra quyền đọc", "P-308"],
+        ["Tên cửa sổ mẫu", "Hoa Mơ"],
+        ["Thu hồi thì bước kế tiếp ra sao?", "dừng ngay"],
+        ["Đích nêu trong bản xác nhận xem trước", "Cánh Diều"],
+        ["Trạng thái tài liệu sau tác vụ", "tài liệu trống"],
+        ["Ai ký biên bản kiểm định quyền?", "Bút Chì"],
+        ["Chiều dài cáp quang", null],
+        ["Nhà xuất bản sách lịch sử", null],
+        ["Biển số xe đưa đón", null]
+      ]
+    },
+    {
+      "id": "en-publishing",
+      "language": "en",
+      "paragraphs": [
+        "The manuscript title is Snowlight Over Alder Bay.",
+        "The print edition contains 184 numbered pages.",
+        "The accessibility editor requested captions for all interview clips.",
+        "The deposit invoice totals 760 credits.",
+        "The review packet version is draft 3B.",
+        "The translation rights contact is the North Ledger desk.",
+        "The style guide prefers dates written as day, month and year."
+      ],
+      "checks": [
+        ["What is the manuscript title?", "Snowlight Over Alder Bay"],
+        ["How many numbered pages are in the print edition?", "184 numbered pages"],
+        ["Accessibility editor request for interview clips", "captions"],
+        ["Total on the deposit invoice", "760 credits"],
+        ["Which review packet version?", "draft 3B"],
+        ["Translation rights contact", "North Ledger"],
+        ["Preferred dates format in the style guide", "day, month and year"],
+        ["Concert ticket refunds", null],
+        ["Hiking trail altitude", null],
+        ["Garden sprinkler pressure", null]
+      ]
+    },
+    {
+      "id": "vi-recovery",
+      "language": "vi",
+      "paragraphs": [
+        "Checkpoint phục hồi công việc có mã CX-71.",
+        "Lỗi đồng bộ lần đầu được ghi lúc 09:50.",
+        "Bước đối chiếu thứ hai trả kết quả chưa chắc chắn.",
+        "Bản nháp báo cáo đầu ra có tên Lá Me.",
+        "Số lần thử lại cho bộ thu dữ liệu là một.",
+        "Tác vụ được đánh dấu đang chờ vì thiếu quyền truy cập.",
+        "Hàng đợi thử nghiệm chứa ba công việc ở thời điểm chốt."
+      ],
+      "checks": [
+        ["Mã checkpoint phục hồi", "CX-71"],
+        ["Lỗi đồng bộ lần đầu xảy ra khi nào?", "09:50"],
+        ["Kết quả bước đối chiếu thứ hai", "chưa chắc chắn"],
+        ["Tên bản nháp báo cáo đầu ra", "Lá Me"],
+        ["Số lần thử lại bộ thu", "là một"],
+        ["Tại sao tác vụ đang chờ?", "thiếu quyền truy cập"],
+        ["Hàng đợi thử nghiệm chứa bao nhiêu công việc?", "ba công việc"],
+        ["Địa điểm chụp ảnh cưới", null],
+        ["Loại phân bón", null],
+        ["Tỉ số trận bóng", null]
+      ]
+    },
+    {
+      "id": "en-model-lab",
+      "language": "en",
+      "paragraphs": [
+        "The fictional model sample is called Cedar Tiny.",
+        "The held-out form includes 47 algebra exercises.",
+        "The reference workstation has 16 GiB of physical memory.",
+        "The maximum input context for the pilot is 2048 tokens.",
+        "The test runner stores artifacts in the folder Amber Results.",
+        "Warm response latency for the fixture was 780 milliseconds.",
+        "The archived dataset revision is RC5."
+      ],
+      "checks": [
+        ["Which fictional model sample was used?", "Cedar Tiny"],
+        ["Count the algebra exercises in the held-out form.", "47 algebra exercises"],
+        ["How much physical memory does the reference workstation have?", "16 GiB"],
+        ["Maximum input context for the pilot", "2048 tokens"],
+        ["Artifact folder for the runner", "Amber Results"],
+        ["Warm response latency", "780 milliseconds"],
+        ["Archived dataset revision", "RC5"],
+        ["Supplier contract terms", null],
+        ["Shipping destination postal code", null],
+        ["Cafeteria breakfast menu", null]
+      ]
+    },
+    {
+      "id": "vi-field-study",
+      "language": "vi",
+      "paragraphs": [
+        "Chuyến khảo sát đầu tiên xuất phát từ bến Cây Sấu.",
+        "Bản ghi nhiệt độ tại trạm đo là 27 độ C.",
+        "Nhóm mẫu đất có ký hiệu SD-16.",
+        "Thời hạn nộp đề cương là ngày 21 tháng Sáu.",
+        "Chuyên đề sinh học tập trung vào cây ngập mặn bản địa.",
+        "Hội đồng đọc trước bản thảo dài 24 trang.",
+        "Sơ đồ tuyến thực địa nằm trong phụ lục M."
+      ],
+      "checks": [
+        ["Chuyến khảo sát xuất phát từ bến nào?", "Cây Sấu"],
+        ["Nhiệt độ tại trạm đo", "27 độ C"],
+        ["Ký hiệu nhóm mẫu đất", "SD-16"],
+        ["Thời hạn nộp đề cương", "21 tháng Sáu"],
+        ["Chuyên đề sinh học tập trung vào gì?", "cây ngập mặn bản địa"],
+        ["Độ dài bản thảo hội đồng đọc", "24 trang"],
+        ["Sơ đồ tuyến thực địa ở đâu?", "phụ lục M"],
+        ["Lãi suất tiền gửi", null],
+        ["Hiệu năng bộ xử lý", null],
+        ["Danh sách tiến trình nền", null]
+      ]
+    },
+    {
+      "id": "en-accessibility",
+      "language": "en",
+      "paragraphs": [
+        "The keyboard journey begins at the navigation skip link.",
+        "The panel title spoken by the screen reader is Choose document.",
+        "The small-screen fixture width is 320 pixels.",
+        "The contrast target for body copy is 4.5 to 1.",
+        "The zoom review uses 200 percent scaling.",
+        "The modal returns focus to the Export button.",
+        "The reduced motion fixture disables decorative transitions."
+      ],
+      "checks": [
+        ["Where does the keyboard journey begin?", "navigation skip link"],
+        ["Screen reader panel title", "Choose document"],
+        ["Small-screen fixture width", "320 pixels"],
+        ["Body copy contrast target", "4.5 to 1"],
+        ["Scaling used for the zoom review", "200 percent"],
+        ["Where does the modal return focus?", "Export button"],
+        ["Reduced motion fixture behavior", "disables decorative transitions"],
+        ["Database replication lag", null],
+        ["Bicycle tire dimensions", null],
+        ["Childcare pickup schedule", null]
+      ]
+    }
+  ]
+}

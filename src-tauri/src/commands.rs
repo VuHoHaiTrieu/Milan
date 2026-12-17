@@ -210,6 +210,7 @@ pub async fn save_rfc_comparison(
     {
         let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
         tauri::async_runtime::spawn_blocking(move || {
+            use tauri::Manager;
             use tauri_plugin_dialog::DialogExt;
             let is_current = |report: &PreparedRfcReport| {
                 report.id == report_id && report.created.elapsed().as_secs() < 600
@@ -229,15 +230,22 @@ pub async fn save_rfc_comparison(
             } else {
                 "Save the RFC report as a new file"
             };
-            let Some(selected) = window
+            let dialog = window
                 .dialog()
                 .file()
                 .set_title(title)
                 .set_file_name("milan-research.md")
                 .add_filter("Markdown", &["md"])
-                .set_parent(&window)
-                .blocking_save_file()
-            else {
+                .set_parent(&window);
+            let dialog = if let Some(profile) =
+                window.try_state::<crate::desktop_profile::DesktopProfile>()
+            {
+                let directory = profile.storage.path.to_string_lossy();
+                dialog.set_directory(directory.strip_prefix(r"\\?\").unwrap_or(&directory))
+            } else {
+                dialog
+            };
+            let Some(selected) = dialog.blocking_save_file() else {
                 return Ok(None);
             };
             let path = selected.into_path().map_err(|_| "report_invalid_path")?;
