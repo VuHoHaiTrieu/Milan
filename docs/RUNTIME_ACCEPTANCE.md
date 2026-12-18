@@ -1,5 +1,19 @@
 # Hồ sơ nghiệm thu V12
 
+## V16.1 · Đánh giá lưu trữ qua picker và lịch sử portable — 2026-12-18
+
+Trên Windows build 26200, Auto đọc tình trạng, dung lượng ổ và ước tính theo catalog ứng dụng. Catalog có kết quả một phần. Lượt thử dùng hộp thoại native thuộc đúng PID Milan và thư mục mẫu trong profile D. Hủy picker giữ được lựa chọn, ID giả và ID cũ bị từ chối, lần chấp nhận mở đúng thư mục đã chọn. Báo cáo xác nhận 3 tệp, 7.168 byte logic, thứ tự 4 KiB, 2 KiB, 1 KiB, đồng thời loại cả 3 khỏi đề xuất cleanup. Tóm tắt chỉ được lưu sau khi bấm nút. Tiến trình mới đọc lại đúng snapshot và từ chối ID cũ. Không đọc nội dung ba tệp mẫu.
+
+Lượt đầu trên profile portable cho thấy thao tác tạo tệp tạm thành công nhưng commit lịch sử trả lỗi chia sẻ Windows 32. Test giữ một pin riêng như DesktopProfile tái hiện lỗi tại lần lưu đầu. Native rename dùng tên cố định trong cùng thư mục từ handle tệp tạm, giữ các pin ở chế độ ban đầu. Test giữ file đích đang mở xác nhận phiên ghi thất bại an toàn, giữ nội dung cũ và ghi lại được sau khi file được đóng. [API Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)
+
+Trong bản dev `9c59ac872879369b4956395af4a050d3392b809f`, đã thấy thẻ ở viewport Tauri 390 và 1.366 px, không tràn ngang. Bản này còn nhãn chờ chọn cũ bên trên báo cáo. Commit `2ee3b8e` chuyển hiển thị tiến độ và xác nhận lưu vào thẻ chạy thực tế. Các phép đo Android hiện là static hoặc JVM. Android vật lý, vòng đời MSI/NSIS, UIA ngoài phạm vi đã duyệt, OCR và scheduling bền vững còn mở. [Ma trận](MILAN_COGNITIVE_ENGINE.md)
+
+EXE release từ `2ee3b8edbf7aada90e4c69d6db01568703c127ef` chạy lại picker, từ chối mã cũ, lưu tóm tắt và đọc lại qua tiến trình mới. Kiểm trong Tauri ở 390 và 1.366 px với VI tối, EN sáng. Thẻ đã dùng trạng thái quét thật và hiển thị xác nhận lưu. Nội dung bước đã trả lời giữ ngôn ngữ của lượt ban đầu. Artifact nằm ở `D:/MilanTools/artifacts/milan-v16.1/2ee3b8e`, gồm ảnh trước/sau, `storage-runtime.json`, `storage-reopen.json` và `windows-packages.json`. EXE chưa ký có SHA-256 `2E2552D10770AA53CA30CBE06267AF6FB552BE1654A5A3F1F04A287988F1BA0C`.
+
+Windows MSI mở ở chế độ chỉ đọc, xác nhận Milan 0.2.0 và template x64. Launcher kiểm hash và khởi tạo WebView2 từ profile D. Android APK release và bản test-signed lấy từ mã `84c644c9c1069de5f679a59d2e559be7bf9fc985`. Gói là `com.vuhohaitrieu.milan`, ABI `arm64-v8a`. `apksigner` xác nhận Android Debug v2/v3. Kiểm `zipalign -c -P 16` và bốn đoạn ELF LOAD đều 16 KiB. ADB tại máy báo 0 thiết bị. Test-only commit `84c644c` sửa bài kiểm tra confinement nhưng giữ trùng mã sản phẩm Windows với `2ee3b8e`. [CI #204](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50246727619)
+
+Thử khả thi OCR bằng API WinRT riêng trên ảnh tổng hợp. `OcrEngine` đọc chính xác 4 từ tiếng Anh trong 20 ms ở một lần đo. Host liệt kê `en-US` và không hỗ trợ `vi-VN` qua recognizer đang cài. Log ở `D:/MilanTools/ai-lab/v16.1/ocr-probe/ocr-probe.json`. Milan chưa tích hợp luồng OCR vào Assistant. [API Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine)
+
 ## V16 · Đọc nguồn, lưu Markdown và mở lại báo cáo — 2026-12-18
 
 Windows 11 build 26200, Tauri/WebView2, profile riêng trên D. Source `6df383b11473f36f9608d71b68ddaa7abe137f77`. Thư mục bằng chứng `D:/MilanTools/artifacts/milan-v16/6df383b`. EXE dev chưa ký, SHA-256 `9262B381C9D6A991DF8EEEB38B155FBCABF16E5A1C1AB50BAF9CEC7B2A476ADD`. [CI #200](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50176423365)

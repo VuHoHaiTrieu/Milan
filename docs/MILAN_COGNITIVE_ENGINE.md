@@ -1,5 +1,20 @@
 # Milan Cognitive Engine
 
+## V16.1 · Đánh giá lưu trữ có phạm vi
+
+| Trụ cột | Phần bổ sung | Gate tiếp theo |
+| --- | --- | --- |
+| Intelligence | Auto lập chuỗi đọc tình trạng thiết bị, dung lượng ổ, ước tính dung lượng ứng dụng và đánh giá thư mục do người dùng chọn. | Thử mục tiêu mở với nhiều loại tham số và kế hoạch ngoài lưu trữ. |
+| Research | Xếp hạng từ khóa theo độ hiếm trong nguồn và giữ từ nguyên vẹn quanh điểm cắt dòng dài. Trích đoạn vẫn có số dòng. | Đo tiếng Việt bên ngoài và kiểm tổng hợp nhiều nguồn có trích dẫn. |
+| Memory | Tóm tắt dung lượng có thể lưu vào lịch sử cục bộ sau khi người dùng chọn lưu. | Trí nhớ dự án và tiếp tục một lượt quét đang chạy sau khi app đóng. |
+| Perception | Dùng hộp thoại chọn thư mục native của Windows để lấy phạm vi. | OCR và nhận diện control theo quyền người dùng. |
+| Computer Use | Nối picker Windows với scanner đã giới hạn scope. | Mở và điều khiển ứng dụng bên ngoài theo ADR và xác nhận theo đích. |
+| Mobile Use | Giữ schema đọc tương thích với nhánh Android và đường SAF riêng. | Chọn phạm vi, lifecycle, inference và tương tác trên điện thoại thật. |
+| Autonomous Agent | Công việc tiếp tục qua picker, quét, phân nhóm và đối chiếu cleanup policy trong Assistant. Có hủy quét, đọc lại tiến độ và thử lại chính sách. ID chờ chọn thư mục hết hạn và dùng một lần. | Lịch bền vững, Teach/Replay và phục hồi task đa ứng dụng. |
+| AI Lab | So sánh hai EXE cùng ca trên SQuAD dev và 64 bài từ split khác. | Bộ độc lập VI, model mới, training và đo peak RAM. |
+
+[Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [AI Lab](AI_LAB_ARCHITECTURE.md)
+
 ## V16 · Research, Knowledge và kết quả có thể đọc lại
 
 Assistant dùng chung cổng worker và hủy cho câu hỏi về tệp người dùng chọn và đối chiếu tài liệu RFC. Bộ truy xuất dùng từ khóa VI/EN để tìm tối đa hai đoạn cho mỗi nguồn. Kết quả chứa số dòng, tiêu đề, địa chỉ và thời điểm truy xuất nếu có. Báo cáo ghi đúng đoạn đã tìm và hiển thị nguồn lỗi riêng. Đây là đối chiếu ở mức đoạn văn bản; kết luận suy luận đa nguồn bằng model còn mở. Auto Storage có thể đọc số đo ứng dụng, sau đó trả yêu cầu chọn thư mục cho bước tệp lớn.

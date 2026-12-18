@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V16.1 · Luồng đánh giá lưu trữ và xếp hạng nguồn — 2026-12-18
+
+Hoàn thành luồng Auto từ đọc thiết bị và ứng dụng đến chọn thư mục, quét metadata, phân loại, báo cáo policy và lưu tóm tắt theo thao tác của người dùng. Đã tái hiện lỗi lưu portable với hai pin và sửa bằng thao tác native trong cùng thư mục. Đã xác minh tóm tắt qua hai tiến trình và thêm phép đối chứng 64 bài SQuAD mới. Chưa phục hồi job đang chạy sau restart, triển khai scheduling, OCR, training hay mở quyền cleanup. D vẫn đủ dung lượng cho các công việc đã thực hiện. Không xoá dữ liệu trên C hoặc D để lấy chỗ. [Nghiệm thu và backlog](RUNTIME_ACCEPTANCE.md) · [Corpus](AI_LAB_ARCHITECTURE.md)
+
+Windows release EXE/MSI/NSIS từ `2ee3b8e`, runtime và ảnh Tauri đã kiểm. Android test-signed ARM64 từ `84c644c`, đã kiểm chữ ký v2/v3 và căn chỉnh 16 KiB. CI #204 đạt cả hai job ở đúng SHA có chỉnh test confinement. [CI #204](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50246727619)
+
 ## Milan V16 · Research và trí nhớ báo cáo — 2026-12-18
 
 Đã triển khai read/compare/save RFC, đọc tài liệu local, bản ghim có thể mở qua restart, Auto Storage phối hợp đọc và chọn scope. Bổ sung 100 ca corpus nội bộ và 48 ca retrieval SQuAD bên ngoài. Kiểm scratchpad do Milan sở hữu, UI Atlas EN/VI 320/390/1366 và Android static. Không kích hoạt pilot host, task scheduler hoặc cleanup production. [Nghiệm thu và backlog](RUNTIME_ACCEPTANCE.md)
