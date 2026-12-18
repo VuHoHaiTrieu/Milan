@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Computer Agent · Adapter điều hướng Windows
+
+Ghi chú triển khai trong kiến trúc typed IPC và policy hiện có. Auto và Device chia sẻ policy cho điều hướng và tái dùng task preview dùng một lần. Backend giữ định danh đích, hủy trước dispatch nếu mất foreground hoặc scope hết hiệu lực, rồi xác minh cửa sổ tách khỏi kết quả yêu cầu Windows. Kế hoạch fixture được kiểm độc lập với Đăng ký ứng dụng, UIA và các gate nghiệm thu hiệu ứng host. Phạm vi session grant và chuỗi đa ứng dụng vẫn cần thiết kế và duyệt riêng. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [ADR host](V11_HOST_ACCEPTANCE_ADR.md)
+
 ### V17–V19. Đọc đăng ký Windows, nhận dạng ảnh và tiếp tục đối chiếu RFC
 
 Thực hiện trong phạm vi đọc đã giao cho V17–V20+. AppsFolder cung cấp tên quan sát và định danh đăng ký. AppInfo đối chiếu danh tính gói theo AUMID. Mục Win32 trong danh mục cài đặt được đánh dấu theo nguồn và mức xác minh. OCR dùng WinRT với pixel xám từ PNG được chọn, giữ cùng worker hủy của Assistant và dùng bộ truy xuất trích đoạn hiện có. Checkpoint RFC gồm một câu hỏi và hai URL thuộc allowlist. Người dùng chọn lưu trên thiết bị và tự tiếp tục sau khi mở Milan. Kết quả lưu giữ bằng chứng, thời điểm đọc và loại mã quyền xuất báo cáo. [Chính sách bảo mật](../SECURITY.md)
