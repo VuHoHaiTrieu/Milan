@@ -590,15 +590,16 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               const preview = step.taskPreview ?? step.preview;
               const decision = preview ? decisions?.[preview.id] : undefined;
               const operation = step.taskPreview?.operation;
+              const storageReview = index === response.steps.length - 1 ? response.storageReviewId : undefined;
               return <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">
-                <h4><AtlasIcon name={step.status === "completed" ? "check" : step.status === "partial" || step.status === "failed" ? "warning" : "clock"} />{step.title}</h4>
-                <span className="assistant-step-status" data-status={decision ?? step.status}>{decision ? t[decision] : verification ? evidenceLabels[verification] : t.status[step.status]}</span>
+                <h4><AtlasIcon name={storageReview ? "storage" : step.status === "completed" ? "check" : step.status === "partial" || step.status === "failed" ? "warning" : "clock"} />{step.title}</h4>
+                {!storageReview && <span className="assistant-step-status" data-status={decision ?? step.status}>{decision ? t[decision] : verification ? evidenceLabels[verification] : t.status[step.status]}</span>}
               </div>
               {preview && taskFacts?.[preview.id] && <p className="assistant-first-fact" role="status">{taskFacts[preview.id]}</p>}
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
               {response.workflow?.recoveries?.some(item => item.source === step.actionId) && <p className="muted">{vi ? "Milan đã thử đọc lại nguồn này một lần." : "Milan retried this source once."}</p>}
-              {step.evidence.length > 0 && <details className="assistant-evidence" open={(!response.workflow && step.actionId === "system.applications.storage.read") || undefined}><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
+              {!storageReview && step.evidence.length > 0 && <details className="assistant-evidence" open={(!response.workflow && step.actionId === "system.applications.storage.read") || undefined}><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>
                 {step.collectedAtMs !== null && <time dateTime={new Date(step.collectedAtMs).toISOString()}>
                 {new Date(step.collectedAtMs).toLocaleString(language)}
                 </time>}
@@ -632,8 +633,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 <div className="button-row"><Button tone="primary" onClick={() => void decide(id, preview, true)}>{t.approve}</Button>
                 <Button onClick={() => void decide(id, preview, false)}>{t.decline}</Button></div>
               </fieldset>}
-              {response.storageReviewId && index === response.steps.length - 1
-                ? <StorageReview id={response.storageReviewId} language={language} disabled={waiting || clearing || approving !== null} />
+              {storageReview
+                ? <StorageReview id={storageReview} language={language} disabled={waiting || clearing || approving !== null} />
                 : step.relatedView && <Button onClick={() => {
                 if (step.relatedView) onNavigate(step.relatedView, step.actionId);
               }}>{step.relatedView === "storage" && step.status === "requiresScope"

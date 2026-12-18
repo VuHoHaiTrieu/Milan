@@ -138,9 +138,11 @@ export default function StorageReview({ id, language, disabled }: { id: string; 
             : (vi ? `${number.format(policy.candidates.length)} mục qua kiểm tra quy tắc. Mở Lưu trữ để xem chi tiết.` : `${number.format(policy.candidates.length)} entries passed the rules. Open Storage for details.`)}</p>
         <p className="muted">{vi ? "Chưa xác minh dung lượng có thể thu hồi. Hãy xem công dụng của tệp lớn trước khi chọn cách xử lý." : "Reclaimable space is unverified. Review what large files are used for before deciding what to do."}</p>
         {policy === "unavailable" && <Button onClick={() => { setPolicy(null); setPolicyRetry(value => value + 1); }}>{vi ? "Kiểm tra lại quy tắc" : "Check rules again"}</Button>}
-        {job.status === "completed" && <Button disabled={save === "saving" || save === "saved"} onClick={() => void saveSummary(job.jobId)}>
-          {save === "saved" ? (vi ? "Đã lưu vào lịch sử Lưu trữ" : "Saved to Storage history") : save === "saving" ? (vi ? "Đang lưu…" : "Saving…") : (vi ? "Lưu tóm tắt dung lượng" : "Save size summary")}
-        </Button>}
+        {job.status === "completed" && (save === "saved"
+          ? <p role="status">{vi ? "Đã lưu vào lịch sử Lưu trữ" : "Saved to Storage history"}</p>
+          : <Button disabled={save === "saving"} onClick={() => void saveSummary(job.jobId)}>
+            {save === "saving" ? (vi ? "Đang lưu…" : "Saving…") : (vi ? "Lưu tóm tắt dung lượng" : "Save size summary")}
+          </Button>)}
         {save === "failed" && <p role="status">{vi ? "Không lưu được tóm tắt. Bạn có thể thử lại." : "The summary could not be saved. You can retry."}</p>}
       </>}
     </>}
