@@ -15,7 +15,7 @@ import { readReplyPreference } from "./replyPreferenceStorage";
 import "./assistant.css";
 
 type Language = "vi" | "en";
-type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen" | "hostVerified" | "hostReview" | "hostUnavailable" | "launchVerified" | "launchRequested" | "launchUnavailable" | "launchStopped";
+type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen" | "hostVerified" | "hostReview" | "hostUnavailable" | "launchVerified" | "launchPageUnverified" | "launchRequested" | "launchUnavailable" | "launchStopped";
 type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision>; taskFacts?: Record<string, string> };
 function countdown(ms: number) {
   const seconds = Math.ceil(ms / 1000);
@@ -84,6 +84,7 @@ const copy = {
     hostReview: "Cần kiểm tra trạng thái sau lượt thử.",
     hostUnavailable: "Lượt thử đã dừng trước khi xác minh được hiệu lực.",
     launchVerified: "Đã xác minh cửa sổ ứng dụng.",
+    launchPageUnverified: "Đã xác minh cửa sổ. Trang Âm thanh cần kiểm tra.",
     launchRequested: "Đã gửi yêu cầu mở. Hãy kiểm tra cửa sổ.",
     launchUnavailable: "Không xác minh được việc mở ứng dụng.",
     launchStopped: "Đã dừng trước khi mở ứng dụng.",
@@ -131,6 +132,7 @@ const copy = {
     hostReview: "Check the state after the trial.",
     hostUnavailable: "The trial stopped before an effect could be verified.",
     launchVerified: "App window verified.",
+    launchPageUnverified: "Window verified. Check the Sound page.",
     launchRequested: "Launch requested. Check the window.",
     launchUnavailable: "Could not verify that the app opened.",
     launchStopped: "Stopped before opening the app.",
@@ -408,14 +410,12 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           if (receipt.status === "declined") decision = "declined";
           else if (receipt.status === "launchNavigation") {
             const { stage, pageRequested, observationStopped } = receipt.outcome;
-            decision = stage === "windowVerified" ? "launchVerified" : stage === "requested" ? "launchRequested"
+            decision = stage === "windowVerified" ? (pageRequested ? "launchPageUnverified" : "launchVerified") : stage === "requested" ? "launchRequested"
               : stage === "stopped" ? "launchStopped" : "launchUnavailable";
             if (stage === "targetChanged") fact = vi ? "Đích hoặc cửa sổ hiện tại đã thay đổi. Hãy quay lại Milan và gửi lại yêu cầu."
               : "The target or foreground window changed. Return to Milan and send the request again.";
             else if (observationStopped) fact = vi ? "Milan đã dừng kiểm tra. Yêu cầu mở đã được gửi tới Windows."
               : "Milan stopped checking. Windows already received the launch request.";
-            else if (stage === "windowVerified" && pageRequested) fact = vi ? "Đã xác minh cửa sổ Cài đặt. Hãy kiểm tra trang Âm thanh trong cửa sổ."
-              : "The Settings window was verified. Check that the Sound page is visible.";
           }
           else if (receipt.status === "scratchpad") {
             const { stage, error } = receipt.outcome;
@@ -476,7 +476,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         const action = launch ? "assistant" : hostTrial ? "hostTrial" : kind === "scratchpad" ? "scratchpad" : "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
           : preview.change.startsWith("language") ? "language" : "monitoring";
         const outcome = decision === "nativeVerified" || decision === "hostVerified" || decision === "launchVerified" ? "completed"
-          : decision === "nativePartial" || decision === "hostReview" || decision === "launchRequested" ? "partial"
+          : decision === "nativePartial" || decision === "hostReview" || decision === "launchRequested" || decision === "launchPageUnverified" ? "partial"
           : decision === "nativeStopped" || decision === "launchStopped" ? "cancelled"
           : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" || decision === "hostUnavailable" || decision === "launchUnavailable" ? "unavailable" : decision;
         onActivity(action, outcome);

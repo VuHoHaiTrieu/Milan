@@ -6,6 +6,8 @@ EXE V17 `f3acd60` chuyển câu “Bạn mở cài đặt máy tính cho tôi”
 
 Đã kiểm luồng xác nhận và thu hồi trong Tauri Windows 26200 với profile cách ly trên D. Nghiệm thu kích hoạt ứng dụng trên host chờ xác nhận của chủ dự án. Win32 tổng quát, điều khiển trình duyệt, UIA tổng quát và tác vụ đa ứng dụng còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Threat model](COMPUTER_USE_SECURITY.md)
 
+Fixture Windows riêng xác minh UIA ValuePattern và đọc lại độc lập qua Win32. Kiểm cục bộ qua 86 frontend test, 158 Rust library test, 8 ca confinement cùng ca junction chạy riêng, 6 ca launcher và 13 ca SAF. Cửa sổ Cài đặt đã xác minh chỉ đủ ghi kết quả một phần với yêu cầu mở trang Âm thanh. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Milan V17–V19 · OCR ảnh, đăng ký ứng dụng và phục hồi việc RFC — 2026-12-18
 
 Baseline `2a4d42beb34b5eff588601e66d0988ac904db3b4`, nhánh `feat/android-foundation`. Mã sản phẩm đang nghiệm thu `f3acd60b032eeecb7c412ec32f7488d26cf624a3`. OCR cho PNG chọn trong Assistant, đọc đăng ký menu Bắt đầu, cải thiện độ phủ đoạn và lưu một việc đối chiếu RFC có thể tiếp tục sau restart. [Ma trận](MILAN_COGNITIVE_ENGINE.md)

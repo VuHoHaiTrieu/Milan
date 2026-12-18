@@ -213,6 +213,9 @@ try {
       ["Please open Windows Settings for me.", "en", "settings"],
       ["Mở Chrome.", "vi", "review"],
       ["Mở trình duyệt.", "vi", "review"],
+      ["Mở Calculator.", "vi", "probe"],
+      ["Mở Cài đặt âm thanh.", "vi", "probe"],
+      ["Mở File Explorer.", "vi", "review"],
       ["Giảm âm lượng.", "vi", "review"],
       ["Mở ứng dụng và thực hiện công việc bên trong.", "vi", "review"],
       ["Open Windows Settings then open Chrome.", "en", "review"],
@@ -226,6 +229,15 @@ try {
       assert(!response.chat, query);
       assert(steps.length, query);
       const preview = response.steps[0].taskPreview;
+      if (expected === "probe") {
+        if (preview) {
+          assert.equal(preview.operation.kind, "launchNavigation");
+          assert.deepEqual(await invoke("confirm_milan_task", { previewId: preview.id, accepted: false }), { status: "declined" });
+        } else {
+          assert(["partial", "unavailable"].includes(steps[0].status), query);
+        }
+        continue;
+      }
       if (expected !== "settings") {
         assert(!steps.some(step => step.operation), query);
         continue;
@@ -257,6 +269,15 @@ try {
     await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(), true)");
     await until(() => evaluate("!!document.querySelector('.assistant-launch-consent input')"), 12000, "Consent card did not render");
     assert(await evaluate("document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button').disabled"));
+    await evaluate("(document.querySelector('.assistant-launch-consent input').focus(), true)");
+    const toggleWithSpace = async () => {
+      await call("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 32, code: "Space", key: " " });
+      await call("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 32, code: "Space", key: " " });
+    };
+    await toggleWithSpace();
+    await until(() => evaluate("!document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button').disabled"), 6000, "Space did not grant UI consent");
+    await toggleWithSpace();
+    await until(() => evaluate("document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button').disabled"), 6000, "Space did not revoke UI consent");
     await evaluate("(document.querySelector('.assistant-launch-consent').scrollIntoView({block:'center'}),true)");
     for (const [width, height] of [[1366, 850], [390, 844]]) {
       await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
@@ -267,7 +288,7 @@ try {
     }
     await evaluate("(document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button:last-child').click(),true)");
     await until(() => evaluate("!!document.querySelector('.assistant-step-status[data-status=declined]')"), 6000, "Decline did not render");
-    record.computerAgent.ui = { mode: "auto", launchDisabledWithoutConsent: true, declined: true, widths: [1366, 390] };
+    record.computerAgent.ui = { mode: "auto", launchDisabledWithoutConsent: true, keyboardConsentAndRevocation: true, declined: true, widths: [1366, 390] };
     await save();
   }
 
