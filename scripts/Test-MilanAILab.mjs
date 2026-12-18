@@ -102,7 +102,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-reopen", "--v17-ocr", "--v18-retrieval"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume"];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -115,9 +115,11 @@ const hash = createHash("sha256").update(await readFile(executable)).digest("hex
 assert.equal(hash, expectedHash.toLowerCase());
 const record = { source, sha256: hash, dataset: dataset.version, models: [] };
 await mkdir(artifact, { recursive: true });
-const reopening = suite === "--v16-reopen";
-const profileRecord = path.join(artifact, "document-profile.txt");
-const save = () => writeFile(path.join(artifact, reopening ? "document-reopen.json" : "ai-lab-runtime.json"), JSON.stringify(record, null, 2) + "\n");
+const rfcTask = suite === "--v19-rfc-save" || suite === "--v19-rfc-resume";
+const reopening = suite === "--v16-reopen" || suite === "--v19-rfc-resume";
+const profileRecord = path.join(artifact, rfcTask ? "rfc-task-profile.txt" : "document-profile.txt");
+const evidenceFile = suite === "--v19-rfc-resume" ? "rfc-task-reopen.json" : reopening ? "document-reopen.json" : "ai-lab-runtime.json";
+const save = () => writeFile(path.join(artifact, evidenceFile), JSON.stringify(record, null, 2) + "\n");
 const profile = reopening ? (await readFile(profileRecord,"utf8")).trim() : await mkdtemp("D:/MilanTools/temp/milan-ai-lab-");
 assert.match(path.normalize(profile), /^D:\\MilanTools\\temp\\milan-ai-lab-[a-zA-Z0-9]+$/i);
 assert.equal(path.normalize(await realpath(profile)).toLowerCase(), path.normalize(profile).toLowerCase());
@@ -147,7 +149,7 @@ async function until(check, timeout, description) {
 const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
 for (const name of ["MILAN_PROFILE_ROOT", "MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
-if (suite === "--v16-documents" || reopening) delete env.MILAN_BRAVE_SEARCH_TOKEN;
+if (suite === "--v16-documents" || reopening || rfcTask) delete env.MILAN_BRAVE_SEARCH_TOKEN;
 const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: true });
 let childError;
 child.on("error", error => { childError = error; });
@@ -197,6 +199,52 @@ try {
     return result.result.value;
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
+
+  if (rfcTask) {
+    const read = `JSON.parse(localStorage.getItem('milan.assistant.rfc-task.v1'))`;
+    await until(() => evaluate(`[...document.querySelectorAll('.sidebar button')].some(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label')))`), 8000, "Assistant unavailable");
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(), true)`);
+    await until(() => evaluate("document.querySelector('.assistant-documents summary')?.checkVisibility()"), 5000, "Research panel unavailable");
+    await evaluate("(document.querySelector('.assistant-documents summary').click(),true)");
+    if (!reopening) {
+      await evaluate(`(() => {
+        const mode=document.querySelector('.assistant-documents select');
+        mode.value='rfc'; mode.dispatchEvent(new Event('change',{bubbles:true})); return true;
+      })()`);
+      await until(() => evaluate(`document.querySelectorAll('.assistant-documents input[type=url]').length === 2`), 4000, "RFC inputs unavailable");
+      await evaluate(`(() => {
+        const values=['https://www.rfc-editor.org/rfc/rfc8446.txt','https://www.rfc-editor.org/rfc/rfc9000.txt','TLS handshake authentication'];
+        const inputs=[...document.querySelectorAll('.assistant-documents input[type=url],.assistant-documents input[id$="-question"]')];
+        inputs.forEach((field,index)=>{
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,values[index]);
+          field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+        }); return true;
+      })()`);
+      await until(() => evaluate(`[...document.querySelectorAll('.assistant-documents button')].some(b=>!b.disabled && /Lưu việc đối chiếu RFC|Save RFC task/.test(b.innerText))`), 5000, "Save task was disabled");
+      await evaluate(`([...document.querySelectorAll('.assistant-documents button')].find(b=>/Lưu việc đối chiếu RFC|Save RFC task/.test(b.innerText)).click(),true)`);
+      const queued = await until(() => evaluate(read), 4000, "No durable RFC task");
+      assert.equal(queued.phase,"ready");
+      assert.equal(queued.result,undefined);
+      // Inject the persisted phase of a worker interrupted before it made a report.
+      await evaluate(`(() => { const task=${read}; task.phase='running'; localStorage.setItem('milan.assistant.rfc-task.v1',JSON.stringify(task)); return true; })()`);
+      record.checkpoint = { id:queued.id, phaseBeforeRestart:"running", injectedInterruption:true };
+      await writeFile(profileRecord,profile+"\n");
+    } else {
+      const original = await until(() => evaluate(read),5000,"Checkpoint not reloaded after restart");
+      assert(["running","complete"].includes(original.phase));
+      const label = original.phase === "running" ? "Tiếp tục đối chiếu RFC|Continue RFC comparison" : "Mở lại kết quả đã lưu|Reopen saved result";
+      await until(()=>evaluate(`[...document.querySelectorAll('.assistant-documents button')].some(b=>!b.disabled && /${label}/.test(b.innerText))`),5000,"Resume button unavailable");
+      await evaluate(`([...document.querySelectorAll('.assistant-documents button')].find(b=>/${label}/.test(b.innerText)).click(),true)`);
+      const completed = await until(() => evaluate(`(() => { const task=${read}; return task.phase==='complete' ? task : false; })()`),29000,"RFC recovery did not finish");
+      assert.equal(completed.id,original.id);
+      assert(completed.result.comparison.sources.every(item=>!item.error && item.retrievedAtMs > 0));
+      assert(!Object.hasOwn(completed.result.comparison,"reportId"));
+      if (original.phase === "complete") assert.deepEqual(completed,original);
+      await until(()=>evaluate("document.querySelector('.assistant-documents blockquote')?.textContent"),5000,"Stored excerpts unavailable");
+      record.checkpoint = { id:completed.id, phaseAtStartup:original.phase, phaseAfterAction:completed.phase, published:completed.result.comparison.sources.map(item=>item.retrievedAtMs), reportApprovalStored:false };
+    }
+    await save();
+  }
 
   if (suite === "--v18-retrieval") {
     const readSquad = async (file, expected) => {

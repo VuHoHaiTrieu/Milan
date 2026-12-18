@@ -7,6 +7,7 @@ import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
 import { candidatePng, decodeOcrImage } from "./ocrImage";
 import { readResearchArchive, researchArchiveLimit, rfcDocumentUrl, writeResearchArchive, type ArchivedResearch } from "./researchArchive";
+import { readResearchCheckpoint, writeResearchCheckpoint, type ResearchCheckpoint } from "./researchCheckpoint";
 
 const maxDocumentBytes = 96 * 1024;
 
@@ -63,6 +64,8 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
   const [error, setError] = useState<string | null>(null);
   const [archive, setArchive] = useState<ArchivedResearch[]>([]);
   const [archiveStatus, setArchiveStatus] = useState<"saved" | "deleted" | "error" | "full" | null>(null);
+  const [checkpoint, setCheckpoint] = useState<ResearchCheckpoint | null>(null);
+  const [checkpointError, setCheckpointError] = useState(false);
   const active = useRef<{ id: string; cancelled: boolean } | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const invalidFiles = mode === "ocr" ? files.length > 1 || files.some(file => !candidatePng(file))
@@ -103,17 +106,60 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
     setArchiveStatus(null);
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled || active.current || invalidQuestion || !validSource) return;
+    void runReading();
+  }
+
+  function persistCheckpoint(task: ResearchCheckpoint | null) {
+    try {
+      writeResearchCheckpoint(window.localStorage, task);
+      setCheckpoint(task);
+      setCheckpointError(false);
+      return true;
+    } catch {
+      setCheckpointError(true);
+      return false;
+    }
+  }
+
+  function saveCheckpoint() {
+    if (mode !== "rfc" || disabled || busy || invalidQuestion || !validUrls) return;
+    persistCheckpoint({ id: crypto.randomUUID(), createdAt: Date.now(), question: question.trim(),
+      urls: [urls[0].trim(), urls[1].trim()], phase: "ready" });
+  }
+
+  function continueCheckpoint(task: ResearchCheckpoint) {
+    if (disabled || active.current) return;
+    if (task.result) {
+      reopen(task.result);
+      return;
+    }
+    if (!persistCheckpoint({ ...task, phase: "running" })) return;
+    setMode("rfc");
+    setUrls(task.urls);
+    setQuestion(task.question);
+    void runReading(task);
+  }
+
+  async function runReading(task?: ResearchCheckpoint) {
     const request = { id: crypto.randomUUID(), cancelled: false };
     active.current = request;
     clearResults();
     setStatus("reading");
+    let completed: ArchivedResearch | undefined;
     try {
-      if (mode === "rfc") {
-        const result = await withTimeout(compareRfcDocuments([urls[0].trim(), urls[1].trim()], question.trim(), request.id), 25_000, "document_timeout");
-        if (!request.cancelled) setComparison({ ...result, question: question.trim() });
+      if (task || mode === "rfc") {
+        const sourceUrls = task?.urls ?? [urls[0].trim(), urls[1].trim()];
+        const requestedQuestion = task?.question ?? question.trim();
+        const result = await withTimeout(compareRfcDocuments(sourceUrls, requestedQuestion, request.id), 25_000, "document_timeout");
+        if (!request.cancelled) {
+          setComparison({ ...result, question: requestedQuestion });
+          if (task && result.sources.some(source => !source.error)) {
+            completed = { id: task.id, savedAt: Date.now(), question: requestedQuestion, comparison: result };
+          }
+        }
       } else if (mode === "ocr") {
         const [file] = files;
         const bitmap = await decodeOcrImage(file);
@@ -144,6 +190,15 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
       if (code === "document_timeout" || code === "ocr_timeout") void cancelAssistantRequest(request.id).catch(() => false);
       if (!request.cancelled) setError(code);
     } finally {
+      if (task) {
+        try {
+          if (readResearchCheckpoint(window.localStorage)?.id === task.id) {
+            persistCheckpoint(completed ? { ...task, phase: "complete", result: completed } : { ...task, phase: "interrupted" });
+          }
+        } catch {
+          setCheckpointError(true);
+        }
+      }
       active.current = null;
       setStatus(null);
       setStopping(false);
@@ -225,6 +280,12 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
     } catch {
       setArchiveStatus("error");
     }
+    try {
+      setCheckpoint(readResearchCheckpoint(window.localStorage));
+      setCheckpointError(false);
+    } catch {
+      setCheckpointError(true);
+    }
   }}>
     <summary>{vi ? "Đọc và đối chiếu tài liệu" : "Read and compare documents"}</summary>
     <form onSubmit={submit} aria-busy={busy}>
@@ -284,7 +345,24 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
         {mode === "rfc" ? (vi ? "Đọc và đối chiếu" : "Read and compare") : mode === "ocr" ? (vi ? "Đọc chữ trong ảnh" : "Read image text") : (vi ? "Tìm đoạn liên quan" : "Find relevant passages")}
       </Button>{" "}
       {status === "reading" && <Button disabled={stopping} onClick={() => void stop()}>{vi ? "Dừng đọc" : "Stop reading"}</Button>}
+      {mode === "rfc" && <Button disabled={disabled || busy || invalidQuestion || !validUrls} onClick={saveCheckpoint}>
+        {checkpoint ? (vi ? "Thay việc RFC đã lưu" : "Replace saved RFC task") : (vi ? "Lưu việc đối chiếu RFC" : "Save RFC task")}
+      </Button>}
     </form>
+    {checkpoint && <section className="assistant-approval" aria-label={vi ? "Việc RFC đã lưu" : "Saved RFC task"}>
+      <p dir="auto"><strong>{checkpoint.question}</strong></p>
+      <p className="muted">{checkpoint.result ? (vi ? "Có kết quả đã lưu trên thiết bị." : "Results are stored on this device.")
+        : checkpoint.phase === "ready" ? (vi ? "Đã lưu câu hỏi và hai nguồn trong tối đa 30 ngày." : "The question and its two sources are stored for up to 30 days.")
+        : busy ? (vi ? "Đang đối chiếu các nguồn đã lưu…" : "Comparing the saved sources…")
+        : (vi ? "Lượt trước chưa có kết quả đã lưu. Tiếp tục sẽ đọc lại hai nguồn." : "The previous run has no saved result. Continuing will read both sources again.")}</p>
+      <div className="button-row">
+        <Button disabled={disabled || busy} onClick={() => continueCheckpoint(checkpoint)}>
+          {checkpoint.result ? (vi ? "Mở lại kết quả đã lưu" : "Reopen saved result") : (vi ? "Tiếp tục đối chiếu RFC" : "Continue RFC comparison")}
+        </Button>
+        <Button disabled={busy} onClick={() => persistCheckpoint(null)}>{vi ? "Bỏ việc đã lưu" : "Remove saved task"}</Button>
+      </div>
+    </section>}
+    {checkpointError && <p role="status">{vi ? "Không truy cập được việc RFC đã lưu." : "The saved RFC task could not be accessed."}</p>}
     {status === "reading" && !stopping && <p role="status">{vi ? "Đang đọc tài liệu…" : "Reading documents…"}</p>}
     {error && <p role="status">{message(error, vi)}</p>}
     {image && <div className="assistant-file-selection" aria-live="polite">

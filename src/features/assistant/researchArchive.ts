@@ -26,7 +26,7 @@ function validTerms(items: unknown): items is string[] {
   return Array.isArray(items) && items.length <= 96 && items.every(item => typeof item === "string" && item.length > 0 && item.length <= 480);
 }
 
-function validate(entry: ArchivedResearch): ArchivedResearch {
+export function validateArchivedResearch(entry: ArchivedResearch): ArchivedResearch {
   const { id, savedAt, question, comparison } = entry;
   if (typeof id !== "string" || !/^[a-f\d-]{36}$/i.test(id)
     || !Number.isSafeInteger(savedAt) || savedAt <= 0
@@ -55,7 +55,7 @@ export function readResearchArchive(storage: ArchiveStore, now = Date.now()): Ar
   if (!record || record.version !== 1 || !Array.isArray(record.entries) || record.entries.length > researchArchiveLimit) {
     throw new Error("research_archive_invalid");
   }
-  const entries = record.entries.map(validate);
+  const entries = record.entries.map(validateArchivedResearch);
   if (new Set(entries.map(item => item.id)).size !== entries.length) throw new Error("research_archive_invalid");
   const current = entries.filter(entry => entry.savedAt > now - retention && entry.savedAt <= now);
   if (entries.length !== current.length) writeResearchArchive(storage, current);
@@ -68,7 +68,7 @@ export function writeResearchArchive(storage: ArchiveStore, entries: ArchivedRes
     return;
   }
   if (entries.length > researchArchiveLimit) throw new Error("research_archive_full");
-  const stored = JSON.stringify({ version: 1, entries: entries.map(validate) });
+  const stored = JSON.stringify({ version: 1, entries: entries.map(validateArchivedResearch) });
   if (stored.length > storageLimit) throw new Error("research_archive_full");
   storage.setItem(key, stored);
 }

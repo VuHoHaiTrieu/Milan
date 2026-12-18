@@ -1598,9 +1598,38 @@ pub(crate) fn run_auto(
                     return device.lookup_application(&name, language);
                 }
                 #[cfg(windows)]
-                return super::app_registration::observe(&name, language, || {
-                    cancelled() || Instant::now() >= deadline
-                });
+                {
+                    let shell_result = super::app_registration::observe(&name, language, || {
+                        cancelled() || Instant::now() >= deadline
+                    });
+                    if cancelled() || Instant::now() >= deadline {
+                        return Err(());
+                    }
+                    if shell_result
+                        .as_ref()
+                        .is_ok_and(|observed| !matches!(observed.status, StepStatus::Unavailable))
+                    {
+                        return shell_result;
+                    }
+                    // Some Win32 programs appear in Installed Apps without a
+                    // matching Start menu item. Keep the inventory evidence as
+                    // a separate, unverified source for executable identity.
+                    match device.lookup_application(&name, language) {
+                        Ok(mut inventory)
+                            if matches!(
+                                inventory.status,
+                                StepStatus::Partial | StepStatus::Completed
+                            ) =>
+                        {
+                            inventory.status = StepStatus::Partial;
+                            Ok(inventory)
+                        }
+                        Ok(inventory) if matches!(inventory.status, StepStatus::RequiresInput) => {
+                            Ok(inventory)
+                        }
+                        _ => shell_result,
+                    }
+                }
                 #[cfg(not(windows))]
                 Ok(super::Observation {
                     status: StepStatus::Unsupported,
