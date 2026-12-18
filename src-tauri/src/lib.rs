@@ -95,6 +95,8 @@ pub fn run() {
             commands::compare_rfc_documents,
             commands::save_rfc_comparison,
             commands::inspect_local_documents,
+            commands::image_ocr_languages,
+            commands::inspect_image_text,
             commands::confirm_milan_action,
             assistant::tasks::confirm_milan_task,
             assistant::tasks::stop_milan_execution,

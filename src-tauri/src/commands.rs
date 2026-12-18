@@ -311,6 +311,74 @@ pub async fn inspect_local_documents(
 }
 
 #[tauri::command]
+pub async fn image_ocr_languages(
+    window: tauri::WebviewWindow,
+) -> Result<Vec<&'static str>, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(crate::assistant::image_ocr::languages)
+        .await
+        .map_err(|_| "worker_unavailable")?
+        .map_err(str::to_owned);
+    #[cfg(not(windows))]
+    Err("ocr_unsupported".into())
+}
+
+#[tauri::command]
+pub async fn inspect_image_text(
+    window: tauri::WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<crate::assistant::image_ocr::OcrReading, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    #[cfg(windows)]
+    {
+        use crate::assistant::image_ocr::{recognize, validate_bitmap};
+
+        let header = |name| {
+            request
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .ok_or("ocr_invalid_image")
+        };
+        let dimension = |name| {
+            header(name)?
+                .parse::<u32>()
+                .map_err(|_| "ocr_invalid_image")
+        };
+        let width = dimension("x-milan-ocr-width")?;
+        let height = dimension("x-milan-ocr-height")?;
+        let language = match header("x-milan-ocr-language")? {
+            "vi" => "vi",
+            "en" => "en",
+            _ => return Err("ocr_invalid_language".into()),
+        };
+        let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
+            return Err("ocr_invalid_image".into());
+        };
+        validate_bitmap(width, height, body.len())?;
+        let worker =
+            AssistantWorker::try_acquire(window.label(), header("x-milan-ocr-request")?.into())?;
+        let pixels = body.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            recognize(width, height, &pixels, language, || worker.cancelled())
+        })
+        .await
+        .map_err(|_| "worker_unavailable")?
+        .map_err(str::to_owned)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = request;
+        Err("ocr_unsupported".into())
+    }
+}
+
+#[tauri::command]
 pub fn assistant_model_status(
     window: tauri::WebviewWindow,
     model_mode: Option<crate::assistant::agent::ModelMode>,

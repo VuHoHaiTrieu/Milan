@@ -1,0 +1,162 @@
+use serde::Serialize;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OcrReading {
+    pub recognizer: String,
+    pub lines: Vec<String>,
+    pub truncated: bool,
+}
+
+#[cfg(windows)]
+pub(crate) fn validate_bitmap(width: u32, height: u32, bytes: usize) -> Result<(), &'static str> {
+    if (1..=4096).contains(&width)
+        && (1..=4096).contains(&height)
+        && width * height <= 2_000_000
+        && bytes == (width * height) as usize
+    {
+        return Ok(());
+    }
+    Err("ocr_invalid_image")
+}
+
+#[cfg(windows)]
+mod native {
+    use super::{OcrReading, validate_bitmap};
+    use crate::desktop_com::WinRtApartment;
+    use std::time::{Duration, Instant};
+    use windows::{
+        Globalization::Language,
+        Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap},
+        Media::Ocr::OcrEngine,
+        Security::Cryptography::CryptographicBuffer,
+        core::HSTRING,
+    };
+
+    fn language(tag: &str) -> Result<Language, &'static str> {
+        let locale = match tag {
+            "vi" => "vi-VN",
+            "en" => "en-US",
+            _ => return Err("ocr_invalid_language"),
+        };
+        Language::CreateLanguage(&HSTRING::from(locale)).map_err(|_| "ocr_unavailable")
+    }
+
+    pub(crate) fn languages() -> Result<Vec<&'static str>, &'static str> {
+        let _apartment = WinRtApartment::enter().map_err(|_| "ocr_unavailable")?;
+        let mut supported = Vec::new();
+        for tag in ["vi", "en"] {
+            if OcrEngine::IsLanguageSupported(&language(tag)?).map_err(|_| "ocr_unavailable")? {
+                supported.push(tag);
+            }
+        }
+        Ok(supported)
+    }
+
+    pub(crate) fn recognize(
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+        tag: &str,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<OcrReading, &'static str> {
+        validate_bitmap(width, height, pixels.len())?;
+        if cancelled() {
+            return Err("ocr_stopped");
+        }
+        let _apartment = WinRtApartment::enter().map_err(|_| "ocr_unavailable")?;
+        let locale = language(tag)?;
+        if !OcrEngine::IsLanguageSupported(&locale).map_err(|_| "ocr_unavailable")? {
+            return Err("ocr_language_unavailable");
+        }
+        let native_limit = OcrEngine::MaxImageDimension().map_err(|_| "ocr_unavailable")?;
+        if width > native_limit || height > native_limit {
+            return Err("ocr_invalid_image");
+        }
+        let engine = OcrEngine::TryCreateFromLanguage(&locale).map_err(|_| "ocr_unavailable")?;
+        let recognizer = engine
+            .RecognizerLanguage()
+            .and_then(|language| language.LanguageTag())
+            .map_err(|_| "ocr_unavailable")?
+            .to_string_lossy();
+        let buffer = CryptographicBuffer::CreateFromByteArray(pixels).map_err(|_| "ocr_failed")?;
+        let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
+            &buffer,
+            BitmapPixelFormat::Gray8,
+            width as i32,
+            height as i32,
+        )
+        .map_err(|_| "ocr_failed")?;
+        let operation = engine.RecognizeAsync(&bitmap).map_err(|_| "ocr_failed")?;
+        let deadline = Instant::now() + Duration::from_secs(12);
+        // WinRT AsyncStatus::Started is 0. On any terminal state GetResults
+        // returns the receipt or the native failure, including cancellation.
+        while operation.Status().map_err(|_| "ocr_failed")?.0 == 0 {
+            let stopped = cancelled();
+            if stopped || Instant::now() >= deadline {
+                let _ = operation.Cancel();
+                return Err(if stopped {
+                    "ocr_stopped"
+                } else {
+                    "ocr_timeout"
+                });
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if cancelled() {
+            return Err("ocr_stopped");
+        }
+        let result = operation.GetResults().map_err(|_| "ocr_failed")?;
+        let source = result.Lines().map_err(|_| "ocr_failed")?;
+        let count = source.Size().map_err(|_| "ocr_failed")?;
+        let mut lines = Vec::new();
+        let mut remaining = 16 * 1024;
+        let mut truncated = count > 128;
+        for index in 0..count.min(128) {
+            let text = source
+                .GetAt(index)
+                .and_then(|line| line.Text())
+                .map_err(|_| "ocr_failed")?
+                .to_string_lossy();
+            let text: String = text
+                .chars()
+                .filter(|ch| {
+                    !ch.is_control()
+                        && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                })
+                .collect();
+            let text = text.trim();
+            if text.len() + 1 > remaining {
+                truncated = true;
+                break;
+            }
+            remaining -= text.len() + 1;
+            lines.push(text.to_owned());
+        }
+        Ok(OcrReading {
+            recognizer,
+            lines,
+            truncated,
+        })
+    }
+}
+
+#[cfg(windows)]
+pub(crate) use native::{languages, recognize};
+
+#[cfg(all(test, windows))]
+#[test]
+fn validates_grayscale_size_without_overflow() {
+    assert_eq!(validate_bitmap(500, 400, 200_000), Ok(()));
+    for (width, height, bytes) in [
+        (0, 100, 0),
+        (500, 400, 199_999),
+        (4096, 4096, 0),
+        (u32::MAX, u32::MAX, 0),
+    ] {
+        assert_eq!(
+            validate_bitmap(width, height, bytes),
+            Err("ocr_invalid_image")
+        );
+    }
+}

@@ -169,6 +169,19 @@ export function saveRfcComparison(reportId: string, language: "vi" | "en", reque
 export function inspectLocalDocuments(documents: { name: string; text: string }[], question: string, requestId: string): Promise<LocalReading[]> {
   return invoke("inspect_local_documents", { documents, question, requestId });
 }
+export type OcrLanguage = "vi" | "en";
+export interface OcrReading { recognizer: string; lines: string[]; truncated: boolean }
+export function getImageOcrLanguages(): Promise<OcrLanguage[]> {
+  return invoke("image_ocr_languages");
+}
+export function inspectImageText(bitmap: { width: number; height: number; pixels: Uint8Array }, language: OcrLanguage, requestId: string): Promise<OcrReading> {
+  return invoke("inspect_image_text", bitmap.pixels, { headers: {
+    "x-milan-ocr-width": String(bitmap.width),
+    "x-milan-ocr-height": String(bitmap.height),
+    "x-milan-ocr-language": language,
+    "x-milan-ocr-request": requestId,
+  } });
+}
 export interface AssistantModelInstallation {
   mode: Exclude<AssistantModelMode, "auto">;
   model: string;

@@ -1,13 +1,11 @@
 use super::{AppTarget, NativeAvailability, NativeTarget};
+use crate::desktop_com::WinRtApartment;
 use ::windows::{
     ApplicationModel::AppInfo,
     Foundation::Uri,
     System::{LaunchQuerySupportStatus, LaunchQuerySupportType, Launcher, LauncherOptions},
     Win32::{
-        System::{
-            Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance},
-            WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
-        },
+        System::Com::{CLSCTX_LOCAL_SERVER, CoCreateInstance},
         UI::Shell::{AO_NONE, ApplicationActivationManager, IApplicationActivationManager},
     },
     core::{HSTRING, PCWSTR, w},
@@ -18,25 +16,6 @@ const CALCULATOR_ID: &str = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
 const SYSTEM_SETTINGS: &str = "windows.immersivecontrolpanel_cw5n1h2txyewy";
 const SYSTEM_SETTINGS_ID: &str =
     "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
-
-struct Runtime;
-
-impl Runtime {
-    fn enter() -> Result<Self, NativeAvailability> {
-        // SAFETY: called on a blocking worker. Drop balances each successful
-        // initialization on the same thread.
-        unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
-            .map_err(|_| NativeAvailability::Unavailable)?;
-        Ok(Self)
-    }
-}
-
-impl Drop for Runtime {
-    fn drop(&mut self) {
-        // SAFETY: this guard is created after successful initialization.
-        unsafe { RoUninitialize() };
-    }
-}
 
 fn settings_uri(target: NativeTarget) -> Result<&'static str, NativeAvailability> {
     Ok(match target {
@@ -98,7 +77,7 @@ fn inspect_settings_uri(
 pub(super) fn resolve(target: NativeTarget) -> Result<String, NativeAvailability> {
     match target {
         NativeTarget::App(AppTarget::Calculator) => {
-            let _runtime = Runtime::enter()?;
+            let _runtime = WinRtApartment::enter().map_err(|_| NativeAvailability::Unavailable)?;
             checked_calculator()
                 .ok()
                 .flatten()
@@ -106,7 +85,7 @@ pub(super) fn resolve(target: NativeTarget) -> Result<String, NativeAvailability
         }
         _ => {
             let value = settings_uri(target)?;
-            let _runtime = Runtime::enter()?;
+            let _runtime = WinRtApartment::enter().map_err(|_| NativeAvailability::Unavailable)?;
             inspect_settings_uri(value).map_err(|_| NativeAvailability::Unavailable)?
         }
     }
@@ -128,7 +107,7 @@ pub(super) fn dispatch(
     if resolve(target)? != expected_identity {
         return Err(NativeAvailability::Unavailable);
     }
-    let _runtime = Runtime::enter()?;
+    let _runtime = WinRtApartment::enter().map_err(|_| NativeAvailability::Unavailable)?;
     let result = if target == NativeTarget::App(AppTarget::Calculator) {
         // SAFETY: fixed packaged application identity, no launch arguments.
         unsafe {

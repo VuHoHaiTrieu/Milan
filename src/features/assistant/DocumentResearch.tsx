@@ -1,10 +1,11 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
-  cancelAssistantRequest, compareRfcDocuments, inspectLocalDocuments, saveRfcComparison,
-  type LocalReading, type RfcComparison, type SavedResearchReport, type SourcePassage,
+  cancelAssistantRequest, compareRfcDocuments, getImageOcrLanguages, inspectImageText, inspectLocalDocuments, saveRfcComparison,
+  type LocalReading, type OcrLanguage, type OcrReading, type RfcComparison, type SavedResearchReport, type SourcePassage,
 } from "../../app/device";
 import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
+import { candidatePng, decodeOcrImage } from "./ocrImage";
 import { readResearchArchive, researchArchiveLimit, rfcDocumentUrl, writeResearchArchive, type ArchivedResearch } from "./researchArchive";
 
 const maxDocumentBytes = 96 * 1024;
@@ -22,7 +23,14 @@ function Passages({ items, source, vi }: { items: SourcePassage[]; source: numbe
 function message(reason: string, vi: boolean) {
   switch (reason) {
     case "search_stopped":
+    case "ocr_stopped":
     case "knowledge_stopped": return vi ? "Đã dừng đọc tài liệu." : "Document reading stopped.";
+    case "ocr_unsupported": return vi ? "Đọc chữ từ ảnh hiện hỗ trợ Windows." : "Reading text from images currently requires Windows.";
+    case "ocr_invalid_image": return vi ? "Chọn một ảnh PNG hợp lệ, tối đa 8 MiB và 2 triệu điểm ảnh." : "Choose one valid PNG up to 8 MiB and 2 million pixels.";
+    case "ocr_language_unavailable": return vi ? "Windows thiếu bộ nhận dạng cho ngôn ngữ đã chọn." : "Windows has no recognizer for the selected language.";
+    case "ocr_unavailable": return vi ? "Chưa khởi động được bộ nhận dạng Windows." : "The Windows OCR engine could not start.";
+    case "ocr_timeout": return vi ? "Bộ nhận dạng hết thời gian xử lý. Hãy thử với ảnh nhỏ hơn." : "The OCR engine timed out. Try a smaller image.";
+    case "ocr_failed": return vi ? "Không đọc được chữ trong ảnh này." : "The image text could not be read.";
     case "search_unsupported": return vi ? "Đối chiếu và lưu RFC hiện hỗ trợ Windows." : "RFC comparison and saving are currently available on Windows.";
     case "knowledge_invalid_question": return vi ? "Nhập câu hỏi có từ khóa cụ thể." : "Enter a question with specific terms.";
     case "knowledge_invalid_document": return vi ? "Chọn tối đa ba tệp TXT hoặc Markdown UTF-8, mỗi tệp tối đa 96 KiB." : "Choose up to three UTF-8 TXT or Markdown files, each up to 96 KiB.";
@@ -39,12 +47,16 @@ function message(reason: string, vi: boolean) {
 export default function DocumentResearch({ language, disabled }: { language: "vi" | "en"; disabled: boolean }) {
   const vi = language === "vi";
   const id = useId();
-  const [mode, setMode] = useState<"local" | "rfc">("local");
+  const [mode, setMode] = useState<"local" | "rfc" | "ocr">("local");
   const [question, setQuestion] = useState("");
   const [urls, setUrls] = useState<[string, string]>(["", ""]);
   const [files, setFiles] = useState<File[]>([]);
   const [comparison, setComparison] = useState<(RfcComparison & { question: string; archived?: boolean }) | null>(null);
   const [reading, setReading] = useState<LocalReading[] | null>(null);
+  const [image, setImage] = useState<(OcrReading & { name: string }) | null>(null);
+  const [ocrLanguages, setOcrLanguages] = useState<OcrLanguage[] | null>(null);
+  const [ocrLanguage, setOcrLanguage] = useState<OcrLanguage>(language);
+  const [ocrError, setOcrError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedResearchReport | null>(null);
   const [status, setStatus] = useState<"reading" | "saving" | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -53,14 +65,39 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
   const [archiveStatus, setArchiveStatus] = useState<"saved" | "deleted" | "error" | "full" | null>(null);
   const active = useRef<{ id: string; cancelled: boolean } | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
-  const invalidFiles = files.length > 3 || files.some(file => !/\.(txt|md)$/i.test(file.name) || file.size === 0 || file.size > maxDocumentBytes);
-  const invalidQuestion = !question.trim() || new TextEncoder().encode(question.trim()).length > 512;
+  const invalidFiles = mode === "ocr" ? files.length > 1 || files.some(file => !candidatePng(file))
+    : mode === "local" && (files.length > 3 || files.some(file => !/\.(txt|md)$/i.test(file.name) || file.size === 0 || file.size > maxDocumentBytes));
+  const invalidQuestion = (mode !== "ocr" && !question.trim()) || new TextEncoder().encode(question.trim()).length > 512;
   const validUrls = urls.every(url => rfcDocumentUrl.test(url.trim())) && urls[0].trim() !== urls[1].trim();
+  const validSource = mode === "rfc" ? validUrls : files.length > 0 && !invalidFiles
+    && (mode !== "ocr" || ocrLanguages?.includes(ocrLanguage) === true);
   const busy = status !== null;
+
+  useEffect(() => {
+    if (mode !== "ocr") return;
+    let disposed = false;
+    void withTimeout(getImageOcrLanguages(), 5000, "ocr_unavailable").then(supported => {
+      if (disposed) return;
+      setOcrLanguages(supported);
+      setOcrLanguage(current => supported.includes(current) ? current : supported[0] ?? current);
+    }, reason => {
+      if (!disposed) setOcrError(reason instanceof Error ? reason.message : String(reason));
+    });
+    return () => { disposed = true; };
+  }, [mode]);
+
+  useEffect(() => () => {
+    const request = active.current;
+    if (request) {
+      request.cancelled = true;
+      void cancelAssistantRequest(request.id).catch(() => false);
+    }
+  }, []);
 
   function clearResults() {
     setComparison(null);
     setReading(null);
+    setImage(null);
     setSaved(null);
     setError(null);
     setArchiveStatus(null);
@@ -68,7 +105,7 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disabled || active.current || invalidQuestion || (mode === "local" ? invalidFiles || !files.length : !validUrls)) return;
+    if (disabled || active.current || invalidQuestion || !validSource) return;
     const request = { id: crypto.randomUUID(), cancelled: false };
     active.current = request;
     clearResults();
@@ -77,6 +114,19 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
       if (mode === "rfc") {
         const result = await withTimeout(compareRfcDocuments([urls[0].trim(), urls[1].trim()], question.trim(), request.id), 25_000, "document_timeout");
         if (!request.cancelled) setComparison({ ...result, question: question.trim() });
+      } else if (mode === "ocr") {
+        const [file] = files;
+        const bitmap = await decodeOcrImage(file);
+        if (request.cancelled) return;
+        const result = await withTimeout(inspectImageText(bitmap, ocrLanguage, request.id), 16_000, "ocr_timeout");
+        if (request.cancelled) return;
+        setImage({ ...result, name: file.name });
+        const transcript = result.lines.join("\n");
+        if (question.trim() && transcript.trim()) {
+          const docs = [{ name: "ocr-transcript.txt", text: transcript }];
+          const matches = await withTimeout(inspectLocalDocuments(docs, question.trim(), request.id), 8000, "document_timeout");
+          if (!request.cancelled) setReading(matches.map(doc => ({ ...doc, name: file.name })));
+        }
       } else {
         let docs: { name: string; text: string }[];
         try {
@@ -91,7 +141,7 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
       }
     } catch (reason) {
       const code = reason instanceof Error ? reason.message : String(reason);
-      if (code === "document_timeout") void cancelAssistantRequest(request.id).catch(() => false);
+      if (code === "document_timeout" || code === "ocr_timeout") void cancelAssistantRequest(request.id).catch(() => false);
       if (!request.cancelled) setError(code);
     } finally {
       active.current = null;
@@ -180,25 +230,43 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
     <form onSubmit={submit} aria-busy={busy}>
       <label htmlFor={id + "-mode"}>{vi ? "Nguồn tài liệu" : "Document source"}</label>
       <select id={id + "-mode"} value={mode} disabled={busy} onChange={event => {
-        setMode(event.target.value === "rfc" ? "rfc" : "local");
+        const next = event.target.value;
+        setMode(next === "rfc" || next === "ocr" ? next : "local");
+        setOcrLanguages(null);
+        setOcrError(null);
         setFiles([]);
         clearResults();
       }}>
         <option value="local">{vi ? "Tệp trên thiết bị" : "Files on this device"}</option>
+        <option value="ocr">{vi ? "Chữ trong ảnh PNG · Windows" : "Text in a PNG image · Windows"}</option>
         <option value="rfc">{vi ? "Hai tài liệu RFC công khai · Windows" : "Two public RFC documents · Windows"}</option>
       </select>
-      {mode === "local" ? <>
-        <Button disabled={disabled || busy} aria-describedby={id + "-scope"} onClick={() => filePicker.current?.click()}>
-          {vi ? "Chọn tệp TXT hoặc Markdown…" : "Choose TXT or Markdown files…"}
+      {mode !== "rfc" ? <>
+        <Button disabled={disabled || busy || (mode === "ocr" && !ocrLanguages?.length)} aria-describedby={id + "-scope"} onClick={() => filePicker.current?.click()}>
+          {mode === "ocr" ? (vi ? "Chọn ảnh PNG…" : "Choose a PNG image…") : (vi ? "Chọn tệp TXT hoặc Markdown…" : "Choose TXT or Markdown files…")}
         </Button>
-        <input ref={filePicker} type="file" accept=".txt,.md" multiple hidden disabled={disabled || busy} onChange={event => {
+        <input key={mode} ref={filePicker} type="file" accept={mode === "ocr" ? ".png" : ".txt,.md"} multiple={mode === "local"} hidden disabled={disabled || busy} onChange={event => {
           setFiles(Array.from(event.target.files ?? []));
           clearResults();
         }} />
         {files.length > 0 && <p role="status" className="assistant-file-selection" dir="auto">
           {files.slice(0, 3).map(file => file.name).join(" · ")}
         </p>}
-        <p id={id + "-scope"} className="muted">{vi ? "Tối đa 3 tệp UTF-8, 96 KiB mỗi tệp. Milan chỉ đọc tệp đã chọn và giữ kết quả trong phiên này." : "Up to 3 UTF-8 files, 96 KiB each. Milan reads only the selected files and keeps results in this session."}</p>
+        <p id={id + "-scope"} className="muted">{mode === "ocr"
+          ? (vi ? "Một ảnh PNG tối đa 8 MiB và 2 triệu điểm ảnh. Chữ nhận dạng được giữ trong phiên trên thiết bị này." : "One PNG up to 8 MiB and 2 million pixels. Recognized text stays in this session on this device.")
+          : (vi ? "Tối đa 3 tệp UTF-8, 96 KiB mỗi tệp. Milan chỉ đọc tệp đã chọn và giữ kết quả trong phiên này." : "Up to 3 UTF-8 files, 96 KiB each. Milan reads only the selected files and keeps results in this session.")}</p>
+        {mode === "ocr" && <>
+          <label htmlFor={id + "-ocr-language"}>{vi ? "Ngôn ngữ trong ảnh" : "Image language"}</label>
+          <select id={id + "-ocr-language"} value={ocrLanguage} disabled={busy || !ocrLanguages?.length} onChange={event => {
+            setOcrLanguage(event.target.value === "vi" ? "vi" : "en");
+            clearResults();
+          }}>
+            <option value="vi" disabled={!ocrLanguages?.includes("vi")}>{vi ? "Tiếng Việt" : "Vietnamese"}{ocrLanguages && !ocrLanguages.includes("vi") ? (vi ? " · chưa có bộ nhận dạng" : " · recognizer unavailable") : ""}</option>
+            <option value="en" disabled={!ocrLanguages?.includes("en")}>{vi ? "Tiếng Anh" : "English"}{ocrLanguages && !ocrLanguages.includes("en") ? (vi ? " · chưa có bộ nhận dạng" : " · recognizer unavailable") : ""}</option>
+          </select>
+          {(ocrError || ocrLanguages?.length === 0) && <p role="status">{message(ocrError ?? "ocr_language_unavailable", vi)}</p>}
+          {!ocrError && !ocrLanguages && <p role="status">{vi ? "Đang kiểm tra bộ nhận dạng Windows…" : "Checking installed Windows recognizers…"}</p>}
+        </>}
       </> : <>
         {urls.map((url, index) => <div key={index}>
           <label htmlFor={id + "-rfc-" + index}>{vi ? "Địa chỉ RFC" : "RFC address"} {index + 1}</label>
@@ -209,16 +277,23 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
         </div>)}
         <p className="muted">{vi ? "Milan chỉ gửi hai địa chỉ RFC. Câu hỏi được xử lý trên thiết bị." : "Milan requests the two RFC addresses. Your question stays on this device."}</p>
       </>}
-      <label htmlFor={id + "-question"}>{vi ? "Nội dung cần tìm trong tài liệu" : "What to find in the documents"}</label>
+      <label htmlFor={id + "-question"}>{mode === "ocr" ? (vi ? "Nội dung cần tìm trong ảnh (không bắt buộc)" : "What to find in the image (optional)") : (vi ? "Nội dung cần tìm trong tài liệu" : "What to find in the documents")}</label>
       <input id={id + "-question"} value={question} maxLength={512} disabled={busy} onChange={event => setQuestion(event.target.value)} />
-      {invalidFiles && <p role="status">{message("knowledge_invalid_document", vi)}</p>}
-      <Button type="submit" disabled={disabled || busy || invalidQuestion || (mode === "local" ? invalidFiles || !files.length : !validUrls)}>
-        {mode === "rfc" ? (vi ? "Đọc và đối chiếu" : "Read and compare") : (vi ? "Tìm đoạn liên quan" : "Find relevant passages")}
+      {invalidFiles && <p role="status">{message(mode === "ocr" ? "ocr_invalid_image" : "knowledge_invalid_document", vi)}</p>}
+      <Button type="submit" disabled={disabled || busy || invalidQuestion || !validSource}>
+        {mode === "rfc" ? (vi ? "Đọc và đối chiếu" : "Read and compare") : mode === "ocr" ? (vi ? "Đọc chữ trong ảnh" : "Read image text") : (vi ? "Tìm đoạn liên quan" : "Find relevant passages")}
       </Button>{" "}
       {status === "reading" && <Button disabled={stopping} onClick={() => void stop()}>{vi ? "Dừng đọc" : "Stop reading"}</Button>}
     </form>
     {status === "reading" && !stopping && <p role="status">{vi ? "Đang đọc tài liệu…" : "Reading documents…"}</p>}
     {error && <p role="status">{message(error, vi)}</p>}
+    {image && <div className="assistant-file-selection" aria-live="polite">
+      <p dir="auto"><strong>{image.name}</strong> · Windows OCR · {image.recognizer}</p>
+      {image.lines.length ? <details open={!reading}><summary>{vi ? "Chữ nhận dạng được" : "Recognized text"}</summary>
+        <ol>{image.lines.map((line, index) => <li key={index} dir="auto">{line}</li>)}</ol>
+      </details> : <p>{vi ? "Bộ nhận dạng không tìm thấy chữ." : "The recognizer found no text."}</p>}
+      {image.truncated && <p role="status">{vi ? "Kết quả đã đạt giới hạn hiển thị. Chọn một ảnh nhỏ hơn để đọc phần còn lại." : "The result reached the output limit. Use a smaller image to read the remainder."}</p>}
+    </div>}
     {reading && <ol aria-live="polite">{reading.map((doc, index) => <li key={index}>
       <strong dir="auto">{doc.name}</strong>
       <Passages items={doc.passages} source={index + 1} vi={vi} />

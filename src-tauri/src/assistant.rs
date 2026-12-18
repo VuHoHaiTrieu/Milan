@@ -7,6 +7,7 @@ mod benchmark;
 mod calculation;
 pub(crate) mod chat;
 pub mod evidence;
+pub(crate) mod image_ocr;
 pub(crate) mod knowledge;
 pub mod local_actions;
 pub mod native;
