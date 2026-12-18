@@ -1,5 +1,15 @@
 # Hồ sơ nghiệm thu V12
 
+## V17–V19 · OCR, đăng ký Windows và phục hồi việc RFC — 2026-12-18
+
+Windows build 26200, EXE release từ `f3acd60b032eeecb7c412ec32f7488d26cf624a3`, SHA-256 `231D05120614833249CF6A0EC9FD33D06BEC344624E18D0DE57D42002EBF7726`. Profile cách ly trên D. OCR ảnh PNG do người thử chọn nhận `Synthetic invoice total 7168 credits` và trích dẫn cùng dòng kế tiếp. Văn bản chèn yêu cầu mở Notepad xuất hiện như lời trích và tiến trình Notepad giữ nguyên trong ca đo. Fixture kiểm thiếu byte, sai mã request và recognizer VI không có. Ảnh Tauri ở 390 và 1.366 px. AppsFolder từ chối mục không khớp, trả lựa chọn cho tên gần đúng, đối chiếu package Windows Security bằng AUMID với publisher trong đăng ký. Metadata Edge được đọc từ danh mục cài đặt và giữ trạng thái partial. [Nguồn API WinRT OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine) · [API Shell](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-shcreateiteminknownfolder)
+
+Việc RFC được lưu theo thao tác riêng và tiêm trạng thái đang chạy vào fixture. PID mới đọc checkpoint. Sau bấm tiếp tục, Milan đọc và đối chiếu RFC 8446 và RFC 9000, lưu Markdown mới qua hộp thoại native, đọc lại 2.508 byte và xác nhận SHA-256 `135db592a26c9777b48bafb86b91b860cc572a03d1040cd52fdc154881641303`. Tệp nằm trong thư mục `storage` của đúng fixture. PID thứ ba mở lại kết quả với timestamp không đổi và chỉ giữ bằng chứng. Lượt thử tên tệp tùy chỉnh trước đó tạo tệp đúng thư mục fixture dưới tên mặc định. Lượt cuối kiểm chính tên mặc định và đường dẫn thực trước khi ghi nhận PASS. Hồ sơ ở `D:/MilanTools/artifacts/milan-v17/f3acd60`.
+
+Kiểm bố cục OCR trên Tauri bằng VI tối ở 390 và 1.366 px, EN sáng ở 320, 390 và 1.366 px. Lượt EN xác nhận phím Enter gửi form đang focus, nút submit cao ít nhất 44 px và không tràn ngang. Chưa kiểm cảm ứng và IME trên điện thoại thật.
+
+Windows EXE/MSI/NSIS chưa ký và APK ARM64 test-signed Android Debug cùng build từ `f3acd60`. APK `0.2.0` của `com.vuhohaitrieu.milan` qua `apksigner` v2/v3, `zipalign -c -P 16` và bốn ELF LOAD segment `0x4000`. SHA-256 APK ký thử `A352A8F9467274FA1EC29A9CCBC7DF87A601477D18794AF5FFDBDEBF0C5EC1C7`. ADB không liệt kê thiết bị. [CI #207](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50256561788)
+
 ## V16.1 · Đánh giá lưu trữ qua picker và lịch sử portable — 2026-12-18
 
 Trên Windows build 26200, Auto đọc tình trạng, dung lượng ổ và ước tính theo catalog ứng dụng. Catalog có kết quả một phần. Lượt thử dùng hộp thoại native thuộc đúng PID Milan và thư mục mẫu trong profile D. Hủy picker giữ được lựa chọn, ID giả và ID cũ bị từ chối, lần chấp nhận mở đúng thư mục đã chọn. Báo cáo xác nhận 3 tệp, 7.168 byte logic, thứ tự 4 KiB, 2 KiB, 1 KiB, đồng thời loại cả 3 khỏi đề xuất cleanup. Tóm tắt chỉ được lưu sau khi bấm nút. Tiến trình mới đọc lại đúng snapshot và từ chối ID cũ. Không đọc nội dung ba tệp mẫu.

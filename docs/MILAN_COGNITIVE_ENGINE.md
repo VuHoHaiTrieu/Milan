@@ -1,5 +1,20 @@
 # Milan Cognitive Engine
 
+## V17–V19 · Ảnh được chọn, danh tính đăng ký và việc RFC
+
+| Trụ cột | Kết quả | Gate tiếp theo |
+| --- | --- | --- |
+| Intelligence | Auto đọc đăng ký ứng dụng bằng tên chính xác hoặc gợi ý tên gần đúng, tách kết quả catalog khỏi danh tính gói. | Planner nhiều mục tiêu, điều phối có điều kiện ngoài tập công cụ hiện có. |
+| Research | RFC đã lưu có thể tiếp tục sau restart. Bộ trích chọn ưu tiên bằng chứng khác dòng nguồn. | Provider tìm web có cấu hình thực và đánh giá tổng hợp có dẫn chứng. |
+| Memory | Một checkpoint chứa câu hỏi, hai RFC và kết quả gắn timestamp ở kho cục bộ. | Bộ nhớ dự án có tìm kiếm và migration, kho workflow với scope riêng. |
+| Perception | OCR WinRT đọc PNG người dùng chọn, trả chữ và truy xuất trích đoạn theo dòng. | Recognizer VI, vùng chữ và hợp nhất cây UIA với ảnh có scope. |
+| Computer Use | AppsFolder và AppInfo cung cấp bằng chứng đăng ký gói Windows. | Xác minh executable Win32, mở, quan sát, thao tác và hậu kiểm qua VM hoặc grant phù hợp. |
+| Mobile Use | Shared IPC trả unsupported cho OCR WinRT ngoài Windows. | Thiết bị Android, voice, resolver Android và perception bản địa. |
+| Autonomous Agent | Phục hồi việc RFC chỉ đọc và mở kết quả đã lưu qua nhiều tiến trình. | Task graph tổng quát, scheduling, Teach/Replay và tiếp tục đa ứng dụng. |
+| AI Lab | Đối chứng 176 câu SQuAD, giữ tách regression và holdout. | Holdout VI, benchmark model ứng viên, training dry-run và promotion. |
+
+[Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [AI Lab](AI_LAB_ARCHITECTURE.md)
+
 ## V16.1 · Đánh giá lưu trữ có phạm vi
 
 | Trụ cột | Phần bổ sung | Gate tiếp theo |

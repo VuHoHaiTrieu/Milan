@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Milan V17–V19 · OCR, đăng ký app và việc RFC — 2026-12-18
+
+Tauri Windows chạy OCR ảnh thực do harness tạo, kiểm payload và truy xuất theo dòng. Start menu/WinRT xác minh package Windows Security, tên gần đúng yêu cầu chọn lại và Edge giữ mức catalog. Sửa chiếm chỗ của hai đoạn cùng dòng và chấm trên 48+64 ca hồi quy cùng 64 ca holdout khác. Một ca holdout bị giảm đáp án và được giữ trong báo cáo. Công việc RFC đọc lại được sau restart, xuất Markdown vào fixture và mở từ kho cục bộ không khôi phục quyền xuất. Workstream tiếp theo là resolver Win32 mạnh hơn, UIA ngoài fixture qua gate host/VM, lịch có thu hồi quyền, OCR VI, Android thiết bị thật và model ứng viên. [Ma trận](MILAN_COGNITIVE_ENGINE.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Milan V16.1 · Luồng đánh giá lưu trữ và xếp hạng nguồn — 2026-12-18
 
 Hoàn thành luồng Auto từ đọc thiết bị và ứng dụng đến chọn thư mục, quét metadata, phân loại, báo cáo policy và lưu tóm tắt theo thao tác của người dùng. Đã tái hiện lỗi lưu portable với hai pin và sửa bằng thao tác native trong cùng thư mục. Đã xác minh tóm tắt qua hai tiến trình và thêm phép đối chứng 64 bài SQuAD mới. Chưa phục hồi job đang chạy sau restart, triển khai scheduling, OCR, training hay mở quyền cleanup. D vẫn đủ dung lượng cho các công việc đã thực hiện. Không xoá dữ liệu trên C hoặc D để lấy chỗ. [Nghiệm thu và backlog](RUNTIME_ACCEPTANCE.md) · [Corpus](AI_LAB_ARCHITECTURE.md)

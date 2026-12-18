@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### V17–V19. Đọc đăng ký Windows, nhận dạng ảnh và tiếp tục đối chiếu RFC
+
+Thực hiện trong phạm vi đọc đã giao cho V17–V20+. AppsFolder cung cấp tên quan sát và định danh đăng ký. AppInfo đối chiếu danh tính gói theo AUMID. Mục Win32 trong danh mục cài đặt được đánh dấu theo nguồn và mức xác minh. OCR dùng WinRT với pixel xám từ PNG được chọn, giữ cùng worker hủy của Assistant và dùng bộ truy xuất trích đoạn hiện có. Checkpoint RFC gồm một câu hỏi và hai URL thuộc allowlist. Người dùng chọn lưu trên thiết bị và tự tiếp tục sau khi mở Milan. Kết quả lưu giữ bằng chứng, thời điểm đọc và loại mã quyền xuất báo cáo. [Chính sách bảo mật](../SECURITY.md)
+
 ### V16. Đọc tài liệu trong phạm vi chọn và xuất báo cáo đã xác minh
 
 Assistant dùng chung worker có hủy cho RFC và tệp TXT/Markdown được chọn. Bộ truy xuất lexical gắn trích đoạn với số dòng và nguồn. Backend lưu một snapshot Markdown tạm, rồi yêu cầu hộp thoại đích để tạo file mới và xác minh trên handle. Kho ghim local chỉ giữ bản đọc và bỏ quyền xuất. Auto đưa lựa chọn thư mục vào kết quả Storage mà không tạo scope. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

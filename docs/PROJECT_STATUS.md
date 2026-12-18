@@ -1,5 +1,17 @@
 # Trạng thái dự án
 
+## Milan V17–V19 · OCR ảnh, đăng ký ứng dụng và phục hồi việc RFC — 2026-12-18
+
+Baseline `2a4d42beb34b5eff588601e66d0988ac904db3b4`, nhánh `feat/android-foundation`. Mã sản phẩm đang nghiệm thu `f3acd60b032eeecb7c412ec32f7488d26cf624a3`. OCR cho PNG chọn trong Assistant, đọc đăng ký menu Bắt đầu, cải thiện độ phủ đoạn và lưu một việc đối chiếu RFC có thể tiếp tục sau restart. [Ma trận](MILAN_COGNITIVE_ENGINE.md)
+
+- Kiểm runtime Windows release. Windows OCR đọc ảnh mẫu chứa 7.168 credits và trả đúng dòng 1–2. Câu chèn yêu cầu mở Notepad ở trong phần trích dẫn. Không phát sinh tiến trình Notepad trong phép thử. Đầu vào sai số pixel, mã yêu cầu sai và ngôn ngữ không cài bị từ chối. Host hỗ trợ `en-US`; tiếng Việt cần bộ nhận dạng hoặc adapter khác. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+- Auto đối chiếu gói Windows Security bằng AUMID và publisher của đăng ký package. Tên gần đúng yêu cầu chọn lại. Edge lấy từ danh mục ứng dụng cài đặt khi không thấy tên trong AppsFolder. Kết quả Edge vẫn là partial vì chưa xác minh executable. Mục không có trả unavailable. Các đường đọc không tạo preview thực thi.
+- Holdout SQuAD thêm 64 bài ngoài mẫu train từng dùng, giữ 54 câu đúng đoạn và giảm từ 49 xuống 48 câu có đáp án. Hai bộ hồi quy lần lượt đổi 39→41 và giữ 52 đáp án. Dev đúng đoạn từ 39→42. Dừng tinh chỉnh sau khi xem holdout. [AI Lab](AI_LAB_ARCHITECTURE.md)
+- Đã thử làm gián đoạn việc lưu hai RFC ở pha `running` trong profile mẫu. Khởi động lại, người thử bấm tiếp tục để đọc RFC 8446 và RFC 9000. Lượt lưu Markdown xác nhận tên cố định trong thư mục fixture và kiểm lại 2.508 byte. Một tiến trình mới mở lại bằng chứng với timestamp cũ và không có quyền xuất cũ. Task registry đa ứng dụng, lịch bền vững và Teach/Replay còn mở.
+- CI #207 qua `checks` và `android-static` ở mã `f3acd60`. Kiểm frontend 86 ca, Rust 156 ca và confinement, validator AI Lab, lint/typecheck/build và Clippy. `npm audit` cục bộ báo 0 lỗ hổng. Cùng mã này build Windows EXE/MSI/NSIS và Android ARM64 ký thử v2/v3 trên D. Kiểm ZIP và ELF 16 KiB, 13 ca SAF JVM và compile MainActivity. Máy vẫn báo ổ C 0 byte và ADB không thấy thiết bị. Các cổng nghiệm thu bộ cài, Android vật lý, Notepad/Core Audio và cleanup production giữ phạm vi đã duyệt. [CI #207](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50256561788) · [ADR Windows](V11_HOST_ACCEPTANCE_ADR.md)
+- Qwen2.5-1.5B chạy hai lượt Chat VI/EN, stream khớp kết quả cuối và không tạo bước thiết bị. Có lỗi nội dung ở cả hai câu. Guard từ chối Qwen3-4B do RAM khả dụng dưới 3.400 MiB. Tiếp tục giữ trọng số baseline. [AI Lab](AI_LAB_ARCHITECTURE.md)
+- Manifest `D:/MilanTools/artifacts/milan-v17/f3acd60/verified-checkpoint.json` khớp source, CI, hash gói, ảnh, log và launcher. SHA-256 manifest `979F67540B955BAC18EDB73D6F43E3F5EB0D4F837FAE7C92F3133049EC9692D8`. Chốt C còn 0 byte, D còn khoảng 38,28 GiB. Không xoá tệp để lấy dung lượng.
+
 ## Milan V16.1 · Đánh giá lưu trữ từ Assistant — 2026-12-18
 
 Nhánh `feat/android-foundation`. Baseline V16 `6df383b11473f36f9608d71b68ddaa7abe137f77`. Auto nối đọc tình trạng, dung lượng ổ và ước tính theo ứng dụng tới bộ chọn thư mục Windows, quét metadata, tiến độ, hủy, xếp hạng, phân nhóm, kiểm quy tắc cleanup và lưu tóm tắt theo thao tác người dùng. Các thay đổi tập trung ở `assistant/auto_route.rs`, `commands.rs`, `storage.rs`, `assistant/knowledge.rs`, `AssistantView.tsx` và `StorageReview.tsx`. [Ma trận](COMPLETION_MATRIX.md)

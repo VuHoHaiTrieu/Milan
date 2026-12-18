@@ -1,5 +1,11 @@
 # Nghiên cứu model và độ tương thích
 
+## Kiểm lại ứng viên và ngân sách V20
+
+Model card chính thức xác nhận Qwen3.5-2B là `qwen3_5`, Apache-2.0. API metadata tại revision `3b3b8686d74f2ccfff1bcf36f80e114aff1b7881` xác nhận biến thể cộng đồng Q4_K_M có 1.270.808.512 byte và SHA-256 kỳ vọng `a511452ec932613d6b26b4fa24488fd431eb61eac69321460447d475edc221e2`. Đây là hash do nhà phát hành GGUF công bố. Cần phép nạp và kiểm template, context, memory và prompt VI/EN cho chính weights trước khi promotion. Build và đối chứng giữ hai model hiện có. [Model card](https://huggingface.co/Qwen/Qwen3.5-2B) · [GGUF đã ghim revision](https://huggingface.co/AaryanK/Qwen3.5-2B-GGUF/blob/3b3b8686d74f2ccfff1bcf36f80e114aff1b7881/Qwen3.5-2B.q4_k_m.gguf)
+
+WinRT OCR trên host hỗ trợ `en-US`. Ứng viên OCR VI là Tesseract 5 với `tessdata_fast` LSTM `vie.traineddata` ở tag `4.1.0`, 531.275 byte theo metadata kho. Tesseract dùng Apache-2.0. Host chưa có executable Tesseract đã xác minh. Cần ghim binary và dữ liệu, đo RAM/độ chính xác với ảnh VI tổng hợp, rồi xét adapter cục bộ. [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation) · [Dữ liệu VI](https://github.com/tesseract-ocr/tessdata_fast/blob/4.1.0/vie.traineddata)
+
 ## Đề xuất ứng viên cho V15.1
 
 Ứng viên text đầu tiên là `Qwen3.5-2B.q4_k_m.gguf` do AaryanK chuyển đổi từ Qwen3.5-2B Apache-2.0. Revision kho `3b3b8686d74f2ccfff1bcf36f80e114aff1b7881`. Metadata LFS ghi **1.270.808.512 byte** và SHA-256 kỳ vọng `a511452ec932613d6b26b4fa24488fd431eb61eac69321460447d475edc221e2`. Tính khoảng **2,37 GiB** trên D nếu giữ đồng thời bản tải tạm và bản ghim để đối chiếu. Hash này lấy từ metadata của publisher, chưa được xác nhận bằng file tải. Giữ lại hai model đối chứng hiện có. [Qwen card](https://huggingface.co/Qwen/Qwen3.5-2B) · [GGUF theo revision](https://huggingface.co/AaryanK/Qwen3.5-2B-GGUF/blob/3b3b8686d74f2ccfff1bcf36f80e114aff1b7881/Qwen3.5-2B.q4_k_m.gguf)
