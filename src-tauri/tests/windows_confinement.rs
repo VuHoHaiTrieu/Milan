@@ -40,19 +40,20 @@ fn rejects_relative_parent_and_network_namespaces() {
 fn pinned_directory_prevents_replacement_and_identity_detects_stale_scope() {
     let (_fixture, root) = fixture();
     let moved = root.with_extension("moved");
-    let mut guard = scan_windows::pin(&root).unwrap();
+    let guard = scan_windows::pin(&root).unwrap();
     let identity = guard.identity;
     assert!(
         std::fs::rename(&root, &moved).is_err(),
         "pinned scope must not be replaceable"
     );
-    guard.allow_history_commit().unwrap();
-    assert_eq!(guard.identity, identity);
+    let history_pin = scan_windows::pin(&root).unwrap();
+    assert_eq!(history_pin.identity, identity);
+    drop(guard);
     assert!(
         std::fs::rename(&root, &moved).is_err(),
-        "history commit must still pin the directory"
+        "the remaining history pin must still protect the directory"
     );
-    drop(guard);
+    drop(history_pin);
     std::fs::rename(&root, &moved).unwrap();
     std::fs::create_dir(&root).unwrap();
     assert_ne!(scan_windows::pin(&root).unwrap().identity, identity);
