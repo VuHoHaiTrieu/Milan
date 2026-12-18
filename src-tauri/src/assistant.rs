@@ -381,6 +381,23 @@ pub struct AssistantResponse {
     calculation: Option<Box<calculation::Receipt>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     workflow: Option<Box<workflow::Report>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    storage_review_id: Option<String>,
+}
+
+#[cfg(windows)]
+impl AssistantResponse {
+    pub(crate) fn supports_storage_review(&self) -> bool {
+        matches!(self.disposition, Disposition::Planned)
+            && self.steps.last().is_some_and(|step| {
+                matches!(step.action_id, ActionId::Scan | ActionId::Largest)
+                    && matches!(step.status, StepStatus::RequiresScope)
+            })
+    }
+
+    pub(crate) fn bind_storage_review(&mut self, id: String) {
+        self.storage_review_id = Some(id);
+    }
 }
 
 pub struct ActionPlan {
@@ -857,6 +874,7 @@ fn message(
         chat: None,
         calculation: None,
         workflow: None,
+        storage_review_id: None,
     }
 }
 
@@ -991,6 +1009,7 @@ pub fn execute(
         chat: None,
         calculation: None,
         workflow: None,
+        storage_review_id: None,
     }
 }
 

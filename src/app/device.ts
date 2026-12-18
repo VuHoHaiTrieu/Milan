@@ -193,6 +193,7 @@ export interface AssistantResponse {
   title: string;
   explanation: string;
   steps: AssistantStep[];
+  storageReviewId?: string;
   agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
   chat?: { status: "complete" | "partial" | "stopped" | "unavailable" | "needsDevice"; text: string };
   calculation?: { expression: string; value: string; unit?: string; check?: { expected: string; matches: boolean } };
@@ -277,6 +278,9 @@ export interface PickerOutcome { status: "idle" | "pending" | "selected" | "canc
 export function pollAndroidScanScope(): Promise<PickerOutcome> { return invoke<PickerOutcome>("poll_android_scan_scope"); }
 export function startStorageScan(scopeId: string, topN = 20, search?: FileSearchQuery): Promise<ScanJob> {
   return invoke<ScanJob>("start_storage_scan", { request: { scopeId, topN, ...(search && { search }) } });
+}
+export function startAssistantStorageReview(reviewId: string, requestId: string, language: "vi" | "en"): Promise<ScanJob | null> {
+  return invoke<ScanJob | null>("start_assistant_storage_review", { reviewId, requestId, language });
 }
 export function getStorageScan(jobId: string): Promise<ScanJob> { return invoke<ScanJob>("get_storage_scan", { jobId }); }
 export interface DuplicateVerification {

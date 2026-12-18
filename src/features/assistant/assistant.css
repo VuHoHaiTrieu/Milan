@@ -95,3 +95,10 @@
   .assistant-viewport .atlas-empty { align-content: start; }
   .assistant-approval fieldset, .assistant-page summary { min-height: 38px; }
 }
+.assistant-storage-review {
+  overflow-wrap: anywhere;
+}
+
+.assistant-storage-review summary {
+  cursor: pointer;
+}

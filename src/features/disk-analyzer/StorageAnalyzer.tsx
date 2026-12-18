@@ -100,6 +100,10 @@ function storageLabel(labels: typeof categoryLabels, value: string, language: La
   return language === "vi" ? "Chưa xác định" : "Unknown";
 }
 
+export function storageCategoryLabel(category: string, language: Language): string {
+  return storageLabel(categoryLabels, category, language);
+}
+
 export function ScanResultView({ job, language, snapshots = [] }: { job: ScanJob; language: Language; snapshots?: StorageSnapshot[] }) {
   const t = copy[language];
   const count = (value: number) => new Intl.NumberFormat(language).format(value);

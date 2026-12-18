@@ -45,14 +45,17 @@ pub(super) fn read_plan(query: &str, language: Language) -> Result<ActionPlan, I
 fn storage_handoff(query: &str, language: Language) -> Option<ActionPlan> {
     let plan = parsed_plan(query, language).ok()?;
     let (last, previous) = plan.actions.split_last()?;
-    // Auto can report local capacity and app sizes, then ask for a folder.
-    // ChooseFolder reports a handoff, and never calls a collector or grants a scope.
+    // Device health can provide context for a storage reading before the folder is picked.
+    let has_storage_context = previous
+        .iter()
+        .any(|step| matches!(step.id, ActionId::Capacity | ActionId::ApplicationStorage));
     (matches!(
         last.id,
         ActionId::Scan | ActionId::Largest | ActionId::Duplicates
-    ) && previous
-        .iter()
-        .all(|step| matches!(step.id, ActionId::Capacity | ActionId::ApplicationStorage)))
+    ) && previous.iter().all(|step| {
+        matches!(step.id, ActionId::Capacity | ActionId::ApplicationStorage)
+            || (has_storage_context && step.id == ActionId::Health)
+    }))
     .then_some(plan)
 }
 
@@ -171,6 +174,15 @@ mod tests {
             (
                 "Dung lượng cài đặt ứng dụng rồi tìm tệp lớn",
                 vec![ActionId::ApplicationStorage, ActionId::Largest],
+            ),
+            (
+                "Kiểm tra thiết bị rồi kiểm tra dung lượng rồi dung lượng cài đặt ứng dụng rồi tìm tệp lớn",
+                vec![
+                    ActionId::Health,
+                    ActionId::Capacity,
+                    ActionId::ApplicationStorage,
+                    ActionId::Largest,
+                ],
             ),
             (
                 "Check disk space then find duplicate files",

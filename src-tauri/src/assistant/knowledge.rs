@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_DOCUMENT_BYTES: usize = 96 * 1024;
 const MAX_DOCUMENTS: usize = 3;
 const MAX_QUESTION_BYTES: usize = 512;
 const MAX_PASSAGE_BYTES: usize = 480;
+const PASSAGE_OVERLAP_BYTES: usize = 96;
 const PASSAGES_PER_SOURCE: usize = 2;
 
 #[derive(Deserialize)]
@@ -114,7 +115,9 @@ pub(crate) fn passages(
     skip_lines: usize,
     cancelled: &impl Fn() -> bool,
 ) -> Result<Vec<Passage>, &'static str> {
-    let mut best: Vec<Passage> = Vec::new();
+    let mut candidates = Vec::new();
+    let mut frequency = BTreeMap::<String, usize>::new();
+    let mut passage_count = 0;
     let mut block = String::new();
     let mut first = 0;
     let mut last = 0;
@@ -124,16 +127,18 @@ pub(crate) fn passages(
         }
         let content = terms(block);
         let matched: BTreeSet<_> = query.intersection(&content).cloned().collect();
+        passage_count += 1;
+        for term in &matched {
+            *frequency.entry(term.clone()).or_default() += 1;
+        }
         // A lone common word in a multi-term question is too weak to cite.
-        if matched.len() >= query.len().min(2) && !best.iter().any(|p| p.text == *block) {
-            best.push(Passage {
+        if matched.len() >= query.len().min(2) {
+            candidates.push(Passage {
                 first_line,
                 last_line,
                 text: std::mem::take(block),
                 terms: matched,
             });
-            best.sort_by_key(|p| (std::cmp::Reverse(p.terms.len()), p.first_line));
-            best.truncate(PASSAGES_PER_SOURCE);
         }
         block.clear();
     };
@@ -151,6 +156,9 @@ pub(crate) fn passages(
             collect(&mut block, first, last);
         }
         for chunk in line_chunks(line) {
+            if cancelled() {
+                return Err("knowledge_stopped");
+            }
             if block.len() + chunk.len() + 1 > MAX_PASSAGE_BYTES {
                 collect(&mut block, first, last);
             }
@@ -164,6 +172,33 @@ pub(crate) fn passages(
         }
     }
     collect(&mut block, first, last);
+    let weights: BTreeMap<_, _> = frequency
+        .iter()
+        .map(|(term, count)| {
+            // Weight exact matches by inverse passage frequency within this source.
+            let weight = 1.0 + 0.5 * ((passage_count as f64 + 1.0) / (*count as f64 + 1.0)).ln();
+            (term, weight)
+        })
+        .collect();
+    let mut ranked: Vec<_> = candidates
+        .into_iter()
+        .map(|passage| {
+            let score: f64 = passage.terms.iter().map(|term| weights[term]).sum();
+            (score, passage)
+        })
+        .collect();
+    ranked.sort_by(|(left, a), (right, b)| {
+        right.total_cmp(left).then(a.first_line.cmp(&b.first_line))
+    });
+    let mut best: Vec<Passage> = Vec::new();
+    for (_, passage) in ranked {
+        if !best.iter().any(|kept| kept.text == passage.text) {
+            best.push(passage);
+            if best.len() == PASSAGES_PER_SOURCE {
+                break;
+            }
+        }
+    }
     Ok(best)
 }
 
@@ -182,8 +217,20 @@ fn line_chunks(mut line: &str) -> impl Iterator<Item = &str> {
         {
             end = space;
         }
-        let (head, tail) = line.split_at(end);
-        line = tail.trim_start();
+        let head = &line[..end];
+        // Keep complete words near a split. Unbroken text still advances by a full chunk.
+        let next = if end < line.len() {
+            head.char_indices()
+                .find(|(offset, ch)| {
+                    *offset >= end.saturating_sub(PASSAGE_OVERLAP_BYTES)
+                        && *offset > 0
+                        && ch.is_whitespace()
+                })
+                .map_or(end, |(offset, _)| offset)
+        } else {
+            end
+        };
+        line = line[next..].trim_start();
         Some(head)
     })
 }
@@ -238,6 +285,26 @@ fn unsafe_text(ch: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn matches_terms_on_each_side_of_a_long_line_split() {
+        let text = format!("{} stellar constellation catalog", "filler ".repeat(67));
+        let query = query_terms("stellar constellation").unwrap();
+        let result = passages(&text, &query, 0, &|| false).unwrap();
+        assert_eq!(result.len(), 1);
+        assert!(result[0].text.contains("stellar constellation catalog"));
+        assert!(text.contains(&result[0].text));
+        assert_eq!((result[0].first_line, result[0].last_line), (1, 1));
+    }
+
+    #[test]
+    fn rarer_matching_term_breaks_earlier_paragraph_tie() {
+        let text =
+            "Device capacity estimate.\n\nDevice capacity notes.\n\nDevice zirconium passcode.";
+        let query = query_terms("device capacity zirconium").unwrap();
+        let result = passages(text, &query, 0, &|| false).unwrap();
+        assert_eq!(result[0].first_line, 5);
+    }
 
     #[test]
     fn vietnamese_query_returns_exact_passage_and_line_numbers() {

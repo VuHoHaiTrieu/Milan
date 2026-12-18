@@ -7,6 +7,7 @@ import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, 
 import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
+import StorageReview from "./StorageReview";
 import ConversationArchive from "./ConversationArchive";
 import type { ArchivedChat } from "./archiveStorage";
 import ReplyPreference from "./ReplyPreference";
@@ -631,7 +632,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 <div className="button-row"><Button tone="primary" onClick={() => void decide(id, preview, true)}>{t.approve}</Button>
                 <Button onClick={() => void decide(id, preview, false)}>{t.decline}</Button></div>
               </fieldset>}
-              {step.relatedView && <Button onClick={() => {
+              {response.storageReviewId && index === response.steps.length - 1
+                ? <StorageReview id={response.storageReviewId} language={language} disabled={waiting || clearing || approving !== null} />
+                : step.relatedView && <Button onClick={() => {
                 if (step.relatedView) onNavigate(step.relatedView, step.actionId);
               }}>{step.relatedView === "storage" && step.status === "requiresScope"
                 ? (vi ? "Chọn phạm vi trong Lưu trữ" : "Choose a scope in Storage")

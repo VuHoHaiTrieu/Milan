@@ -106,6 +106,7 @@ pub fn run() {
             commands::get_application_report,
             commands::get_storage_capabilities,
             commands::request_windows_scan_scope,
+            commands::start_assistant_storage_review,
             commands::request_android_scan_scope,
             commands::poll_android_scan_scope,
             commands::start_storage_scan,

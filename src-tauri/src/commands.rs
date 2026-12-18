@@ -12,7 +12,7 @@ use crate::{
 };
 use tauri::Emitter;
 
-#[derive(Default, serde::Deserialize)]
+#[derive(Clone, Copy, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AssistantMode {
     #[default]
@@ -63,7 +63,8 @@ pub async fn ask_device_assistant(
                 },
             );
         };
-        let response = match interaction_mode.unwrap_or_default() {
+        let mode = interaction_mode.unwrap_or_default();
+        let response = match mode {
             AssistantMode::Device => crate::assistant::agent::run(
                 request,
                 selected_model,
@@ -90,6 +91,18 @@ pub async fn ask_device_assistant(
                 progress,
                 emit,
             ),
+        };
+        #[cfg(windows)]
+        let response = {
+            let mut response = response;
+            if matches!(mode, AssistantMode::Auto) && !guard.cancelled() {
+                let mut reviews = STORAGE_REVIEW.lock().map_err(|_| "worker_unavailable")?;
+                reviews.pending = None;
+                if response.supports_storage_review() {
+                    response.bind_storage_review(reviews.issue(std::time::Instant::now())?);
+                }
+            }
+            response
         };
         if !guard.cancelled() {
             *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = Some(session);
@@ -366,6 +379,10 @@ pub fn clear_assistant_context(
     #[cfg(windows)]
     {
         *RFC_REPORT.lock().map_err(|_| "worker_unavailable")? = None;
+        STORAGE_REVIEW
+            .lock()
+            .map_err(|_| "worker_unavailable")?
+            .pending = None;
     }
     *ASSISTANT_SESSION.lock().map_err(|_| "worker_unavailable")? = session;
     crate::assistant::agent::stop_model();
@@ -772,7 +789,7 @@ pub fn get_storage_capabilities() -> Vec<String> {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum PickerLanguage {
+pub enum PickerLanguage {
     Vi,
     En,
 }
@@ -783,6 +800,139 @@ pub struct WindowsPickerRequest {
     language: PickerLanguage,
 }
 
+#[cfg(windows)]
+#[derive(Default)]
+struct StorageReview {
+    next: u64,
+    pending: Option<(String, std::time::Instant)>,
+}
+
+#[cfg(windows)]
+impl StorageReview {
+    fn issue(&mut self, now: std::time::Instant) -> Result<String, &'static str> {
+        self.next = self.next.checked_add(1).ok_or("worker_unavailable")?;
+        let id = format!("milan-storage-review-{}", self.next);
+        self.pending = Some((id.clone(), now + std::time::Duration::from_secs(600)));
+        Ok(id)
+    }
+
+    fn verify(&self, id: &str, now: std::time::Instant) -> Result<(), &'static str> {
+        if !self
+            .pending
+            .as_ref()
+            .is_some_and(|(current, expiry)| current == id && now < *expiry)
+        {
+            return Err("storage_review_expired");
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+static STORAGE_REVIEW: Mutex<StorageReview> = Mutex::new(StorageReview {
+    next: 0,
+    pending: None,
+});
+
+#[cfg(all(test, windows))]
+#[test]
+fn storage_review_rejects_wrong_expired_and_replaced_tickets() {
+    use std::time::{Duration, Instant};
+    let mut review = StorageReview::default();
+    let now = Instant::now();
+    let first = review.issue(now).unwrap();
+    assert_eq!(review.verify(&first, now), Ok(()));
+    assert_eq!(review.verify("wrong", now), Err("storage_review_expired"));
+    assert_eq!(
+        review.verify(&first, now + Duration::from_secs(600)),
+        Err("storage_review_expired")
+    );
+    let second = review.issue(now).unwrap();
+    assert_eq!(review.verify(&first, now), Err("storage_review_expired"));
+    assert_eq!(review.verify(&second, now), Ok(()));
+    review.pending = None;
+    assert_eq!(review.verify(&second, now), Err("storage_review_expired"));
+}
+
+#[cfg(windows)]
+fn pick_windows_folder(
+    window: &tauri::WebviewWindow,
+    title: &str,
+    use_profile: bool,
+) -> Result<Option<std::path::PathBuf>, String> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    static PICKER: Mutex<()> = Mutex::new(());
+    let _dialog = PICKER.try_lock().map_err(|_| "picker_error")?;
+    let dialog = window.dialog().file().set_title(title).set_parent(window);
+    let dialog = if use_profile
+        && let Some(profile) = window.try_state::<crate::desktop_profile::DesktopProfile>()
+    {
+        let directory = profile.storage.path.to_string_lossy();
+        dialog.set_directory(directory.strip_prefix(r"\\?\").unwrap_or(&directory))
+    } else {
+        dialog
+    };
+    dialog
+        .blocking_pick_folder()
+        .map(|selected| selected.into_path().map_err(|_| "invalid_scope".into()))
+        .transpose()
+}
+
+#[tauri::command]
+pub async fn start_assistant_storage_review(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    review_id: String,
+    request_id: String,
+    language: PickerLanguage,
+) -> Result<Option<ScanJob>, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    #[cfg(windows)]
+    {
+        let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            STORAGE_REVIEW
+                .lock()
+                .map_err(|_| "worker_unavailable")?
+                .verify(&review_id, std::time::Instant::now())?;
+            let title = match language {
+                PickerLanguage::Vi => "Chọn thư mục để đánh giá lưu trữ",
+                PickerLanguage::En => "Choose a folder for the storage review",
+            };
+            let Some(path) = pick_windows_folder(&window, title, true)? else {
+                return Ok(None);
+            };
+            if worker.cancelled() {
+                return Ok(None);
+            }
+            let mut review = STORAGE_REVIEW.lock().map_err(|_| "worker_unavailable")?;
+            review.verify(&review_id, std::time::Instant::now())?;
+            let scope = storage::register_selected_windows_scope(&path)?;
+            review.verify(&review_id, std::time::Instant::now())?;
+            let job = storage::start_scan(
+                ScanRequest {
+                    scope_id: scope.scope_id,
+                    top_n: 20,
+                    search: None,
+                },
+                Some(app),
+            )?;
+            review.pending = None;
+            Ok(Some(job))
+        })
+        .await
+        .map_err(|_| "worker_unavailable".to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, review_id, request_id, language);
+        Err("unsupported_scope".into())
+    }
+}
+
 #[tauri::command]
 pub async fn request_windows_scan_scope(
     window: tauri::WebviewWindow,
@@ -790,28 +940,17 @@ pub async fn request_windows_scan_scope(
 ) -> Result<Option<ScanScope>, String> {
     #[cfg(windows)]
     {
-        use tauri_plugin_dialog::DialogExt;
-
-        static PICKER: Mutex<()> = Mutex::new(());
         if window.label() != "main" {
             return Err("picker_error".into());
         }
         tauri::async_runtime::spawn_blocking(move || {
-            let _dialog = PICKER.try_lock().map_err(|_| "picker_error")?;
             let title = match request.language {
                 PickerLanguage::Vi => "Chọn thư mục để phân tích",
                 PickerLanguage::En => "Choose a folder to analyze",
             };
-            window
-                .dialog()
-                .file()
-                .set_title(title)
-                .set_parent(&window)
-                .blocking_pick_folder()
-                .map(|selection| {
-                    let path = selection.into_path().map_err(|_| "invalid_scope")?;
-                    storage::register_selected_windows_scope(&path)
-                })
+            pick_windows_folder(&window, title, false)?
+                .as_deref()
+                .map(storage::register_selected_windows_scope)
                 .transpose()
         })
         .await
