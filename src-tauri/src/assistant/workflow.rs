@@ -146,20 +146,39 @@ pub(super) fn diagnostic_scope(query: &str, language: Language) -> Option<Result
 }
 
 pub(super) fn application_goal(query: &str) -> Option<String> {
+    named_app_goal(
+        query,
+        &[
+            "xac minh ung dung ",
+            "tra cuu ung dung ",
+            "identify installed app ",
+            "look up installed app ",
+        ],
+    )
+}
+
+pub(super) fn registration_goal(query: &str) -> Option<String> {
+    named_app_goal(
+        query,
+        &[
+            "kiem tra dang ky ung dung ",
+            "xac minh dang ky ung dung ",
+            "check app registration for ",
+            "inspect app registration for ",
+        ],
+    )
+}
+
+fn named_app_goal(query: &str, prefixes: &[&str]) -> Option<String> {
     if query.len() > 180 || query.contains(['"', '`', '|', ':', '/', '\\', '<', '>', '=', '\n']) {
         return None;
     }
     let normalized = normalize(query);
-    [
-        "xac minh ung dung ",
-        "tra cuu ung dung ",
-        "identify installed app ",
-        "look up installed app ",
-    ]
-    .iter()
-    .find_map(|prefix| normalized.strip_prefix(prefix))
-    .filter(|name| !name.is_empty() && !name.contains('|'))
-    .map(str::to_owned)
+    prefixes
+        .iter()
+        .find_map(|prefix| normalized.strip_prefix(prefix))
+        .filter(|name| !name.is_empty() && !name.contains('|'))
+        .map(str::to_owned)
 }
 
 pub(super) fn plan(query: &str, language: Language) -> Option<Result<ActionPlan, ()>> {

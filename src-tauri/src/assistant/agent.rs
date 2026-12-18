@@ -1568,9 +1568,12 @@ pub(crate) fn run_auto(
             ),
         };
     }
+    let registration = super::workflow::registration_goal(&request.query);
+    let is_registration = registration.is_some();
     if !cancelled()
-        && let Some((name, language)) =
-            super::workflow::application_goal(&request.query).zip(language)
+        && let Some((name, language)) = registration
+            .or_else(|| super::workflow::application_goal(&request.query))
+            .zip(language)
     {
         let device = DeviceContext::new(app, false);
         return super::execute(
@@ -1590,7 +1593,31 @@ pub(crate) fn run_auto(
                     target.preview(language),
                 )
             },
-            |_, language| device.lookup_application(&name, language),
+            |_, language| {
+                if !is_registration {
+                    return device.lookup_application(&name, language);
+                }
+                #[cfg(windows)]
+                return super::app_registration::observe(&name, language, || {
+                    cancelled() || Instant::now() >= deadline
+                });
+                #[cfg(not(windows))]
+                Ok(super::Observation {
+                    status: StepStatus::Unsupported,
+                    collected_at_ms: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|_| ())?
+                        .as_millis(),
+                    evidence: vec![
+                        language
+                            .text(
+                                "Đọc đăng ký menu Bắt đầu hiện hỗ trợ Windows.",
+                                "Reading Start menu registrations requires Windows.",
+                            )
+                            .into(),
+                    ],
+                })
+            },
         );
     }
     if request.query.len() <= super::MAX_QUERY_BYTES

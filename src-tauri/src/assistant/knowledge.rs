@@ -191,13 +191,30 @@ pub(crate) fn passages(
         right.total_cmp(left).then(a.first_line.cmp(&b.first_line))
     });
     let mut best: Vec<Passage> = Vec::new();
+    let mut repeat = None;
     for (_, passage) in ranked {
-        if !best.iter().any(|kept| kept.text == passage.text) {
-            best.push(passage);
-            if best.len() == PASSAGES_PER_SOURCE {
-                break;
-            }
+        if best.iter().any(|kept| kept.text == passage.text) {
+            continue;
         }
+        if best.iter().any(|kept| {
+            kept.first_line == passage.first_line
+                && kept.last_line == passage.last_line
+                && passage.terms.is_subset(&kept.terms)
+        }) {
+            // Overlapping chunks may repeat evidence from one source line.
+            // Keep the strongest repeat as a fallback if no other passage qualifies.
+            repeat.get_or_insert(passage);
+            continue;
+        }
+        best.push(passage);
+        if best.len() == PASSAGES_PER_SOURCE {
+            break;
+        }
+    }
+    if best.len() < PASSAGES_PER_SOURCE
+        && let Some(passage) = repeat
+    {
+        best.push(passage);
     }
     Ok(best)
 }
@@ -285,6 +302,20 @@ fn unsafe_text(ch: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserves_second_passage_for_distinct_source_evidence() {
+        let text = format!(
+            "aurora stellar catalog {} stellar aurora catalog\n\naurora review deadline",
+            "filler ".repeat(75)
+        );
+        let query = query_terms("aurora stellar catalog review").unwrap();
+        let result = passages(&text, &query, 0, &|| false).unwrap();
+        assert_eq!(
+            result.iter().map(|p| p.first_line).collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+    }
 
     #[test]
     fn matches_terms_on_each_side_of_a_long_line_split() {

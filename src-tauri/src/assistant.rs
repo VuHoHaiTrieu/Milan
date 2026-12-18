@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 pub mod agent;
+#[cfg(windows)]
+mod app_registration;
 pub(crate) mod auto_route;
 #[cfg(test)]
 mod benchmark;
