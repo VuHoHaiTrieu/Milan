@@ -241,7 +241,7 @@ try {
       assert(!Object.hasOwn(completed.result.comparison,"reportId"));
       if (original.phase === "complete") assert.deepEqual(completed,original);
       await until(()=>evaluate("document.querySelector('.assistant-documents blockquote')?.textContent"),5000,"Stored excerpts unavailable");
-      record.checkpoint = { id:completed.id, phaseAtStartup:original.phase, phaseAfterAction:completed.phase, published:completed.result.comparison.sources.map(item=>item.retrievedAtMs), reportApprovalStored:false };
+      record.checkpoint = { id:completed.id, phaseAtStartup:original.phase, phaseAfterAction:completed.phase, retrievedAtMs:completed.result.comparison.sources.map(item=>item.retrievedAtMs), reportApprovalStored:false };
     }
     await save();
   }
@@ -561,7 +561,7 @@ public static class MilanSaveFixture {
     record.v16.storage = devices.steps.map(({ actionId, status, collectedAtMs }) => ({ actionId, status, collectedAtMs }));
     await save();
   }
-  if (reopening) {
+  if (suite === "--v16-reopen") {
     const original = JSON.parse(await readFile(path.join(artifact,"ai-lab-runtime.json"),"utf8"));
     assert(original.v16.archive.written && original.v16.archive.pid !== child.pid && original.source === source);
     await until(() => evaluate(`[...document.querySelectorAll('.sidebar button')].some(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label')))`), 8000, "Assistant unavailable after restart");
