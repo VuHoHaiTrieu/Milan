@@ -1,5 +1,11 @@
 # Chính sách bảo mật
 
+## Điều hướng Windows có xác nhận một lần
+
+Auto và Device chỉ cấp thẻ thao tác cho đích điều hướng có kiểu và định danh đã kiểm tra. Danh sách khởi chạy gồm Windows Settings và Calculator với AUMID cố định, cùng trang Âm thanh nếu Windows xác nhận handler gắn với đúng gói Cài đặt. IPC nhận ID của preview trong bộ nhớ, quyết định và quyền một lần từ cửa sổ Milan chính. ID hết hạn sau 120 giây và dùng được một lần. Nghiệm thu trên host do chủ dự án xác nhận trực tiếp. [ADR host](docs/V11_HOST_ACCEPTANCE_ADR.md)
+
+Trước khi gửi yêu cầu, Rust kiểm tra lại gói, cửa sổ Milan đang ở foreground và cờ dừng. Hậu kiểm đối chiếu AUMID, tên gói đầy đủ của tiến trình và cửa sổ foreground. Yêu cầu đã gửi mà thiếu hậu kiểm có receipt riêng. Với trang Âm thanh, việc xác minh cửa sổ Cài đặt chưa chứng minh trang đang hiển thị.
+
 ## Milan V17–V19 · Đăng ký ứng dụng, OCR ảnh được chọn và việc RFC đã lưu
 
 - Trợ lý đọc danh sách đăng ký menu Bắt đầu từ Windows với giới hạn số mục và thời gian. Tên gần đúng dùng để đưa lựa chọn. Khi có một tên khớp chính xác, backend đối chiếu AUMID và package family qua AppInfo trước khi báo danh tính gói và publisher trong đăng ký. Metadata Win32 có thể lấy từ danh mục cài đặt. Đọc đăng ký không tạo đích thực thi, quyền khởi chạy hay quyền thao tác UI.

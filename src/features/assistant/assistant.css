@@ -74,6 +74,9 @@
 .assistant-approval { min-width: 0; margin: .6rem 0; padding: .6rem .75rem; border: 1px solid var(--line-strong); border-radius: var(--radius); }
 .assistant-approval legend { padding-inline: .3rem; font-weight: 650; }
 .assistant-approval p { margin: 0 0 .45rem; color: var(--muted); }
+.assistant-approval p[dir="ltr"] { overflow-wrap: anywhere; }
+.assistant-launch-consent { display: flex; align-items: center; gap: .65rem; min-height: 44px; cursor: pointer; }
+.assistant-launch-consent input { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
 .assistant-pending { margin-block-start: .85rem; }
 .assistant-waiting { display: flex; align-items: start; gap: .45rem; color: var(--muted); }
 .assistant-waiting svg { color: var(--accent); }

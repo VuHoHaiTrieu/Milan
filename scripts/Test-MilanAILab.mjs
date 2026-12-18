@@ -102,7 +102,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent"];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -199,6 +199,77 @@ try {
     return result.result.value;
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
+
+  if (suite === "--computer-agent") {
+    const ask = (query, language = "vi") => invoke("ask_device_assistant", {
+      request: { query, language }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+    });
+    const attempts = [];
+    record.computerAgent = { attempts, hostActivation: "not-run", consent: {} };
+    for (const [query, language, expected] of [
+      ["Bạn mở cài đặt máy tính cho tôi.", "vi", "settings"],
+      ["Mở Cài đặt.", "vi", "settings"],
+      ["Mở Settings.", "vi", "settings"],
+      ["Please open Windows Settings for me.", "en", "settings"],
+      ["Mở Chrome.", "vi", "review"],
+      ["Mở trình duyệt.", "vi", "review"],
+      ["Giảm âm lượng.", "vi", "review"],
+      ["Mở ứng dụng và thực hiện công việc bên trong.", "vi", "review"],
+      ["Open Windows Settings then open Chrome.", "en", "review"],
+      ["Open Windows Settings then launch PowerShell.", "en", "review"],
+    ]) {
+      const response = await ask(query, language);
+      const steps = response.steps.map(({ actionId, status, nativePreview, taskPreview, evidence }) =>
+        ({ actionId, status, target: nativePreview?.target, operation: taskPreview?.operation, evidence }));
+      attempts.push({ query, disposition: response.disposition, chat: response.chat?.status, steps });
+      await save();
+      assert(!response.chat, query);
+      assert(steps.length, query);
+      const preview = response.steps[0].taskPreview;
+      if (expected !== "settings") {
+        assert(!steps.some(step => step.operation), query);
+        continue;
+      }
+      assert.equal(steps[0].status, "requiresApproval", query);
+      assert.equal(preview.operation.kind, "launchNavigation");
+      assert.match(preview.operation.plan.appId, /windows\.immersivecontrolpanel_cw5n1h2txyewy!/i);
+      assert.match(preview.operation.plan.package, /^windows\.immersivecontrolpanel_/i);
+      assert.equal(preview.operation.plan.page, null);
+      const previewId = preview.id;
+      const denied = await evaluate(`window.__TAURI_INTERNALS__.invoke('confirm_milan_task', ${JSON.stringify({ previewId, accepted: true })}).then(()=>'unexpected', error=>String(error))`);
+      assert.equal(denied, "launch_scope_required");
+      assert.deepEqual(await invoke("confirm_milan_task", { previewId, accepted: false }), { status: "declined" });
+      const replay = await evaluate(`window.__TAURI_INTERNALS__.invoke('confirm_milan_task', ${JSON.stringify({ previewId, accepted: true, launchConsent: "oneTimeLaunch" })}).then(()=>'unexpected', error=>String(error))`);
+      assert.equal(replay, "approval_unavailable");
+      record.computerAgent.consent = { denied, declined: true, replay };
+    }
+    record.computerAgent.capabilities = await invoke("get_agent_capability_manifest");
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(button=>['Trợ lý','Assistant'].includes(button.getAttribute('aria-label'))).click(), true)`);
+    await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"), 6000, "Assistant composer not visible");
+    assert.equal(await evaluate("document.querySelector('.assistant-composer select').value"), "auto");
+    await evaluate(`(() => {
+      const input = document.querySelector('#assistant-query');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Bạn mở cài đặt máy tính cho tôi.');
+      input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    await until(() => evaluate("!!document.querySelector('.assistant-composer button[type=submit]:not(:disabled)')"), 6000, "Composer send button did not enable");
+    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(), true)");
+    await until(() => evaluate("!!document.querySelector('.assistant-launch-consent input')"), 12000, "Consent card did not render");
+    assert(await evaluate("document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button').disabled"));
+    await evaluate("(document.querySelector('.assistant-launch-consent').scrollIntoView({block:'center'}),true)");
+    for (const [width, height] of [[1366, 850], [390, 844]]) {
+      await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await evaluate("(document.querySelector('.assistant-launch-consent').scrollIntoView({block:'center'}),true)");
+      assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+      const screenshot = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+      await writeFile(path.join(artifact, `settings-consent-${width}.png`), Buffer.from(screenshot.data, "base64"));
+    }
+    await evaluate("(document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button:last-child').click(),true)");
+    await until(() => evaluate("!!document.querySelector('.assistant-step-status[data-status=declined]')"), 6000, "Decline did not render");
+    record.computerAgent.ui = { mode: "auto", launchDisabledWithoutConsent: true, declined: true, widths: [1366, 390] };
+    await save();
+  }
 
   if (rfcTask) {
     const read = `JSON.parse(localStorage.getItem('milan.assistant.rfc-task.v1'))`;

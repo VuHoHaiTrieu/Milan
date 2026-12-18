@@ -1,22 +1,27 @@
-//! Native target resolution can run from the Assistant. Actual activation is
-//! held behind the Phase 6 target-specific approval gate, outside all IPC.
+//! Native targets are parsed as closed values. Activation requires the task registry's consent.
 use super::{Language, StepStatus};
 use serde::Serialize;
 
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(windows)]
-mod windows;
+pub(super) mod windows;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppTarget {
     Calculator,
     Chrome,
+    Edge,
+    Browser,
+    Explorer,
+    Notepad,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeTarget {
     App(AppTarget),
+    Settings,
+    Sound,
     Wifi,
     Bluetooth,
     Battery,
@@ -49,6 +54,14 @@ impl NativeTarget {
                 "calculator" | "calculator app" | "app calculator" | "ung dung may tinh" => {
                     return Some(Self::App(AppTarget::Calculator));
                 }
+                "edge" | "microsoft edge" => return Some(Self::App(AppTarget::Edge)),
+                "trinh duyet" | "trinh duyet web" | "browser" | "web browser" => {
+                    return Some(Self::App(AppTarget::Browser));
+                }
+                "file explorer" | "explorer" | "trinh quan ly tep" => {
+                    return Some(Self::App(AppTarget::Explorer));
+                }
+                "notepad" | "so tay notepad" => return Some(Self::App(AppTarget::Notepad)),
                 _ => {}
             }
         }
@@ -61,6 +74,17 @@ impl NativeTarget {
     pub(super) fn parse_settings(destination: &str) -> Option<Self> {
         let destination = super::strip_one_prefix(destination, &["the "]);
         Some(match destination {
+            "cai dat"
+            | "cai dat may tinh"
+            | "cai dat windows"
+            | "cai dat he dieu hanh"
+            | "settings"
+            | "windows settings"
+            | "system settings"
+            | "settings app" => Self::Settings,
+            "cai dat am thanh" | "cai dat am luong" | "sound settings" | "audio settings" => {
+                Self::Sound
+            }
             "cai dat wifi" | "cai dat wi fi" | "wifi settings" | "wi fi settings" => Self::Wifi,
             "cai dat bluetooth" | "bluetooth settings" => Self::Bluetooth,
             "cai dat pin" | "battery settings" => Self::Battery,
@@ -72,10 +96,16 @@ impl NativeTarget {
         })
     }
 
-    fn name(self, l: Language) -> &'static str {
+    pub(super) fn name(self, l: Language) -> &'static str {
         match self {
             Self::App(AppTarget::Calculator) => l.text("Máy tính", "Calculator"),
             Self::App(AppTarget::Chrome) => "Google Chrome",
+            Self::App(AppTarget::Edge) => "Microsoft Edge",
+            Self::App(AppTarget::Browser) => l.text("Trình duyệt", "Web browser"),
+            Self::App(AppTarget::Explorer) => l.text("Trình quản lý tệp", "File Explorer"),
+            Self::App(AppTarget::Notepad) => "Notepad",
+            Self::Settings => l.text("Cài đặt Windows", "Windows Settings"),
+            Self::Sound => l.text("Cài đặt âm thanh", "Sound settings"),
             Self::Wifi => "Wi-Fi",
             Self::Bluetooth => "Bluetooth",
             Self::Battery => l.text("Cài đặt pin", "Battery settings"),

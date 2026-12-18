@@ -15,7 +15,7 @@ import { readReplyPreference } from "./replyPreferenceStorage";
 import "./assistant.css";
 
 type Language = "vi" | "en";
-type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen" | "hostVerified" | "hostReview" | "hostUnavailable";
+type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen" | "hostVerified" | "hostReview" | "hostUnavailable" | "launchVerified" | "launchRequested" | "launchUnavailable" | "launchStopped";
 type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision>; taskFacts?: Record<string, string> };
 function countdown(ms: number) {
   const seconds = Math.ceil(ms / 1000);
@@ -83,6 +83,10 @@ const copy = {
     hostVerified: "Đã xác minh kết quả thử.",
     hostReview: "Cần kiểm tra trạng thái sau lượt thử.",
     hostUnavailable: "Lượt thử đã dừng trước khi xác minh được hiệu lực.",
+    launchVerified: "Đã xác minh cửa sổ ứng dụng.",
+    launchRequested: "Đã gửi yêu cầu mở. Hãy kiểm tra cửa sổ.",
+    launchUnavailable: "Không xác minh được việc mở ứng dụng.",
+    launchStopped: "Đã dừng trước khi mở ứng dụng.",
     scope: "Phạm vi: chỉ Milan. Rủi ro thấp, có thể đổi lại trong ứng dụng.",
     destinations: { overview: "Mở tổng quan", resources: "Mở tài nguyên", battery: "Mở pin", storage: "Mở lưu trữ", applications: "Xem danh sách ứng dụng", optimization: "Mở tối ưu hóa" },
   },
@@ -126,6 +130,10 @@ const copy = {
     hostVerified: "Trial result verified.",
     hostReview: "Check the state after the trial.",
     hostUnavailable: "The trial stopped before an effect could be verified.",
+    launchVerified: "App window verified.",
+    launchRequested: "Launch requested. Check the window.",
+    launchUnavailable: "Could not verify that the app opened.",
+    launchStopped: "Stopped before opening the app.",
     scope: "Scope: Milan only. Low risk and reversible in the app.",
     destinations: { overview: "Open overview", resources: "Open resources", battery: "Open battery", storage: "Open storage", applications: "View the app list", optimization: "Open optimization" },
   },
@@ -214,6 +222,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [error, setError] = useState<"error" | "busy" | "timeout" | null>(null);
   const [stopState, setStopState] = useState<"stopping" | "stopUnavailable" | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
+  const [launchConsent, setLaunchConsent] = useState<string | null>(null);
   const [nativeExecution, setNativeExecution] = useState<{ id: string; stopping: boolean } | null>(null);
   const [timer, setTimer] = useState<TimerSnapshot | null>(null);
   const [timerReadFailed, setTimerReadFailed] = useState(false);
@@ -388,13 +397,26 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     let fact = "";
     const kind = "operation" in preview ? preview.operation.kind : null;
     const hostTrial = kind === "notepadTrial" || kind === "volumeTrial";
-    const isNative = kind === "scratchpad" || hostTrial;
+    const launch = kind === "launchNavigation";
+    const isNative = kind === "scratchpad" || hostTrial || launch;
     if (isNative && accept) setNativeExecution({ id: preview.id, stopping: false });
     try {
       if ("operation" in preview) {
-        const receipt = await withTimeout(confirmMilanTask(preview.id, accept), isNative ? 50_000 : 5_000);
+        const consent = launch && accept && launchConsent === preview.id ? "oneTimeLaunch" : undefined;
+        const receipt = await withTimeout(confirmMilanTask(preview.id, accept, consent), isNative ? 50_000 : 5_000);
         if (alive.current) {
           if (receipt.status === "declined") decision = "declined";
+          else if (receipt.status === "launchNavigation") {
+            const { stage, pageRequested, observationStopped } = receipt.outcome;
+            decision = stage === "windowVerified" ? "launchVerified" : stage === "requested" ? "launchRequested"
+              : stage === "stopped" ? "launchStopped" : "launchUnavailable";
+            if (stage === "targetChanged") fact = vi ? "Đích hoặc cửa sổ hiện tại đã thay đổi. Hãy quay lại Milan và gửi lại yêu cầu."
+              : "The target or foreground window changed. Return to Milan and send the request again.";
+            else if (observationStopped) fact = vi ? "Milan đã dừng kiểm tra. Yêu cầu mở đã được gửi tới Windows."
+              : "Milan stopped checking. Windows already received the launch request.";
+            else if (stage === "windowVerified" && pageRequested) fact = vi ? "Đã xác minh cửa sổ Cài đặt. Hãy kiểm tra trang Âm thanh trong cửa sổ."
+              : "The Settings window was verified. Check that the Sound page is visible.";
+          }
           else if (receipt.status === "scratchpad") {
             const { stage, error } = receipt.outcome;
             decision = stage === "applied" ? "nativeVerified" : error === "stopped" ? "nativeStopped"
@@ -451,17 +473,19 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     } finally {
       approvalInFlight.current = false;
       if (alive.current) {
-        const action = hostTrial ? "hostTrial" : kind === "scratchpad" ? "scratchpad" : "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
+        const action = launch ? "assistant" : hostTrial ? "hostTrial" : kind === "scratchpad" ? "scratchpad" : "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
           : preview.change.startsWith("language") ? "language" : "monitoring";
-        const outcome = decision === "nativeVerified" || decision === "hostVerified" ? "completed" : decision === "nativePartial" || decision === "hostReview" ? "partial"
-          : decision === "nativeStopped" ? "cancelled"
-          : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" || decision === "hostUnavailable" ? "unavailable" : decision;
+        const outcome = decision === "nativeVerified" || decision === "hostVerified" || decision === "launchVerified" ? "completed"
+          : decision === "nativePartial" || decision === "hostReview" || decision === "launchRequested" ? "partial"
+          : decision === "nativeStopped" || decision === "launchStopped" ? "cancelled"
+          : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" || decision === "hostUnavailable" || decision === "launchUnavailable" ? "unavailable" : decision;
         onActivity(action, outcome);
         setHistory(current => current.map(entry => entry.id === exchangeId ? {
           ...entry, decisions: { ...entry.decisions, [preview.id]: decision },
           taskFacts: { ...entry.taskFacts, [preview.id]: fact },
         } : entry));
         setApproving(null);
+        if (launch) setLaunchConsent(current => current === preview.id ? null : current);
         setNativeExecution(null);
       }
     }
@@ -612,6 +636,19 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               {preview && !decision && <fieldset className="assistant-approval" disabled={approving !== null || waiting || clearing}>
                 <legend>{t.approvalLabel}</legend>
                 <p>{step.taskPreview ? step.evidence[0] : t.scope}</p>
+                {operation?.kind === "launchNavigation" && <>
+                  <label className="assistant-launch-consent">
+                    <input type="checkbox" checked={launchConsent === preview.id}
+                      onChange={event => setLaunchConsent(event.target.checked ? preview.id : null)} />
+                    {vi ? "Tôi cho phép mở đích đã nêu một lần." : "Allow opening the named target once."}
+                  </label>
+                  <details className="assistant-evidence">
+                    <summary>{vi ? "Thông tin đích trên Windows" : "Windows target details"}</summary>
+                    <p dir="ltr">{operation.plan.appId}</p>
+                    <p dir="ltr">{operation.plan.package}</p>
+                    {operation.plan.page && <p dir="ltr">{operation.plan.page}</p>}
+                  </details>
+                </>}
                 {operation?.kind === "scratchpad" && <blockquote dir="auto">{operation.text}</blockquote>}
                 {operation?.kind === "notepadTrial" && <>
                   <p>Microsoft Windows Notepad · {operation.trial.path}</p>
@@ -630,7 +667,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                   <p>{vi ? "Qwen cục bộ có thể chọn bước dựa trên trạng thái điều khiển. Văn bản đã duyệt không được gửi cho mô hình."
                     : "Local Qwen can choose a step based on control state. The approved text stays outside the model."}</p>}
                 <p>{vi ? `Có hiệu lực trong ${preview.expiresInSeconds} giây kể từ khi tạo.` : `Valid for ${preview.expiresInSeconds} seconds from creation.`}</p>
-                <div className="button-row"><Button tone="primary" onClick={() => void decide(id, preview, true)}>{t.approve}</Button>
+                <div className="button-row"><Button tone="primary"
+                  disabled={operation?.kind === "launchNavigation" && launchConsent !== preview.id}
+                  onClick={() => void decide(id, preview, true)}>
+                  {operation?.kind === "launchNavigation" ? (vi ? "Mở ứng dụng" : "Open app") : t.approve}
+                </Button>
                 <Button onClick={() => void decide(id, preview, false)}>{t.decline}</Button></div>
               </fieldset>}
               {storageReview

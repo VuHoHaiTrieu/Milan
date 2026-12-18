@@ -5,6 +5,7 @@ fn code(target: NativeTarget) -> &'static str {
     match target {
         NativeTarget::App(AppTarget::Calculator) => "calculator",
         NativeTarget::App(AppTarget::Chrome) => "chrome",
+        NativeTarget::App(_) | NativeTarget::Settings | NativeTarget::Sound => "unsupported",
         NativeTarget::Wifi => "wifi",
         NativeTarget::Bluetooth => "bluetooth",
         NativeTarget::Battery => "battery",

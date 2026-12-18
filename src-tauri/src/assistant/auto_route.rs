@@ -1,13 +1,13 @@
 use super::{
-    ActionId, ActionPlan, AssistantRequest, AssistantResponse, BilingualRules, Disposition,
-    IntentError, IntentProvider, Language, MAX_QUERY_BYTES, Policy, calculation, chat, message,
-    normalize, workflow,
+    ActionId, ActionPlan, AssistantRequest, AssistantResponse, BilingualRules, IntentError,
+    IntentProvider, Language, MAX_QUERY_BYTES, Policy, calculation, chat, normalize, workflow,
 };
 
 enum Route<'a> {
     Chat,
     Calculate(Result<calculation::Receipt, calculation::Error>),
     Read(ActionPlan),
+    Navigate(ActionPlan),
     Analyze(ActionPlan),
     Mixed {
         question: &'a str,
@@ -66,6 +66,13 @@ fn route(query: &str, language: Language) -> Route<'_> {
     if let Some(plan) = storage_handoff(query, language) {
         return Route::Read(plan);
     }
+    if query.len() <= MAX_QUERY_BYTES
+        && !query.contains(['"', '“', '”', '`', '‘', '’', '\''])
+        && let Ok(actions) = BilingualRules.parse(query)
+        && actions.iter().any(|action| action.target.is_some())
+    {
+        return Route::Navigate(ActionPlan { language, actions });
+    }
     if let Some(plan) = workflow::plan(query, language) {
         return match plan {
             Ok(plan) => Route::Analyze(plan),
@@ -108,6 +115,14 @@ fn route(query: &str, language: Language) -> Route<'_> {
         Ok(plan) => Route::Read(plan),
         Err(IntentError::Unsafe) if explanatory_question => Route::Chat,
         Err(IntentError::Unsafe) => Route::Review,
+        Err(IntentError::Unknown)
+            if chat::requests_device_action(query)
+                || ["mo ", "open ", "launch ", "khoi dong "]
+                    .iter()
+                    .any(|prefix| clause.starts_with(prefix)) =>
+        {
+            Route::Review
+        }
         Err(IntentError::Unknown) => Route::Chat,
     }
 }
@@ -129,7 +144,7 @@ pub(crate) fn respond(
     match route(query, language) {
         Route::Chat => converse(request),
         Route::Calculate(outcome) => calculation::response(language, outcome),
-        Route::Read(plan) => read(plan, query, false),
+        Route::Read(plan) | Route::Navigate(plan) => read(plan, query, false),
         Route::Analyze(plan) => read(plan, query, true),
         Route::Mixed {
             question,
@@ -148,24 +163,41 @@ pub(crate) fn respond(
             answer.steps = readings.steps;
             answer
         }
-        Route::Review => message(
-            Disposition::Clarification,
-            language.text(
-                "Cần kiểm tra yêu cầu thao tác",
-                "Action request needs review",
-            ),
-            language.text(
-                "Hãy chuyển sang chế độ Thiết bị để Milan kiểm tra yêu cầu này.",
-                "Switch to Device mode so Milan can review this request.",
-            ),
-        ),
+        Route::Review => super::tasks::execution_review(query, language),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assistant::ActionId;
+    use crate::assistant::{ActionId, Disposition, message, native::NativeTarget};
+
+    #[test]
+    fn auto_routes_natural_settings_to_exact_navigation_without_chat() {
+        for query in [
+            "Bạn mở cài đặt máy tính cho tôi.",
+            "Mở Cài đặt.",
+            "Please open Windows Settings for me.",
+        ] {
+            let Route::Navigate(plan) = route(query, Language::Vi) else {
+                panic!("expected navigation for {query}");
+            };
+            assert_eq!(plan.actions.len(), 1, "{query}");
+            assert_eq!(
+                plan.actions[0].target,
+                Some(NativeTarget::Settings),
+                "{query}"
+            );
+        }
+        assert!(matches!(route("Open UniTool", Language::En), Route::Review));
+        assert!(matches!(
+            route(
+                "Please open Windows Settings then launch PowerShell",
+                Language::En
+            ),
+            Route::Review
+        ));
+    }
 
     #[test]
     fn auto_pairs_storage_readings_with_an_explicit_folder_handoff() {

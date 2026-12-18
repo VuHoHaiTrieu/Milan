@@ -56,6 +56,8 @@ pub(super) fn requests_device_action(query: &str) -> bool {
             "notepad",
             "calculator",
             "chrome",
+            "edge",
+            "browser",
             "explorer",
             "settings",
             "app",
@@ -66,6 +68,7 @@ pub(super) fn requests_device_action(query: &str) -> bool {
             "thu muc",
             "tep",
             "cai dat",
+            "trinh duyet",
             "may tinh",
         ]
         .iter()

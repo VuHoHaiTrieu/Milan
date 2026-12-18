@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Computer Agent · Khôi phục đường thực thi Auto — 2026-12-18
+
+Tái hiện câu báo lỗi trên EXE V17, sửa parser VI/EN và tuyến điều hướng, thêm quyền một lần và receipt Windows. Harness Tauri kiểm đường đi đến preview, từ chối khi thiếu grant và chặn dùng lại sau từ chối. Các hiệu ứng host để dành cho lượt xác nhận trực tiếp. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Milan V17–V19 · OCR, đăng ký app và việc RFC — 2026-12-18
 
 Tauri Windows chạy OCR ảnh thực do harness tạo, kiểm payload và truy xuất theo dòng. Start menu/WinRT xác minh package Windows Security, tên gần đúng yêu cầu chọn lại và Edge giữ mức catalog. Sửa chiếm chỗ của hai đoạn cùng dòng và chấm trên 48+64 ca hồi quy cùng 64 ca holdout khác. Một ca holdout bị giảm đáp án và được giữ trong báo cáo. Công việc RFC đọc lại được sau restart, xuất Markdown vào fixture và mở từ kho cục bộ không khôi phục quyền xuất. Workstream tiếp theo là resolver Win32 mạnh hơn, UIA ngoài fixture qua gate host/VM, lịch có thu hồi quyền, OCR VI, Android thiết bị thật và model ứng viên. [Ma trận](MILAN_COGNITIVE_ENGINE.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

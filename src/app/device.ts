@@ -99,7 +99,8 @@ export interface TaskPreview {
   id: string;
   operation: { kind: "start"; seconds: number } | { kind: "cancel"; timerId: number } | { kind: "scratchpad"; text: string; modelMode: AssistantModelMode | null }
     | { kind: "notepadTrial"; trial: { path: string; text: string }; modelMode: AssistantModelMode | null }
-    | { kind: "volumeTrial"; trial: { output: string; initialPercent: number; initialMuted: boolean; targetPercent: number } };
+    | { kind: "volumeTrial"; trial: { output: string; initialPercent: number; initialMuted: boolean; targetPercent: number } }
+    | { kind: "launchNavigation"; plan: { appId: string; package: string; page: string | null } };
   expiresInSeconds: number;
 }
 type NativeTextOutcome = { stage: "ready" | "windowOpened" | "textVerified" | "applied"; error: string | null };
@@ -114,6 +115,10 @@ export type TaskReceipt = { status: "started"; timer: TimerSnapshot } | { status
   | { status: "volumeTrial"; outcome: {
       result: "alreadyAtTarget" | "restored" | "stopped" | "stateChanged" | "unavailable" | "changeUnverified" | "restoreSkipped" | "restoreUnverified";
       initialPercent: number; verifiedPercent: number | null; restoredPercent: number | null;
+    } }
+  | { status: "launchNavigation"; outcome: {
+      stage: "stopped" | "targetChanged" | "rejected" | "requested" | "windowVerified";
+      processId: number | null; pageRequested: boolean; observationStopped: boolean;
     } };
 export type AssistantDestination = "overview" | "resources" | "battery" | "storage" | "applications" | "optimization";
 export interface AssistantStep {
@@ -234,8 +239,8 @@ export function cancelAssistantRequest(requestId: string): Promise<boolean> {
 export function confirmMilanAction(previewId: string, accepted: boolean): Promise<LocalChange | null> {
   return invoke<LocalChange | null>("confirm_milan_action", { previewId, accepted });
 }
-export function confirmMilanTask(previewId: string, accepted: boolean): Promise<TaskReceipt> {
-  return invoke("confirm_milan_task", { previewId, accepted });
+export function confirmMilanTask(previewId: string, accepted: boolean, launchConsent?: "oneTimeLaunch"): Promise<TaskReceipt> {
+  return invoke("confirm_milan_task", { previewId, accepted, launchConsent });
 }
 export function getMilanTimer(): Promise<TimerSnapshot | null> {
   return invoke("get_milan_timer");

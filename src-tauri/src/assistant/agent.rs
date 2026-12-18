@@ -1674,6 +1674,11 @@ pub(crate) fn run_auto(
             )
         },
         |plan, query, summarize| {
+            if plan.actions.iter().any(|action| action.target.is_some()) {
+                return super::tasks::propose_navigation(plan, app, || {
+                    cancelled() || Instant::now() >= deadline
+                });
+            }
             let mut device = DeviceContext::new(app, wants_application_list(query));
             let mut completed = 0;
             let language = plan.language;
@@ -2014,6 +2019,20 @@ pub fn run(
         && let Some(response) = super::tasks::propose(&query, language)
     {
         return response;
+    }
+    if valid_request
+        && !cancelled()
+        && let Ok(plan) = &fallback
+        && plan.actions.iter().any(|action| action.target.is_some())
+    {
+        return super::tasks::propose_navigation(
+            ActionPlan {
+                language: plan.language,
+                actions: plan.actions.clone(),
+            },
+            app,
+            || cancelled() || Instant::now() >= deadline,
+        );
     }
     let list_applications = wants_application_list(&query);
     let mut device = DeviceContext::new(app, list_applications);

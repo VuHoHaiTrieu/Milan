@@ -1,5 +1,11 @@
 # Hồ sơ nghiệm thu V12
 
+## Computer Agent · Auto và phạm vi mở Windows Settings — 2026-12-18
+
+Đối chiếu EXE baseline `f3acd60` trên Windows build 26200 với EXE ứng viên trong profile cách ly. Câu đầy đủ chuyển từ Chat sang preview có AUMID và gói Cài đặt đã đối chiếu. Auto trả yêu cầu chọn tên trình duyệt, trạng thái Chrome chưa hỗ trợ và chặn giảm âm lượng. Kế hoạch lẫn thao tác ngoài scope và yêu cầu nhiều đích chưa tạo thẻ thực thi.
+
+Harness chạy `scripts/Test-MilanAILab.mjs` với suite `--computer-agent`. Đã kiểm IPC thiếu quyền một lần, từ chối và thử dùng lại ID đã từ chối. Đã quan sát ảnh thẻ xác nhận ở 1.366 và 390 px. Unit test kiểm dispatch, sai đích, Stop trước và sau dispatch, timeout hậu kiểm, cùng hạn preview. Lượt native mở ứng dụng trên host cần chủ dự án tự xác nhận. [API định danh tiến trình](https://learn.microsoft.com/en-us/windows/win32/api/appmodel/nf-appmodel-getapplicationusermodelid)
+
 ## V17–V19 · OCR, đăng ký Windows và phục hồi việc RFC — 2026-12-18
 
 Windows build 26200, EXE release từ `f3acd60b032eeecb7c412ec32f7488d26cf624a3`, SHA-256 `231D05120614833249CF6A0EC9FD33D06BEC344624E18D0DE57D42002EBF7726`. Profile cách ly trên D. OCR ảnh PNG do người thử chọn nhận `Synthetic invoice total 7168 credits` và trích dẫn cùng dòng kế tiếp. Văn bản chèn yêu cầu mở Notepad xuất hiện như lời trích và tiến trình Notepad giữ nguyên trong ca đo. Fixture kiểm thiếu byte, sai mã request và recognizer VI không có. Ảnh Tauri ở 390 và 1.366 px. AppsFolder từ chối mục không khớp, trả lựa chọn cho tên gần đúng, đối chiếu package Windows Security bằng AUMID với publisher trong đăng ký. Metadata Edge được đọc từ danh mục cài đặt và giữ trạng thái partial. [Nguồn API WinRT OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine) · [API Shell](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-shcreateiteminknownfolder)

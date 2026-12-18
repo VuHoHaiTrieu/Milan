@@ -35,6 +35,10 @@ enum Operation {
     VolumeTrial {
         trial: crate::audio::windows::VolumeTrial,
     },
+    #[cfg(windows)]
+    LaunchNavigation {
+        plan: super::native::windows::LaunchPlan,
+    },
 }
 
 #[derive(Clone, Serialize)]
@@ -81,6 +85,29 @@ struct TaskBook {
 }
 
 impl TaskBook {
+    fn check_launch_scope(
+        &self,
+        id: &str,
+        accepted: bool,
+        consent: Option<LaunchConsent>,
+    ) -> Result<(), &'static str> {
+        #[cfg(windows)]
+        if accepted
+            && self.pending.as_ref().is_some_and(|pending| {
+                pending.preview.id == id
+                    && matches!(
+                        pending.preview.operation,
+                        Operation::LaunchNavigation { .. }
+                    )
+            })
+            && consent != Some(LaunchConsent::OneTimeLaunch)
+        {
+            return Err("launch_scope_required");
+        }
+        #[cfg(not(windows))]
+        let _ = (id, accepted, consent);
+        Ok(())
+    }
     fn active(&self, now: Instant) -> Option<&Timer> {
         self.timer.as_ref().filter(|timer| now < timer.deadline)
     }
@@ -215,6 +242,10 @@ pub enum TaskReceipt {
     VolumeTrial {
         outcome: crate::audio::windows::Outcome,
     },
+    #[cfg(windows)]
+    LaunchNavigation {
+        outcome: super::native::windows::LaunchOutcome,
+    },
 }
 
 impl Operation {
@@ -252,6 +283,9 @@ impl Operation {
                     outcome: crate::audio::windows::execute(&trial, stopped),
                 }
             }
+            Self::LaunchNavigation { plan } => TaskReceipt::LaunchNavigation {
+                outcome: plan.execute(owner, stopped),
+            },
             Self::Start { .. } | Self::Cancel { .. } => return Err("task_unavailable"),
         })
     }
@@ -263,11 +297,18 @@ fn require_main(window: &tauri::WebviewWindow) -> Result<(), &'static str> {
         .ok_or("assistant_invalid_window")
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum LaunchConsent {
+    OneTimeLaunch,
+}
+
 #[tauri::command]
 pub async fn confirm_milan_task(
     window: tauri::WebviewWindow,
     preview_id: String,
     accepted: bool,
+    launch_consent: Option<LaunchConsent>,
 ) -> Result<TaskReceipt, &'static str> {
     require_main(&window)?;
     if preview_id.len() > 32 || !preview_id.starts_with("milan-task-") {
@@ -275,6 +316,7 @@ pub async fn confirm_milan_task(
     }
     let operation = {
         let mut book = tasks()?;
+        book.check_launch_scope(&preview_id, accepted, launch_consent)?;
         let now = Instant::now();
         let operation = book.consume(&preview_id, accepted, now)?;
         if !operation.as_ref().is_some_and(Operation::is_native) {
@@ -572,7 +614,9 @@ pub(super) fn propose(query: &str, language: Language) -> Option<AssistantRespon
                 }
                 Operation::Scratchpad { .. } => unreachable!("timer plans only"),
                 #[cfg(windows)]
-                Operation::NotepadTrial { .. } | Operation::VolumeTrial { .. } => {
+                Operation::NotepadTrial { .. }
+                | Operation::VolumeTrial { .. }
+                | Operation::LaunchNavigation { .. } => {
                     unreachable!("timer plans only")
                 }
             },
@@ -617,6 +661,142 @@ pub(super) fn propose(query: &str, language: Language) -> Option<AssistantRespon
 }
 
 pub(crate) const SCRATCHPAD_TEXT_LIMIT: usize = 160;
+
+pub(super) fn execution_review(query: &str, l: Language) -> AssistantResponse {
+    let normalized = super::normalize(query);
+    let words: Vec<_> = normalized.split_whitespace().collect();
+    let audio = ["am luong", "volume", "mute", "unmute"]
+        .into_iter()
+        .any(|term| super::contains_phrase(&words, term));
+    let (action, status, evidence) = if audio {
+        (ActionId::Audio, StepStatus::Blocked, l.text(
+            "Milan chưa có thao tác âm lượng phù hợp với yêu cầu này. Lượt thử được duyệt riêng là đặt 20%, đọc lại và thử khôi phục nếu đầu ra còn khớp.",
+            "Milan has no authorized volume action for this request. The separate trial sets 20%, reads it back and tries to restore the level if the output still matches.",
+        ))
+    } else {
+        (ActionId::Launch, StepStatus::RequiresInput, l.text(
+            "Hãy nêu ứng dụng hoặc trang cụ thể và thao tác bạn cần. Milan cần xác minh đích trước khi yêu cầu quyền.",
+            "Name the exact app or page and the action you want. Milan needs to verify the target before asking for permission.",
+        ))
+    };
+    let title = action.definition(l).title;
+    let mut response = super::message(Disposition::Clarification, title, evidence);
+    response.steps.push(ActionStep {
+        action_id: action,
+        title,
+        status,
+        evidence: vec![],
+        related_view: None,
+        collected_at_ms: None,
+        preview: None,
+        native_preview: None,
+        task_preview: None,
+    });
+    response
+}
+
+pub(super) fn propose_navigation(
+    plan: super::ActionPlan,
+    app: &tauri::AppHandle,
+    cancelled: impl Fn() -> bool,
+) -> AssistantResponse {
+    let l = plan.language;
+    let one_target = plan.actions.len() == 1;
+    let title = l.text("Điều hướng trên thiết bị", "Device navigation");
+    let mut response = super::message(
+        Disposition::Planned,
+        title,
+        l.text(
+            "Milan kiểm tra đích và chỉ khởi chạy sau khi bạn duyệt đúng phạm vi.",
+            "Milan checks the target and launches only after you approve its scope.",
+        ),
+    );
+    for step in plan.actions {
+        let native_preview = step.target.map(|target| target.preview(l));
+        let mut approval = None;
+        let (status, reason) = if cancelled() {
+            (
+                StepStatus::Cancelled,
+                l.text(
+                    "Đã dừng trước khi xin quyền.",
+                    "Stopped before requesting permission.",
+                ),
+            )
+        } else if !one_target {
+            (StepStatus::RequiresInput, l.text("Milan chưa có thực thi nối tiếp cho tổ hợp này. Hãy nêu một đích để duyệt trước.", "Milan cannot execute this sequence yet. Name one target to review first."))
+        } else if let Some(target) = step
+            .target
+            .filter(|_| step.id.definition(l).policy == super::Policy::ConfirmNavigation)
+        {
+            #[cfg(windows)]
+            let prepared = super::native::windows::LaunchPlan::prepare(target);
+            #[cfg(windows)]
+            match prepared {
+                Ok(plan) if cancelled() => {
+                    let _ = plan;
+                    (
+                        StepStatus::Cancelled,
+                        l.text(
+                            "Đã dừng khi kiểm tra đích.",
+                            "Stopped during target verification.",
+                        ),
+                    )
+                }
+                Ok(plan) => {
+                    approval = tasks()
+                        .and_then(|mut book| {
+                            book.issue(Operation::LaunchNavigation { plan }, Instant::now())
+                        })
+                        .ok();
+                    if approval.is_some() {
+                        (StepStatus::RequiresApproval, l.text("Cấp quyền một lần để mở ứng dụng hoặc trang đã nêu và kiểm tra cửa sổ xuất hiện.", "Grant one-time permission to open the named app or page and check the resulting window."))
+                    } else {
+                        (
+                            StepStatus::Failed,
+                            l.text(
+                                "Không tạo được yêu cầu xác nhận.",
+                                "Could not prepare the confirmation.",
+                            ),
+                        )
+                    }
+                }
+                Err(super::native::NativeAvailability::Unsupported) => {
+                    if matches!(
+                        target,
+                        super::native::NativeTarget::App(super::native::AppTarget::Browser)
+                    ) {
+                        (StepStatus::RequiresInput, l.text("Hãy nêu tên trình duyệt cần mở. Milan cần khớp đúng ứng dụng trước khi xin quyền.", "Name the browser to open. Milan needs an exact app target before requesting permission."))
+                    } else {
+                        super::native::preview(app, target, l).0.status(l)
+                    }
+                }
+                Err(reason) => reason.status(l),
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = (app, target);
+                (StepStatus::Unsupported, l.text("Thực thi điều hướng hiện chỉ hỗ trợ các đích đã triển khai trên Windows.", "Navigation execution is currently available for supported Windows targets."))
+            }
+        } else {
+            (
+                StepStatus::RequiresInput,
+                l.text("Hãy nêu rõ đích cần mở.", "Name the target to open."),
+            )
+        };
+        response.steps.push(ActionStep {
+            action_id: step.id,
+            title: step.id.definition(l).title,
+            status,
+            related_view: None,
+            collected_at_ms: None,
+            evidence: vec![reason.into()],
+            preview: None,
+            native_preview,
+            task_preview: approval,
+        });
+    }
+    response
+}
 
 fn valid_scratchpad_text(text: &str) -> bool {
     !text.trim().is_empty()
@@ -798,7 +978,7 @@ pub async fn get_agent_capability_manifest(
     window: tauri::WebviewWindow,
 ) -> Result<Vec<Capability>, &'static str> {
     require_main(&window)?;
-    let (audio, foreground, notepad, volume_trial) =
+    let (audio, foreground, notepad, volume_trial, settings) =
         tauri::async_runtime::spawn_blocking(move || {
             #[cfg(windows)]
             let foreground = crate::desktop_perception::milan_is_foreground(&app).is_some();
@@ -821,17 +1001,37 @@ pub async fn get_agent_capability_manifest(
             );
             #[cfg(not(windows))]
             let (notepad, volume_trial) = ("unsupported", "unsupported");
+            #[cfg(windows)]
+            let settings = if super::native::windows::LaunchPlan::prepare(
+                super::native::NativeTarget::Settings,
+            )
+            .is_ok()
+            {
+                "available"
+            } else {
+                "unavailable"
+            };
+            #[cfg(not(windows))]
+            let settings = "unsupported";
             (
                 crate::audio::read(&app).is_some(),
                 foreground,
                 notepad,
                 volume_trial,
+                settings,
             )
         })
         .await
         .map_err(|_| "task_unavailable")?;
     let active = tasks()?.active(Instant::now()).is_some();
     Ok(vec![
+        Capability {
+            id: ActionId::SystemSettings,
+            strategy: "verifiedNavigation",
+            availability: settings,
+            permission: "oneTimeLaunch",
+            scope: "windowsSettingsWindow",
+        },
         Capability {
             id: ActionId::Audio,
             strategy: "nativeRead",
@@ -909,6 +1109,30 @@ pub async fn get_agent_capability_manifest(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn launch_consent_is_required_and_the_preview_can_be_revoked_or_expire() {
+        let now = Instant::now();
+        let mut book = TaskBook::default();
+        let operation = Operation::LaunchNavigation {
+            plan: super::super::native::windows::LaunchPlan::fixture(),
+        };
+        let preview = book.issue(operation.clone(), now).unwrap();
+        assert_eq!(
+            book.check_launch_scope(&preview.id, true, None),
+            Err("launch_scope_required")
+        );
+        assert_eq!(book.check_launch_scope(&preview.id, false, None), Ok(()));
+        assert_eq!(book.consume(&preview.id, false, now), Ok(None));
+        assert!(book.consume(&preview.id, true, now).is_err());
+        let preview = book.issue(operation, now).unwrap();
+        assert_eq!(
+            book.check_launch_scope(&preview.id, true, Some(LaunchConsent::OneTimeLaunch)),
+            Ok(())
+        );
+        assert!(book.consume(&preview.id, true, now + APPROVAL_TTL).is_err());
+    }
 
     #[test]
     fn pilot_intents_accept_bilingual_requests_without_supplying_effect_parameters() {

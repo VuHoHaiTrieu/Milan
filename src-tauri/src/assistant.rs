@@ -136,6 +136,7 @@ enum Policy {
     ReviewScan,
     ActiveScan,
     Confirm(LocalChange),
+    ConfirmNavigation,
     Deny,
 }
 
@@ -267,7 +268,7 @@ impl ActionId {
             Launch => (
                 l.text("Mở ứng dụng khác", "Launch another application"),
                 Some(View::Applications),
-                Policy::Deny,
+                Policy::ConfirmNavigation,
             ),
             Schedule => (
                 l.text("Lên lịch kiểm tra định kỳ", "Schedule recurring checks"),
@@ -312,7 +313,7 @@ impl ActionId {
             SystemSettings => (
                 l.text("Mở cài đặt hệ điều hành", "Open system settings"),
                 None,
-                Policy::Deny,
+                Policy::ConfirmNavigation,
             ),
         };
         ActionDefinition {
@@ -616,6 +617,9 @@ fn conversational_clause(text: &str) -> &str {
             "can you ",
             "could you ",
             "would you ",
+            "ban co the ",
+            "ban vui long ",
+            "ban ",
             "please ",
             "hay ",
             "xin ",
@@ -623,10 +627,18 @@ fn conversational_clause(text: &str) -> &str {
         ],
     );
     let text = strip_one_prefix(text, &["please ", "hay "]);
-    [" for me", " please", " giup toi", " ho toi", " nhe", " nhi"]
-        .iter()
-        .find_map(|suffix| text.strip_suffix(suffix))
-        .unwrap_or(text)
+    [
+        " for me",
+        " please",
+        " giup toi",
+        " ho toi",
+        " cho toi",
+        " nhe",
+        " nhi",
+    ]
+    .iter()
+    .find_map(|suffix| text.strip_suffix(suffix))
+    .unwrap_or(text)
 }
 
 fn read_intent(clause: &str) -> Option<&'static [ActionId]> {
@@ -988,14 +1000,8 @@ pub fn execute(
                         "Milan could not create a new confirmation. Try again shortly.").into()])
                 }
             }
-            Policy::Deny => {
-                let status = if matches!(action_id, ActionId::Launch | ActionId::SystemSettings) {
-                    StepStatus::RequiresInput
-                } else {
-                    StepStatus::Blocked
-                };
-                (status, None, vec![blocked_reason(action_id, l).into()])
-            }
+            Policy::ConfirmNavigation => (StepStatus::RequiresInput, None, vec![blocked_reason(action_id, l).into()]),
+            Policy::Deny => (StepStatus::Blocked, None, vec![blocked_reason(action_id, l).into()]),
         }};
         ActionStep { action_id, title: action.title, status, related_view: action.view, collected_at_ms, evidence, preview, native_preview, task_preview: None }
     }).collect();

@@ -1,5 +1,7 @@
 # Milan completion matrix
 
+Computer Agent sửa đường đi Auto cho lệnh mở Windows Settings bằng VI/EN. Preview hạn 120 giây, xác nhận một lần, kiểm đích trước dispatch và phân biệt yêu cầu đã gửi với cửa sổ đã xác minh. Đã kiểm Tauri đến bước cấp hoặc từ chối quyền trên Windows 26200. Nghiệm thu hiệu ứng host, app Win32 tổng quát, trình duyệt và đa ứng dụng còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 V17–V19 có Windows runtime cho OCR PNG tiếng Anh và trích dẫn dòng, đối chiếu định danh đăng ký gói, và tiếp tục một việc RFC đã lưu qua restart. Tập retrieval V18 cải thiện hồi quy nhưng giảm 1 đáp án ở 64 ca holdout mới, giữ 54 câu đúng đoạn. Android còn gate thiết bị, điều khiển app ngoài Milan còn gate host/VM, và task engine đa ứng dụng, lịch, OCR VI, voice, training và cleanup production còn mở. [Ma trận theo trụ cột](MILAN_COGNITIVE_ENGINE.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
 
 V16.1 nối Auto Storage từ dữ liệu thiết bị và ứng dụng tới picker Windows, quét thư mục, phân nhóm, danh sách tệp lớn và kết quả cleanup policy. Fixture chạy xuyên qua Tauri đã lưu 3 tệp / 7.168 byte logic dưới dạng số liệu tổng hợp và đọc lại kết quả sau restart. Quy tắc loại 3/3 mục đã xét. Phần xếp hạng trích đoạn ở đúng mẫu 64 bài SQuAD mới đạt 52/64 so với 48/64 của V16. Còn mở nghiệm thu APK trên Android thật, vòng đời installer, workflow bền vững, OCR, các hiệu ứng Windows cần chủ xác nhận và cleanup production. [Ma trận theo trụ cột](MILAN_COGNITIVE_ENGINE.md#v161--đánh-giá-lưu-trữ-có-phạm-vi) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
