@@ -679,10 +679,10 @@ public static class MilanSaveFixture {
           $rels=Read-PackagePart '_rels/.rels'
           $info=Read-PackagePart '[Content_Types].xml'
           $doc=Read-PackagePart 'word/document.xml'
-          if ($archive.Entries.Count -ne 3 -or $rels.Relationships.Relationship.Count -ne 1
-            -or $rels.Relationships.Relationship.Target -ne 'word/document.xml'
-            -or $rels.Relationships.Relationship.TargetMode
-            -or $info.Types.Override.ContentType -ne 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml') {
+          if ($archive.Entries.Count -ne 3 -or @($rels.Relationships.Relationship).Count -ne 1 -or
+            $rels.Relationships.Relationship.Target -ne 'word/document.xml' -or
+            $rels.Relationships.Relationship.TargetMode -or
+            $info.Types.Override.ContentType -ne 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml') {
               throw 'Unexpected Office document package'
           }
           $ns=[Xml.XmlNamespaceManager]::new($doc.NameTable)

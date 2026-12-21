@@ -1,0 +1,40 @@
+name: Windows installer acceptance
+
+on:
+  push:
+    branches: ['feat/**']
+    paths:
+      - '.github/workflows/windows-installer-acceptance.yml'
+      - 'scripts/Test-MilanWindowsInstaller.ps1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-msvc
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Verify MSI and NSIS lifecycle
+        env:
+          MILAN_INSTALLER_VM: ${{ runner.environment }}
+        shell: powershell
+        run: .\scripts\Test-MilanWindowsInstaller.ps1
