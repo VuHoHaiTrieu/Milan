@@ -274,6 +274,57 @@ fn assessment_can_correct_one_invalid_proposal_without_dispatching_it() {
     assert_eq!(run.planning.executed_batches, 1);
 }
 
+#[test]
+fn assessment_supplements_only_unattempted_reads_and_stops_between_sources() {
+    use std::cell::Cell;
+
+    let actions = [
+        ActionId::Cpu,
+        ActionId::SystemSettings,
+        ActionId::Memory,
+        ActionId::Memory,
+        ActionId::Capacity,
+    ]
+    .map(|id| PlannedAction { id, target: None });
+    let language = Language::En;
+    let mut failed = skipped_step(ActionId::Cpu, language, None);
+    failed.status = StepStatus::Failed;
+    let mut steps = vec![failed];
+    let mut calls = Vec::new();
+    let stop = Cell::new(false);
+    let mut read = |id| {
+        calls.push(id);
+        skipped_step(id, language, None)
+    };
+
+    collect_remaining_assessment_reads(
+        &actions,
+        language,
+        &mut steps,
+        || false,
+        &|_| {},
+        &mut read,
+    );
+    assert_eq!(calls, [ActionId::Memory, ActionId::Capacity]);
+    assert_eq!(steps.len(), 3);
+    assert!(steps[0].status == StepStatus::Failed);
+
+    let mut interrupted = Vec::new();
+    collect_remaining_assessment_reads(
+        &actions,
+        language,
+        &mut interrupted,
+        || stop.get(),
+        &|_| {},
+        &mut |id| {
+            stop.set(true);
+            skipped_step(id, language, None)
+        },
+    );
+    assert_eq!(interrupted.len(), 1);
+    assert_eq!(interrupted[0].action_id, ActionId::Cpu);
+}
+
 #[cfg(windows)]
 #[test]
 #[ignore = "requires the pinned lightweight model on D and injects a stale collector observation"]

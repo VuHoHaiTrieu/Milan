@@ -222,7 +222,7 @@ export interface AssistantResponse {
     evidence: { id: number; source: string; scope: "localDeviceRead"; observedAtMs: number | null; verification: EvidenceVerification }[];
     findings: { evidenceId: number; text: string }[];
     recoveries?: { source: string; reason: "readFailed" | "missingEvidence" | "staleEvidence" }[];
-    planning?: { proposals: number; validated: number; executedBatches: number };
+    planning?: { proposals: number; validated: number; executedBatches: number; supplementedReads?: number };
   };
 }
 export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto", interactionMode: AssistantMode = "device"): Promise<AssistantResponse> {

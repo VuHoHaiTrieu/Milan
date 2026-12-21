@@ -1735,6 +1735,32 @@ pub(crate) fn run_auto(
     )
 }
 
+fn collect_remaining_assessment_reads(
+    scope: &[PlannedAction],
+    language: Language,
+    steps: &mut Vec<ActionStep>,
+    stopped: impl Fn() -> bool,
+    progress: &impl Fn(Progress),
+    read: &mut impl FnMut(ActionId) -> ActionStep,
+) {
+    for action in scope {
+        if stopped() || steps.len() >= super::MAX_STEPS {
+            break;
+        }
+        if action.target.is_none()
+            && super::workflow::admits(action.id)
+            && !steps.iter().any(|step| step.action_id == action.id)
+        {
+            progress(Progress {
+                stage: Stage::Collecting,
+                title: Some(action.id.definition(language).title),
+                completed: steps.len(),
+            });
+            steps.push(read(action.id));
+        }
+    }
+}
+
 fn assess_device(
     scope: ActionPlan,
     query: &str,
@@ -1780,7 +1806,7 @@ fn assess_device(
     });
     let (mut steps, source, goal, notice, model_name, planning) = match model {
         Some(Ok(mut model)) => {
-            let run = ModelRun::turn(
+            let mut run = ModelRun::turn(
                 &mut model,
                 query,
                 ModelEnvironment {
@@ -1798,6 +1824,21 @@ fn assess_device(
                 progress,
                 |call| (read(call.tool.action()), 0, None),
             );
+            if !run.clarification
+                && run.storage_handoff.is_none()
+                && run.notice != Some(Notice::Stopped)
+            {
+                let before = run.steps.len();
+                collect_remaining_assessment_reads(
+                    &scope.actions,
+                    language,
+                    &mut run.steps,
+                    stopped,
+                    progress,
+                    &mut read,
+                );
+                run.planning.supplemented_reads = run.steps.len() - before;
+            }
             (
                 run.steps,
                 Source::LocalModel,
@@ -1810,17 +1851,14 @@ fn assess_device(
         fallback => {
             let notice = fallback.and_then(Result::err);
             let mut steps = Vec::new();
-            for action in &scope.actions {
-                if stopped() {
-                    break;
-                }
-                progress(Progress {
-                    stage: Stage::Collecting,
-                    title: Some(action.id.definition(language).title),
-                    completed: steps.len(),
-                });
-                steps.push(read(action.id));
-            }
+            collect_remaining_assessment_reads(
+                &scope.actions,
+                language,
+                &mut steps,
+                stopped,
+                progress,
+                &mut read,
+            );
             (
                 steps,
                 if notice.is_some() {

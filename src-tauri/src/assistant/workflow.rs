@@ -16,7 +16,7 @@ const PROFILE: [ActionId; 4] = [
     ActionId::ApplicationStorage,
 ];
 
-fn admits(action: ActionId) -> bool {
+pub(super) fn admits(action: ActionId) -> bool {
     PROFILE.contains(&action)
         || matches!(
             action,
@@ -290,6 +290,7 @@ pub(super) struct Planning {
     pub(super) proposals: usize,
     pub(super) validated: usize,
     pub(super) executed_batches: usize,
+    pub(super) supplemented_reads: usize,
 }
 
 #[derive(Clone, Copy)]
