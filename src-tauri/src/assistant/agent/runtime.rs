@@ -634,7 +634,7 @@ fn spawn(mode: ModelMode, assets: Assets) -> Result<Child, StartError> {
     })
 }
 
-fn listener_owner(port: u16) -> Option<u32> {
+pub(super) fn listener_owner(port: u16) -> Option<u32> {
     let mut len = 0u32;
     // SAFETY: AF_INET is 2; the first call only queries the number of bytes.
     let outcome =

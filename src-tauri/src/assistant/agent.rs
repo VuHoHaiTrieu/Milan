@@ -6,6 +6,8 @@ use chat::Provider;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
+#[cfg(all(test, windows))]
+mod browser_fixture;
 #[cfg(windows)]
 pub(crate) mod computer;
 #[cfg(windows)]
