@@ -2,6 +2,65 @@ use super::knowledge::Passage;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]
+pub(crate) struct RfcDraft {
+    urls: [String; 2],
+    question: String,
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn rfc_draft(query: &str) -> Option<RfcDraft> {
+    if query.len() > super::MAX_QUERY_BYTES
+        || query.contains(['"', '“', '”', '`', '\'', '|', '<', '>', '\n', '\r'])
+    {
+        return None;
+    }
+    let (targets, question) = [":", " về ", " ve ", " about ", " regarding "]
+        .iter()
+        .find_map(|separator| query.split_once(separator))
+        .unwrap_or((query, ""));
+    let normalized = super::normalize(targets);
+    let clause = super::conversational_clause(&normalized);
+    let target_list = ["compare ", "so sanh ", "doi chieu "]
+        .iter()
+        .find_map(|intent| clause.strip_prefix(intent))?;
+    let mut urls = Vec::with_capacity(2);
+    let mut has_rfc = false;
+    for word in target_list.split_whitespace() {
+        if matches!(
+            word,
+            "and" | "with" | "va" | "voi" | "hai" | "tai" | "lieu" | "two" | "documents"
+        ) {
+            continue;
+        }
+        let number = if let Some(suffix) = word.strip_prefix("rfc") {
+            has_rfc = true;
+            if suffix.is_empty() {
+                continue;
+            }
+            suffix
+        } else {
+            word
+        };
+        let url = format!("https://www.rfc-editor.org/rfc/rfc{number}.txt");
+        if urls.len() == 2 || rfc_number(&url).is_err() || urls.contains(&url) {
+            return None;
+        }
+        urls.push(url);
+    }
+    if !has_rfc {
+        return None;
+    }
+    let question = question.trim();
+    if !question.is_empty() && super::knowledge::query_terms(question).is_err() {
+        return None;
+    }
+    Some(RfcDraft {
+        urls: urls.try_into().ok()?,
+        question: question.to_owned(),
+    })
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DocumentComparison {
     pub report_id: Option<String>,
@@ -890,6 +949,31 @@ pub(crate) fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drafts_unique_canonical_rfc_sources_with_the_original_topic() {
+        let first = "https://www.rfc-editor.org/rfc/rfc7234.txt";
+        let second = "https://www.rfc-editor.org/rfc/rfc9111.txt";
+        for query in [
+            "Đối chiếu RFC 7234 và RFC9111 về Cache-Control max-age",
+            "Compare two RFC documents RFC7234 and RFC 9111: Cache-Control max-age",
+        ] {
+            let draft = rfc_draft(query).expect("local RFC draft");
+            assert_eq!(draft.urls, [first, second]);
+            assert_eq!(draft.question, "Cache-Control max-age");
+        }
+        for query in [
+            "Compare RFC 7234 and RFC 7234",
+            "Compare RFC 7234 and https://example.invalid/rfc/rfc9111.txt",
+            "Compare RFC 7234 and RFC 09111",
+            "Compare RFC 7234 and RFC 9111 and RFC 7231",
+            r#"Explain "compare RFC 7234 and RFC 9111""#,
+            "Do not compare RFC 7234 and RFC 9111",
+            "Compare RFC 7234 and RFC 9111 and open Settings",
+        ] {
+            assert!(rfc_draft(query).is_none(), "{query}");
+        }
+    }
 
     #[test]
     fn query_uses_a_fixed_endpoint_and_encodes_delimiters() {

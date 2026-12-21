@@ -1543,6 +1543,21 @@ pub(crate) fn run_auto(
         "en" => Some(Language::En),
         _ => None,
     };
+    #[cfg(windows)]
+    if !cancelled()
+        && let Some((draft, l)) = super::research::rfc_draft(&request.query).zip(language)
+    {
+        let mut response = super::message(
+            Disposition::Clarification,
+            l.text("Đối chiếu tài liệu RFC", "Compare RFC documents"),
+            l.text(
+                "Xem lại hai nguồn và chủ đề trước khi gửi yêu cầu đọc.",
+                "Review the two sources and the topic before requesting a read.",
+            ),
+        );
+        response.rfc_draft = Some(draft);
+        return response;
+    }
     if !cancelled()
         && let Some(l) = language
         && let Some(scope) = super::workflow::diagnostic_scope(&request.query, l)

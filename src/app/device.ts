@@ -165,6 +165,7 @@ export interface RfcComparison {
 export interface LocalReading { name: string; passages: SourcePassage[] }
 export interface SavedResearchReport { name: string; bytes: number; sha256: string }
 export type ResearchReportFormat = "markdown" | "docx";
+export interface RfcDraft { urls: [string, string]; question: string }
 
 export function compareRfcDocuments(urls: [string, string], question: string, requestId: string): Promise<RfcComparison> {
   return invoke("compare_rfc_documents", { urls, question, requestId });
@@ -213,6 +214,7 @@ export interface AssistantResponse {
   explanation: string;
   steps: AssistantStep[];
   storageReviewId?: string;
+  rfcDraft?: RfcDraft;
   agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
   chat?: { status: "complete" | "partial" | "stopped" | "unavailable" | "needsDevice"; text: string };
   calculation?: { expression: string; value: string; unit?: string; check?: { expected: string; matches: boolean } };

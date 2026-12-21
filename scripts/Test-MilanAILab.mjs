@@ -102,7 +102,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft"];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -559,6 +559,42 @@ ConvertTo-Json -InputObject @([ScratchpadReadback]::Read(${targetPid},1001),[Scr
       const screenshot=await call("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
       await writeFile(path.join(artifact,`ocr-${width}.png`),Buffer.from(screenshot.data,"base64"));
     }
+    await save();
+  }
+  if (suite === "--rfc-draft") {
+    const query = "Đối chiếu hai tài liệu RFC 9110 và RFC9111 về Cache-Control max-age freshness";
+    const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
+    const question = "Cache-Control max-age freshness";
+    const plan = await invoke("ask_device_assistant", {
+      request: {query,language:"vi"}, requestId:randomUUID(), interactionMode:"auto", useLocalModel:false,
+    });
+    assert.deepEqual(plan.rfcDraft,{urls,question});
+    assert.deepEqual(plan.steps,[]);
+    assert.equal(plan.disposition,"clarification");
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
+    await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"), 5000, "Assistant composer unavailable");
+    await evaluate(`(() => {
+      const field=document.querySelector('#assistant-query');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,${JSON.stringify(query)});
+      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+    const review = `[...document.querySelectorAll('.assistant-answer button')].find(b=>['Xem trước hai nguồn RFC','Review the two RFC sources'].includes(b.textContent))`;
+    await until(() => evaluate(`Boolean(${review})`), 5000, "RFC review action unavailable");
+    await evaluate(`(${review}.click(),true)`);
+    await until(() => evaluate("document.querySelector('.assistant-documents')?.open && document.querySelectorAll('.assistant-documents input[type=url]').length===2"),6000,"RFC draft fields unavailable");
+    const form = await evaluate(`({
+      urls:[...document.querySelectorAll('.assistant-documents input[type=url]')].map(input=>input.value),
+      question:document.querySelector('.assistant-documents input[id$="-question"]').value,
+      evidence:document.querySelectorAll('.assistant-documents section blockquote').length
+    })`);
+    assert.deepEqual(form,{urls,question,evidence:0});
+    await evaluate("(document.querySelector('.assistant-documents button[type=submit]').click(),true)");
+    await until(() => evaluate("document.querySelectorAll('.assistant-documents section blockquote').length >= 2"),20000,"No verified citations after selecting review");
+    const cited = await evaluate(`[...document.querySelectorAll('.assistant-documents section li p[dir=ltr]')].map(p=>p.textContent)`);
+    assert.deepEqual(cited,urls);
+    record.rfcDraft={plan:form,cited,reviewedBeforeReading:true};
     await save();
   }
   if (suite === "--v16-documents" || docxReport) {

@@ -4,7 +4,7 @@ import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
-import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type TaskPreview, type TimerSnapshot } from "../../app/device";
+import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type RfcDraft, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
 import StorageReview from "./StorageReview";
@@ -209,6 +209,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [history, setHistory] = useState<Exchange[]>([]);
   const [activeConversation, setActiveConversation] = useState<string | null>(null);
   const [documentSession, setDocumentSession] = useState(0);
+  const [researchDraft, setResearchDraft] = useState<RfcDraft | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [chatText, setChatText] = useState("");
@@ -508,6 +509,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         setHistory(restored.reverse());
         setActiveConversation(restore?.id ?? null);
         setDocumentSession(previous => previous + 1);
+        setResearchDraft(null);
         setQuery("");
         if (restore) setInteractionMode("auto");
         input.current?.focus();
@@ -575,7 +577,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       setAwayFromEnd(!near);
     }}>
       <PublicSearch language={language} disabled={waiting || clearing || approving !== null} />
-      <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null} />
+      <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null} draft={researchDraft} />
       <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing || approving !== null}
         activeId={activeConversation} onSaved={setActiveConversation} onResume={chat => void clearConversation(chat)} onNew={() => void clearConversation()} />
       {!history.length && !waiting && <EmptyState icon="assistant" title={isChat ? (vi ? "Bạn muốn trò chuyện về điều gì?" : "What would you like to talk about?") : vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
@@ -590,6 +592,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {(!response.chat || response.steps.length > 0) && <h3>{response.title}</h3>}
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (response.workflow || !response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
+          {response.rfcDraft && <Button disabled={waiting || clearing || approving !== null} onClick={() => {
+            if (response.rfcDraft) setResearchDraft({ ...response.rfcDraft });
+          }}>{vi ? "Xem trước hai nguồn RFC" : "Review the two RFC sources"}</Button>}
           {response.chat?.text && !response.calculation && (
             ["complete", "partial", "stopped"].includes(response.chat.status)
               ? <AssistantChatText text={response.chat.text} language={language} />

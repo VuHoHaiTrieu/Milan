@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   cancelAssistantRequest, compareRfcDocuments, getImageOcrLanguages, inspectImageText, inspectLocalDocuments, saveRfcComparison,
-  type LocalReading, type OcrLanguage, type OcrReading, type ResearchReportFormat, type RfcComparison, type SavedResearchReport, type SourcePassage,
+  type LocalReading, type OcrLanguage, type OcrReading, type ResearchReportFormat, type RfcComparison, type RfcDraft, type SavedResearchReport, type SourcePassage,
 } from "../../app/device";
 import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
@@ -46,7 +46,9 @@ function message(reason: string, vi: boolean) {
   }
 }
 
-export default function DocumentResearch({ language, disabled }: { language: "vi" | "en"; disabled: boolean }) {
+export default function DocumentResearch({ language, disabled, draft }: {
+  language: "vi" | "en"; disabled: boolean; draft?: RfcDraft | null;
+}) {
   const vi = language === "vi";
   const id = useId();
   const [mode, setMode] = useState<"local" | "rfc" | "ocr">("local");
@@ -68,6 +70,8 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
   const [checkpoint, setCheckpoint] = useState<ResearchCheckpoint | null>(null);
   const [checkpointError, setCheckpointError] = useState(false);
   const active = useRef<{ id: string; cancelled: boolean } | null>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const reviewedDraft = useRef<RfcDraft | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const invalidFiles = mode === "ocr" ? files.length > 1 || files.some(file => !candidatePng(file))
     : mode === "local" && (files.length > 3 || files.some(file => !/\.(txt|md)$/i.test(file.name) || file.size === 0 || file.size > maxDocumentBytes));
@@ -76,6 +80,21 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
   const validSource = mode === "rfc" ? validUrls : files.length > 0 && !invalidFiles
     && (mode !== "ocr" || ocrLanguages?.includes(ocrLanguage) === true);
   const busy = status !== null;
+
+  useEffect(() => {
+    if (!draft || draft === reviewedDraft.current || busy || disabled) return;
+    reviewedDraft.current = draft;
+    setMode("rfc");
+    setUrls(draft.urls);
+    setQuestion(draft.question);
+    setFiles([]);
+    clearResults();
+    if (disclosure.current) {
+      disclosure.current.open = true;
+      disclosure.current.querySelector("summary")?.focus();
+      disclosure.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [draft, busy, disabled]);
 
   useEffect(() => {
     if (mode !== "ocr") return;
@@ -274,7 +293,7 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
     setComparison({ ...item.comparison, reportId: null, question: item.question, archived: true });
   }
 
-  return <details className="assistant-disclosure assistant-public-search assistant-documents atlas-card" onToggle={event => {
+  return <details ref={disclosure} className="assistant-disclosure assistant-public-search assistant-documents atlas-card" onToggle={event => {
     if (!event.currentTarget.open) return;
     try {
       setArchive(readResearchArchive(window.localStorage));
