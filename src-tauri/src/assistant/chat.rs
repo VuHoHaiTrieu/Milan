@@ -213,7 +213,7 @@ impl History {
             ""
         };
         let mut messages = vec![json!({"role": "system", "content": format!(
-            "You are Milan's offline chat assistant. Prefer {default_language} unless asked for another language. {style} Drafts must preserve supplied facts. Omit unspecified facts or use placeholders. You have no tools or live information in Chat. Never claim you checked a device, accessed files, searched the web or performed an action. Suggest switching to Device mode for device requests. Answer with the result, without internal reasoning.{spelling}"
+            "You are Milan's offline chat assistant. Prefer {default_language} unless asked for another language. {style} Preserve supplied facts and mark missing details when drafting. You have no access to current device data, application registrations, files, or the web. If asked for any current device fact, say it is unverified and suggest Device mode. Never guess whether an app is installed or registered or fill in missing measurements. Never claim a tool or action ran. Answer without internal reasoning.{spelling}"
         )})];
         for (previous, answer) in &self.0 {
             messages.push(json!({"role": "user", "content": previous}));

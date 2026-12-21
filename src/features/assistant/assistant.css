@@ -57,7 +57,7 @@
 .assistant-answer h3 { margin: .25rem 0; }
 .assistant-answer > p { color: var(--muted); margin: .32rem 0 .65rem; }
 .assistant-answer > .assistant-chat-text, .assistant-chat-text { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-goal { font-size: var(--fs-caption); }
+.assistant-goal, .assistant-chat-source { font-size: var(--fs-caption); }
 .assistant-steps { gap: .55rem; padding: .6rem .8rem; }
 .assistant-steps > li + li { border-top: 1px solid var(--line); padding-top: .55rem; }
 .assistant-step-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .35rem; }

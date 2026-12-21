@@ -162,6 +162,15 @@ export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: bool
   return key === "Enter" && !shiftKey && !isComposing && keyCode !== 229;
 }
 
+export function AssistantChatText({ text, language }: { text: string; language: Language }) {
+  return <>
+    <p className="assistant-chat-source">
+      {language === "vi" ? "Lời đáp Chat chưa được đối chiếu với dữ liệu thiết bị." : "Chat text is unverified against device data."}
+    </p>
+    <p className="assistant-chat-text" dir="auto">{text}</p>
+  </>;
+}
+
 export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
   const statuses = response.steps.map(step => step.status);
   if (statuses.includes("cancelled") || response.agent?.notice === "stopped") return "cancelled";
@@ -589,7 +598,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {(!response.chat || response.steps.length > 0) && <h3>{response.title}</h3>}
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (response.workflow || !response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
-          {response.chat?.text && !response.calculation && <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>}
+          {response.chat?.text && !response.calculation && (
+            ["complete", "partial", "stopped"].includes(response.chat.status)
+              ? <AssistantChatText text={response.chat.text} language={language} />
+              : <p className="assistant-chat-text" dir="auto">{response.chat.text}</p>
+          )}
           {response.workflow && <div className="assistant-workflow atlas-card">
             <p><strong>{evidenceLabels[response.workflow.verification]}</strong> · {response.workflow.evidence.filter(item => item.verification === "verified").length}/{response.workflow.dependsOn.length} {vi ? "nguồn đã đối chiếu" : "sources checked"}</p>
             {response.workflow.findings.length > 0 && <ul>{response.workflow.findings.map(finding => <li key={finding.evidenceId}>
@@ -693,7 +706,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       </ol>
       {waiting && <div className="assistant-pending">
         {pendingQuery && <p className="assistant-question" dir="auto">{pendingQuery}</p>}
-        {chatText && <p className="assistant-chat-text" dir="auto">{chatText}</p>}
+        {chatText && <AssistantChatText text={chatText} language={language} />}
         <div className="assistant-waiting" role="status"><AtlasIcon name="clock"/><span>{stopState ? t[stopState] : chatText ? (vi ? "Đang trả lời…" : "Responding…") : progress?.title ?? (progress?.stage === "planning" ? t.planning : progress?.stage === "loading" ? t.loading : t.pending)}
           {!isChat && progress && <small> · {t.finished} {progress.completed}</small>}</span></div>
       </div>}

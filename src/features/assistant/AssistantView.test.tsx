@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import AssistantView, { appendExchange, assistantInputFits, assistantOutcome, canSendOnEnter } from "./AssistantView";
+import AssistantView, { AssistantChatText, appendExchange, assistantInputFits, assistantOutcome, canSendOnEnter } from "./AssistantView";
 import type { AssistantResponse, AssistantStepStatus } from "../../app/device";
 
 function responseWith(disposition: AssistantResponse["disposition"], ...statuses: AssistantStepStatus[]): AssistantResponse {
@@ -52,6 +52,18 @@ describe("Milan Assistant", () => {
     expect(assistantOutcome({ ...response, chat: { status: "partial", text: "Hel" } })).toBe("partial");
     expect(assistantOutcome({ ...response, chat: { status: "stopped", text: "Hel" } })).toBe("cancelled");
     expect(assistantOutcome({ ...response, chat: { status: "needsDevice", text: "Switch to Device" } })).toBe("needsReview");
+  });
+  it("places device evidence status before unverified model text in both languages", () => {
+    const text = "The example app is installed.";
+    for (const [language, status] of [
+      ["vi", "Lời đáp Chat chưa được đối chiếu với dữ liệu thiết bị."],
+      ["en", "Chat text is unverified against device data."],
+    ] as const) {
+      const html = renderToStaticMarkup(<AssistantChatText text={text} language={language} />);
+      expect(html).toContain(status);
+      expect(html).toContain(text);
+      expect(html.indexOf(status)).toBeLessThan(html.indexOf(text));
+    }
   });
   it("uses workflow verification even if a collector reported a completed step", () => {
     const workflow = { taskId: 7, dependsOn: [1], verification: "partial" as const, evidence: [], findings: [] };
