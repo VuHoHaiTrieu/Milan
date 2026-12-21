@@ -100,7 +100,7 @@ export interface TaskPreview {
   operation: { kind: "start"; seconds: number } | { kind: "cancel"; timerId: number } | { kind: "scratchpad"; text: string; modelMode: AssistantModelMode | null }
     | { kind: "notepadTrial"; trial: { path: string; text: string }; modelMode: AssistantModelMode | null }
     | { kind: "volumeTrial"; trial: { output: string; initialPercent: number; initialMuted: boolean; targetPercent: number } }
-    | { kind: "launchNavigation"; plan: { appId: string; package: string; page: string | null } };
+    | { kind: "launchNavigation"; plan: { appId: string; package: string; page: string | null } | { executable: string } };
   expiresInSeconds: number;
 }
 type NativeTextOutcome = { stage: "ready" | "windowOpened" | "textVerified" | "applied"; error: string | null };

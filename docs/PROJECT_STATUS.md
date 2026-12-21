@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Dung lượng phát triển và File Explorer — 2026-12-21
+
+Đợt dọn D đã thu hồi 22.012.645.376 byte dung lượng trống qua output debug cũ, trạng thái incremental và fixture đã kết thúc. Kiểm lại SHA-256 của hai mô hình, EXE `9fbfde8` và EXE rollback `f3acd60` khớp. Script `Get-MilanStorageReport.ps1` đọc metadata NTFS, tính cấp phát, bỏ reparse point và khử trùng theo file ID. [Quản lý dung lượng phát triển](DEVELOPMENT_STORAGE.md)
+
+Auto hỗ trợ tạo kế hoạch File Explorer với quyền một lần. Backend xác minh image desktop shell, ghim thư mục hệ điều hành và chỉ nhận hậu kiểm ở cửa sổ file thuộc đúng image. Lượt kích hoạt Explorer và Cài đặt thật tiếp tục cần xác nhận trực tiếp trong Milan. [Chính sách bảo mật](../SECURITY.md)
+
 ## Computer Agent · Windows Settings từ Auto — 2026-12-18
 
 EXE V17 `f3acd60` chuyển câu “Bạn mở cài đặt máy tính cho tôi” sang Chat. Parser bỏ sót cấu trúc câu và đích Cài đặt chính. Router cũ loại kế hoạch có đích native khỏi pipeline Auto. `assistant.rs`, `auto_route.rs` và `agent.rs` đưa lệnh đơn đã nhận diện vào policy điều hướng. `tasks.rs` và `native/windows.rs` xây preview, thực thi qua API Windows và trả riêng trạng thái hậu kiểm. `AssistantView.tsx` hiển thị quyền một lần, từ chối và Stop.

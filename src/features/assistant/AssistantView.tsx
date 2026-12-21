@@ -644,9 +644,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                   </label>
                   <details className="assistant-evidence">
                     <summary>{vi ? "Thông tin đích trên Windows" : "Windows target details"}</summary>
-                    <p dir="ltr">{operation.plan.appId}</p>
-                    <p dir="ltr">{operation.plan.package}</p>
-                    {operation.plan.page && <p dir="ltr">{operation.plan.page}</p>}
+                    {"executable" in operation.plan ? <p dir="ltr">{operation.plan.executable}</p> : <>
+                      <p dir="ltr">{operation.plan.appId}</p>
+                      <p dir="ltr">{operation.plan.package}</p>
+                      {operation.plan.page && <p dir="ltr">{operation.plan.page}</p>}
+                    </>}
                   </details>
                 </>}
                 {operation?.kind === "scratchpad" && <blockquote dir="auto">{operation.text}</blockquote>}

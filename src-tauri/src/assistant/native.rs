@@ -58,7 +58,7 @@ impl NativeTarget {
                 "trinh duyet" | "trinh duyet web" | "browser" | "web browser" => {
                     return Some(Self::App(AppTarget::Browser));
                 }
-                "file explorer" | "explorer" | "trinh quan ly tep" => {
+                "file explorer" | "windows explorer" | "explorer" | "trinh quan ly tep" => {
                     return Some(Self::App(AppTarget::Explorer));
                 }
                 "notepad" | "so tay notepad" => return Some(Self::App(AppTarget::Notepad)),

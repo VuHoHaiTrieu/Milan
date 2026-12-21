@@ -713,7 +713,10 @@ pub(super) fn propose_navigation(
     );
     for step in plan.actions {
         let native_preview = step.target.map(|target| target.preview(l));
+        #[cfg(windows)]
         let mut approval = None;
+        #[cfg(not(windows))]
+        let approval = None;
         let (status, reason) = if cancelled() {
             (
                 StepStatus::Cancelled,
@@ -978,7 +981,7 @@ pub async fn get_agent_capability_manifest(
     window: tauri::WebviewWindow,
 ) -> Result<Vec<Capability>, &'static str> {
     require_main(&window)?;
-    let (audio, foreground, notepad, volume_trial, settings) =
+    let (audio, foreground, notepad, volume_trial, settings, explorer) =
         tauri::async_runtime::spawn_blocking(move || {
             #[cfg(windows)]
             let foreground = crate::desktop_perception::milan_is_foreground(&app).is_some();
@@ -1002,23 +1005,29 @@ pub async fn get_agent_capability_manifest(
             #[cfg(not(windows))]
             let (notepad, volume_trial) = ("unsupported", "unsupported");
             #[cfg(windows)]
-            let settings = if super::native::windows::LaunchPlan::prepare(
-                super::native::NativeTarget::Settings,
-            )
-            .is_ok()
-            {
-                "available"
-            } else {
-                "unavailable"
+            let launchable = |target| {
+                if super::native::windows::LaunchPlan::prepare(target).is_ok() {
+                    "available"
+                } else {
+                    "unavailable"
+                }
             };
+            #[cfg(windows)]
+            let (settings, explorer) = (
+                launchable(super::native::NativeTarget::Settings),
+                launchable(super::native::NativeTarget::App(
+                    super::native::AppTarget::Explorer,
+                )),
+            );
             #[cfg(not(windows))]
-            let settings = "unsupported";
+            let (settings, explorer) = ("unsupported", "unsupported");
             (
                 crate::audio::read(&app).is_some(),
                 foreground,
                 notepad,
                 volume_trial,
                 settings,
+                explorer,
             )
         })
         .await
@@ -1031,6 +1040,13 @@ pub async fn get_agent_capability_manifest(
             availability: settings,
             permission: "oneTimeLaunch",
             scope: "windowsSettingsWindow",
+        },
+        Capability {
+            id: ActionId::Launch,
+            strategy: "verifiedNavigation",
+            availability: explorer,
+            permission: "oneTimeLaunch",
+            scope: "windowsFileExplorerWindow",
         },
         Capability {
             id: ActionId::Audio,

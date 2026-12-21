@@ -1,0 +1,22 @@
+# Dung lượng môi trường phát triển
+
+Build, cache, profile nghiệm thu và báo cáo dùng `D:/MilanTools`. `Use-MilanDevEnvironment.ps1` kiểm cấu hình và dung lượng tối thiểu trước khi dùng bộ công cụ. Đo lại sau build Windows, Android hoặc khi có build dài.
+
+```powershell
+. .\scripts\Use-MilanDevEnvironment.ps1
+.\scripts\Get-MilanStorageReport.ps1 -Roots 'C:\','D:\' -GroupDepth 1 -MinimumFreeGiB 5
+.\scripts\Get-MilanStorageReport.ps1 -Roots 'D:\MilanTools\cargo-target\debug' -GroupDepth 3 -AllocationBudgetGiB 20 -MinimumFreeGiB 20
+.\scripts\Get-MilanStorageReport.ps1 -Roots 'D:\MilanTools' -GroupDepth 2 -Largest 20
+```
+
+Ngưỡng trên phục vụ rà soát dung lượng. Báo cáo đọc metadata thư mục NTFS và đếm mỗi file ID một lần trong phạm vi đã quét. Một báo cáo có giới hạn, lỗi truy cập hoặc reparse point chỉ phản ánh phần đọc được. Bật danh sách tệp lớn cho thư mục build và công cụ đã biết. Lưu kết quả dưới dạng JSON trên D khi cần so sánh.
+
+| Nhóm | Cách giữ và rà soát |
+| --- | --- |
+| Build và cache | Dùng incremental build, giữ output debug hiện hành và dependency, rà soát khi vượt ngân sách. Cache có thể tải lại cần biết chi phí tải và cài trước khi dọn. |
+| Gói nghiệm thu | Giữ bản mới nhất đã xác minh và ít nhất một bản rollback. Giữ manifest, SHA, kết quả và ảnh quan trọng khi một bản đóng gói dư thừa có thể được thay thế. Đối chiếu SHA-256 trên đúng các bản sao của artifact trước khi xác định bản giữ. |
+| Profile và fixture | Mỗi suite có profile riêng. Fixture còn được bằng chứng hoặc lần chạy tiếp theo tham chiếu cần được giữ. Dọn phần công cụ sinh dư thừa sau khi suite kết thúc và tiến trình của suite đã dừng. |
+| Log | Giữ log và ảnh của checkpoint cùng biên nhận, rà lại log lặp sau khi sao lưu bằng chứng cần thiết vào checkpoint. Phân biệt profile thật với profile fixture. |
+| Mô hình | Giữ mô hình và runtime hiện hành theo path, size và SHA-256 trong `assistant/agent/runtime.rs`. Kiểm hash sau khi thay đổi vùng lưu trữ. |
+
+Rà soát dọn dung lượng cần quyền chủ dự án, phạm vi cụ thể, danh sách đã kiểm tra và số đo dung lượng trước/sau. Vùng hệ thống, dữ liệu thật và đường dẫn chưa rõ nguồn gốc nằm ngoài các nhóm build trên. Báo cáo này chỉ đọc và nằm ngoài IPC của Milan.

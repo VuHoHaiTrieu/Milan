@@ -1,4 +1,5 @@
 use super::{AppTarget, NativeAvailability, NativeTarget};
+mod explorer;
 use crate::desktop_com::WinRtApartment;
 use ::windows::{
     ApplicationModel::AppInfo,
@@ -116,6 +117,9 @@ fn inspect_settings_uri(
 
 pub(super) fn resolve(target: NativeTarget) -> Result<String, NativeAvailability> {
     match target {
+        NativeTarget::App(AppTarget::Explorer) => explorer::Plan::prepare()
+            .map(|plan| plan.executable)
+            .ok_or(NativeAvailability::Unavailable),
         NativeTarget::App(AppTarget::Calculator) | NativeTarget::Settings => {
             let _runtime = WinRtApartment::enter().map_err(|_| NativeAvailability::Unavailable)?;
             let id = if target == NativeTarget::Settings {
@@ -137,13 +141,16 @@ pub(super) fn resolve(target: NativeTarget) -> Result<String, NativeAvailability
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct LaunchPlan {
-    #[serde(skip)]
-    target: NativeTarget,
-    pub app_id: &'static str,
-    package: String,
-    pub page: Option<&'static str>,
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub(crate) enum LaunchPlan {
+    Packaged {
+        #[serde(skip)]
+        target: NativeTarget,
+        app_id: &'static str,
+        package: String,
+        page: Option<&'static str>,
+    },
+    Explorer(explorer::Plan),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -168,7 +175,7 @@ pub(crate) struct LaunchOutcome {
 impl LaunchPlan {
     #[cfg(test)]
     pub(crate) fn fixture() -> Self {
-        Self {
+        Self::Packaged {
             target: NativeTarget::Settings,
             app_id: SYSTEM_SETTINGS_ID,
             package: "fixture".into(),
@@ -178,6 +185,11 @@ impl LaunchPlan {
 
     pub(crate) fn prepare(target: NativeTarget) -> Result<Self, NativeAvailability> {
         let (app_id, page) = match target {
+            NativeTarget::App(AppTarget::Explorer) => {
+                return explorer::Plan::prepare()
+                    .map(Self::Explorer)
+                    .ok_or(NativeAvailability::Unavailable);
+            }
             NativeTarget::Settings => (SYSTEM_SETTINGS_ID, None),
             NativeTarget::Sound => (SYSTEM_SETTINGS_ID, Some("ms-settings:sound")),
             NativeTarget::App(AppTarget::Calculator) => (CALCULATOR_ID, None),
@@ -193,7 +205,7 @@ impl LaunchPlan {
         } else {
             identity
         };
-        Ok(Self {
+        Ok(Self::Packaged {
             target,
             app_id,
             package,
@@ -202,36 +214,33 @@ impl LaunchPlan {
     }
 
     pub(crate) fn execute(self, owner: usize, stopped: &AtomicBool) -> LaunchOutcome {
+        let (target, app_id, package, page) = match &self {
+            Self::Explorer(plan) => return plan.execute(owner, stopped),
+            Self::Packaged {
+                target,
+                app_id,
+                package,
+                page,
+            } => (*target, *app_id, package, *page),
+        };
         observe_launch(
-            self.page.is_some(),
+            page.is_some(),
             stopped,
             Duration::from_secs(6),
             || {
-                let current = Self::prepare(self.target).map_err(|_| LaunchStage::TargetChanged)?;
+                let current = Self::prepare(target).map_err(|_| LaunchStage::TargetChanged)?;
                 if current != self {
                     return Err(LaunchStage::TargetChanged);
                 }
                 let _runtime = WinRtApartment::enter().map_err(|_| LaunchStage::Rejected)?;
-                let still_authorized = || {
-                    if stopped.load(Ordering::Acquire) {
-                        return Err(LaunchStage::Stopped);
-                    }
-                    if crate::desktop_uia::foreground_of(std::process::id())
-                        .map(|window| window.0 as usize)
-                        != Some(owner)
-                    {
-                        return Err(LaunchStage::TargetChanged);
-                    }
-                    Ok(())
-                };
-                if let Some(page) = self.page {
+                if let Some(page) = page {
                     let uri =
                         Uri::CreateUri(&HSTRING::from(page)).map_err(|_| LaunchStage::Rejected)?;
                     let options = LauncherOptions::new().map_err(|_| LaunchStage::Rejected)?;
                     options
                         .SetTargetApplicationPackageFamilyName(&HSTRING::from(SYSTEM_SETTINGS))
                         .map_err(|_| LaunchStage::Rejected)?;
-                    still_authorized()?;
+                    require_foreground(owner, stopped)?;
                     let request = Launcher::LaunchUriWithOptionsAsync(&uri, &options)
                         .map_err(|_| LaunchStage::Rejected)?;
                     // After dispatch begins, a timeout or native failure cannot prove
@@ -258,8 +267,8 @@ impl LaunchPlan {
                         )
                     }
                     .map_err(|_| LaunchStage::Rejected)?;
-                    let id = HSTRING::from(self.app_id);
-                    still_authorized()?;
+                    let id = HSTRING::from(app_id);
+                    require_foreground(owner, stopped)?;
                     let pid = unsafe {
                         manager.ActivateApplication(PCWSTR(id.as_ptr()), PCWSTR::null(), AO_NONE)
                     }
@@ -270,11 +279,23 @@ impl LaunchPlan {
             |activated_pid| {
                 verified_foreground(|pid| {
                     activated_pid.is_none_or(|expected| expected == pid)
-                        && package_process(pid, self.app_id, &self.package)
+                        && package_process(pid, app_id, package)
                 })
             },
         )
     }
+}
+
+fn require_foreground(owner: usize, stopped: &AtomicBool) -> Result<(), LaunchStage> {
+    if stopped.load(Ordering::Acquire) {
+        return Err(LaunchStage::Stopped);
+    }
+    if crate::desktop_uia::foreground_of(std::process::id()).map(|window| window.0 as usize)
+        != Some(owner)
+    {
+        return Err(LaunchStage::TargetChanged);
+    }
+    Ok(())
 }
 
 fn observe_launch(

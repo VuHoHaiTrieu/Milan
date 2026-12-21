@@ -215,7 +215,7 @@ try {
       ["Mở trình duyệt.", "vi", "review"],
       ["Mở Calculator.", "vi", "probe"],
       ["Mở Cài đặt âm thanh.", "vi", "probe"],
-      ["Mở File Explorer.", "vi", "review"],
+      ["Mở File Explorer.", "vi", "explorer"],
       ["Giảm âm lượng.", "vi", "review"],
       ["Mở ứng dụng và thực hiện công việc bên trong.", "vi", "review"],
       ["Open Windows Settings then open Chrome.", "en", "review"],
@@ -238,36 +238,46 @@ try {
         }
         continue;
       }
-      if (expected !== "settings") {
+      if (expected === "review") {
         assert(!steps.some(step => step.operation), query);
         continue;
       }
       assert.equal(steps[0].status, "requiresApproval", query);
       assert.equal(preview.operation.kind, "launchNavigation");
-      assert.match(preview.operation.plan.appId, /windows\.immersivecontrolpanel_cw5n1h2txyewy!/i);
-      assert.match(preview.operation.plan.package, /^windows\.immersivecontrolpanel_/i);
-      assert.equal(preview.operation.plan.page, null);
+      if (expected === "explorer") {
+        assert.match(preview.operation.plan.executable, /^[a-z]:\\.+\\explorer\.exe$/i);
+      } else {
+        assert.match(preview.operation.plan.appId, /windows\.immersivecontrolpanel_cw5n1h2txyewy!/i);
+        assert.match(preview.operation.plan.package, /^windows\.immersivecontrolpanel_/i);
+        assert.equal(preview.operation.plan.page, null);
+      }
       const previewId = preview.id;
       const denied = await evaluate(`window.__TAURI_INTERNALS__.invoke('confirm_milan_task', ${JSON.stringify({ previewId, accepted: true })}).then(()=>'unexpected', error=>String(error))`);
       assert.equal(denied, "launch_scope_required");
       assert.deepEqual(await invoke("confirm_milan_task", { previewId, accepted: false }), { status: "declined" });
       const replay = await evaluate(`window.__TAURI_INTERNALS__.invoke('confirm_milan_task', ${JSON.stringify({ previewId, accepted: true, launchConsent: "oneTimeLaunch" })}).then(()=>'unexpected', error=>String(error))`);
       assert.equal(replay, "approval_unavailable");
-      record.computerAgent.consent = { denied, declined: true, replay };
+      record.computerAgent.consent[expected] = { denied, declined: true, replay };
     }
     record.computerAgent.capabilities = await invoke("get_agent_capability_manifest");
+    assert(record.computerAgent.capabilities.some(capability => capability.id === "applications.launch"
+      && capability.scope === "windowsFileExplorerWindow" && capability.availability === "available"
+      && capability.permission === "oneTimeLaunch"));
     await evaluate(`([...document.querySelectorAll('.sidebar button')].find(button=>['Trợ lý','Assistant'].includes(button.getAttribute('aria-label'))).click(), true)`);
     await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"), 6000, "Assistant composer not visible");
     assert.equal(await evaluate("document.querySelector('.assistant-composer select').value"), "auto");
-    await evaluate(`(() => {
-      const input = document.querySelector('#assistant-query');
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Bạn mở cài đặt máy tính cho tôi.');
-      input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
-      return true;
-    })()`);
-    await until(() => evaluate("!!document.querySelector('.assistant-composer button[type=submit]:not(:disabled)')"), 6000, "Composer send button did not enable");
-    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(), true)");
-    await until(() => evaluate("!!document.querySelector('.assistant-launch-consent input')"), 12000, "Consent card did not render");
+    const submitForConsent = async query => {
+      await evaluate(`(() => {
+        const input = document.querySelector('#assistant-query');
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(query)});
+        input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+        return true;
+      })()`);
+      await until(() => evaluate("!!document.querySelector('.assistant-composer button[type=submit]:not(:disabled)')"), 6000, "Composer send button did not enable");
+      await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(), true)");
+      await until(() => evaluate("!!document.querySelector('.assistant-launch-consent input')"), 12000, "Consent card did not render");
+    };
+    await submitForConsent("Bạn mở cài đặt máy tính cho tôi.");
     assert(await evaluate("document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button').disabled"));
     await evaluate("(document.querySelector('.assistant-launch-consent input').focus(), true)");
     const toggleWithSpace = async () => {
@@ -288,7 +298,20 @@ try {
     }
     await evaluate("(document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button:last-child').click(),true)");
     await until(() => evaluate("!!document.querySelector('.assistant-step-status[data-status=declined]')"), 6000, "Decline did not render");
-    record.computerAgent.ui = { mode: "auto", launchDisabledWithoutConsent: true, keyboardConsentAndRevocation: true, declined: true, widths: [1366, 390] };
+    await submitForConsent("Mở File Explorer.");
+    await evaluate("(document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('details').open=true,true)");
+    const explorerPath = await evaluate("document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('details p').textContent");
+    assert.match(explorerPath, /\\explorer\.exe$/i);
+    for (const [width, height] of [[1366, 850], [390, 844]]) {
+      await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await evaluate("(document.querySelector('.assistant-launch-consent').scrollIntoView({block:'center'}),true)");
+      assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+      const screenshot = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+      await writeFile(path.join(artifact, `explorer-consent-${width}.png`), Buffer.from(screenshot.data, "base64"));
+    }
+    await evaluate("(document.querySelector('.assistant-launch-consent').closest('fieldset').querySelector('.button-row button:last-child').click(),true)");
+    await until(() => evaluate("document.querySelectorAll('.assistant-step-status[data-status=declined]').length===2"), 6000, "Explorer decline did not render");
+    record.computerAgent.ui = { mode: "auto", launchDisabledWithoutConsent: true, keyboardConsentAndRevocation: true, declined: true, explorerPath, widths: [1366, 390] };
     await save();
   }
 
