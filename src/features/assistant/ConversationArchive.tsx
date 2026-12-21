@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "../../components/atlas";
+import AssistantChatText from "./AssistantChatText";
 import { archiveLimit, readArchive, validArchiveTitle, writeArchive, type ArchivedChat, type ArchivedTurn } from "./archiveStorage";
 
 export default function ConversationArchive({ language, turns, disabled, activeId, onSaved, onResume, onNew }: {
@@ -88,7 +89,7 @@ export default function ConversationArchive({ language, turns, disabled, activeI
         <summary>{`${new Date(chat.savedAt).toLocaleString(language)} · ${chat.title ?? chat.turns[0].question}`}</summary>
         {chat.turns.map(({ question, answer }, index) => <div key={index}>
           <p dir="auto"><strong>{question}</strong></p>
-          <p dir="auto" className="assistant-chat-text">{answer}</p>
+          <AssistantChatText text={answer} language={language} />
         </div>)}
         <div className="button-row">
           <Button type="button" data-conversation-action="resume" disabled={disabled || activeId === chat.id} onClick={() => onResume(chat)}>{vi ? "Tiếp tục hội thoại" : "Continue conversation"}</Button>

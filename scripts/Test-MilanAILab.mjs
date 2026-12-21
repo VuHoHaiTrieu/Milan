@@ -102,7 +102,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui"];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -117,6 +117,7 @@ const record = { source, sha256: hash, dataset: dataset.version, models: [] };
 await mkdir(artifact, { recursive: true });
 const rfcTask = suite === "--v19-rfc-save" || suite === "--v19-rfc-resume";
 const reopening = suite === "--v16-reopen" || suite === "--v19-rfc-resume";
+const docxReport = suite === "--v16-docx";
 const profileRecord = path.join(artifact, rfcTask ? "rfc-task-profile.txt" : "document-profile.txt");
 const evidenceFile = suite === "--v19-rfc-resume" ? "rfc-task-reopen.json" : reopening ? "document-reopen.json" : "ai-lab-runtime.json";
 const save = () => writeFile(path.join(artifact, evidenceFile), JSON.stringify(record, null, 2) + "\n");
@@ -149,7 +150,7 @@ async function until(check, timeout, description) {
 const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
 for (const name of ["MILAN_PROFILE_ROOT", "MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
-if (suite === "--v16-documents" || reopening || rfcTask) delete env.MILAN_BRAVE_SEARCH_TOKEN;
+if (suite === "--v16-documents" || docxReport || reopening || rfcTask) delete env.MILAN_BRAVE_SEARCH_TOKEN;
 const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: true });
 let childError;
 child.on("error", error => { childError = error; });
@@ -560,7 +561,7 @@ ConvertTo-Json -InputObject @([ScratchpadReadback]::Read(${targetPid},1001),[Scr
     }
     await save();
   }
-  if (suite === "--v16-documents") {
+  if (suite === "--v16-documents" || docxReport) {
     const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
     const question = "Cache-Control max-age freshness";
     const compare = (urls, requestId = randomUUID()) => invoke("compare_rfc_documents", { urls, question, requestId });
@@ -593,9 +594,10 @@ ConvertTo-Json -InputObject @([ScratchpadReadback]::Read(${targetPid},1001),[Scr
     assert(partial.sources[1].error && partial.sources[1].passages.length === 0);
     record.v16.partial = partial.sources.map(({url, error}) => ({url, error}));
     const forSave = await compare(urls);
-    const args = { reportId: forSave.reportId, language: "en", requestId: randomUUID() };
+    const args = { reportId: forSave.reportId, language: "en", requestId: randomUUID(), ...(docxReport ? {format:"docx"} : {}) };
     await evaluate(`(window.milanV16Save=window.__TAURI_INTERNALS__.invoke('save_rfc_comparison',${JSON.stringify(args)}),true)`);
-    const destination = path.join(profile, "storage", "milan-research.md");
+    const extension = docxReport ? "docx" : "md";
+    const destination = path.join(profile, "storage", "milan-research." + extension);
     const encoded = Buffer.from(destination, "utf8").toString("base64");
     await until(() => ps(`
       Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
@@ -660,9 +662,42 @@ public static class MilanSaveFixture {
     assert.equal(receipt.name, path.basename(destination));
     assert.equal(receipt.bytes, report.length);
     assert.equal(receipt.sha256, createHash("sha256").update(report).digest("hex"));
-    for (const url of urls) assert(report.toString().includes(url));
+    let text = report.toString();
+    if (docxReport) {
+      const word = JSON.parse(ps(`
+        $ErrorActionPreference='Stop'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $path=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))
+        $archive=[IO.Compression.ZipFile]::OpenRead($path)
+        function Read-PackagePart([string]$name) {
+          $entry=$archive.GetEntry($name)
+          if (!$entry -or $entry.Length -gt 131072) { throw "Invalid document part: $name" }
+          $reader=[IO.StreamReader]::new($entry.Open())
+          try { [xml]$xml=$reader.ReadToEnd(); return ,$xml } finally { $reader.Dispose() }
+        }
+        try {
+          $rels=Read-PackagePart '_rels/.rels'
+          $info=Read-PackagePart '[Content_Types].xml'
+          $doc=Read-PackagePart 'word/document.xml'
+          if ($archive.Entries.Count -ne 3 -or $rels.Relationships.Relationship.Count -ne 1
+            -or $rels.Relationships.Relationship.Target -ne 'word/document.xml'
+            -or $rels.Relationships.Relationship.TargetMode
+            -or $info.Types.Override.ContentType -ne 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml') {
+              throw 'Unexpected Office document package'
+          }
+          $ns=[Xml.XmlNamespaceManager]::new($doc.NameTable)
+          $ns.AddNamespace('w','http://schemas.openxmlformats.org/wordprocessingml/2006/main')
+          $nodes=$doc.SelectNodes('/w:document/w:body/w:p/w:r/w:t',$ns)
+          [ordered]@{ entries=$archive.Entries.Count; paragraphs=$nodes.Count; text=($nodes | ForEach-Object InnerText) -join [Environment]::NewLine } | ConvertTo-Json -Compress
+        } finally { $archive.Dispose() }
+      `));
+      assert(word.paragraphs > 5);
+      text = word.text;
+      record.v16.docx = {entries:word.entries, paragraphs:word.paragraphs, openedAsXml:true};
+    }
+    for (const url of urls) assert(text.includes(url));
     assert.equal(await rejected("save_rfc_comparison", {...args, requestId: randomUUID()}), "report_expired");
-    await writeFile(path.join(artifact, "verified-comparison.md"), report);
+    await writeFile(path.join(artifact, "verified-comparison." + extension), report);
     await save();
 
     await until(() => evaluate(`[...document.querySelectorAll('.sidebar button')].some(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label')))`), 8000, "Assistant unavailable");
@@ -715,6 +750,9 @@ public static class MilanSaveFixture {
     await evaluate("(document.querySelector('.assistant-documents button[type=submit]').click(),true)");
     const pinSelector = `[...document.querySelectorAll('.assistant-documents button')].find(b=>['Ghim đối chiếu trên thiết bị','Keep comparison on device'].includes(b.textContent))`;
     await until(() => evaluate(`Boolean(${pinSelector})`), 20000, "Comparison did not offer a local archive");
+    if (docxReport) {
+      assert(await evaluate(`[...document.querySelectorAll('.assistant-documents button')].some(button=>['Lưu báo cáo Word…','Save Word report…'].includes(button.textContent)&&!button.disabled)`));
+    }
     await evaluate(`(${pinSelector}.click(),true)`);
     await until(() => evaluate("Boolean(document.querySelector('.assistant-research-archive ol li'))"), 5000, "Comparison did not appear in the local archive");
     assert(await evaluate("!localStorage.getItem('milan.assistant.research.v1').includes('reportId')"));
@@ -745,7 +783,7 @@ public static class MilanSaveFixture {
     await until(() => evaluate("Boolean(document.querySelector('.assistant-research-archive ol li'))"), 5000,"Saved comparison unavailable after process restart");
     await evaluate("(document.querySelector('.assistant-research-archive summary').click(),document.querySelector('.assistant-research-archive button').click(),true)");
     assert(await evaluate("document.querySelector('.assistant-documents section blockquote')?.textContent.length > 0"));
-    assert(await evaluate(`[...document.querySelectorAll('.assistant-documents button')].every(button=>!['Lưu báo cáo Markdown…','Save Markdown report…'].includes(button.textContent))`));
+    assert(await evaluate(`[...document.querySelectorAll('.assistant-documents button')].every(button=>!['Lưu báo cáo Markdown…','Save Markdown report…','Lưu báo cáo Word…','Save Word report…'].includes(button.textContent))`));
     record.reopened = { originalPid: original.v16.archive.pid, pid: child.pid, offline: true, restoredExport: false };
     await save();
   }

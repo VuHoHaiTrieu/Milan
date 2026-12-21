@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   cancelAssistantRequest, compareRfcDocuments, getImageOcrLanguages, inspectImageText, inspectLocalDocuments, saveRfcComparison,
-  type LocalReading, type OcrLanguage, type OcrReading, type RfcComparison, type SavedResearchReport, type SourcePassage,
+  type LocalReading, type OcrLanguage, type OcrReading, type ResearchReportFormat, type RfcComparison, type SavedResearchReport, type SourcePassage,
 } from "../../app/device";
 import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
@@ -37,7 +37,8 @@ function message(reason: string, vi: boolean) {
     case "knowledge_invalid_document": return vi ? "Chọn tối đa ba tệp TXT hoặc Markdown UTF-8, mỗi tệp tối đa 96 KiB." : "Choose up to three UTF-8 TXT or Markdown files, each up to 96 KiB.";
     case "report_expired": return vi ? "Báo cáo đã hết hạn hoặc đã dùng để lưu. Hãy đối chiếu lại." : "The report expired or was already used to save. Compare the documents again.";
     case "report_already_exists": return vi ? "Tên tệp đã tồn tại. Hãy đối chiếu lại và chọn tên mới." : "That file already exists. Compare again and choose a new name.";
-    case "report_invalid_path": return vi ? "Chọn tên .md trong thư mục cục bộ có thể truy cập." : "Choose a .md name in an accessible local folder.";
+    case "report_invalid_path": return vi ? "Chọn tên đúng định dạng báo cáo trong thư mục cục bộ có thể truy cập." : "Choose a matching file extension in an accessible local folder.";
+    case "report_encode_failed": return vi ? "Không thể tạo tài liệu Word từ báo cáo này." : "Could not create a Word document from this report.";
     case "report_incomplete_file": return vi ? "Chưa xác minh được báo cáo. Tệp đích có thể chưa hoàn chỉnh." : "The report could not be verified. The destination file may be incomplete.";
     case "report_write_failed": return vi ? "Không thể tạo tệp tại vị trí đã chọn." : "Could not create a file at that location.";
     case "assistant_busy": return vi ? "Milan đang xử lý yêu cầu khác." : "Milan is working on another request.";
@@ -214,14 +215,14 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
     await withTimeout(cancelAssistantRequest(request.id), 3000).catch(() => false);
   }
 
-  async function save() {
+  async function save(format: ResearchReportFormat) {
     const reportId = comparison?.reportId;
     if (!reportId || disabled || active.current) return;
     active.current = { id: crypto.randomUUID(), cancelled: false };
     setStatus("saving");
     setError(null);
     try {
-      const receipt = await saveRfcComparison(reportId, language, active.current.id);
+      const receipt = await saveRfcComparison(reportId, language, active.current.id, format);
       if (receipt) {
         setSaved(receipt);
         setComparison(current => current && { ...current, reportId: null });
@@ -386,9 +387,15 @@ export default function DocumentResearch({ language, disabled }: { language: "vi
         {source.retrievedAtMs !== null && <p className="muted">{vi ? "Truy xuất lúc" : "Retrieved at"} {new Date(source.retrievedAtMs).toLocaleString(language)}</p>}
         {source.error ? <p className="muted">{vi ? "Không đọc được nguồn này." : "This source could not be read."}</p> : <Passages items={source.passages} source={index + 1} vi={vi} />}
       </li>)}</ol>
-      {comparison.reportId && <Button disabled={disabled || busy} onClick={() => void save()}>
-        {status === "saving" ? (vi ? "Đang lưu…" : "Saving…") : (vi ? "Lưu báo cáo Markdown…" : "Save Markdown report…")}
-      </Button>}
+      {comparison.reportId && <div className="button-row">
+        <Button disabled={disabled || busy} onClick={() => void save("markdown")}>
+          {vi ? "Lưu báo cáo Markdown…" : "Save Markdown report…"}
+        </Button>
+        <Button disabled={disabled || busy} onClick={() => void save("docx")}>
+          {vi ? "Lưu báo cáo Word…" : "Save Word report…"}
+        </Button>
+      </div>}
+      {status === "saving" && <p role="status">{vi ? "Đang lưu báo cáo…" : "Saving report…"}</p>}
       {!comparison.archived && comparison.sources.some(source => source.passages.length > 0) && <Button
         disabled={disabled || busy} onClick={pin}>{vi ? "Ghim đối chiếu trên thiết bị" : "Keep comparison on device"}</Button>}
       {saved && <p role="status">{vi ? "Đã lưu và đọc lại" : "Saved and read back"} · {saved.name} · {saved.bytes.toLocaleString(language)} byte</p>}

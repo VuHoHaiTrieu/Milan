@@ -9,6 +9,7 @@ import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
 import StorageReview from "./StorageReview";
 import ConversationArchive from "./ConversationArchive";
+import AssistantChatText from "./AssistantChatText";
 import type { ArchivedChat } from "./archiveStorage";
 import ReplyPreference from "./ReplyPreference";
 import { readReplyPreference } from "./replyPreferenceStorage";
@@ -160,15 +161,6 @@ export function assistantInputFits(query: string, mode: AssistantMode = "device"
 
 export function canSendOnEnter(key: string, shiftKey: boolean, isComposing: boolean, keyCode: number): boolean {
   return key === "Enter" && !shiftKey && !isComposing && keyCode !== 229;
-}
-
-export function AssistantChatText({ text, language }: { text: string; language: Language }) {
-  return <>
-    <p className="assistant-chat-source">
-      {language === "vi" ? "Lời đáp Chat chưa được đối chiếu với dữ liệu thiết bị." : "Chat text is unverified against device data."}
-    </p>
-    <p className="assistant-chat-text" dir="auto">{text}</p>
-  </>;
 }
 
 export function assistantOutcome(response: AssistantResponse): ActivityOutcome {

@@ -215,12 +215,14 @@ pub async fn save_rfc_comparison(
     report_id: String,
     request_id: String,
     language: String,
+    format: Option<crate::assistant::report_file::ReportFormat>,
 ) -> Result<Option<crate::assistant::report_file::SavedReport>, String> {
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
     }
     #[cfg(windows)]
     {
+        let format = format.unwrap_or_default();
         let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
         tauri::async_runtime::spawn_blocking(move || {
             use tauri::Manager;
@@ -247,8 +249,8 @@ pub async fn save_rfc_comparison(
                 .dialog()
                 .file()
                 .set_title(title)
-                .set_file_name("milan-research.md")
-                .add_filter("Markdown", &["md"])
+                .set_file_name(format!("milan-research.{}", format.extension()))
+                .add_filter(format.filter_name(), &[format.extension()])
                 .set_parent(&window);
             let dialog = if let Some(profile) =
                 window.try_state::<crate::desktop_profile::DesktopProfile>()
@@ -272,7 +274,7 @@ pub async fn save_rfc_comparison(
                     .ok_or("report_expired")?
                     .markdown
             };
-            crate::assistant::report_file::write_new_markdown(&path, &markdown)
+            crate::assistant::report_file::write_new_report(&path, &markdown, format)
                 .map(Some)
                 .map_err(str::to_owned)
         })
@@ -281,7 +283,7 @@ pub async fn save_rfc_comparison(
     }
     #[cfg(not(windows))]
     {
-        let _ = (report_id, request_id, language);
+        let _ = (report_id, request_id, language, format);
         Err("search_unsupported".into())
     }
 }

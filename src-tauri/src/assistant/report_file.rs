@@ -6,10 +6,36 @@ pub(crate) struct SavedReport {
     sha256: String,
 }
 
+#[derive(Clone, Copy, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ReportFormat {
+    #[default]
+    Markdown,
+    Docx,
+}
+
 #[cfg(windows)]
-pub(crate) fn write_new_markdown(
+impl ReportFormat {
+    pub(crate) fn extension(self) -> &'static str {
+        match self {
+            Self::Markdown => "md",
+            Self::Docx => "docx",
+        }
+    }
+
+    pub(crate) fn filter_name(self) -> &'static str {
+        match self {
+            Self::Markdown => "Markdown",
+            Self::Docx => "Word",
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn write_new_report(
     path: &std::path::Path,
     markdown: &str,
+    format: ReportFormat,
 ) -> Result<SavedReport, &'static str> {
     use sha2::{Digest, Sha256};
     use std::{
@@ -28,7 +54,7 @@ pub(crate) fn write_new_markdown(
         .unwrap_or_default()
         .trim_end()
         .to_ascii_uppercase();
-    if !ext.eq_ignore_ascii_case("md")
+    if !ext.eq_ignore_ascii_case(format.extension())
         || stem.trim().is_empty()
         || name.len() > 180
         || name.contains([':', '/', '\\'])
@@ -51,6 +77,14 @@ pub(crate) fn write_new_markdown(
     {
         return Err("report_invalid_path");
     }
+    let docx;
+    let contents = match format {
+        ReportFormat::Markdown => markdown.as_bytes(),
+        ReportFormat::Docx => {
+            docx = word_document(markdown).map_err(|_| "report_encode_failed")?;
+            &docx
+        }
+    };
     let parent = path.parent().ok_or("report_invalid_path")?;
     let pinned = crate::scan_windows::pin(parent).map_err(|_| "report_invalid_path")?;
     let mut file = OpenOptions::new()
@@ -67,15 +101,15 @@ pub(crate) fn write_new_markdown(
                 "report_write_failed"
             }
         })?;
-    file.write_all(markdown.as_bytes())
+    file.write_all(contents)
         .and_then(|_| file.sync_all())
         .map_err(|_| "report_incomplete_file")?;
-    let mut readback = vec![0; markdown.len()];
+    let mut readback = vec![0; contents.len()];
     file.seek(SeekFrom::Start(0))
         .and_then(|_| file.read_exact(&mut readback))
         .map_err(|_| "report_incomplete_file")?;
-    if readback != markdown.as_bytes()
-        || file.metadata().map_err(|_| "report_incomplete_file")?.len() != markdown.len() as u64
+    if readback != contents
+        || file.metadata().map_err(|_| "report_incomplete_file")?.len() != contents.len() as u64
     {
         return Err("report_incomplete_file");
     }
@@ -89,6 +123,61 @@ pub(crate) fn write_new_markdown(
         bytes: readback.len(),
         sha256,
     })
+}
+
+#[cfg(windows)]
+fn word_document(markdown: &str) -> Result<Vec<u8>, zip::result::ZipError> {
+    use std::io::{Cursor, Write};
+    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+    const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>"#;
+    const RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>"#;
+
+    let mut body = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#,
+    );
+    for line in markdown.lines() {
+        let heading = line.strip_prefix("# ").or_else(|| line.strip_prefix("## "));
+        let text = heading.unwrap_or_else(|| line.strip_prefix("    ").unwrap_or(line));
+        body.push_str("<w:p><w:r>");
+        if heading.is_some() {
+            body.push_str("<w:rPr><w:b/></w:rPr>");
+        }
+        body.push_str(r#"<w:t xml:space="preserve">"#);
+        for ch in text.chars() {
+            match ch {
+                '&' => body.push_str("&amp;"),
+                '<' => body.push_str("&lt;"),
+                '>' => body.push_str("&gt;"),
+                '\u{0}'..='\u{8}' | '\u{b}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => body.push('�'),
+                _ => body.push(ch),
+            }
+        }
+        body.push_str("</w:t></w:r></w:p>");
+        if body.len() > 128 * 1024 {
+            return Err(std::io::Error::other("Word document exceeds its size limit").into());
+        }
+    }
+    body.push_str("</w:body></w:document>");
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    for (name, data) in [
+        ("[Content_Types].xml", CONTENT_TYPES),
+        ("_rels/.rels", RELATIONSHIPS),
+        ("word/document.xml", &body),
+    ] {
+        archive.start_file(name, options)?;
+        archive.write_all(data.as_bytes())?;
+    }
+    Ok(archive.finish()?.into_inner())
 }
 
 #[cfg(all(windows, test))]
@@ -106,22 +195,48 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         let path = folder.join("Đối chiếu.md");
         let markdown = "# Sources\n\n[1] RFC 9110.";
-        let receipt = write_new_markdown(&path, markdown).unwrap();
+        let receipt = write_new_report(&path, markdown, ReportFormat::Markdown).unwrap();
         assert_eq!(receipt.bytes, markdown.len());
         assert_eq!(receipt.sha256.len(), 64);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), markdown);
         assert!(matches!(
-            write_new_markdown(&path, "other"),
+            write_new_report(&path, "other", ReportFormat::Markdown),
             Err("report_already_exists")
         ));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), markdown);
         assert!(matches!(
-            write_new_markdown(&folder.join("CON.md"), markdown),
+            write_new_report(&folder.join("CON.md"), markdown, ReportFormat::Markdown),
             Err("report_invalid_path")
         ));
         assert!(matches!(
-            write_new_markdown(&folder.join("report.txt"), markdown),
+            write_new_report(&folder.join("report.txt"), markdown, ReportFormat::Markdown),
             Err("report_invalid_path")
         ));
+        let word_path = folder.join("Đối chiếu.docx");
+        assert!(matches!(
+            write_new_report(&word_path, markdown, ReportFormat::Markdown),
+            Err("report_invalid_path")
+        ));
+        let word = "# Sources\n\n    [1] Nội dung <mẫu> & trích dẫn.";
+        let receipt = write_new_report(&word_path, word, ReportFormat::Docx).unwrap();
+        assert_eq!(
+            receipt.bytes,
+            std::fs::metadata(&word_path).unwrap().len() as usize
+        );
+        assert!(matches!(
+            write_new_report(&word_path, "other", ReportFormat::Docx),
+            Err("report_already_exists")
+        ));
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(word_path).unwrap()).unwrap();
+        assert_eq!(archive.len(), 3);
+        let mut body = String::new();
+        std::io::Read::read_to_string(
+            &mut archive.by_name("word/document.xml").unwrap(),
+            &mut body,
+        )
+        .unwrap();
+        assert!(body.contains("<w:b/>"));
+        assert!(body.contains("Nội dung &lt;mẫu&gt; &amp; trích dẫn."));
+        assert!(!body.contains("<mẫu>"));
     }
 }
