@@ -1,10 +1,20 @@
 # Milan Autonomous Engineering Ledger
 
+## Word và Browser fixture — 2026-12-21
+
+`dcd604e` kiểm Edge bằng Rust với PID, URL và profile cách ly. `c4a04b6` xác minh hai liên kết ngẫu nhiên từ DOM và từ chối mục ngoài scope. `359a97a` xuất báo cáo Word qua picker, đọc lại hash và kiểm hai nguồn, đồng thời thêm nhãn nguồn vào bản xem hội thoại lưu. `da61621` qua nâng cấp và gỡ MSI/NSIS trên VM GitHub-hosted. C đã có thêm dung lượng sau khi chép và đối chiếu hash nhóm cache npx cũ. Lượt tiếp theo đưa phiên browser vào registry, xử lý routing VI/EN và tiếp tục các gate có thiết bị. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+## Computer Intelligence · UIA, đăng ký, phục hồi — 2026-12-21
+
+`6964d2d` thêm resolver App Paths ở chế độ đọc và dùng chung tìm control cho Scratchpad và Notepad. CI #211 qua Windows và Android. Gói Windows chưa ký và APK ARM64 ký thử trên D gắn đúng source. Tauri kiểm định danh Windows, OCR, thẻ quyền và phục hồi việc RFC qua restart. Chủ dự án xác nhận đã mở Windows Settings ở `3afcacd`. Scratchpad qua EXE dừng vì Windows không cấp foreground cho cửa sổ thử. Fixture UIA và browser profile riêng đã chạy qua.
+
+Đối chứng 10 câu VI/EN đạt 2/10 khi bật hoặc tắt model. Prototype phân loại Chat đạt 9/14 và có một nhãn mở ứng dụng sai trên văn bản trích dẫn. Giữ kết quả đó ở AI Lab. `5990aba` đọc bổ sung trong phạm vi chẩn đoán đã được cấp và giữ các điều kiện dừng. Thử native tiếp theo cần cửa sổ Milan foreground do chủ dự án chọn. Thiết bị Android và VM cho vòng đời bộ cài vẫn chưa được chỉ định. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)
+
 ## Dung lượng phát triển và File Explorer — 2026-12-21
 
 Đã thu hồi hơn 20 GiB trên D từ build debug, trạng thái incremental và fixture cũ. Giữ bản rollback và hai mô hình đã đối chiếu SHA-256. Báo cáo NTFS áp giới hạn thời gian, đếm một lần cho mỗi file ID và bỏ reparse point. Lượt đóng gói lại sử dụng cache WiX/NSIS trên D với `bundle.useLocalToolsDir`.
 
-Checkpoint `3afcacd` xác minh luồng Auto Explorer từ câu lệnh đến quyền một lần trong Tauri. CI #210 Windows và Android đều thành công. Lượt mở Explorer hoặc Settings thật vẫn cần xác nhận trực tiếp. [Quản lý dung lượng](DEVELOPMENT_STORAGE.md) · [CI #210](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50710195655)
+Checkpoint `3afcacd` xác minh luồng Auto Explorer từ câu lệnh đến quyền một lần trong Tauri. CI #210 Windows và Android đều thành công. Chủ dự án đã nghiệm thu riêng thao tác mở Windows Settings. Explorer còn chờ xác nhận trực tiếp. [Quản lý dung lượng](DEVELOPMENT_STORAGE.md) · [CI #210](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50710195655)
 
 ## Computer Agent · Khôi phục đường thực thi Auto — 2026-12-18
 

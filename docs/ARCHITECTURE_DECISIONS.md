@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Research · Xuất Word từ báo cáo đã chuẩn bị
+
+DOCX dùng WordprocessingML tối thiểu bên trong gói ZIP lưu nguyên văn. Windows dùng `zip` MIT ở phiên bản ghim, tắt tính năng mặc định, với ba tên phần cố định. Dùng lại quyền chọn tệp, giới hạn dữ liệu và hậu kiểm của luồng Markdown. Định dạng là một tham số có kiểu và không yêu cầu ứng dụng Office. [Open XML](https://learn.microsoft.com/en-us/office/open-xml/general/how-to-create-a-package) · [zip 9.10.0](https://docs.rs/crate/zip/9.10.0)
+
 ### Computer Intelligence · Finder UIA dùng chung
 
 Scratchpad và pilot Notepad dùng cây Control View đã gắn với HWND và PID, selector kiểu control cùng định danh ngữ nghĩa. Giữ độ sâu cũ cho hai adapter. Fixture riêng kiểm nhóm lồng và ngữ cảnh sai. Marker quyền và giới hạn hiệu ứng giữ theo các ADR host đã duyệt. [Nghiên cứu công nghệ](COMPUTER_INTELLIGENCE_TECH.md) · [Bảo mật](../SECURITY.md)

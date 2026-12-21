@@ -1,5 +1,30 @@
 # Milan completion matrix
 
+| Computer Intelligence A–T | Mức nghiệm thu hiện tại |
+| --- | --- |
+| A · Win32 | Tauri tạo thẻ mở File Explorer. App Paths đã đối chiếu file đăng ký Edge và Chrome. Chưa nghiệm thu mở và sử dụng Win32 tổng quát. |
+| B · Packaged app | Chủ dự án xác nhận mở Windows Settings ở `3afcacd`. Chưa kiểm sử dụng chức năng bên trong hoặc mở mọi gói. |
+| C · Ứng dụng chưa có workflow | Tìm control trong tiến trình Win32 tổng hợp bằng cấu trúc cây UIA. Còn thiếu quan sát ứng dụng ngoài phạm vi adapter đã duyệt. |
+| D · UIA | Fixture chạy control lồng nhau, kiểm trùng selector, trường bảo mật, PID và Stop. |
+| E · OCR và ảnh | OCR tiếng Anh trên PNG do harness cung cấp chạy trong Tauri. Chưa nối hậu kiểm OCR với control sống hoặc visual grounding dùng để thao tác. |
+| F · Văn bản | Fixture Win32 ghi qua ValuePattern, đọc lại qua UIA và `WM_GETTEXT`. Tauri dừng Scratchpad khi cửa sổ Milan chưa có foreground. |
+| G · Control | Có button trong luồng Scratchpad và hộp thoại ghi tệp trong bài nghiệm thu riêng. Chưa qua menu, checkbox, select của ứng dụng ngoài phạm vi. |
+| H · Input | Kiểm điều hướng bàn phím trong Tauri và nhập liệu browser fixture. Chưa nghiệm thu primitive chuột, cuộn và chuyển cửa sổ tổng quát. |
+| I · Browser | Rust dùng Edge profile cách ly để nhập, gửi form, xác minh URL và đọc lại hai trang. Adapter chỉ hoạt động trong bộ kiểm thử. |
+| J · Tài liệu | Tauri lưu và mở lại Markdown. `359a97a` lưu DOCX qua picker native, đối chiếu hash và kiểm 68 đoạn XML chứa hai nguồn RFC. Còn thiếu PDF và kiểm mở trong trình soạn thảo ngoài Milan. |
+| K · Bảng tính | Chưa tạo và hậu kiểm XLSX có công thức. |
+| L · Tệp | Tauri chọn phạm vi fixture, phân loại 3 tệp và mở lại bản tóm tắt. Có fixture rename và quarantine. Chưa có luồng tự tổ chức nhóm tệp theo mục tiêu mới. |
+| M · Hệ thống | Mở Settings đã nghiệm thu. Chưa có bằng chứng thay đổi cài đặt host và hậu kiểm trong lượt này. |
+| N · Đa ứng dụng | Harness đã chuyển dữ liệu Edge sang tệp đính kèm Milan và kiểm trích dẫn. Còn thiếu nhiệm vụ do Milan điều phối qua nhiều ứng dụng. |
+| O · Thay thế ứng dụng | Còn thiếu tự đổi kế hoạch khi app vắng mặt. Resolver trả mức thiếu hoặc cần chọn lại. |
+| P · Quan sát lại | Scratchpad tìm mới control kết quả sau Invoke. Còn thiếu nghiệm thu thích nghi khi giao diện app ngoài thay đổi. |
+| Q · Phục hồi | Fixture Qwen đọc lại nguồn lưu trữ bị quá hạn. Tauri tiếp tục việc RFC sau restart. Giữ kiểm retry riêng cho hiệu ứng native. |
+| R · Teach/Replay | Chưa nghiệm thu học và chạy lại thao tác ứng dụng. |
+| S · Lịch | Timer trong phiên đã nghiệm thu ở mốc trước. Còn thiếu lịch bền vững. |
+| T · Stop và quyền | Fixture UIA kiểm Stop. Tauri kiểm từ chối và dùng lại grant, OCR giữ văn bản chèn ở dạng trích dẫn. Phạm vi đo giới hạn ở các ca đã chạy. |
+
+Tập 10 câu mới đạt 2/10 tiêu chí định tuyến và đọc khi tắt hoặc bật Qwen 1.5B. Tỷ lệ này gồm ca từ chối và ca tạo preview. [Hồ sơ phép thử](RUNTIME_ACCEPTANCE.md)
+
 Computer Agent `3afcacd` nhận File Explorer trong Auto, đối chiếu executable với desktop shell và tạo thẻ quyền một lần trong Tauri. Hậu kiểm yêu cầu cửa sổ file đúng foreground và đúng image. Lượt kích hoạt Explorer trên host, điều hướng thư mục, ứng dụng Win32 tổng quát, trình duyệt và chuỗi đa ứng dụng còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
 
 Computer Agent sửa đường đi Auto cho lệnh mở Windows Settings bằng VI/EN. Preview hạn 120 giây, xác nhận một lần, kiểm đích trước dispatch và phân biệt yêu cầu đã gửi với cửa sổ đã xác minh. Đã kiểm Tauri đến bước cấp hoặc từ chối quyền trên Windows 26200. Nghiệm thu hiệu ứng host, app Win32 tổng quát, trình duyệt và đa ứng dụng còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

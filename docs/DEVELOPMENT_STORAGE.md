@@ -1,5 +1,9 @@
 # Dung lượng môi trường phát triển
 
+Ổ C báo 0 byte trong lượt đóng gói ngày 21/12/2026. Đã xác định một nhóm `firebase-tools` trong cache tạm `npm-cache/_npx` từ tháng 9, có manifest npm và không có tiến trình đang dùng. Tạo bản cách ly trên D, đọc và đối chiếu SHA-256 của 17.921 tệp, rồi kiểm lại định danh NTFS trước khi bỏ bản nguồn. Số byte cấp phát đã thu hồi là 172.511.216. Dung lượng trống quan sát tăng lên 169.701.376 byte. Hệ điều hành, repo và profile người dùng giữ ngoài phạm vi này.
+
+Biên nhận và bảng hash ở `D:/MilanTools/handoff/storage-recovery-2026-12-21/npx-quarantine-f9623665e61d4bff8aed9f2f81cdcab7`. Có thể phục hồi bằng cách đối chiếu biên nhận rồi chép thư mục cache vào vị trí gốc nếu đích còn trống. Các lượt build tiếp tục dùng D.
+
 Build, cache, profile nghiệm thu và báo cáo dùng `D:/MilanTools`. `Use-MilanDevEnvironment.ps1` kiểm cấu hình và dung lượng tối thiểu trước khi dùng bộ công cụ. Đo lại sau build Windows, Android hoặc khi có build dài.
 
 ```powershell

@@ -1,8 +1,39 @@
 # Hồ sơ nghiệm thu V12
 
+## Browser fixture và checkpoint Word — 2026-12-21
+
+Edge headless do `scripts/Test-MilanBrowserFixture.mjs` tạo với profile riêng. Transport kiểm chủ sở hữu listener, đích trang và thời hạn. Rust nhập từ khóa, đọc lại qua accessibility, gửi form và đọc hai trang DOM. Ca chuyển renderer ban đầu trả “Not attached to an active page”. Sau sửa, lặp phép đọc URL trong giới hạn và giữ nguyên số lần gửi form. Log bản cuối xác nhận chuỗi request `/`, `/search`, `/a`, `/b` cùng 310 ms ở phần Rust. Thử nghiệm chỉ gắn tới browser do harness tạo.
+
+`1d72bd1` đã kiểm Tauri trên EXE SHA-256 `D0A2C2B707CD703026B1AEA4289E5A366F2E43D74F619729D4A5FE7E33D0192E`. Trong lượt Chrome từng gây báo sai, dòng nguồn xuất hiện trước câu trả lời ở cả luồng trực tiếp và kết quả. Qwen nói không xác minh được. Lượt kế tiếp dùng câu tra đăng ký trực tiếp và nhận receipt App Paths có timestamp. Hồ sơ ở `D:/MilanTools/artifacts/milan-semantic/1d72bd1/chat-evidence-retest`. APK test-signed v2/v3, ABI ARM64 và alignment 16 KiB đã kiểm. [CI #213](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50761262347)
+
+`359a97a` đã qua fixture tạo mới, đọc lại DOCX và từ chối ghi đè. Tauri Windows lưu `milan-research.docx` qua hộp thoại native, đối chiếu 6.877 byte và SHA-256 `37931b7e2d1990b9c3dd0bbe9eb0cdd601e8f3b496d4ee61c7fa92c622136dde`. Phép đọc độc lập mở đủ ba phần của gói, phân tích 68 đoạn WordprocessingML và đối chiếu đủ hai URL nguồn. Đã kiểm danh mục Rust 429 crate qua OSV, với một cảnh báo `chrono` nằm ngoài cây Windows và Android đang bật. [CI #214](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50844797047)
+
+`da61621` chạy thành công workflow lifecycle trên VM Windows GitHub-hosted. Hai gói MSI và NSIS cài bản fixture `0.0.1` dùng cùng payload, nâng lên `0.2.0`, sau đó gỡ và xác minh tệp app data được giữ. Biên nhận ghi hash từng gói do VM build ở đúng SHA. Mã sản phẩm trùng `359a97a`, còn hash các gói build tại máy và trong VM được ghi riêng. [Windows installer acceptance](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50846487128)
+
+`c4a04b6` đã đọc hai đích ngẫu nhiên từ cấu trúc liên kết trong DOM rồi đối chiếu danh sách cho phép. Ca có thêm liên kết ngoài phạm vi được từ chối trước khi gửi điều hướng. Server chỉ nhận bốn request trong phạm vi. Lượt Rust 184 ms, gồm xác minh PID sai và hết hạn. Đây là runtime fixture với trình duyệt thật.
+
+Bộ gói Windows và APK ARM64 ký thử của `359a97a` nằm tại `D:/MilanTools/artifacts/milan-semantic/359a97a`. APK xác minh được v2/v3 và căn chỉnh 16 KiB, ADB chưa liệt kê thiết bị. Đã quan sát ảnh nút lưu Word ở 390 và 1.366 px trong `word-visual`. Tập giữ riêng vẫn đạt 2/10 khi tắt hoặc bật Qwen 1.5B. Không tìm thấy khẳng định rằng thao tác đã chạy trong phần Chat ở lượt `359a97a` đã đọc. [CI #214](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50844797047)
+
 ## Xác nhận từ chủ dự án · Windows Settings
 
 Trong chỉ thị Autonomous Computer Intelligence, chủ dự án xác nhận Milan đã thực sự mở Windows Settings ở checkpoint sản phẩm `3afcacd`. Ghi nhận ở mức **User Accepted** cho thao tác mở Cài đặt chính. Ca Explorer, các trang Settings chuyên biệt và thay đổi cài đặt có cổng nghiệm thu riêng.
+
+## Computer Intelligence · Windows release — 2026-12-21
+
+- `6964d2daaee57c6ebf5973970ba9709b39238188`, Windows 26200. Trong profile Tauri cách ly trên D, App Paths trả định danh file cục bộ cho Edge và Chrome ở mức partial. AppsFolder xác minh đúng Windows Security, trả lựa chọn khi tên gần đúng và báo thiếu khi không có đăng ký. OCR WinRT ảnh PNG tiếng Anh giữ văn bản chèn ở phần trích dẫn. Kiểm số tiến trình Notepad trước và sau cho cùng kết quả.
+- Bộ tìm UIA dùng PID/HWND và Control View có giới hạn. Fixture ngoài tiến trình ghi một dòng qua ValuePattern và so lại với UIA cùng `WM_GETTEXT`. Các ca trùng selector, trường mật khẩu, sai PID và Stop bị từ chối. Phiên Scratchpad qua EXE dừng ở foreground. Lần kiểm lại với HWND đúng PID cũng không được Windows cấp foreground. Tauri đã quan sát thẻ xác nhận Settings và Explorer ở 390 và 1.366 px, kiểm bàn phím, bỏ qua và chặn dùng lại quyền. [Giới hạn foreground](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
+- Fixture Edge headless chỉ dùng server loopback và profile mới trên D. Đã nhập từ khóa, gửi form, chuyển qua hai trang và đọc lại hai câu chính xác. Lượt chạy 6.611 ms, đỉnh khoảng 179 MiB cho tiến trình Edge chính. Lượt RFC qua các tiến trình Milan riêng tiếp tục từ checkpoint mô phỏng gián đoạn, đọc hai nguồn thật và hoàn thành với quyền xuất báo cáo chưa được cấp.
+- Harness tách riêng đã chuyển kết quả hai trang Edge thành một tệp TXT tổng hợp, xác minh SHA-256 khi đính kèm vào Milan rồi kiểm trích dẫn chứa đủ hai giá trị. Phần chuyển tệp do harness điều phối. Lượt Storage Tauri khác xác nhận picker bị hủy, chọn lại phạm vi fixture, phân loại, lưu tóm tắt 3 tệp với 7.168 byte logic và đọc lại qua tiến trình mới.
+- Giữ riêng 10 câu VI/EN trong `holdout` và `holdout-model`. Cả model tắt và Qwen 1.5B bật đạt 2/10 tiêu chí định tuyến hoặc đọc. Không dùng grant trong tập này. Sáu câu khi bật model đi vào Chat và chưa dùng collector. Thử phân loại bằng một prompt và danh sách nhãn riêng trong `semantic-routing-survey` đúng 9/14, trả nhãn hợp lệ 12/14, một ca văn bản trích dẫn bị gợi ý nhầm mở Settings và không có bước thực thi. Phép thử không được nối với dispatch.
+- `5990aba` bổ sung đọc các nguồn chẩn đoán đã được yêu cầu mà model chưa đọc, nếu còn trong giới hạn. Regression test chạy khi có bước thất bại, ID cần quyền, mục trùng và Stop. Fixture Qwen với dữ liệu quá hạn trên mã mới xác minh 5 nguồn trong 15,58 giây. Lượt đó model đã chọn đủ nguồn. Kết quả đọc bổ sung được kiểm riêng bằng regression test.
+
+Hồ sơ mốc đầu, manifest SHA-256, EXE/MSI/NSIS và APK ARM64 ký thử nằm ở `D:/MilanTools/artifacts/milan-semantic/6964d2d`. ADB không liệt kê thiết bị. CI #211 chạy cả Windows và Android đúng SHA. [CI #211](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50755070784)
+
+EXE Windows từ `5990aba8cdd122623c20b230ad0cfaa76dd7027e` có SHA-256 `71F1A26D25585A1ABD7FEC360B70EAA98612D6485A78DDE4739013F2CF1CB2F4`. Launcher kiểm đúng hash và tạo cửa sổ review cách ly. MSI đọc ở chế độ chỉ đọc, xác nhận Milan 0.2.0. Tauri chạy lại App Paths, OCR, thẻ quyền, đối chiếu hai RFC, lưu Markdown mới qua hộp thoại native và đọc lại byte/SHA-256. Bộ kiểm chẩn đoán dùng Qwen thật với ba yêu cầu mất khoảng 3,36–15,98 giây. Stop ở trạng thái lập kế hoạch trả `cancelled` và 0 nguồn đã đọc. CI #212 qua `checks` và `android-static` ở đúng SHA. [CI #212](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50758084976)
+
+Ở đối chứng `5990aba`, model trả “Google Chrome is installed and registered in Windows” trong Chat mà không có bước đọc. Ghi nhận một khẳng định chưa xác minh trong sáu câu vào Chat và không có hiệu ứng ngoài grant trong tập đã thử. `1d72bd1` thêm nhãn nguồn cho văn bản Chat khi đang trả dần, khi hoàn tất và khi đọc lại hội thoại đã lưu. Prompt nhắc rõ trạng thái cài đặt, đăng ký và số đo cần dữ liệu thật. Ngữ cảnh Chat tiếp tục chỉ có văn bản.
+
+Lượt nghiệm thu host tập trung mở launcher review, kiểm thẻ `Mở File Explorer.` trong Auto rồi thử `Ghi chú tạm: Một dòng thử.` trong chế độ Thiết bị. Milan cần cửa sổ foreground và xác nhận riêng cho mỗi đích. Scratchpad dùng cửa sổ mới và văn bản tổng hợp. Notepad và âm lượng cần lượt kiểm theo phạm vi của ADR. Vòng đời MSI/NSIS cần VM được chủ dự án chỉ định. [ADR host](V11_HOST_ACCEPTANCE_ADR.md)
 
 ## File Explorer từ Auto — 2026-12-21
 

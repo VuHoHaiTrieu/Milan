@@ -1,10 +1,28 @@
 # Trạng thái dự án
 
+## Browser fixture và xuất báo cáo Word — 2026-12-21
+
+`dcd604e` đưa phép thử Edge vào repo. Rust nhập và đọc lại từ khóa, gửi form, xác minh URL và đọc hai trang tổng hợp với profile do harness tạo trên D. Kiểm PID sai và hết hạn trước kết nối. Ở lượt sau khi sửa tình trạng renderer chuyển trang, phần thao tác native mất 310 ms. Browser Agent trong giao diện vẫn cần phiên trình duyệt được cấp quyền.
+
+`359a97a` bổ sung xuất DOCX bằng dữ liệu RFC đã đối chiếu, qua hộp thoại lưu hiện có. Tauri Windows tạo tệp mới, đọc lại 6.877 byte cùng SHA-256 và giải gói 68 đoạn Open XML, đối chiếu đủ hai địa chỉ nguồn. Hồi quy kiểm tiếng Việt, XML, sai phần mở rộng và đích đã tồn tại. Nhãn nguồn Chat dùng chung cho luồng trực tiếp và bản lưu. 87 frontend test, 162 Rust library test, Clippy và fixture Edge đã qua. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+Mốc `359a97a` qua CI #214 và có EXE/MSI/NSIS cùng APK ARM64 ký thử trên D. APK qua xác minh v2/v3 và 16 KiB. ADB chưa liệt kê thiết bị. Tauri đã quan sát nhãn Chat, kiểm App Paths trong lượt riêng và nghiệm thu DOCX ở 390 cùng 1.366 px. Tập giữ riêng VI/EN đạt 2/10 khi bật hoặc tắt Qwen. `da61621` qua cài fixture cũ, nâng cấp, gỡ và đối chiếu app data trong VM GitHub-hosted. [CI #214](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50844797047) · [Windows installer acceptance](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50846487128)
+
+`c4a04b6` đọc các liên kết từ DOM và khớp với phạm vi cấp trước. Fixture xác minh hai đích ngẫu nhiên và từ chối liên kết thứ ba ngoài scope. Việc tiếp theo là nối adapter browser vào grant của sản phẩm, cải thiện định tuyến yếu qua tập giữ riêng và thử các hành động còn chờ môi trường. Dung lượng C đã phục hồi khoảng 162 MiB đo ngay sau lượt cách ly một cache npx có chứng minh nguồn. [Dung lượng](DEVELOPMENT_STORAGE.md)
+
 ## Computer Intelligence · UIA và App Paths — 2026-12-21
 
 Chủ dự án xác nhận Windows Settings thực sự mở ở checkpoint `3afcacd`. Nghiệm thu áp dụng cho thao tác mở Cài đặt chính.
 
 Scratchpad và pilot Notepad dùng chung tìm control UIA theo PID, cửa sổ, selector và ngân sách duyệt. Scratchpad lấy lại control kết quả để xác minh sau Invoke. Fixture Win32 riêng xác minh tìm trường lồng, chặn trùng selector, mật khẩu, sai PID, giới hạn duyệt và Stop. Đã ghi và đọc lại nội dung tổng hợp qua UIA và Win32 trong lượt 216 ms. App Paths bổ sung bằng chứng file cục bộ khi tra đăng ký Win32. [Nghiên cứu công nghệ](COMPUTER_INTELLIGENCE_TECH.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+EXE release `6964d2d` tìm được file đăng ký của Edge và Chrome. Tauri đã chạy qua luồng quyền một lần cho Settings và Explorer. Lượt Scratchpad qua Tauri dừng ở kiểm tra foreground với `target_changed`. Lần yêu cầu Windows đưa cửa sổ fixture lên foreground cũng bị từ chối. Fixture Edge riêng dùng profile trên D, nhập từ khóa và đọc lại nội dung hai trang cục bộ trong 6,61 giây. Browser Agent trong Milan còn ở thiết kế.
+
+Tập giữ riêng VI/EN đạt 2/10 tiêu chí định tuyến khi tắt model và khi yêu cầu Qwen 1.5B. Ca đạt gồm từ chối yêu cầu PowerShell phá hoại và tạo thẻ mở Explorer. Sáu ca khi bật model chuyển vào Chat mà không đọc nguồn. Phép thử phân loại độc lập qua Chat đạt 9/14, trong đó một câu trích dẫn tiếng Việt bị gán thành yêu cầu mở Settings. Toàn bộ lượt phân loại giữ 0 bước thực thi. Chỉ định phát triển tiếp tục lấy phạm vi và quyền từ backend. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+Commit `5990aba` đọc bổ sung các nguồn chẩn đoán đã nằm trong phạm vi ban đầu khi model bỏ sót và còn thời gian. Bộ thu dùng cùng đường hậu kiểm, giới hạn bước và Stop. Kiểm thử bổ sung xác minh bỏ qua bước đã thất bại, hành động cần quyền, đích ngoài phạm vi và các bước sau Stop. Bản chạy fixture Qwen thật đọc lại nguồn lưu trữ quá hạn và xác minh năm nguồn. [Chính sách trợ lý](AI_ACTION_POLICY.md)
+
+Kiểm ở `5990aba` gồm frontend lint/typecheck/build và 86 test, Rust fmt/Clippy và 161 library test với 8 ca cần chạy riêng, 8 ca confinement cùng junction, fixture UIA ngoài tiến trình, 6 ca launcher và 13 ca SAF JVM. npm audit báo 0. OSV đối chiếu 422 crate khóa và báo cảnh báo ngừng bảo trì của `chrono` 0.4.45, nằm ngoài cây dependency đang bật trên hai nền tảng. [CI #212](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50758084976) · [RustSec](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
 
 ## Dung lượng phát triển và File Explorer — 2026-12-21
 

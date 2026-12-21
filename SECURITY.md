@@ -1,5 +1,9 @@
 # Chính sách bảo mật
 
+## Xuất báo cáo Word
+
+Windows Research lưu Markdown hoặc Word qua hộp thoại chọn tệp mới của hệ điều hành. Định dạng là enum, phần mở rộng phải khớp và quyền xuất gắn với báo cáo đã chuẩn bị hiện tại. Renderer Word ghi ba phần Open XML cố định bằng `zip` với tính năng mặc định tắt. Đoạn trích và câu hỏi được biểu diễn dưới dạng văn bản XML. Backend kiểm thư mục, tạo tệp mới, đồng bộ, đọc lại và tính SHA-256 trước khi trả biên nhận. [Định dạng Open XML](https://learn.microsoft.com/en-us/office/open-xml/general/how-to-create-a-package)
+
 ## Tìm control và tra cứu đăng ký Win32
 
 Adapter hiện có tìm control trong cửa sổ đã xác minh PID, dùng kiểu UIA cùng Automation ID hoặc class name và giới hạn số node. Selector trùng, cây duyệt dở, thiếu quyền, đổi foreground và trường mật khẩu đều chặn thao tác. Trước và sau hiệu ứng, adapter tìm lại control và so định danh UIA. Receipt ghi kết quả đã quan sát. Scratchpad và pilot Notepad tái dùng các grant đã có.

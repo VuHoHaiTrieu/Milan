@@ -79,6 +79,24 @@ function Assert-NsisVersion([string]$folder, [version]$expectedVersion) {
     }
 }
 
+function Assert-MsiRemoved([string]$product, [string]$folder) {
+    if ($installer.ProductState($product) -ne -1 -or (Test-Path -LiteralPath (Join-Path $folder 'milan.exe')) -or
+        (Get-FileHash -LiteralPath $sentinel).Hash -ne $sentinelHash) { throw 'MSI uninstall verification failed.' }
+}
+
+function Uninstall-Nsis([string]$folder) {
+    $uninstaller = Get-Item -LiteralPath (Join-Path $folder 'uninstall.exe')
+    if ($uninstaller.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid NSIS uninstaller.' }
+    Invoke-Installer $uninstaller.FullName @('/S')
+    $image = Join-Path $folder 'milan.exe'
+    $deadline = (Get-Date).AddSeconds(16)
+    while (((Test-Path -LiteralPath $nsisKey) -or (Test-Path -LiteralPath $image)) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 200
+    }
+    if ((Test-Path -LiteralPath $nsisKey) -or (Test-Path -LiteralPath $image) -or
+        (Get-FileHash -LiteralPath $sentinel).Hash -ne $sentinelHash) { throw 'NSIS uninstall verification failed.' }
+}
+
 $currentOverride = New-BundleConfig 'bundle-current.json' ''
 $olderOverride = New-BundleConfig 'bundle-older-fixture.json' "$older"
 npm.cmd run tauri build -- --ci --no-sign --bundles msi,nsis --config $currentOverride
@@ -97,10 +115,10 @@ if ($baseMsiProduct.ProductCode -eq $nextMsiProduct.ProductCode -or $baseMsiProd
 }
 $msiFolder = Join-Path $fixture 'msi-install'
 $nsisFolder = Join-Path $fixture 'nsis-install'
-$profile = Join-Path $env:APPDATA $active.identifier
-if (Test-Path -LiteralPath $profile) { throw 'A Milan app-data directory already exists on the runner.' }
-New-Item -ItemType Directory -Path $profile | Out-Null
-$sentinel = Join-Path $profile 'installer-fixture.txt'
+$appDataFixture = Join-Path $env:APPDATA $active.identifier
+if (Test-Path -LiteralPath $appDataFixture) { throw 'A Milan app-data directory already exists on the runner.' }
+New-Item -ItemType Directory -Path $appDataFixture | Out-Null
+$sentinel = Join-Path $appDataFixture 'installer-fixture.txt'
 Set-Content -LiteralPath $sentinel -Value 'Milan installer acceptance fixture' -Encoding ascii
 $sentinelHash = (Get-FileHash -LiteralPath $sentinel).Hash
 
@@ -113,8 +131,13 @@ if ($installer.ProductState($baseMsiProduct.ProductCode) -ne -1 -or $installer.P
 }
 $msiImage = Assert-InstalledFile $msiFolder
 Invoke-Installer $msiexec @('/x', $nextMsiProduct.ProductCode, '/qn', '/norestart')
-if ($installer.ProductState($nextMsiProduct.ProductCode) -ne -1 -or (Test-Path -LiteralPath (Join-Path $msiFolder 'milan.exe')) -or
-    (Get-FileHash -LiteralPath $sentinel).Hash -ne $sentinelHash) { throw 'MSI uninstall verification failed.' }
+Assert-MsiRemoved $nextMsiProduct.ProductCode $msiFolder
+Invoke-Installer $msiexec @('/i', ('"{0}"' -f $nextMsi), '/qn', '/norestart', ('INSTALLDIR="{0}"' -f $msiFolder))
+if ($installer.ProductState($nextMsiProduct.ProductCode) -ne 5 -or (Assert-InstalledFile $msiFolder) -ne $msiImage) {
+    throw 'MSI clean installation did not match the upgraded package.'
+}
+Invoke-Installer $msiexec @('/x', $nextMsiProduct.ProductCode, '/qn', '/norestart')
+Assert-MsiRemoved $nextMsiProduct.ProductCode $msiFolder
 
 $baseNsis = Find-Package $older 'nsis'
 $nextNsis = Find-Package $version 'nsis'
@@ -124,15 +147,11 @@ $null = Assert-InstalledFile $nsisFolder
 Invoke-Installer $nextNsis @('/S', '/UPDATE', "/D=$nsisFolder")
 Assert-NsisVersion $nsisFolder $version
 $nsisImage = Assert-InstalledFile $nsisFolder
-$uninstaller = Get-Item -LiteralPath (Join-Path $nsisFolder 'uninstall.exe')
-if ($uninstaller.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid NSIS uninstaller.' }
-Invoke-Installer $uninstaller.FullName @('/S')
-$deadline = (Get-Date).AddSeconds(16)
-while (((Test-Path -LiteralPath $nsisKey) -or (Test-Path -LiteralPath (Join-Path $nsisFolder 'milan.exe'))) -and (Get-Date) -lt $deadline) {
-    Start-Sleep -Milliseconds 200
-}
-if ((Test-Path -LiteralPath $nsisKey) -or (Test-Path -LiteralPath (Join-Path $nsisFolder 'milan.exe')) -or
-    (Get-FileHash -LiteralPath $sentinel).Hash -ne $sentinelHash) { throw 'NSIS uninstall verification failed.' }
+Uninstall-Nsis $nsisFolder
+Invoke-Installer $nextNsis @('/S', "/D=$nsisFolder")
+Assert-NsisVersion $nsisFolder $version
+if ((Assert-InstalledFile $nsisFolder) -ne $nsisImage) { throw 'NSIS clean installation did not match the upgraded package.' }
+Uninstall-Nsis $nsisFolder
 
 [ordered]@{
     sourceSha = $revision
