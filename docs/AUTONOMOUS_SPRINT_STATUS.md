@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Checkpoint release và chặn chuyển hướng — 2026-12-22
+
+`4e6236c` qua CI Windows và Android static. EXE release có biên nhận cho luồng Auto đối chiếu RFC và lưu Word. Bộ gói Windows và APK ARM64 ký thử cùng SHA nằm trên D. Trên Edge cách ly, phép thử dương đọc hai trang, còn server không nhận yêu cầu tới URL bị chặn trong ca 302. Ma trận A–T vẫn mở ở browser trong sản phẩm, ứng dụng ngoài Milan, bảng tính, lịch và các mục còn thiếu chứng cứ. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)
+
 ## Word và Browser fixture — 2026-12-21
 
 `dcd604e` kiểm Edge bằng Rust với PID, URL và profile cách ly. `c4a04b6` xác minh hai liên kết ngẫu nhiên từ DOM và từ chối mục ngoài scope. `359a97a` xuất báo cáo Word qua picker, đọc lại hash và kiểm hai nguồn, đồng thời thêm nhãn nguồn vào bản xem hội thoại lưu. `da61621` qua nâng cấp và gỡ MSI/NSIS trên VM GitHub-hosted. C đã có thêm dung lượng sau khi chép và đối chiếu hash nhóm cache npx cũ. Lượt tiếp theo đưa phiên browser vào registry, xử lý routing VI/EN và tiếp tục các gate có thiết bị. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

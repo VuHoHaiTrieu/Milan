@@ -1,5 +1,17 @@
 # Hồ sơ nghiệm thu V12
 
+## Kiểm đúng EXE release — 2026-12-22
+
+`4e6236cb9269724e916d6cac59387208f853c00f` có manifest `D:/MilanTools/artifacts/milan-semantic/4e6236c/verified-checkpoint.json`. SHA-256 của EXE là `AA5EB023BE6C511C31AE3BA32A8CD7E8640BC9F279DCE8D434CD5861C079A4E3`. Hồ sơ `rfc-draft/ai-lab-runtime.json` ghi 0 nguồn trước duyệt, hai URL đã đọc và DOCX 6.877 byte, 68 đoạn, SHA-256 `1e23fa671c04a5ebb63eec802ec796c1cd89b43e2482a33fe3cc6bb519c9536c`. Trình kiểm đọc Open XML sau hộp thoại Windows. Word UI chưa được nghiệm thu. Các ca đọc lại báo cáo, Chat evidence, Computer Agent, OCR, đánh giá thiết bị và restart đều có biên nhận riêng. Lượt giữ riêng 2/10 đo tiêu chí định tuyến và đọc. [CI #219](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50851093572)
+
+APK ARM64 ký thử cùng SHA source qua v2/v3, ZIP và ELF 16 KiB. ADB chưa liệt kê thiết bị. Bộ MSI/NSIS của VM ở `64a3ee7` có biên nhận cài mới, nâng cấp và gỡ riêng. [Windows installer acceptance #2](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50849059858)
+
+## Natural RFC và cài mới gói Windows — 2026-12-21
+
+EXE debug `114c6180d57441925e79d401f36f902db926461b` nhận “Đối chiếu hai tài liệu RFC 9110 và RFC9111 về Cache-Control max-age freshness”. Thẻ xem trước điền đúng hai URL và giữ nguyên chủ đề. Tại bước xem trước chưa có bằng chứng nguồn. Sau nút đọc, Tauri đã trích hai RFC, lưu Word qua hộp thoại Windows và phân tích gói đã lưu để đối chiếu hai URL. Hồ sơ ở `D:/MilanTools/artifacts/milan-rfc-draft/114c618/rfc-draft-word`. Bản `4e6236c` kiểm lại format, Clippy và 163 Rust library test.
+
+Job VM `64a3ee7` cài `0.2.0` khi chưa có bản cài trước, so hash image với bản nâng cấp, rồi gỡ. Cả MSI và NSIS đã qua và giữ nguyên tệp app data của fixture. Lượt nâng cấp dùng bộ cài `0.0.1` sinh từ cùng payload để kiểm cơ chế của bộ cài. [Windows installer acceptance #2](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50849059858)
+
 ## Browser fixture và checkpoint Word — 2026-12-21
 
 Edge headless do `scripts/Test-MilanBrowserFixture.mjs` tạo với profile riêng. Transport kiểm chủ sở hữu listener, đích trang và thời hạn. Rust nhập từ khóa, đọc lại qua accessibility, gửi form và đọc hai trang DOM. Ca chuyển renderer ban đầu trả “Not attached to an active page”. Sau sửa, lặp phép đọc URL trong giới hạn và giữ nguyên số lần gửi form. Log bản cuối xác nhận chuỗi request `/`, `/search`, `/a`, `/b` cùng 310 ms ở phần Rust. Thử nghiệm chỉ gắn tới browser do harness tạo.

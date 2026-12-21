@@ -10,8 +10,8 @@
 | F · Văn bản | Fixture Win32 ghi qua ValuePattern, đọc lại qua UIA và `WM_GETTEXT`. Tauri dừng Scratchpad khi cửa sổ Milan chưa có foreground. |
 | G · Control | Có button trong luồng Scratchpad và hộp thoại ghi tệp trong bài nghiệm thu riêng. Chưa qua menu, checkbox, select của ứng dụng ngoài phạm vi. |
 | H · Input | Kiểm điều hướng bàn phím trong Tauri và nhập liệu browser fixture. Chưa nghiệm thu primitive chuột, cuộn và chuyển cửa sổ tổng quát. |
-| I · Browser | Rust dùng Edge profile cách ly để nhập, gửi form, xác minh URL và đọc lại hai trang. Adapter chỉ hoạt động trong bộ kiểm thử. |
-| J · Tài liệu | Tauri lưu và mở lại Markdown. `359a97a` lưu DOCX qua picker native, đối chiếu hash và kiểm 68 đoạn XML chứa hai nguồn RFC. Còn thiếu PDF và kiểm mở trong trình soạn thảo ngoài Milan. |
+| I · Browser | Rust dùng Edge profile cách ly để nhập, gửi form, xác minh URL và đọc lại hai trang. Phép thử mạng từ chối chuyển hướng tới URL ngoài danh sách trước khi server nhận request. Adapter chỉ hoạt động trong bộ kiểm thử. |
+| J · Tài liệu | EXE release `4e6236c` nhận yêu cầu VI, xem trước và đọc hai RFC theo xác nhận, lưu DOCX qua picker native, đối chiếu hash và kiểm 68 đoạn XML chứa hai nguồn. Có nghiệm thu Markdown và khôi phục sau restart. Còn thiếu PDF và kiểm mở trong trình soạn thảo ngoài Milan. |
 | K · Bảng tính | Chưa tạo và hậu kiểm XLSX có công thức. |
 | L · Tệp | Tauri chọn phạm vi fixture, phân loại 3 tệp và mở lại bản tóm tắt. Có fixture rename và quarantine. Chưa có luồng tự tổ chức nhóm tệp theo mục tiêu mới. |
 | M · Hệ thống | Mở Settings đã nghiệm thu. Chưa có bằng chứng thay đổi cài đặt host và hậu kiểm trong lượt này. |

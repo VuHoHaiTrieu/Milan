@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Checkpoint Windows và Android — 2026-12-22
+
+EXE release `4e6236c` đã chạy lại luồng đối chiếu hai RFC từ câu tiếng Việt. Bản xem trước ghi nhận 0 nguồn trước khi xác nhận. Tauri đọc hai nguồn, lưu DOCX qua picker và trình kiểm độc lập tìm đủ hai URL trong 68 đoạn của tệp 6.877 byte. Có bộ EXE, MSI, NSIS và APK ARM64 ký thử cùng SHA ở `D:/MilanTools/artifacts/milan-semantic/4e6236c`. CI #219 qua cả Windows và Android static. APK qua v2/v3 và căn chỉnh 16 KiB. ADB chưa có đích. Tập giữ riêng vẫn đạt 2/10 khi bật hoặc tắt Qwen 1.5B. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [CI #219](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50851093572)
+
+## Yêu cầu tự nhiên sang báo cáo Word — 2026-12-21
+
+`114c618` cho Auto nhận cặp RFC từ câu VI/EN và điền hai địa chỉ chuẩn cùng chủ đề vào phần xem trước. Lượt tạo bản nháp có 0 bước đọc. Sau khi xác nhận nguồn, Tauri đọc hai RFC, lưu DOCX qua picker và mở lại Open XML để đối chiếu hai nguồn. Đã chạy bằng EXE debug đúng SHA với profile cách ly. `4e6236c` giữ kích thước kiểu lỗi Rust trong giới hạn Clippy và bổ sung regression test cho toàn luồng. Local đạt 87 frontend test và 163 Rust library test. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+`64a3ee7` qua cài mới gói hiện tại, nâng cấp từ bản fixture và gỡ MSI/NSIS trên VM GitHub-hosted, đồng thời kiểm nguyên hash tệp app data của fixture. Bộ gói sản phẩm tại máy vẫn phân biệt theo SHA và biên nhận riêng. [Windows installer acceptance #2](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50849059858)
+
 ## Browser fixture và xuất báo cáo Word — 2026-12-21
 
 `dcd604e` đưa phép thử Edge vào repo. Rust nhập và đọc lại từ khóa, gửi form, xác minh URL và đọc hai trang tổng hợp với profile do harness tạo trên D. Kiểm PID sai và hết hạn trước kết nối. Ở lượt sau khi sửa tình trạng renderer chuyển trang, phần thao tác native mất 310 ms. Browser Agent trong giao diện vẫn cần phiên trình duyệt được cấp quyền.

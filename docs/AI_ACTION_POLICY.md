@@ -1,5 +1,7 @@
 # Chính sách trợ lý
 
+Auto có thể tạo bản nháp đối chiếu hai RFC khác nhau từ tên công khai. Bản nháp gồm hai URL chuẩn và chủ đề, hiển thị để người dùng xem lại trong phần Tài liệu. Nút đọc mới bắt đầu truy xuất với provider RFC hiện có. Câu hỏi xử lý trên thiết bị. Xuất báo cáo cần thao tác chọn tệp mới riêng.
+
 V15.1 cho Chat dùng cùng evaluator số với Auto. Ở chế độ Auto, chẩn đoán triệu chứng giới hạn danh mục collector trước khi Qwen đề xuất thứ tự thực thi. Rust đánh giá batch và loại trừ yêu cầu ghép thao tác ngoài phạm vi hoặc ràng buộc chưa giải được. Mỗi lượt được làm mới một nguồn khi lỗi đọc, rỗng hoặc quá hạn. Nếu model thiếu nguồn và không yêu cầu làm rõ, backend có thể đọc thêm nguồn còn thiếu từ phạm vi chẩn đoán ban đầu. Bước đã xuất hiện trong báo cáo được giữ nguyên, kể cả khi đọc thất bại. Hủy và deadline chặn lượt mới. Công cụ, đích, quyền và lần đọc lại đều do backend giữ. [Giới hạn và nghiệm thu](MILAN_COGNITIVE_ENGINE.md)
 
 V15 dùng registry read-only cho đồ thị phân tích thiết bị. Một kế hoạch rõ phạm vi phải qua kiểm chính sách trước khi gọi adapter. Nguồn, timestamp và sự hiện diện của dữ liệu được kiểm trước khi tạo kết luận. Lookup catalog ứng dụng không mang đích để chạy chương trình. Khi tiếp tục hội thoại, văn bản chỉ được đưa vào lịch sử Chat có giới hạn. [Cognitive Engine](MILAN_COGNITIVE_ENGINE.md)
