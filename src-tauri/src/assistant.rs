@@ -388,7 +388,7 @@ pub struct AssistantResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     storage_review_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rfc_draft: Option<research::RfcDraft>,
+    rfc_draft: Option<Box<research::RfcDraft>>,
 }
 
 #[cfg(windows)]
@@ -896,36 +896,36 @@ fn message(
     }
 }
 
-pub fn prepare(request: AssistantRequest) -> Result<ActionPlan, AssistantResponse> {
+pub fn prepare(request: AssistantRequest) -> Result<ActionPlan, Box<AssistantResponse>> {
     let language = match request.language.as_str() {
         "vi" => Language::Vi,
         "en" => Language::En,
         _ => {
-            return Err(message(
+            return Err(Box::new(message(
                 Disposition::Clarification,
                 "Language unavailable",
                 "Choose Vietnamese or English in Milan.",
-            ));
+            )));
         }
     };
     if request.query.len() > MAX_QUERY_BYTES {
-        return Err(message(
+        return Err(Box::new(message(
             Disposition::Clarification,
             language.text("Yêu cầu quá dài", "Request too long"),
             language.text(
                 "Hãy rút gọn câu hỏi rồi thử lại.",
                 "Shorten your request and try again.",
             ),
-        ));
+        )));
     }
-    let actions = BilingualRules.parse(request.query.trim()).map_err(|error| match error {
+    let actions = BilingualRules.parse(request.query.trim()).map_err(|error| Box::new(match error {
         IntentError::Unsafe => message(Disposition::Blocked, language.text("Yêu cầu bị chặn", "Request blocked"),
             language.text("Milan không cho phép lệnh hệ thống, thao tác phá hủy hoặc thay đổi bảo mật qua trò chuyện.",
                 "Milan blocks system commands, destructive operations and security changes from chat.")),
         IntentError::Unknown => message(Disposition::Clarification, language.text("Cần làm rõ yêu cầu", "Clarification needed"),
             language.text("Hãy chọn gợi ý hoặc nêu rõ thông tin, ứng dụng hay trang cài đặt bạn muốn.",
                 "Choose a suggestion or name the information, app or settings page you want.")),
-    })?;
+    }))?;
     Ok(ActionPlan { language, actions })
 }
 

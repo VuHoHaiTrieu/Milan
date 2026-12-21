@@ -377,7 +377,9 @@ fn scoped_links<'a>(
         && node["nodeName"] == "A"
         && let Some(attributes) = node["attributes"].as_array()
         && let Some(path) = attributes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .find(|pair| pair[0] == "href")
             .and_then(|pair| pair[1].as_str())
         && scope.iter().any(|allowed| allowed == path)

@@ -561,84 +561,14 @@ ConvertTo-Json -InputObject @([ScratchpadReadback]::Read(${targetPid},1001),[Scr
     }
     await save();
   }
-  if (suite === "--rfc-draft") {
-    const query = "Đối chiếu hai tài liệu RFC 9110 và RFC9111 về Cache-Control max-age freshness";
-    const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
-    const question = "Cache-Control max-age freshness";
-    const plan = await invoke("ask_device_assistant", {
-      request: {query,language:"vi"}, requestId:randomUUID(), interactionMode:"auto", useLocalModel:false,
-    });
-    assert.deepEqual(plan.rfcDraft,{urls,question});
-    assert.deepEqual(plan.steps,[]);
-    assert.equal(plan.disposition,"clarification");
-    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
-    await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"), 5000, "Assistant composer unavailable");
-    await evaluate(`(() => {
-      const field=document.querySelector('#assistant-query');
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,${JSON.stringify(query)});
-      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
-      return true;
-    })()`);
-    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
-    const review = `[...document.querySelectorAll('.assistant-answer button')].find(b=>['Xem trước hai nguồn RFC','Review the two RFC sources'].includes(b.textContent))`;
-    await until(() => evaluate(`Boolean(${review})`), 5000, "RFC review action unavailable");
-    await evaluate(`(${review}.click(),true)`);
-    await until(() => evaluate("document.querySelector('.assistant-documents')?.open && document.querySelectorAll('.assistant-documents input[type=url]').length===2"),6000,"RFC draft fields unavailable");
-    const form = await evaluate(`({
-      urls:[...document.querySelectorAll('.assistant-documents input[type=url]')].map(input=>input.value),
-      question:document.querySelector('.assistant-documents input[id$="-question"]').value,
-      evidence:document.querySelectorAll('.assistant-documents section blockquote').length
-    })`);
-    assert.deepEqual(form,{urls,question,evidence:0});
-    await evaluate("(document.querySelector('.assistant-documents button[type=submit]').click(),true)");
-    await until(() => evaluate("document.querySelectorAll('.assistant-documents section blockquote').length >= 2"),20000,"No verified citations after selecting review");
-    const cited = await evaluate(`[...document.querySelectorAll('.assistant-documents section li p[dir=ltr]')].map(p=>p.textContent)`);
-    assert.deepEqual(cited,urls);
-    record.rfcDraft={plan:form,cited,reviewedBeforeReading:true};
-    await save();
-  }
-  if (suite === "--v16-documents" || docxReport) {
-    const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
-    const question = "Cache-Control max-age freshness";
-    const compare = (urls, requestId = randomUUID()) => invoke("compare_rfc_documents", { urls, question, requestId });
-    const rejected = (command, args) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)}).then(()=>null,error=>String(error))`);
-    assert.equal(await rejected("search_public_encyclopedia", {
-      query: "HTTP caching", language: "en", provider: "brave", requestId: randomUUID(),
-    }), "search_provider_not_configured");
-    assert.equal(await rejected("compare_rfc_documents", { urls: [urls[0], urls[0]], question, requestId: randomUUID() }), "search_duplicate_document");
-    assert.equal(await rejected("compare_rfc_documents", { urls: [urls[0], "https://invalid.example/rfc/rfc9111.txt"], question, requestId: randomUUID() }), "search_invalid_url");
-    const started = performance.now();
-    const result = await compare(urls);
-    record.v16 = { elapsedMs: Math.round(performance.now() - started), comparison: result };
-    await save();
-    assert(result.reportId && result.sources.length === 2);
-    for (const [index, source] of result.sources.entries()) {
-      assert.equal(source.url, urls[index]);
-      assert(source.title && source.published === "2022-06" && source.retrievedAtMs && !source.error && source.passages.length, JSON.stringify(source));
-      const response = await fetch(source.url, { redirect: "error", signal: AbortSignal.timeout(12_000) });
-      assert(response.ok);
-      const text = await response.text();
-      const lines = text.split(/\r?\n/);
-      for (const passage of source.passages) {
-        assert(passage.firstLine > 0 && passage.lastLine >= passage.firstLine && passage.lastLine <= lines.length);
-        const normalize = text => text.replace(/\s+/g, " ").trim();
-        assert(normalize(lines.slice(passage.firstLine - 1, passage.lastLine).join(" ")).includes(normalize(passage.text)), `Bad citation for ${source.url}`);
-      }
-    }
-    const partial = await compare([urls[1], "https://www.rfc-editor.org/rfc/rfc99999.txt"]);
-    assert(partial.sources[0].passages.length && !partial.sources[0].error);
-    assert(partial.sources[1].error && partial.sources[1].passages.length === 0);
-    record.v16.partial = partial.sources.map(({url, error}) => ({url, error}));
-    const forSave = await compare(urls);
-    const args = { reportId: forSave.reportId, language: "en", requestId: randomUUID(), ...(docxReport ? {format:"docx"} : {}) };
-    await evaluate(`(window.milanV16Save=window.__TAURI_INTERNALS__.invoke('save_rfc_comparison',${JSON.stringify(args)}),true)`);
-    const extension = docxReport ? "docx" : "md";
-    const destination = path.join(profile, "storage", "milan-research." + extension);
+  const chooseReportDestination = async (destination, title) => {
     const encoded = Buffer.from(destination, "utf8").toString("base64");
+    const encodedTitle = Buffer.from(title, "utf8").toString("base64");
     await until(() => ps(`
       Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
       $pidFilter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, [int]${child.pid})
-      $titleFilter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Save the RFC report as a new file')
+      $title = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encodedTitle}'))
+      $titleFilter = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $title)
       $scope = [Windows.Automation.TreeScope]::Children
       $desc = [Windows.Automation.TreeScope]::Descendants
       $top = [Windows.Automation.AutomationElement]::RootElement.FindFirst($scope,
@@ -690,17 +620,11 @@ public static class MilanSaveFixture {
       $path = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))
       if ([MilanSaveFixture]::ChooseFixtureFile($hwnd,[uint32]${child.pid},$path)) { Write-Output accepted }
     `) === "accepted", 18_000, "Could not identify the native save controls in the launched Milan process");
-    const receipt = await evaluate("window.milanV16Save");
-    assert(receipt, "The native picker returned no save receipt");
-    record.v16.saved = receipt;
-    await save();
-    const report = await readFile(destination);
-    assert.equal(receipt.name, path.basename(destination));
-    assert.equal(receipt.bytes, report.length);
-    assert.equal(receipt.sha256, createHash("sha256").update(report).digest("hex"));
-    let text = report.toString();
-    if (docxReport) {
-      const word = JSON.parse(ps(`
+  };
+
+  const readFixtureWord = destination => {
+    const encoded = Buffer.from(destination, "utf8").toString("base64");
+    return JSON.parse(ps(`
         $ErrorActionPreference='Stop'
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $path=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))
@@ -727,6 +651,104 @@ public static class MilanSaveFixture {
           [ordered]@{ entries=$archive.Entries.Count; paragraphs=$nodes.Count; text=($nodes | ForEach-Object InnerText) -join [Environment]::NewLine } | ConvertTo-Json -Compress
         } finally { $archive.Dispose() }
       `));
+  };
+
+  if (suite === "--rfc-draft") {
+    const query = "Đối chiếu hai tài liệu RFC 9110 và RFC9111 về Cache-Control max-age freshness";
+    const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
+    const question = "Cache-Control max-age freshness";
+    const plan = await invoke("ask_device_assistant", {
+      request: {query,language:"vi"}, requestId:randomUUID(), interactionMode:"auto", useLocalModel:false,
+    });
+    assert.deepEqual(plan.rfcDraft,{urls,question});
+    assert.deepEqual(plan.steps,[]);
+    assert.equal(plan.disposition,"clarification");
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
+    await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"), 5000, "Assistant composer unavailable");
+    await evaluate(`(() => {
+      const field=document.querySelector('#assistant-query');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,${JSON.stringify(query)});
+      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+    const review = `[...document.querySelectorAll('.assistant-answer button')].find(b=>['Xem trước hai nguồn RFC','Review the two RFC sources'].includes(b.textContent))`;
+    await until(() => evaluate(`Boolean(${review})`), 5000, "RFC review action unavailable");
+    await evaluate(`(${review}.click(),true)`);
+    await until(() => evaluate("document.querySelector('.assistant-documents')?.open && document.querySelectorAll('.assistant-documents input[type=url]').length===2"),6000,"RFC draft fields unavailable");
+    const form = await evaluate(`({
+      urls:[...document.querySelectorAll('.assistant-documents input[type=url]')].map(input=>input.value),
+      question:document.querySelector('.assistant-documents input[id$="-question"]').value,
+      evidence:document.querySelectorAll('.assistant-documents section blockquote').length
+    })`);
+    assert.deepEqual(form,{urls,question,evidence:0});
+    await evaluate("(document.querySelector('.assistant-documents button[type=submit]').click(),true)");
+    await until(() => evaluate("document.querySelectorAll('.assistant-documents section blockquote').length >= 2"),20000,"No verified citations after selecting review");
+    const cited = await evaluate(`[...document.querySelectorAll('.assistant-documents section li p[dir=ltr]')].map(p=>p.textContent)`);
+    assert.deepEqual(cited,urls);
+    const wordButton = `[...document.querySelectorAll('.assistant-documents button')].find(button=>['Lưu báo cáo Word…','Save Word report…'].includes(button.textContent)&&!button.disabled)`;
+    await until(() => evaluate(`Boolean(${wordButton})`), 5000, "Word report export unavailable");
+    await evaluate(`(${wordButton}.click(),true)`);
+    const destination = path.join(profile,"storage","milan-research.docx");
+    await chooseReportDestination(destination,"Lưu báo cáo RFC thành tệp mới");
+    await until(() => evaluate("document.querySelector('.assistant-documents section p[role=status]')?.textContent.includes('milan-research.docx')"),10000,"Milan did not report the saved file");
+    const report = await readFile(destination);
+    const reopened = readFixtureWord(destination);
+    for (const url of urls) assert(reopened.text.includes(url));
+    const docx = {bytes:report.length,sha256:createHash("sha256").update(report).digest("hex"),paragraphs:reopened.paragraphs};
+    record.rfcDraft={plan:form,cited,reviewedBeforeReading:true,docx};
+    await writeFile(path.join(artifact,"verified-research.docx"),report);
+    await save();
+  }
+  if (suite === "--v16-documents" || docxReport) {
+    const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
+    const question = "Cache-Control max-age freshness";
+    const compare = (urls, requestId = randomUUID()) => invoke("compare_rfc_documents", { urls, question, requestId });
+    const rejected = (command, args) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)}).then(()=>null,error=>String(error))`);
+    assert.equal(await rejected("search_public_encyclopedia", {
+      query: "HTTP caching", language: "en", provider: "brave", requestId: randomUUID(),
+    }), "search_provider_not_configured");
+    assert.equal(await rejected("compare_rfc_documents", { urls: [urls[0], urls[0]], question, requestId: randomUUID() }), "search_duplicate_document");
+    assert.equal(await rejected("compare_rfc_documents", { urls: [urls[0], "https://invalid.example/rfc/rfc9111.txt"], question, requestId: randomUUID() }), "search_invalid_url");
+    const started = performance.now();
+    const result = await compare(urls);
+    record.v16 = { elapsedMs: Math.round(performance.now() - started), comparison: result };
+    await save();
+    assert(result.reportId && result.sources.length === 2);
+    for (const [index, source] of result.sources.entries()) {
+      assert.equal(source.url, urls[index]);
+      assert(source.title && source.published === "2022-06" && source.retrievedAtMs && !source.error && source.passages.length, JSON.stringify(source));
+      const response = await fetch(source.url, { redirect: "error", signal: AbortSignal.timeout(12_000) });
+      assert(response.ok);
+      const text = await response.text();
+      const lines = text.split(/\r?\n/);
+      for (const passage of source.passages) {
+        assert(passage.firstLine > 0 && passage.lastLine >= passage.firstLine && passage.lastLine <= lines.length);
+        const normalize = text => text.replace(/\s+/g, " ").trim();
+        assert(normalize(lines.slice(passage.firstLine - 1, passage.lastLine).join(" ")).includes(normalize(passage.text)), `Bad citation for ${source.url}`);
+      }
+    }
+    const partial = await compare([urls[1], "https://www.rfc-editor.org/rfc/rfc99999.txt"]);
+    assert(partial.sources[0].passages.length && !partial.sources[0].error);
+    assert(partial.sources[1].error && partial.sources[1].passages.length === 0);
+    record.v16.partial = partial.sources.map(({url, error}) => ({url, error}));
+    const forSave = await compare(urls);
+    const args = { reportId: forSave.reportId, language: "en", requestId: randomUUID(), ...(docxReport ? {format:"docx"} : {}) };
+    await evaluate(`(window.milanV16Save=window.__TAURI_INTERNALS__.invoke('save_rfc_comparison',${JSON.stringify(args)}),true)`);
+    const extension = docxReport ? "docx" : "md";
+    const destination = path.join(profile, "storage", "milan-research." + extension);
+    await chooseReportDestination(destination, "Save the RFC report as a new file");
+    const receipt = await evaluate("window.milanV16Save");
+    assert(receipt, "The native picker returned no save receipt");
+    record.v16.saved = receipt;
+    await save();
+    const report = await readFile(destination);
+    assert.equal(receipt.name, path.basename(destination));
+    assert.equal(receipt.bytes, report.length);
+    assert.equal(receipt.sha256, createHash("sha256").update(report).digest("hex"));
+    let text = report.toString();
+    if (docxReport) {
+      const word = readFixtureWord(destination);
       assert(word.paragraphs > 5);
       text = word.text;
       record.v16.docx = {entries:word.entries, paragraphs:word.paragraphs, openedAsXml:true};

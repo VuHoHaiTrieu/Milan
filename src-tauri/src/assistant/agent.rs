@@ -1555,7 +1555,7 @@ pub(crate) fn run_auto(
                 "Review the two sources and the topic before requesting a read.",
             ),
         );
-        response.rfc_draft = Some(draft);
+        response.rfc_draft = Some(Box::new(draft));
         return response;
     }
     if !cancelled()
@@ -2361,14 +2361,14 @@ pub fn run(
     }
     // A degraded provider must not turn a guarded request into unconditional reads.
     let fallback = if valid_request && conditional_request(&query) && model_allowed {
-        Err(super::message(
+        Err(Box::new(super::message(
             Disposition::Clarification,
             language.text("Kiểm tra theo điều kiện", "Conditional check"),
             language.text(
                 "Hãy bật mô hình cục bộ và nêu rõ điều kiện, hoặc yêu cầu từng phép kiểm tra riêng.",
                 "Enable a local model and state the condition, or request each check separately.",
             ),
-        ))
+        )))
     } else {
         fallback
     };
@@ -2418,7 +2418,7 @@ pub fn run(
             }
             result(language, steps)
         }
-        Err(response) => response,
+        Err(response) => *response,
     };
     let provider = if fallback_notice.is_some() {
         Source::Fallback
