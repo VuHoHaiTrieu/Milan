@@ -177,7 +177,8 @@ export function inspectLocalDocuments(documents: { name: string; text: string }[
   return invoke("inspect_local_documents", { documents, question, requestId });
 }
 export type OcrLanguage = "vi" | "en";
-export interface OcrReading { recognizer: string; lines: string[]; truncated: boolean }
+export interface OcrRegion { x: number; y: number; width: number; height: number }
+export interface OcrReading { recognizer: string; lines: string[]; regions?: (OcrRegion | null)[]; textAngle?: number | null; truncated: boolean }
 export function getImageOcrLanguages(): Promise<OcrLanguage[]> {
   return invoke("image_ocr_languages");
 }

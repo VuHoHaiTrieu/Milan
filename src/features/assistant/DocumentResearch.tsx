@@ -6,6 +6,7 @@ import {
 import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
 import { candidatePng, decodeOcrImage } from "./ocrImage";
+import OcrTextLines from "./OcrTextLines";
 import { readResearchArchive, researchArchiveLimit, rfcDocumentUrl, writeResearchArchive, type ArchivedResearch } from "./researchArchive";
 import { readResearchCheckpoint, writeResearchCheckpoint, type ResearchCheckpoint } from "./researchCheckpoint";
 
@@ -57,7 +58,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
   const [files, setFiles] = useState<File[]>([]);
   const [comparison, setComparison] = useState<(RfcComparison & { question: string; archived?: boolean }) | null>(null);
   const [reading, setReading] = useState<LocalReading[] | null>(null);
-  const [image, setImage] = useState<(OcrReading & { name: string }) | null>(null);
+  const [image, setImage] = useState<(OcrReading & { name: string; bitmap: Awaited<ReturnType<typeof decodeOcrImage>> }) | null>(null);
   const [ocrLanguages, setOcrLanguages] = useState<OcrLanguage[] | null>(null);
   const [ocrLanguage, setOcrLanguage] = useState<OcrLanguage>(language);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -186,7 +187,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
         if (request.cancelled) return;
         const result = await withTimeout(inspectImageText(bitmap, ocrLanguage, request.id), 16_000, "ocr_timeout");
         if (request.cancelled) return;
-        setImage({ ...result, name: file.name });
+        setImage({ ...result, name: file.name, bitmap });
         const transcript = result.lines.join("\n");
         if (question.trim() && transcript.trim()) {
           const docs = [{ name: "ocr-transcript.txt", text: transcript }];
@@ -388,7 +389,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
     {image && <div className="assistant-file-selection" aria-live="polite">
       <p dir="auto"><strong>{image.name}</strong> · Windows OCR · {image.recognizer}</p>
       {image.lines.length ? <details open={!reading}><summary>{vi ? "Chữ nhận dạng được" : "Recognized text"}</summary>
-        <ol>{image.lines.map((line, index) => <li key={index} dir="auto">{line}</li>)}</ol>
+        <OcrTextLines reading={image} bitmap={image.bitmap} language={language} />
       </details> : <p>{vi ? "Bộ nhận dạng không tìm thấy chữ." : "The recognizer found no text."}</p>}
       {image.truncated && <p role="status">{vi ? "Kết quả đã đạt giới hạn hiển thị. Chọn một ảnh nhỏ hơn để đọc phần còn lại." : "The result reached the output limit. Use a smaller image to read the remainder."}</p>}
     </div>}

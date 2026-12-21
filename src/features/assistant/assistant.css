@@ -28,6 +28,7 @@
 .assistant-disclosure li { margin-block: .6rem; overflow-wrap: anywhere; }
 .assistant-source-passages { padding-inline-start: .25rem; list-style: none; }
 .assistant-file-selection { overflow-wrap: anywhere; }
+.assistant-ocr-region { display: block; max-inline-size: 100%; block-size: auto; margin-block: .75rem; }
 .assistant-source-passages blockquote {
   border-inline-start: 2px solid var(--line);
   margin: .35rem 0 .75rem;
