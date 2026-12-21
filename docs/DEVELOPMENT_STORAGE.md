@@ -11,6 +11,17 @@ Build, cache, profile nghiệm thu và báo cáo dùng `D:/MilanTools`. `Use-Mil
 
 Ngưỡng trên phục vụ rà soát dung lượng. Báo cáo đọc metadata thư mục NTFS và đếm mỗi file ID một lần trong phạm vi đã quét. Một báo cáo có giới hạn, lỗi truy cập hoặc reparse point chỉ phản ánh phần đọc được. Bật danh sách tệp lớn cho thư mục build và công cụ đã biết. Lưu kết quả dưới dạng JSON trên D khi cần so sánh.
 
+Khi đóng gói MSI/NSIS, dùng cấu hình Tauri sau để cache WiX và NSIS trong `CARGO_TARGET_DIR/.tauri`. Phép thử dùng `tauri bundle` trên EXE đã build, giữ nguyên SHA-256 của EXE và tránh build lại Rust. [Cấu hình cache của Tauri](https://v2.tauri.app/reference/config/#uselocaltoolsdir)
+
+```powershell
+. .\scripts\Use-MilanDevEnvironment.ps1
+$config = Join-Path $env:TEMP 'milan-windows-bundle.json'
+'{"bundle":{"useLocalToolsDir":true}}' | Set-Content -LiteralPath $config -Encoding ascii
+npm.cmd run tauri bundle -- --config $config --bundles msi,nsis --ci --no-sign
+```
+
+Khi cần biên dịch trước khi đóng gói, chạy `tauri build` với cùng override. Tauri mặc định dùng thư mục cache theo nền tảng và có thể tạo lại cache trên C trong lần đóng gói tiếp theo.
+
 | Nhóm | Cách giữ và rà soát |
 | --- | --- |
 | Build và cache | Dùng incremental build, giữ output debug hiện hành và dependency, rà soát khi vượt ngân sách. Cache có thể tải lại cần biết chi phí tải và cài trước khi dọn. |

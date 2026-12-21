@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Computer Agent · Định danh File Explorer
+
+Adapter Explorer tái dùng thẻ quyền một lần và receipt điều hướng của Windows. Định danh Win32 dựa vào đường dẫn hệ điều hành, desktop shell và file ID. Explorer có thể chuyển tiếp yêu cầu sang tiến trình đang chạy, nên hậu kiểm dùng cửa sổ file tiền cảnh cùng image. Thư mục đích và thao tác bên trong ứng dụng thuộc các phạm vi tách biệt. [Chính sách bảo mật](../SECURITY.md)
+
 ### Computer Agent · Adapter điều hướng Windows
 
 Ghi chú triển khai trong kiến trúc typed IPC và policy hiện có. Auto và Device chia sẻ policy cho điều hướng và tái dùng task preview dùng một lần. Backend giữ định danh đích, hủy trước dispatch nếu mất foreground hoặc scope hết hiệu lực, rồi xác minh cửa sổ tách khỏi kết quả yêu cầu Windows. Kế hoạch fixture được kiểm độc lập với Đăng ký ứng dụng, UIA và các gate nghiệm thu hiệu ứng host. Phạm vi session grant và chuỗi đa ứng dụng vẫn cần thiết kế và duyệt riêng. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [ADR host](V11_HOST_ACCEPTANCE_ADR.md)

@@ -1,5 +1,7 @@
 # Milan completion matrix
 
+Computer Agent `3afcacd` nhận File Explorer trong Auto, đối chiếu executable với desktop shell và tạo thẻ quyền một lần trong Tauri. Hậu kiểm yêu cầu cửa sổ file đúng foreground và đúng image. Lượt kích hoạt Explorer trên host, điều hướng thư mục, ứng dụng Win32 tổng quát, trình duyệt và chuỗi đa ứng dụng còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 Computer Agent sửa đường đi Auto cho lệnh mở Windows Settings bằng VI/EN. Preview hạn 120 giây, xác nhận một lần, kiểm đích trước dispatch và phân biệt yêu cầu đã gửi với cửa sổ đã xác minh. Đã kiểm Tauri đến bước cấp hoặc từ chối quyền trên Windows 26200. Nghiệm thu hiệu ứng host, app Win32 tổng quát, trình duyệt và đa ứng dụng còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
 
 V17–V19 có Windows runtime cho OCR PNG tiếng Anh và trích dẫn dòng, đối chiếu định danh đăng ký gói, và tiếp tục một việc RFC đã lưu qua restart. Tập retrieval V18 cải thiện hồi quy nhưng giảm 1 đáp án ở 64 ca holdout mới, giữ 54 câu đúng đoạn. Android còn gate thiết bị, điều khiển app ngoài Milan còn gate host/VM, và task engine đa ứng dụng, lịch, OCR VI, voice, training và cleanup production còn mở. [Ma trận theo trụ cột](MILAN_COGNITIVE_ENGINE.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

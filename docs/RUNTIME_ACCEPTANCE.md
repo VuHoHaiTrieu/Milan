@@ -1,5 +1,11 @@
 # Hồ sơ nghiệm thu V12
 
+## File Explorer từ Auto — 2026-12-21
+
+EXE `3afcacd` chạy Tauri Windows 26200 với profile cách ly trên D. Câu “Mở File Explorer” hiện đường dẫn `C:\WINDOWS\explorer.exe` sau khi đối chiếu image tiến trình desktop shell. Tauri hiển thị quyền một lần và phạm vi mở cửa sổ. Harness xác minh backend từ chối khi thiếu quyền và khi dùng lại ID đã bỏ qua. Đã quan sát thẻ trên 1.366 và 390 px. Lượt mở Explorer thật, chọn thư mục và hậu kiểm cửa sổ sau lần xác nhận của chủ dự án còn mở.
+
+Ca Cài đặt VI/EN, fixture editor UIA và OCR PNG chạy lại trên cùng checkpoint. Cửa sổ editor tổng hợp nhận văn bản qua UIA, được đọc lại bằng Win32 và từ chối PID/foreground sai. Ca PNG hiển thị dòng chèn như trích dẫn và giữ nguyên số tiến trình Notepad. [Win32 desktop shell](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getshellwindow)
+
 ## Computer Agent · Auto và phạm vi mở Windows Settings — 2026-12-18
 
 Đối chiếu EXE baseline `f3acd60` trên Windows build 26200 với EXE ứng viên trong profile cách ly. Câu đầy đủ chuyển từ Chat sang preview có AUMID và gói Cài đặt đã đối chiếu. Auto trả yêu cầu chọn tên trình duyệt, trạng thái Chrome chưa hỗ trợ và chặn giảm âm lượng. Kế hoạch lẫn thao tác ngoài scope và yêu cầu nhiều đích chưa tạo thẻ thực thi.

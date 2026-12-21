@@ -6,6 +6,10 @@
 
 Auto hỗ trợ tạo kế hoạch File Explorer với quyền một lần. Backend xác minh image desktop shell, ghim thư mục hệ điều hành và chỉ nhận hậu kiểm ở cửa sổ file thuộc đúng image. Lượt kích hoạt Explorer và Cài đặt thật tiếp tục cần xác nhận trực tiếp trong Milan. [Chính sách bảo mật](../SECURITY.md)
 
+Mã sản phẩm `3afcacd0b77a80befc9237a8337d9a596453aa8c` qua CI Windows và Android. Local đạt 86 frontend test, 159 Rust library test, 8 ca confinement và ca junction riêng, fixture UIA tách tiến trình, 6 ca launcher, 13 ca SAF và npm audit 0. EXE, MSI và NSIS chưa ký cùng APK ARM64 ký thử nằm ở `D:/MilanTools/artifacts/milan-explorer/3afcacd`. Tauri trên Windows 26200 xác minh đích Explorer, thẻ quyền và từ chối IPC thiếu quyền. ADB chưa thấy thiết bị. [CI #210](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50710195655) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+Biên nhận dọn xác minh 812.010.280 byte cấp phát trên C và 22.013.282.264 byte trên D. Trống ghi nhận từ 0,013 lên 0,882 GiB ở C và từ 34,980 lên 64,581 GiB ở D qua hai phiên. Mức tăng đo ngay trong đợt dọn D là 20,501 GiB. Lần đóng gói đầu tạo lại cache trên C. Lượt `tauri bundle` dùng `bundle.useLocalToolsDir` đã qua, giữ nguyên hash EXE, sau đó chỉ bản sao C trùng SHA-256 được dọn lại. Cache debug sau build còn 16,70 GiB. Hồ sơ ở `D:/MilanTools/handoff/storage-recovery-2026-12-19/storage-recovery-checkpoint.json`.
+
 ## Computer Agent · Windows Settings từ Auto — 2026-12-18
 
 EXE V17 `f3acd60` chuyển câu “Bạn mở cài đặt máy tính cho tôi” sang Chat. Parser bỏ sót cấu trúc câu và đích Cài đặt chính. Router cũ loại kế hoạch có đích native khỏi pipeline Auto. `assistant.rs`, `auto_route.rs` và `agent.rs` đưa lệnh đơn đã nhận diện vào policy điều hướng. `tasks.rs` và `native/windows.rs` xây preview, thực thi qua API Windows và trả riêng trạng thái hậu kiểm. `AssistantView.tsx` hiển thị quyền một lần, từ chối và Stop.

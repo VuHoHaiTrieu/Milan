@@ -6,7 +6,7 @@ Auto và Device chỉ cấp thẻ thao tác cho đích điều hướng có ki�
 
 Trước khi gửi yêu cầu, Rust kiểm tra lại gói, cửa sổ Milan đang ở foreground và cờ dừng. Hậu kiểm đối chiếu AUMID, tên gói đầy đủ của tiến trình và cửa sổ foreground. Yêu cầu đã gửi mà thiếu hậu kiểm có receipt riêng. Với trang Âm thanh, việc xác minh cửa sổ Cài đặt chưa chứng minh trang đang hiển thị.
 
-File Explorer dùng đường dẫn Windows do hệ điều hành cung cấp. Backend đối chiếu executable với tiến trình desktop shell, ghim thư mục và ghi nhận định danh file. Khi người dùng xác nhận, Rust kiểm lại định danh rồi khởi chạy image tuyệt đối với danh sách đối số trống. Cửa sổ file cần đúng lớp, foreground và cùng image. Adapter này chỉ cấp phạm vi mở Explorer; truy cập và điều hướng một thư mục cụ thể cần scope tách biệt.
+File Explorer dùng đường dẫn Windows do hệ điều hành cung cấp. Backend đối chiếu executable với tiến trình desktop shell, ghim thư mục và ghi nhận định danh file. Khi người dùng xác nhận, Rust kiểm lại định danh rồi khởi chạy image tuyệt đối với danh sách đối số trống. Cửa sổ file cần đúng lớp, foreground và cùng image. Quyền mở Explorer có phạm vi riêng. Việc điều hướng tới một thư mục cụ thể cần quyền thư mục.
 
 ## Milan V17–V19 · Đăng ký ứng dụng, OCR ảnh được chọn và việc RFC đã lưu
 

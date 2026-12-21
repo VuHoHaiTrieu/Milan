@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Dung lượng phát triển và File Explorer — 2026-12-21
+
+Đã thu hồi hơn 20 GiB trên D từ build debug, trạng thái incremental và fixture cũ. Giữ bản rollback và hai mô hình đã đối chiếu SHA-256. Báo cáo NTFS áp giới hạn thời gian, đếm một lần cho mỗi file ID và bỏ reparse point. Lượt đóng gói lại sử dụng cache WiX/NSIS trên D với `bundle.useLocalToolsDir`.
+
+Checkpoint `3afcacd` xác minh luồng Auto Explorer từ câu lệnh đến quyền một lần trong Tauri. CI #210 Windows và Android đều thành công. Lượt mở Explorer hoặc Settings thật vẫn cần xác nhận trực tiếp. [Quản lý dung lượng](DEVELOPMENT_STORAGE.md) · [CI #210](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50710195655)
+
 ## Computer Agent · Khôi phục đường thực thi Auto — 2026-12-18
 
 Tái hiện câu báo lỗi trên EXE V17, sửa parser VI/EN và tuyến điều hướng, thêm quyền một lần và receipt Windows. Harness Tauri kiểm đường đi đến preview, từ chối khi thiếu grant và chặn dùng lại sau từ chối. Các hiệu ứng host để dành cho lượt xác nhận trực tiếp. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
