@@ -1,5 +1,9 @@
 # Hồ sơ nghiệm thu V12
 
+## Xác nhận từ chủ dự án · Windows Settings
+
+Trong chỉ thị Autonomous Computer Intelligence, chủ dự án xác nhận Milan đã thực sự mở Windows Settings ở checkpoint sản phẩm `3afcacd`. Ghi nhận ở mức **User Accepted** cho thao tác mở Cài đặt chính. Ca Explorer, các trang Settings chuyên biệt và thay đổi cài đặt có cổng nghiệm thu riêng.
+
 ## File Explorer từ Auto — 2026-12-21
 
 EXE `3afcacd` chạy Tauri Windows 26200 với profile cách ly trên D. Câu “Mở File Explorer” hiện đường dẫn `C:\WINDOWS\explorer.exe` sau khi đối chiếu image tiến trình desktop shell. Tauri hiển thị quyền một lần và phạm vi mở cửa sổ. Harness xác minh backend từ chối khi thiếu quyền và khi dùng lại ID đã bỏ qua. Đã quan sát thẻ trên 1.366 và 390 px. Lượt mở Explorer thật, chọn thư mục và hậu kiểm cửa sổ sau lần xác nhận của chủ dự án còn mở.

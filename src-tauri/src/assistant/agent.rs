@@ -1605,9 +1605,27 @@ pub(crate) fn run_auto(
                     if cancelled() || Instant::now() >= deadline {
                         return Err(());
                     }
+                    if shell_result.as_ref().is_ok_and(|observed| {
+                        matches!(
+                            observed.status,
+                            StepStatus::Completed | StepStatus::RequiresInput
+                        )
+                    }) {
+                        return shell_result;
+                    }
+                    if let Some(registered) =
+                        super::app_registration::observe_app_paths(&name, language, || {
+                            cancelled() || Instant::now() >= deadline
+                        })
+                    {
+                        return Ok(registered);
+                    }
+                    if cancelled() || Instant::now() >= deadline {
+                        return Err(());
+                    }
                     if shell_result
                         .as_ref()
-                        .is_ok_and(|observed| !matches!(observed.status, StepStatus::Unavailable))
+                        .is_ok_and(|observed| matches!(observed.status, StepStatus::Partial))
                     {
                         return shell_result;
                     }

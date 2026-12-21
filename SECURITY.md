@@ -1,5 +1,11 @@
 # Chính sách bảo mật
 
+## Tìm control và tra cứu đăng ký Win32
+
+Adapter hiện có tìm control trong cửa sổ đã xác minh PID, dùng kiểu UIA cùng Automation ID hoặc class name và giới hạn số node. Selector trùng, cây duyệt dở, thiếu quyền, đổi foreground và trường mật khẩu đều chặn thao tác. Trước và sau hiệu ứng, adapter tìm lại control và so định danh UIA. Receipt ghi kết quả đã quan sát. Scratchpad và pilot Notepad tái dùng các grant đã có.
+
+App Paths chỉ đọc giá trị tên executable đã đối chiếu, đối chiếu file cục bộ qua handle, bỏ đường dẫn chứa đối số, đường dẫn mạng và reparse point. Khi có nhiều file ID, kết quả yêu cầu xác định lại ứng dụng. Nguồn này không cấp quyền khởi chạy hay xác nhận nhà phát hành.
+
 ## Điều hướng Windows có xác nhận một lần
 
 Auto và Device chỉ cấp thẻ thao tác cho đích điều hướng có kiểu và định danh đã kiểm tra. Danh sách khởi chạy gồm Windows Settings và Calculator với AUMID cố định, cùng trang Âm thanh nếu Windows xác nhận handler gắn với đúng gói Cài đặt. IPC nhận ID của preview trong bộ nhớ, quyết định và quyền một lần từ cửa sổ Milan chính. ID hết hạn sau 120 giây và dùng được một lần. Nghiệm thu trên host do chủ dự án xác nhận trực tiếp. [ADR host](docs/V11_HOST_ACCEPTANCE_ADR.md)

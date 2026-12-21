@@ -23,7 +23,10 @@ use crate::{
         tasks::SCRATCHPAD_TEXT_LIMIT as MAX_TEXT,
     },
     desktop_com::Apartment,
-    desktop_uia::{automation, editable_value, foreground_of, guard, has_class},
+    desktop_uia::{
+        ControlIdentity, ControlSelector, ControlTree, automation, editable_value, foreground_of,
+        guard, has_class,
+    },
 };
 const FLAG: &str = "--milan-scratchpad";
 const TASK_BUDGET: Duration = Duration::from_secs(7);
@@ -56,41 +59,6 @@ pub struct Outcome {
     pub error: Option<&'static str>,
 }
 
-fn control(
-    automation: &IUIAutomation,
-    parent: &IUIAutomationElement,
-    pid: u32,
-    identity: &str,
-    kind: UIA_CONTROLTYPE_ID,
-) -> Result<IUIAutomationElement, &'static str> {
-    // Search only direct controls in this authorized window, with a fixed element budget.
-    unsafe {
-        let walker = automation
-            .ControlViewWalker()
-            .map_err(|_| "control_unavailable")?;
-        let mut next = walker.GetFirstChildElement(parent);
-        for _ in 0..12 {
-            let element = next.map_err(|_| "control_unavailable")?;
-            if element.CurrentAutomationId().is_ok_and(|id| id == identity) {
-                if element.CurrentProcessId().ok() != Some(pid as i32)
-                    || element.CurrentControlType().ok() != Some(kind)
-                    || !element
-                        .CurrentIsEnabled()
-                        .is_ok_and(|enabled| enabled.as_bool())
-                    || !element
-                        .CurrentIsPassword()
-                        .is_ok_and(|password| !password.as_bool())
-                {
-                    return Err("control_changed");
-                }
-                return Ok(element);
-            }
-            next = walker.GetNextSiblingElement(&element);
-        }
-    }
-    Err("control_unavailable")
-}
-
 fn automate(
     target: HWND,
     pid: u32,
@@ -102,41 +70,24 @@ fn automate(
 ) -> Result<(), &'static str> {
     let _apartment = Apartment::enter().map_err(|_| "automation_unavailable")?;
     let automation = automation()?;
+    let check = || guard(target, pid, stopped, deadline);
+    check()?;
+    let tree = ControlTree::attach(&automation, target, pid)?;
+    let control = |id, kind| {
+        tree.find(
+            ControlSelector {
+                kind,
+                identity: ControlIdentity::AutomationId(id),
+            },
+            1,
+            12,
+            check,
+        )
+    };
+    let entry = || control(window::INPUT_ID, UIA_EditControlTypeId);
+    let result = || control(window::OUTPUT_ID, UIA_EditControlTypeId);
+    let button = || control(window::APPLY_ID, UIA_ButtonControlTypeId);
     unsafe {
-        guard(target, pid, stopped, deadline)?;
-        let root = automation
-            .ElementFromHandle(target)
-            .map_err(|_| "target_changed")?;
-        if root.CurrentProcessId().ok() != Some(pid as i32) {
-            return Err("target_changed");
-        }
-        let entry = || {
-            control(
-                &automation,
-                &root,
-                pid,
-                window::INPUT_ID,
-                UIA_EditControlTypeId,
-            )
-        };
-        let result = || {
-            control(
-                &automation,
-                &root,
-                pid,
-                window::OUTPUT_ID,
-                UIA_EditControlTypeId,
-            )
-        };
-        let button = || {
-            control(
-                &automation,
-                &root,
-                pid,
-                window::APPLY_ID,
-                UIA_ButtonControlTypeId,
-            )
-        };
         let input = entry()?;
         let value = editable_value(&input, pid)?;
         if !value.CurrentValue().is_ok_and(|value| value.is_empty()) {
@@ -145,10 +96,7 @@ fn automate(
         planner.choose(Observation::ScratchpadBlank, stopped, deadline)?;
         let current = entry()?;
         let value = editable_value(&current, pid)?;
-        if !automation
-            .CompareElements(&input, &current)
-            .is_ok_and(|same| same.as_bool())
-            || !value.CurrentValue().is_ok_and(|value| value.is_empty())
+        if !tree.same(&input, &current) || !value.CurrentValue().is_ok_and(|value| value.is_empty())
         {
             return Err("control_changed");
         }
@@ -159,15 +107,18 @@ fn automate(
             .SetValue(&BSTR::from(text))
             .map_err(|_| "effect_unverified")?;
         guard(target, pid, stopped, deadline)?;
-        if !automation
-            .CompareElements(&input, &entry()?)
-            .is_ok_and(|same| same.as_bool())
-            || !value.CurrentValue().is_ok_and(|actual| actual == text)
+        let written = entry().map_err(|_| "effect_unverified")?;
+        if !tree.same(&input, &written)
+            || !editable_value(&written, pid)
+                .map_err(|_| "effect_unverified")?
+                .CurrentValue()
+                .is_ok_and(|actual| actual == text)
         {
             return Err("effect_unverified");
         }
         *stage = Stage::TextVerified;
-        let output: IUIAutomationValuePattern = result()?
+        let output_control = result()?;
+        let output: IUIAutomationValuePattern = output_control
             .GetCurrentPatternAs(UIA_ValuePatternId)
             .map_err(|_| "control_unavailable")?;
         if !output.CurrentValue().is_ok_and(|value| value.is_empty()) {
@@ -183,13 +134,17 @@ fn automate(
             deadline,
         )?;
         let current_button = button()?;
-        if !automation
-            .CompareElements(&apply_control, &current_button)
-            .is_ok_and(|same| same.as_bool())
-            || !automation
-                .CompareElements(&input, &entry()?)
-                .is_ok_and(|same| same.as_bool())
-            || !value.CurrentValue().is_ok_and(|actual| actual == text)
+        let current_input = entry()?;
+        let current_output = result()?;
+        let output: IUIAutomationValuePattern = current_output
+            .GetCurrentPatternAs(UIA_ValuePatternId)
+            .map_err(|_| "control_unavailable")?;
+        if !tree.same(&apply_control, &current_button)
+            || !tree.same(&input, &current_input)
+            || !editable_value(&current_input, pid)?
+                .CurrentValue()
+                .is_ok_and(|actual| actual == text)
+            || !tree.same(&output_control, &current_output)
             || !output.CurrentValue().is_ok_and(|actual| actual.is_empty())
         {
             return Err("control_changed");
@@ -202,8 +157,18 @@ fn automate(
         // Invoke is asynchronous for some providers. Observe only, within the same task budget.
         loop {
             guard(target, pid, stopped, deadline)?;
+            let current = result().map_err(|_| "effect_unverified")?;
+            if !tree.same(&output_control, &current) {
+                return Err("effect_unverified");
+            }
+            let output: IUIAutomationValuePattern = current
+                .GetCurrentPatternAs(UIA_ValuePatternId)
+                .map_err(|_| "effect_unverified")?;
             match output.CurrentValue() {
-                Ok(actual) if actual == text => break,
+                Ok(actual) if actual == text => {
+                    check()?;
+                    break;
+                }
                 Ok(actual) if actual.is_empty() => std::thread::sleep(Duration::from_millis(35)),
                 _ => return Err("effect_unverified"),
             }

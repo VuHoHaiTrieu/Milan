@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Computer Intelligence · UIA và App Paths — 2026-12-21
+
+Chủ dự án xác nhận Windows Settings thực sự mở ở checkpoint `3afcacd`. Nghiệm thu áp dụng cho thao tác mở Cài đặt chính.
+
+Scratchpad và pilot Notepad dùng chung tìm control UIA theo PID, cửa sổ, selector và ngân sách duyệt. Scratchpad lấy lại control kết quả để xác minh sau Invoke. Fixture Win32 riêng xác minh tìm trường lồng, chặn trùng selector, mật khẩu, sai PID, giới hạn duyệt và Stop. Đã ghi và đọc lại nội dung tổng hợp qua UIA và Win32 trong lượt 216 ms. App Paths bổ sung bằng chứng file cục bộ khi tra đăng ký Win32. [Nghiên cứu công nghệ](COMPUTER_INTELLIGENCE_TECH.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Dung lượng phát triển và File Explorer — 2026-12-21
 
 Đợt dọn D đã thu hồi 22.012.645.376 byte dung lượng trống qua output debug cũ, trạng thái incremental và fixture đã kết thúc. Kiểm lại SHA-256 của hai mô hình, EXE `9fbfde8` và EXE rollback `f3acd60` khớp. Script `Get-MilanStorageReport.ps1` đọc metadata NTFS, tính cấp phát, bỏ reparse point và khử trùng theo file ID. [Quản lý dung lượng phát triển](DEVELOPMENT_STORAGE.md)

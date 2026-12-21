@@ -17,7 +17,7 @@ use windows::{
             SystemInformation::GetSystemDirectoryW,
             Threading::{PROCESS_NAME_WIN32, QueryFullProcessImageNameW},
         },
-        UI::Accessibility::{IUIAutomation, IUIAutomationElement, UIA_EditControlTypeId},
+        UI::Accessibility::UIA_EditControlTypeId,
     },
     core::{BSTR, PWSTR},
 };
@@ -28,7 +28,10 @@ use crate::{
         computer::{Observation, Planner, Trace},
     },
     desktop_com::Apartment,
-    desktop_uia::{automation, editable_value, foreground_of, guard, has_class, last_input_tick},
+    desktop_uia::{
+        ControlIdentity, ControlSelector, ControlTree, automation, editable_value, foreground_of,
+        guard, has_class, last_input_tick,
+    },
     scan_windows::{self, Identity, PinnedPath},
     scratchpad::{Outcome, Stage},
 };
@@ -110,41 +113,6 @@ fn matches_image(child: &Child, expected: Identity) -> bool {
             == Some(expected)
 }
 
-fn editor(
-    client: &IUIAutomation,
-    root: &IUIAutomationElement,
-) -> Result<IUIAutomationElement, &'static str> {
-    // The verified classic profile has one native Edit, directly under the document window.
-    unsafe {
-        let walker = client
-            .ControlViewWalker()
-            .map_err(|_| "control_unavailable")?;
-        let mut next = walker.GetFirstChildElement(root);
-        let mut editor = None;
-        for _ in 0..20 {
-            let element = match next {
-                Ok(element) => element,
-                // A successful UIA call with a null interface becomes an empty windows-rs error.
-                Err(error) if error.code().is_ok() => return editor.ok_or("control_unavailable"),
-                Err(_) => return Err("control_changed"),
-            };
-            if element
-                .CurrentControlType()
-                .map_err(|_| "control_changed")?
-                == UIA_EditControlTypeId
-                && element.CurrentClassName().map_err(|_| "control_changed")? == "Edit"
-            {
-                if editor.is_some() {
-                    return Err("control_changed");
-                }
-                editor = Some(element.clone());
-            }
-            next = walker.GetNextSiblingElement(&element);
-        }
-        Err("control_changed")
-    }
-}
-
 pub(crate) fn execute(
     owner: usize,
     trial: &NotepadTrial,
@@ -203,14 +171,29 @@ pub(crate) fn execute(
         }
         let _apartment = Apartment::enter().map_err(|_| "automation_unavailable")?;
         let client = automation()?;
-        unsafe {
-            let root = client
-                .ElementFromHandle(target)
-                .map_err(|_| "control_unavailable")?;
-            if root.CurrentProcessId().ok() != Some(pid as i32) {
-                return Err("control_changed");
+        let check = || {
+            guard(target, pid, stopped, deadline)?;
+            if last_input_tick() != Some(initial_input) {
+                return Err("user_interrupted");
             }
-            let input = editor(&client, &root)?;
+            Ok(())
+        };
+        check()?;
+        let tree = ControlTree::attach(&client, target, pid)?;
+        // The verified classic profile has one native Edit directly under the window.
+        let editor = || {
+            tree.find(
+                ControlSelector {
+                    kind: UIA_EditControlTypeId,
+                    identity: ControlIdentity::ClassName("Edit"),
+                },
+                1,
+                20,
+                check,
+            )
+        };
+        unsafe {
+            let input = editor()?;
             let value = editable_value(&input, pid)?;
             if !value
                 .CurrentValue()
@@ -220,11 +203,8 @@ pub(crate) fn execute(
             }
             guard(target, pid, stopped, deadline)?;
             planner.choose(Observation::NotepadBlank, stopped, deadline)?;
-            let current = editor(&client, &root)?;
-            if !client
-                .CompareElements(&input, &current)
-                .is_ok_and(|same| same.as_bool())
-            {
+            let current = editor()?;
+            if !tree.same(&input, &current) {
                 return Err("control_changed");
             }
             let value = editable_value(&current, pid)?;
@@ -243,16 +223,16 @@ pub(crate) fn execute(
                 .SetValue(&BSTR::from(TEXT))
                 .map_err(|_| "effect_unverified")?;
             guard(target, pid, stopped, deadline)?;
-            let checked = editor(&client, &root)?;
-            if !client
-                .CompareElements(&current, &checked)
-                .is_ok_and(|same| same.as_bool())
-                || !editable_value(&checked, pid)?
+            let checked = editor().map_err(|_| "effect_unverified")?;
+            if !tree.same(&current, &checked)
+                || !editable_value(&checked, pid)
+                    .map_err(|_| "effect_unverified")?
                     .CurrentValue()
                     .is_ok_and(|contents| contents == TEXT)
             {
                 return Err("effect_unverified");
             }
+            check()?;
         }
         stage = Stage::TextVerified;
         Ok(())

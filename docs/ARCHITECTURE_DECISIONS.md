@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Computer Intelligence · Finder UIA dùng chung
+
+Scratchpad và pilot Notepad dùng cây Control View đã gắn với HWND và PID, selector kiểu control cùng định danh ngữ nghĩa. Giữ độ sâu cũ cho hai adapter. Fixture riêng kiểm nhóm lồng và ngữ cảnh sai. Marker quyền và giới hạn hiệu ứng giữ theo các ADR host đã duyệt. [Nghiên cứu công nghệ](COMPUTER_INTELLIGENCE_TECH.md) · [Bảo mật](../SECURITY.md)
+
 ### Computer Agent · Định danh File Explorer
 
 Adapter Explorer tái dùng thẻ quyền một lần và receipt điều hướng của Windows. Định danh Win32 dựa vào đường dẫn hệ điều hành, desktop shell và file ID. Explorer có thể chuyển tiếp yêu cầu sang tiến trình đang chạy, nên hậu kiểm dùng cửa sổ file tiền cảnh cùng image. Thư mục đích và thao tác bên trong ứng dụng thuộc các phạm vi tách biệt. [Chính sách bảo mật](../SECURITY.md)

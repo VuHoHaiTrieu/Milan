@@ -72,6 +72,125 @@ pub(crate) fn last_input_tick() -> Option<u32> {
         .then_some(info.dwTime)
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum ControlIdentity<'a> {
+    AutomationId(&'a str),
+    ClassName(&'a str),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ControlSelector<'a> {
+    pub kind: UIA_CONTROLTYPE_ID,
+    pub identity: ControlIdentity<'a>,
+}
+
+pub(crate) struct ControlTree<'a> {
+    client: &'a IUIAutomation,
+    root: IUIAutomationElement,
+    owner: i32,
+}
+
+impl<'a> ControlTree<'a> {
+    pub(crate) fn attach(
+        client: &'a IUIAutomation,
+        window: HWND,
+        owner: u32,
+    ) -> Result<Self, &'static str> {
+        let root = unsafe { client.ElementFromHandle(window) }.map_err(|_| "target_changed")?;
+        let owner = i32::try_from(owner).map_err(|_| "target_changed")?;
+        if unsafe { root.CurrentProcessId() }.ok() != Some(owner) {
+            return Err("target_changed");
+        }
+        Ok(Self {
+            client,
+            root,
+            owner,
+        })
+    }
+
+    pub(crate) fn same(
+        &self,
+        previous: &IUIAutomationElement,
+        current: &IUIAutomationElement,
+    ) -> bool {
+        unsafe { self.client.CompareElements(previous, current) }.is_ok_and(|same| same.as_bool())
+    }
+
+    pub(crate) fn find(
+        &self,
+        selector: ControlSelector<'_>,
+        max_depth: u8,
+        max_nodes: usize,
+        check: impl Fn() -> Result<(), &'static str>,
+    ) -> Result<IUIAutomationElement, &'static str> {
+        fn optional(
+            result: windows::core::Result<IUIAutomationElement>,
+        ) -> Result<Option<IUIAutomationElement>, &'static str> {
+            match result {
+                Ok(element) => Ok(Some(element)),
+                // TreeWalker can return a null interface with a successful HRESULT.
+                Err(error) if error.code().is_ok() => Ok(None),
+                Err(_) => Err("control_changed"),
+            }
+        }
+        check()?;
+        if unsafe { self.root.CurrentProcessId() }.ok() != Some(self.owner) {
+            return Err("target_changed");
+        }
+        let walker =
+            unsafe { self.client.ControlViewWalker() }.map_err(|_| "control_unavailable")?;
+        let first = optional(unsafe { walker.GetFirstChildElement(&self.root) })?;
+        let mut pending: Vec<_> = first.into_iter().map(|element| (element, 1)).collect();
+        let mut found = None;
+        let mut visited = 0;
+        while let Some((element, depth)) = pending.pop() {
+            check()?;
+            if visited == max_nodes || depth > max_depth {
+                // A partial search cannot establish uniqueness.
+                return Err("control_search_limit");
+            }
+            visited += 1;
+            if let Some(next) = optional(unsafe { walker.GetNextSiblingElement(&element) })? {
+                pending.push((next, depth));
+            }
+            if unsafe { element.CurrentProcessId() }.map_err(|_| "control_changed")? != self.owner {
+                continue;
+            }
+            let kind = unsafe { element.CurrentControlType() }.map_err(|_| "control_changed")?;
+            if kind == selector.kind {
+                let matches = match selector.identity {
+                    ControlIdentity::AutomationId(id) => {
+                        unsafe { element.CurrentAutomationId() }.map(|value| value == id)
+                    }
+                    ControlIdentity::ClassName(name) => {
+                        unsafe { element.CurrentClassName() }.map(|value| value == name)
+                    }
+                }
+                .map_err(|_| "control_changed")?;
+                if matches {
+                    if found.is_some() {
+                        return Err("control_ambiguous");
+                    }
+                    if !unsafe { element.CurrentIsEnabled() }.is_ok_and(|value| value.as_bool())
+                        || !unsafe { element.CurrentIsPassword() }
+                            .is_ok_and(|value| !value.as_bool())
+                    {
+                        return Err("control_changed");
+                    }
+                    found = Some(element.clone());
+                }
+            }
+            if depth < max_depth
+                && let Some(child) = optional(unsafe { walker.GetFirstChildElement(&element) })?
+            {
+                pending.push((child, depth + 1));
+            }
+        }
+        check()?;
+        found.ok_or("control_unavailable")
+    }
+}
+
 pub(crate) fn editable_value(
     element: &IUIAutomationElement,
     owner: u32,
@@ -145,23 +264,51 @@ mod tests {
                 None,
             )
             .unwrap();
-            let edit = CreateWindowExW(
+            let widget = |class, label, style, parent, id, y| {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE::default(),
+                    class,
+                    label,
+                    WS_CHILD | WS_VISIBLE | style,
+                    10,
+                    y,
+                    280,
+                    25,
+                    Some(parent),
+                    Some(HMENU(id as *mut _)),
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            let group = CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
-                w!("EDIT"),
-                w!(""),
-                WS_CHILD | WS_VISIBLE | WS_BORDER,
-                10,
-                10,
-                280,
-                25,
+                w!("BUTTON"),
+                w!("Synthetic form"),
+                WS_CHILD | WS_VISIBLE | WINDOW_STYLE(BS_GROUPBOX as u32),
+                5,
+                5,
+                305,
+                80,
                 Some(root),
-                None,
+                Some(HMENU(2000usize as *mut _)),
                 None,
                 None,
             )
             .unwrap();
+            let edit = widget(w!("EDIT"), w!(""), WS_BORDER, group, 2001usize, 12);
+            widget(w!("EDIT"), w!(""), WS_BORDER, group, 2077usize, 38);
+            widget(w!("EDIT"), w!(""), WS_BORDER, root, 2077usize, 100);
+            widget(
+                w!("EDIT"),
+                w!(""),
+                WS_BORDER | WINDOW_STYLE(ES_PASSWORD as u32),
+                root,
+                2002usize,
+                130,
+            );
             let _ = ShowWindow(root, SW_SHOWNOACTIVATE);
-            println!("MILAN_FIXTURE_HWND={}", edit.0 as usize);
+            println!("MILAN_FIXTURE_HWND={},{}", root.0 as usize, edit.0 as usize);
             let mut message = MSG::default();
             while GetMessageW(&mut message, None, 0, 0).0 > 0 {
                 let _ = TranslateMessage(&message);
@@ -173,6 +320,7 @@ mod tests {
     #[test]
     #[ignore = "run on Windows in a desktop session with a disposable child editor"]
     fn native_edit_fixture_verifies_process_identity_and_text_readback() {
+        let started = Instant::now();
         struct Fixture(Child);
         impl Drop for Fixture {
             fn drop(&mut self) {
@@ -201,13 +349,12 @@ mod tests {
                 .lines()
                 .map_while(Result::ok)
                 .find_map(|line| {
-                    line.strip_prefix("MILAN_FIXTURE_HWND=")?
-                        .parse::<usize>()
-                        .ok()
+                    let (root, edit) = line.strip_prefix("MILAN_FIXTURE_HWND=")?.split_once(',')?;
+                    Some((root.parse::<usize>().ok()?, edit.parse::<usize>().ok()?))
                 });
             let _ = sender.send(hwnd);
         });
-        let handle = receiver
+        let (root, handle) = receiver
             .recv_timeout(Duration::from_secs(8))
             .unwrap()
             .unwrap();
@@ -228,7 +375,55 @@ mod tests {
         );
         let _apartment = Apartment::enter().unwrap();
         let client = automation().unwrap();
-        let element = unsafe { client.ElementFromHandle(edit) }.unwrap();
+        let root = HWND(root as *mut _);
+        assert!(matches!(
+            ControlTree::attach(&client, root, std::process::id()),
+            Err("target_changed")
+        ));
+        let tree = ControlTree::attach(&client, root, pid).unwrap();
+        let selector = |id| ControlSelector {
+            kind: UIA_EditControlTypeId,
+            identity: ControlIdentity::AutomationId(id),
+        };
+        let stop = AtomicBool::new(false);
+        let deadline = Instant::now() + Duration::from_secs(4);
+        // The private fixture has a pinned child process and never takes desktop foreground.
+        let check = || {
+            if stop.load(Ordering::Acquire) {
+                return Err("stopped");
+            }
+            if Instant::now() >= deadline {
+                return Err("timed_out");
+            }
+            Ok(())
+        };
+        assert!(matches!(
+            tree.find(selector("2001"), 1, 20, check),
+            Err("control_unavailable")
+        ));
+        assert!(matches!(
+            tree.find(selector("2001"), 3, 1, check),
+            Err("control_search_limit")
+        ));
+        assert!(matches!(
+            tree.find(selector("2077"), 3, 20, check),
+            Err("control_ambiguous")
+        ));
+        assert!(matches!(
+            tree.find(selector("2002"), 3, 20, check),
+            Err("control_changed")
+        ));
+        stop.store(true, Ordering::Release);
+        assert!(matches!(
+            tree.find(selector("2001"), 3, 20, check),
+            Err("stopped")
+        ));
+        stop.store(false, Ordering::Release);
+        let element = tree.find(selector("2001"), 3, 20, check).unwrap();
+        assert!(tree.same(
+            &element,
+            &unsafe { client.ElementFromHandle(edit) }.unwrap()
+        ));
         assert!(matches!(
             editable_value(&element, std::process::id()),
             Err("control_changed")
@@ -238,7 +433,15 @@ mod tests {
         unsafe {
             assert!(value.CurrentValue().unwrap().is_empty());
             value.SetValue(&text).unwrap();
-            assert_eq!(value.CurrentValue().unwrap(), text);
+            let verified = tree.find(selector("2001"), 3, 20, check).unwrap();
+            assert!(tree.same(&element, &verified));
+            assert_eq!(
+                editable_value(&verified, pid)
+                    .unwrap()
+                    .CurrentValue()
+                    .unwrap(),
+                text
+            );
             let mut readback = [0u16; 96];
             let mut length = 0;
             assert_ne!(
@@ -259,5 +462,9 @@ mod tests {
                 "Milan isolated UI Automation fixture"
             );
         }
+        println!(
+            "Native UIA fixture elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
     }
 }

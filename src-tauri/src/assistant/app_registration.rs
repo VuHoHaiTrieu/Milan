@@ -1,10 +1,19 @@
 use super::{Language, Observation, StepStatus, normalize};
-use crate::desktop_com::WinRtApartment;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use crate::{desktop_com::WinRtApartment, scan_windows};
+use std::{
+    path::{Component, Path},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
 use windows::{
     ApplicationModel::AppInfo,
     Win32::{
-        System::Com::CoTaskMemFree,
+        System::{
+            Com::CoTaskMemFree,
+            Registry::{
+                HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_REG_SZ,
+                RRF_SUBKEY_WOW6432KEY, RRF_SUBKEY_WOW6464KEY, RegGetValueW,
+            },
+        },
         UI::Shell::{
             BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT,
             SHCreateItemInKnownFolder, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
@@ -15,6 +24,139 @@ use windows::{
 
 const MAX_ENTRIES: usize = 512;
 const MAX_OPTIONS: usize = 3;
+const APP_PATHS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths";
+
+fn executable_name(query: &str) -> Option<String> {
+    let name = match query {
+        "google chrome" | "chrome" => "chrome",
+        "microsoft edge" | "edge" => "msedge",
+        other => other.strip_suffix(" exe").unwrap_or(other),
+    };
+    (!name.is_empty()
+        && name.len() <= 48
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')))
+    .then(|| format!("{name}.exe"))
+}
+
+fn registered_executable<'a>(value: &'a str, expected_name: &str) -> Option<&'a Path> {
+    let path = Path::new(value);
+    if !path.is_absolute()
+        || value.starts_with(r"\\")
+        || value
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '"' | '%' | '/'))
+        || value
+            .split('\\')
+            .skip(1)
+            .any(|part| part.is_empty() || part.ends_with([' ', '.']) || part.contains(':'))
+        || path
+            .components()
+            .any(|component| matches!(component, Component::CurDir | Component::ParentDir))
+        || !path
+            .file_name()?
+            .to_str()?
+            .eq_ignore_ascii_case(expected_name)
+    {
+        return None;
+    }
+    Some(path)
+}
+
+pub(super) fn observe_app_paths(
+    query: &str,
+    language: Language,
+    cancelled: impl Fn() -> bool,
+) -> Option<Observation> {
+    let name = executable_name(query)?;
+    let subkey = HSTRING::from(format!("{APP_PATHS}\\{name}"));
+    let mut matched = Vec::new();
+    for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        for view in [RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY] {
+            if cancelled() {
+                return None;
+            }
+            let mut data = [0u16; 1024];
+            let mut bytes = size_of_val(&data) as u32;
+            let result = unsafe {
+                RegGetValueW(
+                    hive,
+                    &subkey,
+                    PCWSTR::null(),
+                    RRF_RT_REG_SZ | RRF_NOEXPAND | view,
+                    None,
+                    Some(data.as_mut_ptr().cast()),
+                    Some(&mut bytes),
+                )
+            };
+            if result.is_err() || !bytes.is_multiple_of(2) {
+                continue;
+            }
+            let Some(text) = data
+                .get(..bytes as usize / 2)
+                .and_then(|value| value.strip_suffix(&[0]))
+            else {
+                continue;
+            };
+            let Ok(path) = String::from_utf16(text) else {
+                continue;
+            };
+            let Some(path) = registered_executable(&path, &name) else {
+                continue;
+            };
+            let Some(directory) = path
+                .parent()
+                .and_then(|parent| scan_windows::pin(parent).ok())
+            else {
+                continue;
+            };
+            let Ok(file) = scan_windows::open_metadata(&directory.path.join(path.file_name()?))
+            else {
+                continue;
+            };
+            if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
+                continue;
+            }
+            if let Ok(id) = scan_windows::identity(&file)
+                && !matched.contains(&id)
+            {
+                matched.push(id);
+            }
+        }
+    }
+    if cancelled() || matched.is_empty() {
+        return None;
+    }
+    let collected_at_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis();
+    let unique = matched.len() == 1;
+    let label = match name.as_str() {
+        "msedge.exe" => "Microsoft Edge",
+        "chrome.exe" => "Google Chrome",
+        _ => query,
+    };
+    Some(Observation {
+        status: if unique { StepStatus::Partial } else { StepStatus::RequiresInput },
+        collected_at_ms,
+        evidence: vec![
+            format!("{} · {}", visible(label), name),
+            if unique {
+                language.text(
+                    "App Paths khớp một định danh tệp cục bộ. Nhà phát hành chưa được xác minh.",
+                    "App Paths matches one local file identity. The publisher has yet to be verified.",
+                )
+            } else {
+                language.text(
+                    "App Paths trỏ tới nhiều tệp khác nhau. Cần xác định lại ứng dụng.",
+                    "App Paths points to distinct files. The application must be disambiguated.",
+                )
+            }.into(),
+        ],
+    })
+}
 
 struct Entry {
     label: String,
@@ -226,6 +368,27 @@ pub(super) fn observe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_paths_candidates_only_accept_exact_local_executable_names() {
+        assert_eq!(
+            executable_name("microsoft edge").as_deref(),
+            Some("msedge.exe")
+        );
+        assert_eq!(executable_name("vlc exe").as_deref(), Some("vlc.exe"));
+        assert_eq!(executable_name("chrome --incognito"), None);
+        assert!(registered_executable(r"C:\Program Files\Example\vlc.exe", "vlc.exe").is_some());
+        for value in [
+            r"\\server\share\vlc.exe",
+            r"C:\Apps\..\vlc.exe",
+            r"C:\Apps\vlc.exe --test",
+            r"C:\Apps\vlc.exe:other.exe",
+            r"C:\Apps\other.exe",
+            r"%TEMP%\vlc.exe",
+        ] {
+            assert!(registered_executable(value, "vlc.exe").is_none(), "{value}");
+        }
+    }
 
     #[test]
     fn ranks_exact_names_before_prefixes_and_one_letter_edits() {
