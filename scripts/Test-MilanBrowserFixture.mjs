@@ -42,6 +42,7 @@ const signature = ps(`
 assert.match(signature, /^[0-9A-F]{64}$/, "Fixture requires a valid Microsoft Edge signature");
 
 const search = "dung luong dia";
+const redirect = process.argv.includes("--redirect");
 const paths = ["/notes/" + randomBytes(4).toString("hex"), "/notes/" + randomBytes(4).toString("hex")];
 const routes = new Map([
   ["/", "<title>Recipe search</title><form method='get' action='/search'><label for='query'>Tìm tài liệu mẫu</label><input id='query' name='q' type='text'><button>Tìm kiếm</button></form>"],
@@ -52,12 +53,21 @@ const routes = new Map([
 const requests = [];
 const server = createServer((request, response) => {
   const url = new URL(request.url, "http://127.0.0.1");
+  if (url.pathname === "/notes/unapproved") {
+    requests.push(url.pathname);
+    response.writeHead(403).end();
+    return;
+  }
   if (request.method !== "GET" || !routes.has(url.pathname)
     || (url.pathname === "/search" && url.searchParams.get("q") !== search)) {
     response.writeHead(404).end();
     return;
   }
   requests.push(url.pathname);
+  if (redirect && url.pathname === paths[0]) {
+    response.writeHead(302, { Location: "/notes/unapproved" }).end();
+    return;
+  }
   response.writeHead(200, {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": "default-src 'none'; form-action 'self'; base-uri 'none'",
@@ -66,7 +76,7 @@ const server = createServer((request, response) => {
 });
 await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
 const origin = "http://127.0.0.1:" + server.address().port;
-const record = { scope: "owned Edge and local synthetic pages", browserSha256: signature, requests };
+const record = { scope: "owned Edge and local synthetic pages", browserSha256: signature, requests, redirect };
 const started = performance.now();
 let browser;
 let runner;
@@ -117,7 +127,7 @@ try {
   });
   assert.match(target.id, /^[0-9a-f]{32}$/i);
   assert.equal(target.webSocketDebuggerUrl, `ws://127.0.0.1:${debuggerPort}/devtools/page/${target.id}`);
-  const config = { process: browser.pid, debugger: debuggerPort, server: server.address().port, page: target.id, sources: paths };
+  const config = { process: browser.pid, debugger: debuggerPort, server: server.address().port, page: target.id, sources: paths, redirect };
   const scope = { ...process.env, MILAN_TEST_BROWSER_TARGET: JSON.stringify(config) };
   runner = spawn(test, [
     "assistant::agent::browser_fixture::native_browser_fixture_reads_two_verified_pages", "--ignored", "--exact", "--nocapture",
@@ -134,7 +144,8 @@ try {
   record.nativeOutput = output;
   assert.equal(result, 0, output);
   assert.match(output, /1 passed/);
-  assert.deepEqual(requests, ["/", "/search", ...paths]);
+  if (redirect) assert.match(output, /"redirectBlocked":true/);
+  assert.deepEqual(requests, ["/", "/search", ...(redirect ? paths.slice(0, 1) : paths)]);
   record.success = true;
   console.log(output.trim());
 } catch (error) {

@@ -28,6 +28,8 @@ struct Target {
     server: u16,
     page: String,
     sources: [String; 2],
+    #[serde(default)]
+    redirect: bool,
 }
 
 impl Target {
@@ -90,6 +92,9 @@ struct Page {
     target: Target,
     deadline: Instant,
     next: u32,
+    gate_commands: Vec<u32>,
+    root_frame: Option<String>,
+    blocked_documents: usize,
 }
 
 impl Page {
@@ -177,6 +182,9 @@ impl Page {
             target,
             deadline,
             next: 0,
+            gate_commands: Vec::new(),
+            root_frame: None,
+            blocked_documents: 0,
         })
     }
 
@@ -224,7 +232,7 @@ impl Page {
         }
     }
 
-    fn command(&mut self, method: &'static str, params: Value) -> Check<Value> {
+    fn send(&mut self, method: &'static str, params: Value) -> Check<u32> {
         self.ready()?;
         self.next += 1;
         let id = self.next;
@@ -240,6 +248,67 @@ impl Page {
         {
             return Err("debugger websocket send failed");
         }
+        Ok(id)
+    }
+
+    fn enable_request_gate(&mut self) -> Check<()> {
+        let tree = self.command("Page.getFrameTree", json!({}))?;
+        let frame = tree["frameTree"]["frame"]["id"]
+            .as_str()
+            .ok_or("missing main frame")?;
+        self.root_frame = Some(frame.to_owned());
+        self.command(
+            "Fetch.enable",
+            json!({
+                "patterns": [{ "urlPattern": "*", "requestStage": "Request" }],
+            }),
+        )?;
+        Ok(())
+    }
+
+    fn gate_request(&mut self, event: &Value) -> Check<()> {
+        if self.gate_commands.len() == 16 {
+            return Err("browser request authorization budget exceeded");
+        }
+        let params = &event["params"];
+        let request_id = params["requestId"]
+            .as_str()
+            .filter(|id| {
+                (1..=100).contains(&id.len())
+                    && id.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_')
+                    })
+            })
+            .ok_or("invalid intercepted request identity")?;
+        let request = &params["request"];
+        let is_document = params["resourceType"] == "Document";
+        let permitted = is_document
+            && params["frameId"].as_str() == self.root_frame.as_deref()
+            && request["method"] == "GET"
+            && request["url"].as_str().is_some_and(|url| {
+                url == self.target.url("/")
+                    || url == self.target.url("/search?q=dung+luong+dia")
+                    || self
+                        .target
+                        .sources
+                        .iter()
+                        .any(|path| self.target.url(path) == url)
+            });
+        let id = if permitted {
+            self.send("Fetch.continueRequest", json!({ "requestId": request_id }))?
+        } else {
+            self.blocked_documents += usize::from(is_document);
+            self.send(
+                "Fetch.failRequest",
+                json!({ "requestId": request_id, "errorReason": "BlockedByClient" }),
+            )?
+        };
+        self.gate_commands.push(id);
+        Ok(())
+    }
+
+    fn command(&mut self, method: &'static str, params: Value) -> Check<Value> {
+        let id = self.send(method, params)?;
         for _ in 0..24 {
             let reply = self.receive()?;
             if reply["id"].as_u64() == Some(u64::from(id)) {
@@ -256,6 +325,21 @@ impl Page {
                     .get("result")
                     .cloned()
                     .ok_or("debugger rejected command");
+            }
+            if reply["method"] == "Fetch.requestPaused" {
+                self.gate_request(&reply)?;
+                continue;
+            }
+            if let Some(position) = self
+                .gate_commands
+                .iter()
+                .position(|&candidate| reply["id"].as_u64() == Some(u64::from(candidate)))
+            {
+                self.gate_commands.swap_remove(position);
+                if reply.get("result").is_none() {
+                    return Err("browser rejected the request scope decision");
+                }
+                continue;
             }
             if reply.get("id").is_some() || !reply["method"].is_string() {
                 return Err("unexpected debugger reply");
@@ -409,6 +493,7 @@ fn fixture_debugger_accepts_only_an_exact_local_page_identifier() {
         server: 9702,
         page: "1234567890ABCDEF".repeat(2),
         sources: ["/notes/first".into(), "/notes/second".into()],
+        redirect: false,
     };
     assert!(target.valid());
     target.page = "1234567890ABCD/1".repeat(2);
@@ -442,6 +527,8 @@ fn native_browser_fixture_reads_two_verified_pages() {
     );
     let mut page =
         Page::connect(target, now + Duration::from_secs(18)).expect("connect owned Edge tab");
+    page.enable_request_gate()
+        .expect("intercept all post-launch requests");
     let initial = page.target.url("/");
     let results = page.target.url("/search?q=dung+luong+dia");
     page.enter_query(&initial)
@@ -465,6 +552,15 @@ fn native_browser_fixture_reads_two_verified_pages() {
         page.navigate(&results, &unapproved),
         Err("browser destination is outside the fixture grant")
     );
+    if page.target.redirect {
+        assert!(page.navigate(&results, &first).is_err());
+        assert_eq!(page.blocked_documents, 1);
+        eprintln!(
+            "{}",
+            json!({"fixture":"owned-edge","redirectBlocked":true,"blockedDocuments":page.blocked_documents})
+        );
+        return;
+    }
     page.navigate(&results, &first)
         .expect("navigate to first fixture page");
     assert!(text_in(
@@ -479,6 +575,6 @@ fn native_browser_fixture_reads_two_verified_pages() {
     ));
     eprintln!(
         "{}",
-        json!({"fixture":"owned-edge","readSources":2,"queryVerified":true,"wrongProcessRejected":true,"expiredRejected":true,"unapprovedLinkRejected":true,"elapsedMs":now.elapsed().as_millis()})
+        json!({"fixture":"owned-edge","readSources":2,"queryVerified":true,"wrongProcessRejected":true,"expiredRejected":true,"unapprovedLinkRejected":true,"requestGate":true,"elapsedMs":now.elapsed().as_millis()})
     );
 }
