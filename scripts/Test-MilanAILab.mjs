@@ -751,7 +751,15 @@ public static class MilanSaveFixture {
     const pinSelector = `[...document.querySelectorAll('.assistant-documents button')].find(b=>['Ghim đối chiếu trên thiết bị','Keep comparison on device'].includes(b.textContent))`;
     await until(() => evaluate(`Boolean(${pinSelector})`), 20000, "Comparison did not offer a local archive");
     if (docxReport) {
-      assert(await evaluate(`[...document.querySelectorAll('.assistant-documents button')].some(button=>['Lưu báo cáo Word…','Save Word report…'].includes(button.textContent)&&!button.disabled)`));
+      const wordButton = `[...document.querySelectorAll('.assistant-documents button')].find(button=>['Lưu báo cáo Word…','Save Word report…'].includes(button.textContent)&&!button.disabled)`;
+      assert(await evaluate(`Boolean(${wordButton})`));
+      for (const [width, height] of [[390,844],[1366,900]]) {
+        await call("Emulation.setDeviceMetricsOverride", {width,height,deviceScaleFactor:1,mobile:false});
+        await evaluate(`(${wordButton}.scrollIntoView({block:'center'}),true)`);
+        assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        const screenshot = await call("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
+        await writeFile(path.join(artifact,`word-export-${width}.png`),Buffer.from(screenshot.data,"base64"));
+      }
     }
     await evaluate(`(${pinSelector}.click(),true)`);
     await until(() => evaluate("Boolean(document.querySelector('.assistant-research-archive ol li'))"), 5000, "Comparison did not appear in the local archive");
