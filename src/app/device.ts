@@ -179,6 +179,7 @@ export function inspectLocalDocuments(documents: { name: string; text: string }[
 export type OcrLanguage = "vi" | "en";
 export interface OcrRegion { x: number; y: number; width: number; height: number }
 export interface OcrReading { recognizer: string; lines: string[]; regions?: (OcrRegion | null)[]; textAngle?: number | null; truncated: boolean }
+export interface PdfPageReading { page: number; pageCount: number; text: OcrReading }
 export function getImageOcrLanguages(): Promise<OcrLanguage[]> {
   return invoke("image_ocr_languages");
 }
@@ -186,6 +187,13 @@ export function inspectImageText(bitmap: { width: number; height: number; pixels
   return invoke("inspect_image_text", bitmap.pixels, { headers: {
     "x-milan-ocr-width": String(bitmap.width),
     "x-milan-ocr-height": String(bitmap.height),
+    "x-milan-ocr-language": language,
+    "x-milan-ocr-request": requestId,
+  } });
+}
+export function inspectPdfPage(bytes: Uint8Array, page: number, language: OcrLanguage, requestId: string): Promise<PdfPageReading> {
+  return invoke("inspect_pdf_page", bytes, { headers: {
+    "x-milan-pdf-page": String(page),
     "x-milan-ocr-language": language,
     "x-milan-ocr-request": requestId,
   } });

@@ -13,6 +13,8 @@ pub(crate) mod image_ocr;
 pub(crate) mod knowledge;
 pub mod local_actions;
 pub mod native;
+#[cfg(windows)]
+pub(crate) mod pdf_ocr;
 pub(crate) mod report_file;
 pub(crate) mod research;
 pub(crate) mod tasks;

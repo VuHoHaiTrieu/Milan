@@ -349,6 +349,52 @@ pub async fn image_ocr_languages(
 }
 
 #[tauri::command]
+pub async fn inspect_pdf_page(
+    window: tauri::WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<crate::assistant::image_ocr::PdfReading, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    #[cfg(windows)]
+    {
+        use crate::assistant::pdf_ocr::{recognize_page, validate};
+
+        let header = |name| {
+            request
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+        };
+        let page = header("x-milan-pdf-page")
+            .and_then(|value| value.parse::<u32>().ok())
+            .ok_or("pdf_invalid_page")?;
+        let language = match header("x-milan-ocr-language") {
+            Some("vi") => "vi",
+            Some("en") => "en",
+            _ => return Err("ocr_invalid_language".into()),
+        };
+        let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
+            return Err("pdf_invalid_document".into());
+        };
+        validate(body, page)?;
+        let request_id = header("x-milan-ocr-request").ok_or("pdf_invalid_document")?;
+        let worker = AssistantWorker::try_acquire(window.label(), request_id.into())?;
+        let bytes = body.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            recognize_page(&bytes, page, language, || worker.cancelled()).map_err(str::to_owned)
+        })
+        .await
+        .map_err(|_| "worker_unavailable".to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = request;
+        Err("ocr_unsupported".into())
+    }
+}
+
+#[tauri::command]
 pub async fn inspect_image_text(
     window: tauri::WebviewWindow,
     request: tauri::ipc::Request<'_>,

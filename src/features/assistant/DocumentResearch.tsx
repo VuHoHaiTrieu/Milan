@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
-  cancelAssistantRequest, compareRfcDocuments, getImageOcrLanguages, inspectImageText, inspectLocalDocuments, saveRfcComparison,
-  type LocalReading, type OcrLanguage, type OcrReading, type ResearchReportFormat, type RfcComparison, type RfcDraft, type SavedResearchReport, type SourcePassage,
+  cancelAssistantRequest, compareRfcDocuments, getImageOcrLanguages, inspectImageText, inspectLocalDocuments, inspectPdfPage, saveRfcComparison,
+  type LocalReading, type OcrLanguage, type OcrReading, type PdfPageReading, type ResearchReportFormat, type RfcComparison, type RfcDraft, type SavedResearchReport, type SourcePassage,
 } from "../../app/device";
 import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
@@ -11,6 +11,8 @@ import { readResearchArchive, researchArchiveLimit, rfcDocumentUrl, writeResearc
 import { readResearchCheckpoint, writeResearchCheckpoint, type ResearchCheckpoint } from "./researchCheckpoint";
 
 const maxDocumentBytes = 96 * 1024;
+const maxPdfBytes = 8 * 1024 * 1024;
+const maxPdfPage = 10_000;
 
 function Passages({ items, source, vi }: { items: SourcePassage[]; source: number; vi: boolean }) {
   if (!items.length) return <p className="muted">{vi ? "Không tìm thấy đoạn khớp." : "No matching passage."}</p>;
@@ -27,12 +29,16 @@ function message(reason: string, vi: boolean) {
     case "search_stopped":
     case "ocr_stopped":
     case "knowledge_stopped": return vi ? "Đã dừng đọc tài liệu." : "Document reading stopped.";
-    case "ocr_unsupported": return vi ? "Đọc chữ từ ảnh hiện hỗ trợ Windows." : "Reading text from images currently requires Windows.";
+    case "ocr_unsupported": return vi ? "Nhận dạng chữ trong ảnh và PDF hiện hỗ trợ Windows." : "Image and PDF text recognition currently requires Windows.";
     case "ocr_invalid_image": return vi ? "Chọn một ảnh PNG hợp lệ, tối đa 8 MiB và 2 triệu điểm ảnh." : "Choose one valid PNG up to 8 MiB and 2 million pixels.";
     case "ocr_language_unavailable": return vi ? "Windows thiếu bộ nhận dạng cho ngôn ngữ đã chọn." : "Windows has no recognizer for the selected language.";
     case "ocr_unavailable": return vi ? "Chưa khởi động được bộ nhận dạng Windows." : "The Windows OCR engine could not start.";
     case "ocr_timeout": return vi ? "Bộ nhận dạng hết thời gian xử lý. Hãy thử với ảnh nhỏ hơn." : "The OCR engine timed out. Try a smaller image.";
     case "ocr_failed": return vi ? "Không đọc được chữ trong ảnh này." : "The image text could not be read.";
+    case "pdf_invalid_document": return vi ? "Chọn một tệp PDF hợp lệ tối đa 8 MiB." : "Choose one valid PDF up to 8 MiB.";
+    case "pdf_invalid_page": return vi ? "Chọn số trang có trong PDF, từ 1 đến 10.000." : "Choose a page in the PDF from 1 to 10,000.";
+    case "pdf_read_failed": return vi ? "Không đọc được PDF. Kiểm tra tệp và chọn bản không cần mật khẩu." : "Could not read the PDF. Check the file and choose a copy without password protection.";
+    case "pdf_timeout": return vi ? "Hết thời gian đọc trang PDF. Hãy thử trang khác." : "Reading this PDF page timed out. Try another page.";
     case "search_unsupported": return vi ? "Đối chiếu và lưu RFC hiện hỗ trợ Windows." : "RFC comparison and saving are currently available on Windows.";
     case "knowledge_invalid_question": return vi ? "Nhập câu hỏi có từ khóa cụ thể." : "Enter a question with specific terms.";
     case "knowledge_invalid_document": return vi ? "Chọn tối đa ba tệp TXT, Markdown hoặc CSV UTF-8, mỗi tệp tối đa 96 KiB." : "Choose up to three UTF-8 TXT, Markdown or CSV files, each up to 96 KiB.";
@@ -53,13 +59,15 @@ export default function DocumentResearch({ language, disabled, draft }: {
 }) {
   const vi = language === "vi";
   const id = useId();
-  const [mode, setMode] = useState<"local" | "rfc" | "ocr">("local");
+  const [mode, setMode] = useState<"local" | "rfc" | "ocr" | "pdf">("local");
   const [question, setQuestion] = useState("");
   const [urls, setUrls] = useState<[string, string]>(["", ""]);
   const [files, setFiles] = useState<File[]>([]);
   const [comparison, setComparison] = useState<(RfcComparison & { question: string; archived?: boolean }) | null>(null);
   const [reading, setReading] = useState<LocalReading[] | null>(null);
   const [image, setImage] = useState<(OcrReading & { name: string; bitmap: Awaited<ReturnType<typeof decodeOcrImage>> }) | null>(null);
+  const [pdfPage, setPdfPage] = useState("1");
+  const [pdf, setPdf] = useState<(PdfPageReading & { name: string }) | null>(null);
   const [ocrLanguages, setOcrLanguages] = useState<OcrLanguage[] | null>(null);
   const [ocrLanguage, setOcrLanguage] = useState<OcrLanguage>(language);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -75,12 +83,16 @@ export default function DocumentResearch({ language, disabled, draft }: {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const reviewedDraft = useRef<RfcDraft | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
+  const optical = mode === "ocr" || mode === "pdf";
+  const validPdfPage = /^\d{1,5}$/.test(pdfPage) && Number(pdfPage) >= 1 && Number(pdfPage) <= maxPdfPage;
   const invalidFiles = mode === "ocr" ? files.length > 1 || files.some(file => !candidatePng(file))
+    : mode === "pdf" ? files.length > 1 || files.some(file => !/\.pdf$/i.test(file.name) || file.size === 0 || file.size > maxPdfBytes)
     : mode === "local" && (files.length > 3 || files.some(file => !/\.(txt|md|csv)$/i.test(file.name) || file.size === 0 || file.size > maxDocumentBytes));
-  const invalidQuestion = (mode !== "ocr" && !question.trim()) || new TextEncoder().encode(question.trim()).length > 512;
+  const invalidQuestion = (!optical && !question.trim()) || new TextEncoder().encode(question.trim()).length > 512;
   const validUrls = urls.every(url => rfcDocumentUrl.test(url.trim())) && urls[0].trim() !== urls[1].trim();
   const validSource = mode === "rfc" ? validUrls : files.length > 0 && !invalidFiles
-    && (mode !== "ocr" || ocrLanguages?.includes(ocrLanguage) === true);
+    && (!optical || ocrLanguages?.includes(ocrLanguage) === true)
+    && (mode !== "pdf" || validPdfPage);
   const busy = status !== null;
 
   useEffect(() => {
@@ -99,7 +111,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
   }, [draft, busy, disabled]);
 
   useEffect(() => {
-    if (mode !== "ocr") return;
+    if (!optical) return;
     let disposed = false;
     void withTimeout(getImageOcrLanguages(), 5000, "ocr_unavailable").then(supported => {
       if (disposed) return;
@@ -109,7 +121,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
       if (!disposed) setOcrError(reason instanceof Error ? reason.message : String(reason));
     });
     return () => { disposed = true; };
-  }, [mode]);
+  }, [mode, optical]);
 
   useEffect(() => () => {
     const request = active.current;
@@ -123,6 +135,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
     setComparison(null);
     setReading(null);
     setImage(null);
+    setPdf(null);
     setSaved(null);
     setError(null);
     setArchiveStatus(null);
@@ -182,14 +195,25 @@ export default function DocumentResearch({ language, disabled, draft }: {
             completed = { id: task.id, savedAt: Date.now(), question: requestedQuestion, comparison: result };
           }
         }
-      } else if (mode === "ocr") {
+      } else if (mode === "ocr" || mode === "pdf") {
         const [file] = files;
-        const bitmap = await decodeOcrImage(file);
-        if (request.cancelled) return;
-        const result = await withTimeout(inspectImageText(bitmap, ocrLanguage, request.id), 16_000, "ocr_timeout");
-        if (request.cancelled) return;
-        setImage({ ...result, name: file.name, bitmap });
-        const transcript = result.lines.join("\n");
+        let lines: string[];
+        if (mode === "pdf") {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          if (request.cancelled) return;
+          const result = await withTimeout(inspectPdfPage(bytes, Number(pdfPage), ocrLanguage, request.id), 18_000, "pdf_timeout");
+          if (request.cancelled) return;
+          setPdf({ ...result, name: file.name });
+          lines = result.text.lines;
+        } else {
+          const bitmap = await decodeOcrImage(file);
+          if (request.cancelled) return;
+          const result = await withTimeout(inspectImageText(bitmap, ocrLanguage, request.id), 16_000, "ocr_timeout");
+          if (request.cancelled) return;
+          setImage({ ...result, name: file.name, bitmap });
+          lines = result.lines;
+        }
+        const transcript = lines.join("\n");
         if (question.trim() && transcript.trim()) {
           const docs = [{ name: "ocr-transcript.txt", text: transcript }];
           const matches = await withTimeout(inspectLocalDocuments(docs, question.trim(), request.id), 8000, "document_timeout");
@@ -209,7 +233,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
       }
     } catch (reason) {
       const code = reason instanceof Error ? reason.message : String(reason);
-      if (code === "document_timeout" || code === "ocr_timeout") void cancelAssistantRequest(request.id).catch(() => false);
+      if (["document_timeout", "ocr_timeout", "pdf_timeout"].includes(code)) void cancelAssistantRequest(request.id).catch(() => false);
       if (!request.cancelled) setError(code);
     } finally {
       if (task) {
@@ -314,7 +338,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
       <label htmlFor={id + "-mode"}>{vi ? "Nguồn tài liệu" : "Document source"}</label>
       <select id={id + "-mode"} value={mode} disabled={busy} onChange={event => {
         const next = event.target.value;
-        setMode(next === "rfc" || next === "ocr" ? next : "local");
+        setMode(next === "rfc" || next === "ocr" || next === "pdf" ? next : "local");
         setOcrLanguages(null);
         setOcrError(null);
         setFiles([]);
@@ -322,14 +346,18 @@ export default function DocumentResearch({ language, disabled, draft }: {
       }}>
         <option value="local">{vi ? "Tệp trên thiết bị" : "Files on this device"}</option>
         <option value="ocr">{vi ? "Chữ trong ảnh PNG · Windows" : "Text in a PNG image · Windows"}</option>
+        <option value="pdf">{vi ? "Chữ trong trang PDF · Windows" : "Text on a PDF page · Windows"}</option>
         <option value="rfc">{vi ? "Hai tài liệu RFC công khai · Windows" : "Two public RFC documents · Windows"}</option>
       </select>
       {mode !== "rfc" ? <>
-        <Button disabled={disabled || busy || (mode === "ocr" && !ocrLanguages?.length)} aria-describedby={id + "-scope"} onClick={() => filePicker.current?.click()}>
-          {mode === "ocr" ? (vi ? "Chọn ảnh PNG…" : "Choose a PNG image…") : (vi ? "Chọn tệp TXT, Markdown hoặc CSV…" : "Choose TXT, Markdown or CSV files…")}
+        <Button disabled={disabled || busy || (optical && !ocrLanguages?.length)} aria-describedby={id + "-scope"} onClick={() => filePicker.current?.click()}>
+          {mode === "ocr" ? (vi ? "Chọn ảnh PNG…" : "Choose a PNG image…")
+            : mode === "pdf" ? (vi ? "Chọn tệp PDF…" : "Choose a PDF…")
+            : (vi ? "Chọn tệp TXT, Markdown hoặc CSV…" : "Choose TXT, Markdown or CSV files…")}
         </Button>
-        <input key={mode} ref={filePicker} type="file" accept={mode === "ocr" ? ".png" : ".txt,.md,.csv"} multiple={mode === "local"} hidden disabled={disabled || busy} onChange={event => {
+        <input key={mode} ref={filePicker} type="file" accept={mode === "ocr" ? ".png" : mode === "pdf" ? ".pdf" : ".txt,.md,.csv"} multiple={mode === "local"} hidden disabled={disabled || busy} onChange={event => {
           setFiles(Array.from(event.target.files ?? []));
+          setPdfPage("1");
           clearResults();
         }} />
         {files.length > 0 && <p role="status" className="assistant-file-selection" dir="auto">
@@ -337,9 +365,18 @@ export default function DocumentResearch({ language, disabled, draft }: {
         </p>}
         <p id={id + "-scope"} className="muted">{mode === "ocr"
           ? (vi ? "Một ảnh PNG tối đa 8 MiB và 2 triệu điểm ảnh. Chữ nhận dạng được giữ trong phiên trên thiết bị này." : "One PNG up to 8 MiB and 2 million pixels. Recognized text stays in this session on this device.")
+          : mode === "pdf" ? (vi ? "Một PDF tối đa 8 MiB. Milan nhận dạng trang đã chọn và giữ kết quả trong phiên này." : "One PDF up to 8 MiB. Milan recognizes the selected page and keeps the result in this session.")
           : (vi ? "Tối đa 3 tệp UTF-8, 96 KiB mỗi tệp. Milan chỉ đọc tệp đã chọn và giữ kết quả trong phiên này." : "Up to 3 UTF-8 files, 96 KiB each. Milan reads only the selected files and keeps results in this session.")}</p>
-        {mode === "ocr" && <>
-          <label htmlFor={id + "-ocr-language"}>{vi ? "Ngôn ngữ trong ảnh" : "Image language"}</label>
+        {mode === "pdf" && <>
+          <label htmlFor={id + "-pdf-page"}>{vi ? "Trang cần đọc" : "Page to read"}</label>
+          <input id={id + "-pdf-page"} type="number" min={1} max={maxPdfPage} step={1} value={pdfPage}
+            aria-invalid={!validPdfPage} disabled={busy} onChange={event => {
+              setPdfPage(event.target.value);
+              clearResults();
+            }} />
+        </>}
+        {optical && <>
+          <label htmlFor={id + "-ocr-language"}>{vi ? "Ngôn ngữ nhận dạng" : "Recognition language"}</label>
           <select id={id + "-ocr-language"} value={ocrLanguage} disabled={busy || !ocrLanguages?.length} onChange={event => {
             setOcrLanguage(event.target.value === "vi" ? "vi" : "en");
             clearResults();
@@ -360,11 +397,14 @@ export default function DocumentResearch({ language, disabled, draft }: {
         </div>)}
         <p className="muted">{vi ? "Milan chỉ gửi hai địa chỉ RFC. Câu hỏi được xử lý trên thiết bị." : "Milan requests the two RFC addresses. Your question stays on this device."}</p>
       </>}
-      <label htmlFor={id + "-question"}>{mode === "ocr" ? (vi ? "Nội dung cần tìm trong ảnh (không bắt buộc)" : "What to find in the image (optional)") : (vi ? "Nội dung cần tìm trong tài liệu" : "What to find in the documents")}</label>
+      <label htmlFor={id + "-question"}>{optical ? (vi ? "Từ khóa cần tìm trong chữ nhận dạng (không bắt buộc)" : "Search recognized text (optional)") : (vi ? "Nội dung cần tìm trong tài liệu" : "What to find in the documents")}</label>
       <input id={id + "-question"} value={question} maxLength={512} disabled={busy} onChange={event => setQuestion(event.target.value)} />
-      {invalidFiles && <p role="status">{message(mode === "ocr" ? "ocr_invalid_image" : "knowledge_invalid_document", vi)}</p>}
+      {invalidFiles && <p role="status">{message(mode === "ocr" ? "ocr_invalid_image" : mode === "pdf" ? "pdf_invalid_document" : "knowledge_invalid_document", vi)}</p>}
       <Button type="submit" disabled={disabled || busy || invalidQuestion || !validSource}>
-        {mode === "rfc" ? (vi ? "Đọc và đối chiếu" : "Read and compare") : mode === "ocr" ? (vi ? "Đọc chữ trong ảnh" : "Read image text") : (vi ? "Tìm đoạn liên quan" : "Find relevant passages")}
+        {mode === "rfc" ? (vi ? "Đọc và đối chiếu" : "Read and compare")
+          : mode === "ocr" ? (vi ? "Đọc chữ trong ảnh" : "Read image text")
+          : mode === "pdf" ? (vi ? "Đọc trang PDF" : "Read PDF page")
+          : (vi ? "Tìm đoạn liên quan" : "Find relevant passages")}
       </Button>{" "}
       {status === "reading" && <Button disabled={stopping} onClick={() => void stop()}>{vi ? "Dừng đọc" : "Stop reading"}</Button>}
       {mode === "rfc" && <Button disabled={disabled || busy || invalidQuestion || !validUrls} onClick={saveCheckpoint}>
@@ -394,8 +434,15 @@ export default function DocumentResearch({ language, disabled, draft }: {
       </details> : <p>{vi ? "Bộ nhận dạng không tìm thấy chữ." : "The recognizer found no text."}</p>}
       {image.truncated && <p role="status">{vi ? "Kết quả đã đạt giới hạn hiển thị. Chọn một ảnh nhỏ hơn để đọc phần còn lại." : "The result reached the output limit. Use a smaller image to read the remainder."}</p>}
     </div>}
+    {pdf && <section className="assistant-file-selection" aria-live="polite">
+      <p dir="auto"><strong>{pdf.name}</strong> · {vi ? "Trang" : "Page"} {pdf.page}/{pdf.pageCount} · Windows OCR · {pdf.text.recognizer}</p>
+      {pdf.text.lines.length > 0 ? <details open={!reading}><summary>{vi ? "Chữ nhận dạng được trên trang này" : "Recognized text on this page"}</summary>
+        <ol>{pdf.text.lines.map((line, index) => <li key={index} dir="auto">{line}</li>)}</ol>
+      </details> : <p>{vi ? "Bộ nhận dạng không tìm thấy chữ trên trang này." : "The recognizer found no text on this page."}</p>}
+      {pdf.text.truncated && <p role="status">{vi ? "Kết quả đã đạt giới hạn hiển thị." : "The page reached the output limit."}</p>}
+    </section>}
     {reading && <ol aria-live="polite">{reading.map((doc, index) => <li key={index}>
-      <strong dir="auto">{doc.name}</strong>
+      <strong dir="auto">{doc.name}{pdf && ` · ${vi ? "Trang" : "Page"} ${pdf.page}`}</strong>
       <Passages items={doc.passages} source={index + 1} vi={vi} />
     </li>)}</ol>}
     {comparison && <section aria-live="polite">

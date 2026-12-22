@@ -10,6 +10,14 @@ pub(crate) struct OcrReading {
     pub truncated: bool,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PdfReading {
+    pub page: u32,
+    pub page_count: u32,
+    pub text: OcrReading,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub(crate) struct TextRegion {
     x: u32,
@@ -139,6 +147,42 @@ mod native {
             return Err("ocr_stopped");
         }
         let _apartment = WinRtApartment::enter().map_err(|_| "ocr_unavailable")?;
+        let buffer = CryptographicBuffer::CreateFromByteArray(pixels).map_err(|_| "ocr_failed")?;
+        let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
+            &buffer,
+            BitmapPixelFormat::Gray8,
+            width as i32,
+            height as i32,
+        )
+        .map_err(|_| "ocr_failed")?;
+        recognize_bitmap(
+            &bitmap,
+            tag,
+            Instant::now() + Duration::from_secs(12),
+            cancelled,
+        )
+    }
+
+    pub(crate) fn recognize_bitmap(
+        bitmap: &SoftwareBitmap,
+        tag: &str,
+        deadline: Instant,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<OcrReading, &'static str> {
+        if cancelled() {
+            return Err("ocr_stopped");
+        }
+        let width = bitmap
+            .PixelWidth()
+            .ok()
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("ocr_invalid_image")?;
+        let height = bitmap
+            .PixelHeight()
+            .ok()
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("ocr_invalid_image")?;
+        validate_bitmap(width, height, width.saturating_mul(height) as usize)?;
         let locale = language(tag)?;
         if !OcrEngine::IsLanguageSupported(&locale).map_err(|_| "ocr_unavailable")? {
             return Err("ocr_language_unavailable");
@@ -153,16 +197,7 @@ mod native {
             .and_then(|language| language.LanguageTag())
             .map_err(|_| "ocr_unavailable")?
             .to_string_lossy();
-        let buffer = CryptographicBuffer::CreateFromByteArray(pixels).map_err(|_| "ocr_failed")?;
-        let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
-            &buffer,
-            BitmapPixelFormat::Gray8,
-            width as i32,
-            height as i32,
-        )
-        .map_err(|_| "ocr_failed")?;
-        let operation = engine.RecognizeAsync(&bitmap).map_err(|_| "ocr_failed")?;
-        let deadline = Instant::now() + Duration::from_secs(12);
+        let operation = engine.RecognizeAsync(bitmap).map_err(|_| "ocr_failed")?;
         // WinRT AsyncStatus::Started is 0. On any terminal state GetResults
         // returns the receipt or the native failure, including cancellation.
         while operation.Status().map_err(|_| "ocr_failed")?.0 == 0 {
@@ -234,7 +269,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub(crate) use native::{languages, recognize};
+pub(crate) use native::{languages, recognize, recognize_bitmap};
 
 #[cfg(all(test, windows))]
 #[test]

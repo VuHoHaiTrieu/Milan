@@ -103,7 +103,7 @@ if (process.argv[2] === "--validate") {
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", ...scheduleSuites];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--pdf-page", ...scheduleSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -309,6 +309,80 @@ try {
     }
     await save();
     console.log(JSON.stringify({ suite, ...record }, null, 2));
+  }
+
+  if (suite === "--pdf-page") {
+    const first = "BT /F1 32 Tf 60 600 Td (BEACON ARCHIVE 3914) Tj ET\n";
+    const second = "BT /F1 32 Tf 60 600 Td (AURORA INVOICE 8712) Tj ET\n";
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R >>",
+      `<< /Length ${first.length} >>\nstream\n${first}endstream`,
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>",
+      `<< /Length ${second.length} >>\nstream\n${second}endstream`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ];
+    let pdf = "%PDF-1.4\n";
+    let xref = "0000000000 65535 f \n";
+    for (const [index, object] of objects.entries()) {
+      xref += `${String(pdf.length).padStart(10, "0")} 00000 n \n`;
+      pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    }
+    pdf += `xref\n0 ${objects.length + 1}\n${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+    const fixture = path.join(profile, "milan-page-fixture.pdf");
+    await writeFile(fixture, pdf, "ascii");
+    const bytes = [...Buffer.from(pdf, "ascii")];
+    const read = page => evaluate(`window.__TAURI_INTERNALS__.invoke('inspect_pdf_page',
+      Uint8Array.from(${JSON.stringify(bytes)}),{headers:${JSON.stringify({
+        "x-milan-pdf-page": String(page), "x-milan-ocr-language": "en", "x-milan-ocr-request": randomUUID(),
+      })}}).catch(error=>String(error))`);
+    const start = performance.now();
+    const page = await read(2);
+    const elapsedMs = Math.round(performance.now() - start);
+    assert.equal(page.page, 2, JSON.stringify(page));
+    assert.equal(page.pageCount, 2);
+    assert(page.text.lines.join(" ").includes("AURORA INVOICE 8712"));
+    assert(!page.text.lines.join(" ").includes("BEACON"));
+    assert.equal(await read(3), "pdf_invalid_page");
+
+    await evaluate("([...document.querySelectorAll('.sidebar button')].find(button=>button.getAttribute('aria-label')==='Trợ lý').click(),true)");
+    await until(() => evaluate("document.querySelector('.assistant-documents summary')?.checkVisibility()"),5000,"Document panel unavailable");
+    await evaluate(`(() => {
+      document.querySelector('.assistant-documents summary').click();
+      const source = document.querySelector('.assistant-documents select[id$="-mode"]');
+      source.value = 'pdf';
+      source.dispatchEvent(new Event('change',{bubbles:true}));
+      return true;
+    })()`);
+    await until(() => evaluate("document.querySelector('.assistant-documents select[id$=\"-ocr-language\"]')?.value === 'en'"),6000,"English OCR unavailable");
+    const tree = await call("DOM.getDocument");
+    const input = await call("DOM.querySelector",{nodeId:tree.root.nodeId,selector:".assistant-documents input[type=file][accept='.pdf']"});
+    await call("DOM.setFileInputFiles",{nodeId:input.nodeId,files:[fixture]});
+    await evaluate(`(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      for (const [field, value] of [['-pdf-page','2'],['-question','Aurora invoice']]) {
+        const input=document.querySelector('.assistant-documents input[id$="'+field+'"]');
+        set.call(input,value);
+        input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      }
+      return true;
+    })()`);
+    await until(() => evaluate("!document.querySelector('.assistant-documents button[type=submit]').disabled"),5000,"PDF page selection not ready");
+    await evaluate("(document.querySelector('.assistant-documents button[type=submit]').click(),true)");
+    await until(() => evaluate("document.querySelector('.assistant-documents blockquote')?.textContent.includes('8712')"),12000,"PDF quote missing");
+    const citation = await evaluate("document.querySelector('.assistant-documents blockquote').closest('.assistant-documents').innerText");
+    assert(citation.includes("Trang 2/2"));
+    assert(!citation.includes("BEACON ARCHIVE"));
+    for (const [width,height] of [[390,844],[1366,900]]) {
+      await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      await evaluate("document.querySelector('.assistant-documents blockquote').scrollIntoView({block:'center'})");
+      const capture = await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
+      await writeFile(path.join(artifact,`pdf-page-${width}.png`),Buffer.from(capture.data,"base64"));
+    }
+    record.pdf = { page: page.page, pageCount: page.pageCount, lines: page.text.lines, elapsedMs,
+      rejectedAbsentPage: true, citedSelectedPage: true };
+    await save();
   }
 
   if (suite === "--csv-documents") {

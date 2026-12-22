@@ -99,6 +99,7 @@ pub fn run() {
             commands::inspect_local_documents,
             commands::image_ocr_languages,
             commands::inspect_image_text,
+            commands::inspect_pdf_page,
             commands::confirm_milan_action,
             assistant::tasks::confirm_milan_task,
             assistant::tasks::stop_milan_execution,
