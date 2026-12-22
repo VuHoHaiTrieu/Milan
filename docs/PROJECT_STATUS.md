@@ -1,5 +1,9 @@
 # Trạng thái dự án
 
+## Lịch chia sẻ profile và hồ sơ release — 2026-12-22
+
+`553d621` kiểm ba tiến trình Tauri, khóa tranh chấp khi bật và thu hồi cùng mẫu RAM thực. Checkpoint release `94464ee` đã có manifest 23 hash, launcher, EXE/MSI/NSIS và APK ARM64 ký thử. CI #229 qua trên lượt chạy lại do Maven Central 429. Vòng đời bộ cài #6 qua cùng SHA. `9f7a4f9` chạy lại luồng chẩn đoán và các bước đọc rồi xin quyền trên EXE release. Windows và Android static CI #230 cùng vòng đời #7 qua đúng source. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [CI #230](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51040210003)
+
 ## Chẩn đoán theo câu và thẻ mở ứng dụng sau lượt đọc — 2026-12-22
 
 Rust tái hiện việc nối “ứng dụng. Kiểm tra” thành cụm phủ định sau chuẩn hóa. `a8746e7` giữ ranh giới câu và nhận thêm cách gọi máy, triệu chứng giật hoặc treo. EXE debug đạt 5/10 so với 2/10 trên bộ hồi quy đã biết khi tắt model. Tập tám ca mới cho chẩn đoán hẹp tăng từ 6/8 lên 8/8, giữ bốn ca giới hạn không chạy phép đọc.

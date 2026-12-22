@@ -1,5 +1,11 @@
 # Hồ sơ nghiệm thu V12
 
+## Tranh chấp khóa lưu lịch và màn chào Android — 2026-12-22
+
+Tauri debug `553d621a4a83d735dfce6fd81802ed264dea08b0` kiểm khóa chia sẻ được giữ trong fixture. Hành động bật lịch và thu hồi đều chờ khóa. Lần mở thứ hai lấy mẫu RAM thật, lần mở thứ ba xác nhận lịch đã xóa. Hai kích thước screenshot và ba biên nhận ở `D:/MilanTools/artifacts/milan-schedule/553d621`. Phép thử tạo tranh chấp trong một WebView. [Web Locks API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)
+
+Emulator #4 ở `4134aec` đã cài ARM64 và gửi đúng MainActivity. Lúc hết hạn quan sát, foreground là màn chào Google Play Services và log có timeout UiAutomation. Lượt kế tiếp kiểm app đang ở foreground trước khi yêu cầu UI Automator. Khi thấy đúng màn chào trong guest, harness thử phím Quay lại một lần rồi mở Milan lại. Ảnh guest được lưu để phân biệt màn chào, lỗi công cụ và giao diện đã tải. [Emulator #4](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51035936233)
+
 ## Chẩn đoán theo ranh giới câu và đọc rồi xin quyền — 2026-12-22
 
 Ca Rust tái hiện dấu chấm bị bỏ giữa “ứng dụng” và “Kiểm tra”, làm bộ nhận diện ghép thành `dung kiem tra` trong từ chối. Debug `a8746e7c7ba0041d8dc9cff799e5ee54b6a8835e` sửa bằng cách kiểm cụm từ trong từng câu. Ba ca chẩn đoán hồi quy trước đây không có số liệu chuyển sang đọc ít nhất hai nguồn thực. Bộ hồi quy rộng đạt 5/10 khi tắt model. Bốn câu chẩn đoán mới và bốn câu chứa giới hạn đạt 8/8, so với 6/8 ở `88e94b3`. Mẫu mới đo routing và bằng chứng đọc trong phạm vi hẹp. Biên nhận nằm ở `D:/MilanTools/artifacts/milan-diagnosis/a8746e7`.

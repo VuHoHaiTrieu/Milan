@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Tranh chấp lưu lịch và emulator — 2026-12-22
+
+`553d621` đã đợi khóa khi lưu hoặc thu hồi và qua ba lần mở Tauri. Release `94464ee` giữ manifest 23 hash và CI qua sau một lần lặp do Maven Central 429. Android emulator #4 cài và gửi lệnh mở APK ARM64, sau đó log nhận diện màn chào Google trên foreground. Thêm kiểm đúng foreground trước khi thu bằng chứng giao diện. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Giữ ranh giới câu và thứ tự trước khi xin quyền — 2026-12-22
 
 `a8746e7` sửa cụm phủ định bị tạo từ hai câu đứng cạnh nhau. `18d8e22` ghép đọc có hậu kiểm với một thẻ xác nhận native sau khi đọc. Đã chạy hai EXE debug riêng và lưu biên nhận. Tập hồi quy rộng vẫn thiếu năm ca, còn các thao tác ngoài Milan và nhiệm vụ nhiều ứng dụng. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

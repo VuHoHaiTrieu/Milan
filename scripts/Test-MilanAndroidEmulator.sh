@@ -9,6 +9,8 @@ if [[ "${GITHUB_ACTIONS:-}" != true || "${MILAN_ANDROID_RUNNER:-}" != github-hos
 fi
 
 scratch=$(mktemp -d -p "$RUNNER_TEMP" milan-android.XXXXXXXX)
+evidence="$RUNNER_TEMP/milan-emulator-evidence"
+mkdir "$evidence"
 export ANDROID_AVD_HOME="$scratch/avd"
 mkdir "$ANDROID_AVD_HOME"
 unset ADB_SERVER_SOCKET ANDROID_SERIAL ANDROID_ADB_SERVER_PORT
@@ -70,34 +72,64 @@ emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
 device=("$adb_bin" -s emulator-5554)
 deadline=$((SECONDS+900))
-until [[ "$("${device[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
+until [[ "$(timeout 20s "${device[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
   if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
     tail -n 45 "$scratch/emulator.txt" >&2
     exit 1
   fi
   sleep 8
 done
-[[ "$("${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
-[[ "$("${device[@]}" shell id -u | tr -d '\r')" == 2000 ]]
-[[ "$("${device[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" == 35 ]]
-abis=$("${device[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')
-bridge=$("${device[@]}" shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')
+[[ "$(timeout 20s "${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+[[ "$(timeout 20s "${device[@]}" shell id -u | tr -d '\r')" == 2000 ]]
+[[ "$(timeout 20s "${device[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" == 35 ]]
+abis=$(timeout 20s "${device[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')
+bridge=$(timeout 20s "${device[@]}" shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')
 if [[ ",$abis," != *,arm64-v8a,* || -z "$bridge" || "$bridge" == 0 ]]; then
   printf 'ARM64 translation unavailable. ABI list %s, native bridge %s\n' "$abis" "$bridge" >&2
   exit 1
 fi
+printf 'Android guest is ready. ABI list %s, native bridge %s\n' "$abis" "$bridge"
 timeout 240s "${device[@]}" install --no-incremental "$signed" | tee "$scratch/install.txt"
 grep -Fxq 'Success' <(tr -d '\r' < "$scratch/install.txt")
-"${device[@]}" shell input keyevent KEYCODE_WAKEUP
-"${device[@]}" shell wm dismiss-keyguard
-timeout 90s "${device[@]}" shell am start -n "$app/.MainActivity" | tee "$scratch/launch.txt"
-grep -Fq "cmp=$app/.MainActivity" "$scratch/launch.txt"
-if grep -Eqi '(^Error|Exception)' "$scratch/launch.txt"; then exit 1; fi
+timeout 30s "${device[@]}" shell input keyevent KEYCODE_WAKEUP
+timeout 30s "${device[@]}" shell wm dismiss-keyguard
+
+capture_screen() {
+  if timeout 35s "${device[@]}" exec-out screencap -p > "$scratch/screen.png" &&
+     [[ -s "$scratch/screen.png" ]]; then
+    mv "$scratch/screen.png" "$evidence/$1.png"
+  fi
+}
+launch_milan() {
+  timeout 90s "${device[@]}" shell am start -n "$app/.MainActivity" | tee "$scratch/launch.txt"
+  grep -Fq "cmp=$app/.MainActivity" "$scratch/launch.txt"
+  if grep -Eqi '(^Error|Exception)' "$scratch/launch.txt"; then return 1; fi
+}
+launch_milan
 
 view_timeout=180
 if [[ "$accel" == off ]]; then view_timeout=420; fi
 deadline=$((SECONDS+view_timeout))
+retried=0
+last_activity=''
 while (( SECONDS < deadline )); do
+  activity=$(timeout 25s "${device[@]}" shell dumpsys activity activities |
+    grep 'topResumedActivity=' | tail -n 1 | tr -d '\r' || true)
+  if [[ "$activity" != "$last_activity" ]]; then
+    printf 'Guest foreground: %s\n' "$activity"
+    last_activity=$activity
+  fi
+  if [[ "$activity" == *'com.google.android.gms/.setupservices.CoverSheetWelcomeActivity'* && "$retried" == 0 ]]; then
+    capture_screen guest-welcome
+    retried=1
+    timeout 30s "${device[@]}" shell input keyevent KEYCODE_BACK
+    launch_milan
+    continue
+  fi
+  if [[ "$activity" != *"$app/.MainActivity"* ]]; then
+    sleep 4
+    continue
+  fi
   if timeout 45s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
      timeout 15s "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml" &&
      python3 - "$scratch/window.xml" "$app" <<'PY'
@@ -117,8 +149,10 @@ loaded = ("Tổng quan thiết bị" in words or "Device overview" in words) and
 sys.exit(0 if loaded else 1)
 PY
   then
-    "${device[@]}" exec-out screencap -p > "$scratch/overview.png"
-    python3 - "$signed" "$scratch/overview.png" "$abis" "$bridge" "$accel" <<'PY'
+    capture_screen overview
+    test -s "$evidence/overview.png"
+    cp "$scratch/window.xml" "$evidence/overview.xml"
+    python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$accel" <<'PY' | tee "$evidence/runtime.json"
 import hashlib
 import json
 import os
@@ -146,6 +180,7 @@ PY
   sleep 4
 done
 echo "The native Android WebView did not expose a loaded Overview snapshot." >&2
+capture_screen guest-final
 timeout 20s "${device[@]}" shell dumpsys activity activities |
   grep -E 'topResumedActivity|mResumedActivity|com\.vuhohaitrieu\.milan' | tail -n 14 || true
 timeout 20s "${device[@]}" logcat -d -b crash -t 50 || true
