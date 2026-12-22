@@ -103,7 +103,8 @@ if (process.argv[2] === "--validate") {
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--pdf-page", ...scheduleSuites];
+const inspectionSuites = ["--save-inspection", "--replay-inspection"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--pdf-page", ...scheduleSuites, ...inspectionSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -118,11 +119,13 @@ const record = { source, sha256: hash, dataset: dataset.version, models: [] };
 await mkdir(artifact, { recursive: true });
 const rfcTask = suite === "--v19-rfc-save" || suite === "--v19-rfc-resume";
 const scheduled = scheduleSuites.includes(suite);
+const inspection = inspectionSuites.includes(suite);
 const reopening = suite === "--v16-reopen" || suite === "--v19-rfc-resume"
-  || (scheduled && suite !== "--schedule-arm");
+  || (scheduled && suite !== "--schedule-arm") || suite === "--replay-inspection";
 const docxReport = suite === "--v16-docx";
-const profileRecord = path.join(artifact, scheduled ? "schedule-profile.txt" : rfcTask ? "rfc-task-profile.txt" : "document-profile.txt");
-const evidenceFile = scheduled ? suite.slice(2) + ".json"
+const profileRecord = path.join(artifact, scheduled ? "schedule-profile.txt"
+  : inspection ? "inspection-profile.txt" : rfcTask ? "rfc-task-profile.txt" : "document-profile.txt");
+const evidenceFile = scheduled || inspection ? suite.slice(2) + ".json"
   : suite === "--v19-rfc-resume" ? "rfc-task-reopen.json" : reopening ? "document-reopen.json" : "ai-lab-runtime.json";
 const save = () => writeFile(path.join(artifact, evidenceFile), JSON.stringify(record, null, 2) + "\n");
 const profile = reopening ? (await readFile(profileRecord,"utf8")).trim() : await mkdtemp("D:/MilanTools/temp/milan-ai-lab-");
@@ -154,7 +157,7 @@ async function until(check, timeout, description) {
 const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
 for (const name of ["MILAN_PROFILE_ROOT", "MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
-if (suite === "--v16-documents" || docxReport || reopening || rfcTask || scheduled) delete env.MILAN_BRAVE_SEARCH_TOKEN;
+if (suite === "--v16-documents" || docxReport || reopening || rfcTask || scheduled || inspection) delete env.MILAN_BRAVE_SEARCH_TOKEN;
 const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: true });
 let childError;
 child.on("error", error => { childError = error; });
@@ -309,6 +312,66 @@ try {
     }
     await save();
     console.log(JSON.stringify({ suite, ...record }, null, 2));
+  }
+
+  if (inspection) {
+    const key = "milan.assistant.saved-inspection.v1";
+    const state = () => evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`);
+    const expected = { version: 1, readings: ["cpu", "memory"] };
+    const sourceTimes = () => evaluate(`[...document.querySelectorAll('.assistant-history li:last-child ol.assistant-steps > li')]
+      .map(row => ({status:row.querySelector('.assistant-step-status')?.dataset.status,
+        at:Date.parse(row.querySelector('time')?.dateTime || '')}))`);
+    const open = () => evaluate(`(() => { document.querySelector('.assistant-saved-inspection').open = true; return true; })()`);
+    const click = label => evaluate(`([...document.querySelectorAll('.assistant-saved-inspection button')]
+      .find(button => button.textContent.trim() === ${JSON.stringify(label)}).click(),true)`);
+    await evaluate("([...document.querySelectorAll('.sidebar button')].find(button=>button.getAttribute('aria-label')==='Trợ lý').click(),true)");
+    await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"),6000,"Assistant composer unavailable");
+    record.processId = child.pid;
+    if (suite === "--save-inspection") {
+      assert.equal(await state(), null);
+      await evaluate(`(() => {
+        const input = document.querySelector('#assistant-query');
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Kiểm tra CPU và RAM.');
+        input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+        return true;
+      })()`);
+      await until(() => evaluate("!!document.querySelector('.assistant-composer button[type=submit]:not(:disabled)')"),5000,"Composer send button did not enable");
+      await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+      await until(() => evaluate("!!document.querySelector('.assistant-saved-inspection summary')"),12000,"Completed readings were not eligible for saving");
+      const verified = await sourceTimes();
+      assert.equal(verified.length, 2);
+      assert(verified.every(step => step.status === "completed" && step.at > 0));
+      await open();
+      await click("Lưu các bước kiểm tra");
+      assert.deepEqual(await state(), expected);
+      record.verified = verified;
+      await writeFile(profileRecord, profile + "\n");
+    } else {
+      const previous = JSON.parse(await readFile(path.join(artifact, "save-inspection.json"), "utf8"));
+      assert.equal(previous.sha256, hash);
+      assert.notEqual(previous.processId, child.pid);
+      assert.deepEqual(await state(), expected);
+      await open();
+      const before = Date.now();
+      await click("Chạy lại kiểm tra");
+      const replayed = await until(async () => {
+        const steps = await sourceTimes();
+        return steps.length === 2 && steps;
+      }, 12000, "Saved device inspection did not complete");
+      assert(replayed.every(step => step.status === "completed" && step.at >= before));
+      assert(replayed.every((step,index) => step.at > previous.verified[index].at));
+      const reject = readings => evaluate(`window.__TAURI_INTERNALS__.invoke('replay_device_inspection',
+        ${JSON.stringify({readings, language:"en", requestId:randomUUID()})}).then(()=>null,error=>String(error))`);
+      assert.equal(await reject(["cpu","cpu"]), "inspection_invalid_plan");
+      assert.match(await reject(["launch"]), /unknown variant|invalid args/);
+      await open();
+      await click("Xóa quy trình đã lưu");
+      assert.equal(await state(), null);
+      record.replayed = replayed;
+      record.rejectedOutOfScope = true;
+      record.removed = true;
+    }
+    await save();
   }
 
   if (suite === "--pdf-page") {

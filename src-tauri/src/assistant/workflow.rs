@@ -2,11 +2,44 @@ use super::{
     ActionId, ActionPlan, ActionStep, BilingualRules, IntentError, IntentProvider, Language,
     PlannedAction, StepStatus, contains_phrase, message, normalize,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_EVIDENCE_AGE_MS: u128 = 60_000;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SavedRead {
+    Cpu,
+    Memory,
+    Capacity,
+    Battery,
+}
+
+pub(super) fn saved_inspection(
+    readings: Vec<SavedRead>,
+    language: Language,
+) -> Result<ActionPlan, &'static str> {
+    if readings.is_empty() || readings.len() > 4 {
+        return Err("inspection_invalid_plan");
+    }
+    let mut actions = Vec::with_capacity(readings.len());
+    for reading in readings {
+        let id = match reading {
+            SavedRead::Cpu => ActionId::Cpu,
+            SavedRead::Memory => ActionId::Memory,
+            SavedRead::Capacity => ActionId::Capacity,
+            SavedRead::Battery => ActionId::Battery,
+        };
+        let action = PlannedAction { id, target: None };
+        if actions.contains(&action) {
+            return Err("inspection_invalid_plan");
+        }
+        actions.push(action);
+    }
+    Ok(ActionPlan { language, actions })
+}
 
 // This registry admits read adapters only. Its IDs are never accepted as executable input.
 const PROFILE: [ActionId; 4] = [
@@ -499,6 +532,17 @@ fn summarize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_inspection_accepts_only_distinct_reads_and_carries_no_target() {
+        let plan = saved_inspection(vec![SavedRead::Memory, SavedRead::Cpu], Language::En).unwrap();
+        assert_eq!(plan.actions[0].id, ActionId::Memory);
+        assert_eq!(plan.actions[1].id, ActionId::Cpu);
+        assert!(plan.actions.iter().all(|action| action.target.is_none()));
+        assert!(saved_inspection(vec![SavedRead::Cpu, SavedRead::Cpu], Language::En).is_err());
+        assert!(saved_inspection(Vec::new(), Language::En).is_err());
+        assert!(serde_json::from_str::<SavedRead>(r#""launch""#).is_err());
+    }
 
     #[test]
     fn diagnosis_keeps_word_phrases_inside_sentence_boundaries() {

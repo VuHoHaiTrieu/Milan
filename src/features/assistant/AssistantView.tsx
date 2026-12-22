@@ -4,11 +4,12 @@ import { withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
-import { confirmMilanTask, getMilanTimer, stopMilanExecution, type NativePlanner, type RfcDraft, type TaskPreview, type TimerSnapshot } from "../../app/device";
+import { confirmMilanTask, getMilanTimer, replayDeviceInspection, stopMilanExecution, type NativePlanner, type RfcDraft, type TaskPreview, type TimerSnapshot } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
 import StorageReview from "./StorageReview";
 import ConversationArchive from "./ConversationArchive";
+import SavedInspection from "./SavedInspection";
 import AssistantChatText from "./AssistantChatText";
 import ApplicationWorkbookExport from "../applications/ApplicationWorkbookExport";
 import type { ArchivedChat } from "./archiveStorage";
@@ -327,7 +328,16 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submitted = query.trim();
-    if (!submitted || !fits || inFlight.current || approvalInFlight.current || clearing) return;
+    if (!submitted || !fits) return;
+    const useInference = canChat || useModel;
+    const handled = await runRequest(submitted, useInference ? 55_000 : 15_000, id =>
+      askDeviceAssistant({ query: submitted, language, replyStyle: canChat ? replyStyle ?? undefined : undefined },
+        id, useInference, modelMode, interactionMode));
+    if (handled && alive.current) setQuery(current => current.trim() === submitted ? "" : current);
+  }
+
+  async function runRequest(submitted: string, timeout: number, start: (id: string) => Promise<AssistantResponse>) {
+    if (inFlight.current || approvalInFlight.current || clearing) return false;
     inFlight.current = true;
     stickToEnd.current = true;
     const idForRequest = crypto.randomUUID();
@@ -340,12 +350,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setStopState(null);
     setProgress(null);
     try {
-      const useInference = canChat || useModel;
-      const response = await withTimeout(askDeviceAssistant({ query: submitted, language, replyStyle: canChat ? replyStyle ?? undefined : undefined }, idForRequest, useInference, modelMode, interactionMode), useInference ? 55_000 : 15_000, "assistant_timeout");
-      if (!alive.current) return;
+      const response = await withTimeout(start(idForRequest), timeout, "assistant_timeout");
+      if (!alive.current) return false;
       setHistory(current => appendExchange(current, { id, query: submitted, response }));
       onActivity("assistant", assistantOutcome(response));
-      setQuery(current => current.trim() === submitted ? "" : current);
+      return true;
     } catch (reason) {
       if (reason instanceof Error && reason.message === "assistant_timeout") {
         void cancelAssistantRequest(idForRequest).catch(() => false);
@@ -353,6 +362,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       if (alive.current) setError(reason === "assistant_busy" ? "busy" :
         reason instanceof Error && reason.message === "assistant_timeout" ? "timeout" : "error");
       if (alive.current) onActivity("assistant", "unavailable");
+      return false;
     } finally {
       inFlight.current = false;
       requestId.current = null;
@@ -704,6 +714,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         </article>
       </li>)}
       </ol>
+      <SavedInspection language={language} disabled={waiting || clearing || approving !== null}
+        response={history[0]?.response} onReplay={readings => void runRequest(
+          vi ? "Chạy lại quy trình kiểm tra đã lưu" : "Run the saved device inspection again",
+          15_000, id => replayDeviceInspection(readings, language, id),
+        )} />
       {waiting && <div className="assistant-pending">
         {pendingQuery && <p className="assistant-question" dir="auto">{pendingQuery}</p>}
         {chatText && <AssistantChatText text={chatText} language={language} />}

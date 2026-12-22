@@ -134,6 +134,41 @@ struct AssistantChatDelta<'a> {
 }
 
 #[tauri::command]
+pub async fn replay_device_inspection(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    readings: Vec<crate::assistant::workflow::SavedRead>,
+    language: String,
+    request_id: String,
+) -> Result<AssistantResponse, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    let worker = AssistantWorker::try_acquire(window.label(), request_id.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let progress = |progress| {
+            let _ = window.emit(
+                "milan-assistant-progress",
+                AssistantProgress {
+                    request_id: &request_id,
+                    progress,
+                },
+            );
+        };
+        crate::assistant::agent::replay_device_inspection(
+            readings,
+            &language,
+            &app,
+            || worker.cancelled(),
+            progress,
+        )
+        .map_err(str::to_owned)
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[tauri::command]
 pub async fn search_public_encyclopedia(
     window: tauri::WebviewWindow,
     query: String,

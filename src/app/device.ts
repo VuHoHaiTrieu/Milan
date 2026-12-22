@@ -139,6 +139,10 @@ export type AssistantNotice = "modelUnavailable" | "inferenceFailed" | "lowMemor
 export type AssistantModelStatus = "unsupported" | "missingRuntime" | "missingModel" | "lowMemory" | "available" | "running";
 export type AssistantModelMode = "auto" | "lightweight" | "balanced";
 export type AssistantMode = "auto" | "device" | "chat";
+export type SavedDeviceRead = "cpu" | "memory" | "capacity" | "battery";
+export function replayDeviceInspection(readings: readonly SavedDeviceRead[], language: "vi" | "en", requestId: string): Promise<AssistantResponse> {
+  return invoke("replay_device_inspection", { readings, language, requestId });
+}
 export type PublicSearchProvider = "wikipedia" | "crossref" | "rfcEditor" | "compare" | "brave";
 
 export interface PublicSearchResults {

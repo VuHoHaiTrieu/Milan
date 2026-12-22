@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import AssistantView, { appendExchange, assistantInputFits, assistantOutcome, canSendOnEnter } from "./AssistantView";
 import AssistantChatText from "./AssistantChatText";
+import { inspectionFromResponse, parseInspection } from "./SavedInspection";
 import type { AssistantResponse, AssistantStepStatus } from "../../app/device";
 
 function responseWith(disposition: AssistantResponse["disposition"], ...statuses: AssistantStepStatus[]): AssistantResponse {
@@ -15,6 +16,19 @@ function responseWith(disposition: AssistantResponse["disposition"], ...statuses
 }
 
 describe("Milan Assistant", () => {
+  it("keeps only verified read steps and no authority in a saved inspection", () => {
+    const response = responseWith("planned", "completed");
+    const reading = { ...response.steps[0], actionId: "system.memory.read", collectedAtMs: 1, evidence: ["Fixture"] };
+    expect(inspectionFromResponse({ ...response, steps: [reading] })).toEqual(["memory"]);
+    expect(inspectionFromResponse({ ...response, steps: [{ ...reading, status: "partial" }] })).toBeNull();
+    expect(inspectionFromResponse({ ...response, steps: [reading, reading] })).toBeNull();
+    expect(inspectionFromResponse({
+      ...response, steps: [reading, { ...reading, actionId: "applications.launch" }],
+    })).toBeNull();
+    expect(parseInspection('{"version":1,"readings":["memory","cpu"]}')).toEqual(["memory", "cpu"]);
+    expect(parseInspection('{"version":1,"readings":["memory"],"approved":true}')).toBeNull();
+    expect(parseInspection('{"version":1,"readings":["launch"]}')).toBeNull();
+  });
   it("matches the backend byte limit for multilingual requests", () => {
     expect(assistantInputFits("a".repeat(512))).toBe(true);
     expect(assistantInputFits("ệ".repeat(171))).toBe(false);

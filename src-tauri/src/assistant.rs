@@ -18,7 +18,7 @@ pub(crate) mod pdf_ocr;
 pub(crate) mod report_file;
 pub(crate) mod research;
 pub(crate) mod tasks;
-mod workflow;
+pub(crate) mod workflow;
 use local_actions::{LocalChange, LocalPreview};
 use native::{NativeAvailability, NativeTarget};
 

@@ -1791,6 +1791,30 @@ fn collect_remaining_assessment_reads(
     }
 }
 
+pub(crate) fn replay_device_inspection(
+    readings: Vec<super::workflow::SavedRead>,
+    language: &str,
+    app: &tauri::AppHandle,
+    cancelled: impl Fn() -> bool,
+    progress: impl Fn(Progress),
+) -> Result<AssistantResponse, &'static str> {
+    let language = match language {
+        "vi" => Language::Vi,
+        "en" => Language::En,
+        _ => return Err("inspection_invalid_plan"),
+    };
+    let plan = super::workflow::saved_inspection(readings, language)?;
+    Ok(assess_device(
+        plan,
+        "",
+        None,
+        app,
+        &cancelled,
+        &progress,
+        Instant::now() + TURN_TIME,
+    ))
+}
+
 fn assess_device(
     scope: ActionPlan,
     query: &str,
