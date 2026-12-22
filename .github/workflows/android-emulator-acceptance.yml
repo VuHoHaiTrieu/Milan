@@ -1,0 +1,42 @@
+name: Android emulator acceptance
+
+on:
+  push:
+    branches: ['feat/**']
+    paths:
+      - '.github/workflows/android-emulator-acceptance.yml'
+      - 'scripts/Test-MilanAndroidEmulator.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - name: Build the ARM64 test APK from this commit
+        run: |
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.1.13356709"
+          npm ci
+          npm run tauri android build -- --target aarch64 --split-per-abi --apk --ci
+      - name: Install and verify the Overview on an isolated Android emulator
+        env:
+          MILAN_ANDROID_RUNNER: ${{ runner.environment }}
+        run: bash scripts/Test-MilanAndroidEmulator.sh

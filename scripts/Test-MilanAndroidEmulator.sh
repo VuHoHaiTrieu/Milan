@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+if [[ "${GITHUB_ACTIONS:-}" != true || "${MILAN_ANDROID_RUNNER:-}" != github-hosted ||
+      "${RUNNER_OS:-}" != Linux || "$(git rev-parse HEAD)" != "${GITHUB_SHA:-}" ]]; then
+  echo "This check requires its dedicated GitHub-hosted Linux job and exact source commit." >&2
+  exit 1
+fi
+
+scratch=$(mktemp -d -p "$RUNNER_TEMP" milan-android.XXXXXXXX)
+export ANDROID_AVD_HOME="$scratch/avd"
+mkdir "$ANDROID_AVD_HOME"
+unset ADB_SERVER_SOCKET ANDROID_SERIAL ANDROID_ADB_SERVER_PORT
+sdk="${ANDROID_HOME:?Android SDK required}"
+tools="$sdk/build-tools/36.0.0"
+app=com.vuhohaitrieu.milan
+unsigned=src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk
+signed="$scratch/milan-arm64-test.apk"
+
+python3 - "$unsigned" <<'PY'
+import sys
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as apk:
+    native = {name.split("/")[1] for name in apk.namelist() if name.startswith("lib/") and name.endswith(".so")}
+    assert native == {"arm64-v8a"}
+    assert "lib/arm64-v8a/libmilan_lib.so" in apk.namelist()
+PY
+keytool -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 2 +  -dname "CN=Milan CI Test" -alias milan-fixture -keystore "$scratch/ci.p12" +  -storetype PKCS12 -storepass milan-ci-test
+"$tools/zipalign" -f -P 16 4 "$unsigned" "$scratch/aligned.apk"
+"$tools/apksigner" sign --ks "$scratch/ci.p12" --ks-key-alias milan-fixture +  --ks-pass pass:milan-ci-test --out "$signed" "$scratch/aligned.apk"
+"$tools/apksigner" verify --verbose "$signed" > "$scratch/signature.txt"
+grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$scratch/signature.txt"
+grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$scratch/signature.txt"
+"$tools/zipalign" -c -P 16 4 "$signed"
+
+image='system-images;android-35;google_apis;x86_64'
+sdkmanager emulator "$image"
+printf 'no\n' | avdmanager create avd -n milan-ci -k "$image" -d pixel_5
+adb_bin="$sdk/platform-tools/adb"
+"$adb_bin" start-server
+if [[ -n "$("$adb_bin" devices | awk 'NR>1 && NF>0 {print $1}')" ]]; then
+  echo "A device was already attached before creating the fixture." >&2
+  exit 1
+fi
+emulator="$sdk/emulator/emulator"
+accel=off
+if [[ -r /dev/kvm && -w /dev/kvm ]] && "$emulator" -accel-check; then
+  accel=on
+fi
+"$emulator" -avd milan-ci -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim +  -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel "$accel" +  > "$scratch/emulator.txt" 2>&1 &
+emulator_pid=$!
+trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+device=("$adb_bin" -s emulator-5554)
+deadline=$((SECONDS+600))
+until [[ "$("${device[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
+  if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+    tail -n 45 "$scratch/emulator.txt" >&2
+    exit 1
+  fi
+  sleep 8
+done
+[[ "$("${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+[[ "$("${device[@]}" shell id -u | tr -d '\r')" == 2000 ]]
+[[ "$("${device[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" == 35 ]]
+abis=$("${device[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')
+bridge=$("${device[@]}" shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')
+if [[ ",$abis," != *,arm64-v8a,* || -z "$bridge" || "$bridge" == 0 ]]; then
+  printf 'ARM64 translation unavailable. ABI list %s, native bridge %s\n' "$abis" "$bridge" >&2
+  exit 1
+fi
+"${device[@]}" install "$signed"
+"${device[@]}" shell am start -W -n "$app/.MainActivity" | tee "$scratch/launch.txt"
+grep -Fq 'Status: ok' "$scratch/launch.txt"
+
+deadline=$((SECONDS+120))
+while (( SECONDS < deadline )); do
+  if "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
+     "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml" &&
+     python3 - "$scratch/window.xml" "$app" <<'PY'
+import re
+import sys
+from xml.etree import ElementTree
+
+try:
+    root = ElementTree.parse(sys.argv[1])
+except ElementTree.ParseError:
+    sys.exit(1)
+nodes = [node for node in root.iter("node") if node.get("package") == sys.argv[2]]
+words = " ".join(node.get("text", "") + " " + node.get("content-desc", "") for node in nodes)
+loaded = ("Tổng quan thiết bị" in words or "Device overview" in words) and (
+    "Dữ liệu hiện tại" in words or "Current data" in words
+) and "CPU" in words and "RAM" in words and re.search(r"\d+[.,]?\d*\s*%", words)
+sys.exit(0 if loaded else 1)
+PY
+  then
+    "${device[@]}" exec-out screencap -p > "$scratch/overview.png"
+    python3 - "$signed" "$scratch/overview.png" "$abis" "$bridge" "$accel" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+print(json.dumps({
+    "sourceSha": os.environ["GITHUB_SHA"],
+    "apkSha256": sha(sys.argv[1]),
+    "screenshotSha256": sha(sys.argv[2]),
+    "api": 35,
+    "appAbi": "arm64-v8a",
+    "emulatorAbis": sys.argv[3],
+    "nativeBridge": sys.argv[4],
+    "kvm": sys.argv[5] == "on",
+    "apkInstalled": True,
+    "overviewReportedMetrics": True,
+}))
+PY
+    exit 0
+  fi
+  sleep 4
+done
+echo "The native Android WebView did not expose a loaded Overview snapshot." >&2
+exit 1
