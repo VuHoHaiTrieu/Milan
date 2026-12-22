@@ -14,11 +14,14 @@ const maxDocumentBytes = 96 * 1024;
 const maxPdfBytes = 8 * 1024 * 1024;
 const maxPdfPage = 10_000;
 
-function Passages({ items, source, vi }: { items: SourcePassage[]; source: number; vi: boolean }) {
+function Passages({ items, source, vi, fromRecognition = false }: {
+  items: SourcePassage[]; source: number; vi: boolean; fromRecognition?: boolean;
+}) {
   if (!items.length) return <p className="muted">{vi ? "Không tìm thấy đoạn khớp." : "No matching passage."}</p>;
+  const label = fromRecognition ? (vi ? "Dòng nhận dạng" : "Recognized lines") : (vi ? "Dòng" : "Lines");
   return <ul className="assistant-source-passages">{items.map((item, index) =>
     <li key={index}>
-      <small className="muted">[{source}] {vi ? "Dòng" : "Lines"} {item.firstLine}–{item.lastLine}</small>
+      <small className="muted">[{source}] {label} {item.firstLine}{item.lastLine !== item.firstLine && `–${item.lastLine}`}</small>
       <blockquote dir="auto">{item.text}</blockquote>
     </li>
   )}</ul>;
@@ -443,7 +446,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
     </section>}
     {reading && <ol aria-live="polite">{reading.map((doc, index) => <li key={index}>
       <strong dir="auto">{doc.name}{pdf && ` · ${vi ? "Trang" : "Page"} ${pdf.page}`}</strong>
-      <Passages items={doc.passages} source={index + 1} vi={vi} />
+      <Passages items={doc.passages} source={index + 1} vi={vi} fromRecognition={!!pdf || !!image} />
     </li>)}</ol>}
     {comparison && <section aria-live="polite">
       {!!comparison.sharedTerms.length && <p>{vi ? "Từ khóa khớp trong cả hai nguồn" : "Matching terms in both sources"} · {comparison.sharedTerms.join(", ")}</p>}

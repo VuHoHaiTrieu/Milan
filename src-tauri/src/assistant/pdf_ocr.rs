@@ -104,6 +104,7 @@ pub(crate) fn recognize_page(
         .map_err(|_| "pdf_read_failed")?;
     let rendered = InMemoryRandomAccessStream::new().map_err(|_| "pdf_read_failed")?;
     finish!(page.RenderWithOptionsToStreamAsync(&rendered, &options));
+    let _ = page.Close();
     rendered.Seek(0).map_err(|_| "pdf_read_failed")?;
     let decoder = finish!(BitmapDecoder::CreateAsync(&rendered));
     let decoded_width = decoder.PixelWidth().map_err(|_| "pdf_read_failed")?;
@@ -118,7 +119,12 @@ pub(crate) fn recognize_page(
     let bitmap = finish!(
         decoder.GetSoftwareBitmapConvertedAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Ignore)
     );
-    let text = recognize_bitmap(&bitmap, language, deadline, cancelled)?;
+    let text =
+        recognize_bitmap(&bitmap, language, deadline, cancelled).map_err(|error| match error {
+            "ocr_timeout" => "pdf_timeout",
+            "ocr_failed" | "ocr_invalid_image" => "pdf_read_failed",
+            other => other,
+        })?;
     Ok(PdfReading {
         page: page_number,
         page_count,
