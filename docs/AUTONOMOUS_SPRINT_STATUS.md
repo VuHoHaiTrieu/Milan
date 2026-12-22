@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Lịch đọc trong Milan — 2026-12-22
+
+`78dae71` qua Tauri ở ba lần chạy. Lịch RAM 85% phục hồi khi mở lại, lấy một mẫu thật, ghi Hoạt động rồi được xóa. Lần khởi động tiếp vẫn giữ trạng thái đã thu hồi. Lịch được người dùng bật riêng trong màn Tự động. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)
+
 ## Gói CSV và kiểm installer — 2026-12-22
 
 `88e94b3` có biên nhận release Windows cho picker CSV, XLSX, Stop, OCR và báo cáo DOCX. CI #227 và installer #5 qua cùng SHA nguồn. Bộ gói trên D gồm EXE/MSI/NSIS chưa ký và APK ARM64 ký thử. Emulator #3 đã cài thành công APK bằng native bridge rồi hết thời gian chờ Activity. Đã đẩy `4134aec` để thử riêng kết quả từ giao diện Overview. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)

@@ -20,7 +20,7 @@
 | P · Quan sát lại | Scratchpad tìm mới control kết quả sau Invoke. Còn thiếu nghiệm thu thích nghi khi giao diện app ngoài thay đổi. |
 | Q · Phục hồi | Fixture Qwen đọc lại nguồn lưu trữ bị quá hạn. Tauri tiếp tục việc RFC sau restart. Giữ kiểm retry riêng cho hiệu ứng native. |
 | R · Teach/Replay | Chưa nghiệm thu học và chạy lại thao tác ứng dụng. |
-| S · Lịch | Timer trong phiên đã nghiệm thu ở mốc trước. Còn thiếu lịch bền vững. |
+| S · Lịch | Debug `78dae71` bật lịch RAM một phút, đọc sau khi khởi động lại Tauri và giữ hiệu lực thu hồi qua lần mở tiếp theo. Scope chỉ đọc khi cửa sổ hiển thị. Còn lịch nền khi đóng app và công việc nhiều bước. |
 | T · Stop và quyền | Fixture UIA kiểm Stop. Tauri kiểm từ chối và dùng lại grant, OCR giữ văn bản chèn ở dạng trích dẫn, Stop và làm mới dữ liệu trong picker XLSX chặn ghi tệp. Phạm vi đo giới hạn ở các ca đã chạy. |
 
 Tập 10 câu mới đạt 2/10 tiêu chí định tuyến và đọc khi tắt hoặc bật Qwen 1.5B. Tỷ lệ này gồm ca từ chối và ca tạo preview. [Hồ sơ phép thử](RUNTIME_ACCEPTANCE.md)

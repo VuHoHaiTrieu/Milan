@@ -1,5 +1,9 @@
 # Trạng thái dự án
 
+## Lịch kiểm tra đọc và thu hồi — 2026-12-22
+
+Debug `78dae71` qua ba tiến trình Tauri trên Windows 26200. Lần đầu bật lịch RAM 85% mỗi phút. Lần hai mở cùng profile để chờ qua mốc thực tế, ghi “Chưa đạt ngưỡng” vào Hoạt động và tắt lịch. Lần ba xác nhận lịch đã xóa. 89 frontend test và build qua trên worktree. Phạm vi chỉ đọc trong cửa sổ Milan đang hiển thị, chịu nút tạm dừng theo dõi. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Checkpoint release CSV — 2026-12-22
 
 EXE release `88e94b31c35edcf5849f54a54a21f9302ff30ecd` đã chạy picker CSV, đọc công thức mẫu như văn bản và trích đúng dòng 2–3. Cùng EXE đã kiểm lại OCR, báo cáo Word, xuất bảng tính và thu hồi thao tác ghi khi hộp thoại đích còn mở. Biên nhận gồm 30 hash tệp và bộ EXE/MSI/NSIS/APK tại `D:/MilanTools/artifacts/milan-semantic/88e94b3/verified-checkpoint.json`. APK ARM64 ký thử qua v2/v3 và kiểm ZIP/ELF 16 KiB.

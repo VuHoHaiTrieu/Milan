@@ -1,5 +1,9 @@
 # Hồ sơ nghiệm thu V12
 
+## Lịch đọc qua ba tiến trình Tauri — 2026-12-22
+
+EXE debug `78dae71fe04167ed3ef16280cb09dc404a4a0165` lưu lịch RAM 85% với chu kỳ một phút qua nút trong màn Tự động. Lần chạy thứ hai hoàn tất mẫu khoảng 3,1 giây sau mốc đã lưu, hiện “Chưa đạt ngưỡng” và ghi nhận trong Hoạt động. Thu hồi từ UI xóa cấu hình. Lần chạy thứ ba kiểm cùng profile đã xóa lịch. Có ba biên nhận tại `D:/MilanTools/artifacts/milan-schedule/78dae71`. Ảnh debug quan sát ở 1.000 px cho thấy thẻ lịch cần cuộn để thấy kết quả.
+
 ## Release CSV và bộ cài cùng SHA — 2026-12-22
 
 `88e94b31c35edcf5849f54a54a21f9302ff30ecd` chạy lại đọc CSV bằng picker ở EXE release. Ca thực hiện đúng trích dẫn 2–3 với dòng mới trong ô, giữ công thức dưới dạng văn bản và từ chối chiều rộng sai. Các lượt XLSX, Stop khi picker đang mở, OCR vị trí và RFC sang DOCX cũng qua trên cùng EXE. Manifest `D:/MilanTools/artifacts/milan-semantic/88e94b3/verified-checkpoint.json` lưu 30 hash. EXE/MSI/NSIS chưa ký, APK ARM64 dùng khóa thử và qua v2/v3 cùng kiểm ZIP/ELF 16 KiB.
