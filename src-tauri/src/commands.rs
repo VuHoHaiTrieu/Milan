@@ -225,8 +225,6 @@ pub async fn save_rfc_comparison(
         let format = format.unwrap_or_default();
         let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
         tauri::async_runtime::spawn_blocking(move || {
-            use tauri::Manager;
-            use tauri_plugin_dialog::DialogExt;
             let is_current = |report: &PreparedRfcReport| {
                 report.id == report_id && report.created.elapsed().as_secs() < 600
             };
@@ -245,25 +243,17 @@ pub async fn save_rfc_comparison(
             } else {
                 "Save the RFC report as a new file"
             };
-            let dialog = window
-                .dialog()
-                .file()
-                .set_title(title)
-                .set_file_name(format!("milan-research.{}", format.extension()))
-                .add_filter(format.filter_name(), &[format.extension()])
-                .set_parent(&window);
-            let dialog = if let Some(profile) =
-                window.try_state::<crate::desktop_profile::DesktopProfile>()
-            {
-                let directory = profile.storage.path.to_string_lossy();
-                dialog.set_directory(directory.strip_prefix(r"\\?\").unwrap_or(&directory))
-            } else {
-                dialog
-            };
-            let Some(selected) = dialog.blocking_save_file() else {
+            let filename = format!("milan-research.{}", format.extension());
+            let Some(path) = select_new_report_path(
+                &window,
+                title,
+                &filename,
+                format.filter_name(),
+                format.extension(),
+            )?
+            else {
                 return Ok(None);
             };
-            let path = selected.into_path().map_err(|_| "report_invalid_path")?;
             let markdown = {
                 let mut prepared = RFC_REPORT.lock().map_err(|_| "worker_unavailable")?;
                 if worker.cancelled() {
@@ -286,6 +276,36 @@ pub async fn save_rfc_comparison(
         let _ = (report_id, request_id, language, format);
         Err("search_unsupported".into())
     }
+}
+
+#[cfg(windows)]
+fn select_new_report_path(
+    window: &tauri::WebviewWindow,
+    title: &str,
+    filename: &str,
+    format: &str,
+    extension: &str,
+) -> Result<Option<std::path::PathBuf>, String> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = window
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(filename)
+        .add_filter(format, &[extension])
+        .set_parent(window);
+    if let Some(profile) = window.try_state::<crate::desktop_profile::DesktopProfile>() {
+        let directory = profile.storage.path.to_string_lossy();
+        dialog = dialog.set_directory(directory.strip_prefix(r"\\?\").unwrap_or(&directory));
+    }
+    dialog
+        .blocking_save_file()
+        .map(|file| {
+            file.into_path()
+                .map_err(|_| "report_invalid_path".to_owned())
+        })
+        .transpose()
 }
 
 #[tauri::command]
@@ -843,13 +863,83 @@ pub async fn get_resource_report(app: tauri::AppHandle) -> Result<ResourceReport
 }
 
 #[tauri::command]
-pub async fn get_application_report(app: tauri::AppHandle) -> Result<ApplicationReport, String> {
+pub async fn get_application_report(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<ApplicationInventory, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        applications::collect_application_report(Some(app))
+        let report = applications::collect_application_report(Some(app))
+            .map_err(|error| error.to_string())?;
+        #[cfg(windows)]
+        let workbook_id = (window.label() == "main")
+            .then(|| crate::application_workbook::prepare(&report))
+            .flatten();
+        #[cfg(not(windows))]
+        let workbook_id = {
+            let _ = window;
+            None
+        };
+        Ok(ApplicationInventory {
+            report,
+            workbook_id,
+        })
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?
-    .map_err(|error| error.to_string())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationInventory {
+    #[serde(flatten)]
+    report: ApplicationReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workbook_id: Option<u32>,
+}
+
+#[tauri::command]
+pub async fn save_application_workbook(
+    window: tauri::WebviewWindow,
+    workbook_id: u32,
+    request_id: String,
+    language: PickerLanguage,
+) -> Result<Option<crate::assistant::report_file::SavedReport>, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    #[cfg(windows)]
+    {
+        let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let snapshot = crate::application_workbook::get(workbook_id)?;
+            let vi = matches!(language, PickerLanguage::Vi);
+            let title = if vi {
+                "Lưu bảng dung lượng ứng dụng"
+            } else {
+                "Save installed application sizes"
+            };
+            let Some(path) =
+                select_new_report_path(&window, title, "milan-applications.xlsx", "Excel", "xlsx")?
+            else {
+                return Ok(None);
+            };
+            let contents = snapshot.encode(vi)?;
+            crate::application_workbook::get(workbook_id)?;
+            if worker.cancelled() {
+                return Err("search_stopped".into());
+            }
+            crate::assistant::report_file::write_new_file(&path, "xlsx", &contents)
+                .map(Some)
+                .map_err(str::to_owned)
+        })
+        .await
+        .map_err(|_| "worker_unavailable".to_owned())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (workbook_id, request_id, language);
+        Err("search_unsupported".into())
+    }
 }
 
 #[tauri::command]

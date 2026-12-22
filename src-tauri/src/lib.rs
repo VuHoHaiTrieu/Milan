@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod application_workbook;
 mod applications;
 mod assistant;
 mod audio;
@@ -106,6 +108,7 @@ pub fn run() {
             commands::get_network_report,
             commands::get_resource_report,
             commands::get_application_report,
+            commands::save_application_workbook,
             commands::get_storage_capabilities,
             commands::request_windows_scan_scope,
             commands::start_assistant_storage_review,

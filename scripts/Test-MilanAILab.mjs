@@ -102,7 +102,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook"];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -652,6 +652,75 @@ public static class MilanSaveFixture {
         } finally { $archive.Dispose() }
       `));
   };
+
+  if (suite === "--application-workbook") {
+    const inventory = await invoke("get_application_report");
+    assert(inventory.workbookId && inventory.returnedCount > 0);
+    const sizes = inventory.applications
+      .filter(app => app.installedSizeBytes.status === "available")
+      .map(app => app.installedSizeBytes.value / 1024)
+      .sort((a, b) => b - a);
+    assert(sizes.length > 1 && sizes.every(Number.isSafeInteger));
+    const nav = `[...document.querySelectorAll('.sidebar button')].find(button=>button.getAttribute('aria-label')==='Ứng dụng')`;
+    assert(await evaluate(`Boolean(${nav})`));
+    await evaluate(`(${nav}.click(),true)`);
+    const exportButton = `[...document.querySelectorAll('.application-center button')].find(button=>button.textContent.includes('.xlsx')&&!button.disabled)`;
+    await until(() => evaluate(`Boolean(${exportButton})`), 8000, "Workbook export unavailable");
+    const staleArgs = {workbookId:inventory.workbookId,requestId:randomUUID(),language:"vi"};
+    assert.equal(await evaluate(`window.__TAURI_INTERNALS__.invoke('save_application_workbook',${JSON.stringify(staleArgs)}).then(()=>null,error=>String(error))`),
+      "report_expired");
+    await evaluate(`(${exportButton}.click(),true)`);
+    const preview = await until(() => evaluate("document.querySelector('[role=dialog]')?.textContent"), 5000, "Export preview unavailable");
+    assert(preview.includes(String(inventory.returnedCount)));
+    assert(preview.includes(String(sizes.length)));
+    const destination = path.join(profile,"storage","application-sizes.xlsx");
+    await assert.rejects(readFile(destination), {code:"ENOENT"});
+    for (const [width,height] of [[390,844],[1366,900]]) {
+      await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+      const screenshot = await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
+      await writeFile(path.join(artifact,`workbook-preview-${width}.png`),Buffer.from(screenshot.data,"base64"));
+    }
+    await evaluate(`([...document.querySelectorAll('[role=dialog] button')].find(button=>button.textContent==='Chọn vị trí lưu tệp mới').click(),true)`);
+    await chooseReportDestination(destination,"Lưu bảng dung lượng ứng dụng");
+    await until(() => evaluate("[...document.querySelectorAll('.application-center [role=status]')].some(status=>status.textContent.includes('application-sizes.xlsx'))"),
+      10000,"Milan did not verify the saved workbook");
+    const archivePath = Buffer.from(destination,"utf8").toString("base64");
+    const reopened = JSON.parse(ps(`
+      $ErrorActionPreference='Stop'
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $path=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${archivePath}'))
+      $zip=[IO.Compression.ZipFile]::OpenRead($path)
+      try {
+        if ($zip.Entries.Count -ne 5 -or @($zip.Entries | Where-Object FullName -Match 'external|vba|macro').Count) {throw 'Unexpected package parts'}
+        $reader=[IO.StreamReader]::new($zip.GetEntry('xl/worksheets/sheet1.xml').Open())
+        try { [xml]$xml=$reader.ReadToEnd() } finally { $reader.Dispose() }
+        $ns=[Xml.XmlNamespaceManager]::new($xml.NameTable)
+        $ns.AddNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main')
+        $worksheet=$xml.DocumentElement
+        $rows=@($worksheet.SelectNodes('s:sheetData/s:row',$ns))
+        $filter=$worksheet.SelectSingleNode('s:autoFilter',$ns).GetAttribute('ref')
+        if ($filter -notmatch '^A1:E([0-9]+)$') {throw 'Missing data range'}
+        $last=[int]$matches[1]
+        $data=@($rows | Where-Object { [int]$_.GetAttribute('r') -in 2..$last })
+        $sizes=@($data | ForEach-Object { $number=$_.SelectSingleNode('s:c[starts-with(@r,"D")]/s:v',$ns); if($number) {[int64]$number.InnerText} })
+        $formula=@($xml.SelectNodes('//s:f',$ns))
+        if ($formula.Count -ne 1) {throw 'Unexpected formula count'}
+        if ($data.Count -ne ($last - 1)) {throw 'Wrong data range'}
+        [ordered]@{last=$last; dataRows=$data.Count;sizes=$sizes;formula=$formula[0].InnerText;sum=[int64]$formula[0].NextSibling.InnerText} | ConvertTo-Json -Compress
+      } finally { $zip.Dispose() }
+    `));
+    assert.equal(reopened.dataRows,inventory.returnedCount);
+    assert.deepEqual(reopened.sizes,sizes);
+    assert.equal(reopened.formula,`SUM(D2:D${reopened.last})`);
+    assert.equal(reopened.sum,sizes.reduce((total,value)=>total+value,0));
+    const workbook = await readFile(destination);
+    await writeFile(path.join(artifact,"verified-application-sizes.xlsx"),workbook);
+    record.applicationWorkbook={rows:reopened.dataRows,reportedSizes:sizes.length,formula:reopened.formula,
+      reportedTotalKib:reopened.sum,bytes:workbook.length,sha256:createHash("sha256").update(workbook).digest("hex"),
+      previewBeforeWrite:true,staleSnapshotRejected:true};
+    await save();
+  }
 
   if (suite === "--rfc-draft") {
     const query = "Đối chiếu hai tài liệu RFC 9110 và RFC9111 về Cache-Control max-age freshness";

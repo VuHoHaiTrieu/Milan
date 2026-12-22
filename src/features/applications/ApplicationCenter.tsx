@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes } from "../../app/format";
-import { getApplicationReport, type ApplicationInfo, type ApplicationReport } from "../../app/device";
+import { getApplicationReport, saveApplicationWorkbook, type ApplicationInfo, type ApplicationReport } from "../../app/device";
 import { presentApplicationSource } from "../../app/presentation";
 import { AtlasIcon, Badge, Button, Dialog, EmptyState, Pagination } from "../../components/atlas";
 
@@ -35,6 +35,10 @@ export default function ApplicationCenter({ language }: { language: Language }) 
   const [source, setSource] = useState("");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<ApplicationInfo | null>(null);
+  const [exportPreview, setExportPreview] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [savedName, setSavedName] = useState<string | null>(null);
   const alive = useRef(true);
   const inFlight = useRef(false);
 
@@ -60,6 +64,7 @@ export default function ApplicationCenter({ language }: { language: Language }) 
   const current = Math.min(page, pages - 1);
   const rows = applications.slice(current * pageSize, (current + 1) * pageSize);
   const sizeCount = report?.applications.filter(item => reportedSize(item) !== null).length ?? 0;
+  const exportTitle = vi ? "Xuất dung lượng ứng dụng (.xlsx)" : "Export application sizes (.xlsx)";
   const unavailable = vi ? "Không khả dụng" : "Unavailable";
   const appName = vi ? "Ứng dụng" : "Application";
   const publisher = vi ? "Nhà phát hành" : "Publisher";
@@ -75,8 +80,33 @@ export default function ApplicationCenter({ language }: { language: Language }) 
     </span>;
   };
 
+  async function saveWorkbook() {
+    if (report?.workbookId === undefined || saving) return;
+    setExportPreview(false);
+    setSaving(true);
+    setSavedName(null);
+    setExportError(null);
+    try {
+      const receipt = await saveApplicationWorkbook(report.workbookId, crypto.randomUUID(), language);
+      if (alive.current && receipt) setSavedName(receipt.name);
+    } catch (reason) {
+      if (alive.current) setExportError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      if (alive.current) setSaving(false);
+    }
+  }
+
+  function workbookError(code: string) {
+    if (code === "report_expired") return vi ? "Danh sách đã hết hạn. Hãy làm mới và thử lại." : "The inventory has expired. Refresh it and try again.";
+    if (code === "report_already_exists") return vi ? "Tệp đã tồn tại. Hãy chọn tên mới." : "The file already exists. Choose a new name.";
+    if (code === "report_incomplete_file") return vi ? "Chưa xác minh được tệp. Tệp đích có thể chưa hoàn chỉnh." : "The file could not be verified. It may be incomplete.";
+    if (code === "report_invalid_path") return vi ? "Chọn tên .xlsx mới trong thư mục cục bộ có thể truy cập." : "Choose a new .xlsx file in an accessible local folder.";
+    if (code === "assistant_busy") return vi ? "Milan đang xử lý yêu cầu khác." : "Milan is handling another request.";
+    return vi ? "Không thể lưu bảng tính." : "Could not save the workbook.";
+  }
+
   return <section className="panel application-center" aria-labelledby="application-center-title">
-    <div className="panel-heading"><h2 id="application-center-title">{vi ? "Ứng dụng đã cài" : "Installed applications"}</h2><Button onClick={() => void refresh()} disabled={loading}>{vi ? "Làm mới" : "Refresh"}</Button></div>
+    <div className="panel-heading"><h2 id="application-center-title">{vi ? "Ứng dụng đã cài" : "Installed applications"}</h2><Button onClick={() => void refresh()} disabled={loading || saving}>{vi ? "Làm mới" : "Refresh"}</Button></div>
     {loading && !report && <div className="notice atlas-skeleton" role="status">{vi ? "Đang đọc danh sách ứng dụng…" : "Reading applications…"}</div>}
     {error && <div className="notice error" role="alert">{vi ? "Không thể đọc danh sách ứng dụng." : "Unable to read applications."}<button type="button" onClick={() => void refresh()}>{vi ? "Thử lại" : "Retry"}</button></div>}
     {report && <>
@@ -87,6 +117,12 @@ export default function ApplicationCenter({ language }: { language: Language }) 
           {report.applications.some(item => item.installedSizeEstimated && reportedSize(item) !== null) &&
             <> {vi ? "≈ Dung lượng do bộ cài ước tính." : "≈ Size estimated by the installer."}</>}
         </p>}
+        {report.workbookId !== undefined && <div className="button-row">
+          <Button disabled={loading || saving} onClick={() => setExportPreview(true)}>{exportTitle}</Button>
+          {saving && <span role="status">{vi ? "Đang lưu bảng tính…" : "Saving the workbook…"}</span>}
+          {savedName && <span role="status">{vi ? "Đã lưu và kiểm tra tệp" : "Saved and verified"} <strong dir="auto">{savedName}</strong></span>}
+          {exportError && <span className="notice error" role="alert">{workbookError(exportError)}</span>}
+        </div>}
         <div className="result-toolbar application-toolbar"><input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={vi ? "Tìm ứng dụng" : "Search applications"} aria-label={vi ? "Tìm ứng dụng" : "Search applications"} />
           <select value={sort} onChange={event => { setSort(event.target.value as SortKey); setPage(0); }} aria-label={vi ? "Sắp xếp" : "Sort applications"}><option value="name">{vi ? "Tên" : "Name"}</option><option value="version">{version}</option><option value="size">{size}</option></select>
           {sources.length > 1 && <select value={source} onChange={event => { setSource(event.target.value); setPage(0); }} aria-label={vi ? "Nguồn ứng dụng" : "Application source"}><option value="">{vi ? "Mọi nguồn" : "All sources"}</option>{sources.map(value => <option key={value} value={value}>{presentApplicationSource(value, language)}</option>)}</select>}
@@ -100,6 +136,12 @@ export default function ApplicationCenter({ language }: { language: Language }) 
         </>}
       </>}
     </>}
+    {exportPreview && report && <Dialog label={exportTitle} closeLabel={vi ? "Đóng" : "Close"} onClose={() => setExportPreview(false)}>
+      <p>{vi
+        ? `Xuất toàn bộ ${report.returnedCount} mục trong lần đọc hiện tại, gồm ${sizeCount} mục có dung lượng. Bảng sắp xếp theo dung lượng giảm dần và tính tổng phần đã báo cáo, gồm cả ước tính từ bộ cài.`
+        : `Export all ${report.returnedCount} entries from the current inventory, including ${sizeCount} with reported sizes. The workbook sorts by size and totals reported values, including installer estimates.`}</p>
+      <Button tone="primary" onClick={() => void saveWorkbook()}>{vi ? "Chọn vị trí lưu tệp mới" : "Choose where to save a new file"}</Button>
+    </Dialog>}
     {selected && <Dialog label={metric(selected.name, unavailable)} closeLabel={vi ? "Đóng chi tiết" : "Close details"} onClose={() => setSelected(null)}>
       <dl className="detail-facts"><dt>{version}</dt><dd>{metric(selected.version, unavailable)}</dd><dt>{publisher}</dt><dd>{metric(selected.publisher, unavailable)}</dd><dt>{size}</dt><dd>{installedSize(selected)}</dd><dt>{vi ? "Nguồn" : "Source"}</dt><dd>{presentApplicationSource(selected.source, language)}</dd></dl>
       <details><summary>{vi ? "Chi tiết kỹ thuật" : "Technical details"}</summary><code className="break-value">{selected.identity}</code></details>

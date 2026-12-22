@@ -267,8 +267,11 @@ export interface ResourceSample { collectedAtMs: number; cpuUsagePercent: Metric
 export interface ResourceReport { schemaVersion: number; collectedAtMs: number; sample: ResourceSample; history: ResourceSample[]; network: NetworkReport; capabilities: PlatformCapability[]; recommendations: string[]; }
 export function getResourceReport(): Promise<ResourceReport> { return invoke<ResourceReport>("get_resource_report"); }
 export interface ApplicationInfo { identity: string; name: Metric<string>; version: Metric<string>; publisher: Metric<string>; installedSizeBytes: Metric<number>; installedSizeEstimated?: boolean; source: string; }
-export interface ApplicationReport { collectedAtMs: number; status: MetricStatus; applications: ApplicationInfo[]; observedCount: number; returnedCount: number; inaccessibleCount: number; truncated: boolean; reason: string | null; }
+export interface ApplicationReport { collectedAtMs: number; status: MetricStatus; applications: ApplicationInfo[]; observedCount: number; returnedCount: number; inaccessibleCount: number; truncated: boolean; reason: string | null; workbookId?: number; }
 export function getApplicationReport(): Promise<ApplicationReport> { return invoke<ApplicationReport>("get_application_report"); }
+export function saveApplicationWorkbook(workbookId: number, requestId: string, language: "vi" | "en"): Promise<SavedResearchReport | null> {
+  return invoke("save_application_workbook", { workbookId, requestId, language });
+}
 
 export interface ScanScope { scopeId: string; displayName: string; platform: string; }
 export interface ScanProgress { filesProcessed: number; directoriesProcessed: number; bytesKnown: number; inaccessibleEntries: number; unknownSizeEntries: number; isIndeterminate: boolean; }

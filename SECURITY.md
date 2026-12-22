@@ -1,5 +1,9 @@
 # Chính sách bảo mật
 
+## Bảng tính dung lượng ứng dụng
+
+Ứng dụng Windows hiển thị phạm vi bản kiểm kê trước khi mở hộp thoại lưu. Backend giữ bản sao giới hạn theo lần đọc, hết hạn sau 10 phút và thay thế khi làm mới. IPC nhận ID, ngôn ngữ và mã yêu cầu. Đường dẫn chỉ đến từ hộp thoại native. Tệp mới đi qua kiểm tra thư mục, create-new và đọc lại như báo cáo Word. Dữ liệu ứng dụng đi vào ô văn bản hoặc ô số. Công thức tổng do Rust tạo trên một cột nội bộ. Gói không chứa macro hoặc liên kết ngoài. [Công thức SpreadsheetML](https://learn.microsoft.com/en-us/office/open-xml/spreadsheet/working-with-formulas)
+
 ## Xuất báo cáo Word
 
 Windows Research lưu Markdown hoặc Word qua hộp thoại chọn tệp mới của hệ điều hành. Định dạng là enum, phần mở rộng phải khớp và quyền xuất gắn với báo cáo đã chuẩn bị hiện tại. Renderer Word ghi ba phần Open XML cố định bằng `zip` với tính năng mặc định tắt. Đoạn trích và câu hỏi được biểu diễn dưới dạng văn bản XML. Backend kiểm thư mục, tạo tệp mới, đồng bộ, đọc lại và tính SHA-256 trước khi trả biên nhận. [Định dạng Open XML](https://learn.microsoft.com/en-us/office/open-xml/general/how-to-create-a-package)

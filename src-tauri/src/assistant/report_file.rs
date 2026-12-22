@@ -37,6 +37,24 @@ pub(crate) fn write_new_report(
     markdown: &str,
     format: ReportFormat,
 ) -> Result<SavedReport, &'static str> {
+    if markdown.is_empty() || markdown.len() > 16 * 1024 {
+        return Err("report_invalid_path");
+    }
+    match format {
+        ReportFormat::Markdown => write_new_file(path, format.extension(), markdown.as_bytes()),
+        ReportFormat::Docx => {
+            let contents = word_document(markdown).map_err(|_| "report_encode_failed")?;
+            write_new_file(path, format.extension(), &contents)
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn write_new_file(
+    path: &std::path::Path,
+    extension: &str,
+    contents: &[u8],
+) -> Result<SavedReport, &'static str> {
     use sha2::{Digest, Sha256};
     use std::{
         fs::OpenOptions,
@@ -54,7 +72,7 @@ pub(crate) fn write_new_report(
         .unwrap_or_default()
         .trim_end()
         .to_ascii_uppercase();
-    if !ext.eq_ignore_ascii_case(format.extension())
+    if !ext.eq_ignore_ascii_case(extension)
         || stem.trim().is_empty()
         || name.len() > 180
         || name.contains([':', '/', '\\'])
@@ -72,19 +90,11 @@ pub(crate) fn write_new_report(
                     "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
                 )
             })
-        || markdown.is_empty()
-        || markdown.len() > 16 * 1024
+        || contents.is_empty()
+        || contents.len() > 8 * 1024 * 1024
     {
         return Err("report_invalid_path");
     }
-    let docx;
-    let contents = match format {
-        ReportFormat::Markdown => markdown.as_bytes(),
-        ReportFormat::Docx => {
-            docx = word_document(markdown).map_err(|_| "report_encode_failed")?;
-            &docx
-        }
-    };
     let parent = path.parent().ok_or("report_invalid_path")?;
     let pinned = crate::scan_windows::pin(parent).map_err(|_| "report_invalid_path")?;
     let mut file = OpenOptions::new()
@@ -127,9 +137,6 @@ pub(crate) fn write_new_report(
 
 #[cfg(windows)]
 fn word_document(markdown: &str) -> Result<Vec<u8>, zip::result::ZipError> {
-    use std::io::{Cursor, Write};
-    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
-
     const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -152,29 +159,42 @@ fn word_document(markdown: &str) -> Result<Vec<u8>, zip::result::ZipError> {
             body.push_str("<w:rPr><w:b/></w:rPr>");
         }
         body.push_str(r#"<w:t xml:space="preserve">"#);
-        for ch in text.chars() {
-            match ch {
-                '&' => body.push_str("&amp;"),
-                '<' => body.push_str("&lt;"),
-                '>' => body.push_str("&gt;"),
-                '\u{0}'..='\u{8}' | '\u{b}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => body.push('�'),
-                _ => body.push(ch),
-            }
-        }
+        push_xml_text(&mut body, text);
         body.push_str("</w:t></w:r></w:p>");
         if body.len() > 128 * 1024 {
             return Err(std::io::Error::other("Word document exceeds its size limit").into());
         }
     }
     body.push_str("</w:body></w:document>");
-    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    for (name, data) in [
+    office_archive(&[
         ("[Content_Types].xml", CONTENT_TYPES),
         ("_rels/.rels", RELATIONSHIPS),
         ("word/document.xml", &body),
-    ] {
-        archive.start_file(name, options)?;
+    ])
+}
+
+#[cfg(windows)]
+pub(crate) fn push_xml_text(xml: &mut String, text: &str) {
+    for ch in text.chars() {
+        match ch {
+            '&' => xml.push_str("&amp;"),
+            '<' => xml.push_str("&lt;"),
+            '>' => xml.push_str("&gt;"),
+            '\u{0}'..='\u{8}' | '\u{b}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => xml.push('�'),
+            _ => xml.push(ch),
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn office_archive(parts: &[(&str, &str)]) -> Result<Vec<u8>, zip::result::ZipError> {
+    use std::io::{Cursor, Write};
+    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    for (name, data) in parts {
+        archive.start_file(*name, options)?;
         archive.write_all(data.as_bytes())?;
     }
     Ok(archive.finish()?.into_inner())
