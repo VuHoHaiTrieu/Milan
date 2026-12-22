@@ -946,8 +946,8 @@ fn blocked_reason(action: ActionId, l: Language) -> &'static str {
             "Name the app, such as Chrome or Calculator. Milan needs to verify the target.",
         ),
         ActionId::Schedule => l.text(
-            "Milan chỉ đánh giá tín hiệu theo yêu cầu. Lịch chạy nền chưa khả dụng.",
-            "Milan evaluates signals on demand. Background schedules are unavailable.",
+            "Mở Tự động để bật lịch kiểm tra khi Milan đang hiển thị.",
+            "Open Automation to enable checks while Milan is visible.",
         ),
         ActionId::SystemSettings => l.text(
             "Hãy nêu trang bạn muốn mở, ví dụ Wi-Fi, pin hoặc màn hình.",

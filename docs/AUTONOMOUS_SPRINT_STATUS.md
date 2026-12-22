@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Giữ ranh giới câu và thứ tự trước khi xin quyền — 2026-12-22
+
+`a8746e7` sửa cụm phủ định bị tạo từ hai câu đứng cạnh nhau. `18d8e22` ghép đọc có hậu kiểm với một thẻ xác nhận native sau khi đọc. Đã chạy hai EXE debug riêng và lưu biên nhận. Tập hồi quy rộng vẫn thiếu năm ca, còn các thao tác ngoài Milan và nhiệm vụ nhiều ứng dụng. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Lịch đọc trong Milan — 2026-12-22
 
 `78dae71` qua Tauri ở ba lần chạy. Lịch RAM 85% phục hồi khi mở lại, lấy một mẫu thật, ghi Hoạt động rồi được xóa. Lần khởi động tiếp vẫn giữ trạng thái đã thu hồi. Lịch được người dùng bật riêng trong màn Tự động. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)

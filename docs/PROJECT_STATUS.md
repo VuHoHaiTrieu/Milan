@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Chẩn đoán theo câu và thẻ mở ứng dụng sau lượt đọc — 2026-12-22
+
+Rust tái hiện việc nối “ứng dụng. Kiểm tra” thành cụm phủ định sau chuẩn hóa. `a8746e7` giữ ranh giới câu và nhận thêm cách gọi máy, triệu chứng giật hoặc treo. EXE debug đạt 5/10 so với 2/10 trên bộ hồi quy đã biết khi tắt model. Tập tám ca mới cho chẩn đoán hẹp tăng từ 6/8 lên 8/8, giữ bốn ca giới hạn không chạy phép đọc.
+
+`18d8e22` qua Tauri Windows cho yêu cầu tiếng Anh đọc RAM và ổ đĩa rồi chuẩn bị thẻ File Explorer. Yêu cầu tiếng Việt trong composer đọc CPU và RAM rồi hiện xác nhận Cài đặt Windows. Nút mở ở trạng thái khóa khi chưa cấp quyền, thứ tự ngược không tạo quyền. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Lịch kiểm tra đọc và thu hồi — 2026-12-22
 
 Debug `78dae71` qua ba tiến trình Tauri trên Windows 26200. Lần đầu bật lịch RAM 85% mỗi phút. Lần hai mở cùng profile để chờ qua mốc thực tế, ghi “Chưa đạt ngưỡng” vào Hoạt động và tắt lịch. Lần ba xác nhận lịch đã xóa. 89 frontend test và build qua trên worktree. Phạm vi chỉ đọc trong cửa sổ Milan đang hiển thị, chịu nút tạm dừng theo dõi. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

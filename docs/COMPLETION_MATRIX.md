@@ -20,10 +20,10 @@
 | P · Quan sát lại | Scratchpad tìm mới control kết quả sau Invoke. Còn thiếu nghiệm thu thích nghi khi giao diện app ngoài thay đổi. |
 | Q · Phục hồi | Fixture Qwen đọc lại nguồn lưu trữ bị quá hạn. Tauri tiếp tục việc RFC sau restart. Giữ kiểm retry riêng cho hiệu ứng native. |
 | R · Teach/Replay | Chưa nghiệm thu học và chạy lại thao tác ứng dụng. |
-| S · Lịch | Debug `78dae71` bật lịch RAM một phút, đọc sau khi khởi động lại Tauri và giữ hiệu lực thu hồi qua lần mở tiếp theo. Scope chỉ đọc khi cửa sổ hiển thị. Còn lịch nền khi đóng app và công việc nhiều bước. |
+| S · Lịch | EXE release `94464ee` bật lịch RAM một phút, đọc sau khi khởi động lại Tauri và giữ hiệu lực thu hồi qua lần mở tiếp theo. Đã quan sát ở 390 và 1.366 px. Scope chỉ đọc khi cửa sổ hiển thị. Còn lịch nền khi đóng app và công việc nhiều bước. |
 | T · Stop và quyền | Fixture UIA kiểm Stop. Tauri kiểm từ chối và dùng lại grant, OCR giữ văn bản chèn ở dạng trích dẫn, Stop và làm mới dữ liệu trong picker XLSX chặn ghi tệp. Phạm vi đo giới hạn ở các ca đã chạy. |
 
-Tập 10 câu mới đạt 2/10 tiêu chí định tuyến và đọc khi tắt hoặc bật Qwen 1.5B. Tỷ lệ này gồm ca từ chối và ca tạo preview. [Hồ sơ phép thử](RUNTIME_ACCEPTANCE.md)
+Tập 10 câu từng giữ riêng đạt 2/10 khi tắt hoặc bật Qwen 1.5B trên `97e544f`. Chạy lại trên debug `a8746e7` khi tắt model đạt 5/10. Tập mới hẹp gồm bốn mục tiêu chẩn đoán và bốn giới hạn đạt 8/8 trên cùng debug, so với 6/8 ở `88e94b3`. `18d8e22` đã nghiệm thu thứ tự đọc rồi xin quyền qua Tauri, còn kết quả ngoài ứng dụng cần lần cấp quyền riêng. [Hồ sơ phép thử](RUNTIME_ACCEPTANCE.md)
 
 Computer Agent `3afcacd` nhận File Explorer trong Auto, đối chiếu executable với desktop shell và tạo thẻ quyền một lần trong Tauri. Hậu kiểm yêu cầu cửa sổ file đúng foreground và đúng image. Lượt kích hoạt Explorer trên host, điều hướng thư mục, ứng dụng Win32 tổng quát, trình duyệt và chuỗi đa ứng dụng còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
 

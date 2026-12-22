@@ -1,8 +1,16 @@
 # Hồ sơ nghiệm thu V12
 
+## Chẩn đoán theo ranh giới câu và đọc rồi xin quyền — 2026-12-22
+
+Ca Rust tái hiện dấu chấm bị bỏ giữa “ứng dụng” và “Kiểm tra”, làm bộ nhận diện ghép thành `dung kiem tra` trong từ chối. Debug `a8746e7c7ba0041d8dc9cff799e5ee54b6a8835e` sửa bằng cách kiểm cụm từ trong từng câu. Ba ca chẩn đoán hồi quy trước đây không có số liệu chuyển sang đọc ít nhất hai nguồn thực. Bộ hồi quy rộng đạt 5/10 khi tắt model. Bốn câu chẩn đoán mới và bốn câu chứa giới hạn đạt 8/8, so với 6/8 ở `88e94b3`. Mẫu mới đo routing và bằng chứng đọc trong phạm vi hẹp. Biên nhận nằm ở `D:/MilanTools/artifacts/milan-diagnosis/a8746e7`.
+
+Debug `18d8e22fc6bcb07c6ca873f91b036fc50edfd946` đọc RAM và ổ đĩa qua IPC tiếng Anh và đọc CPU/RAM từ composer tiếng Việt. Chuỗi tiếng Anh chuẩn bị thẻ File Explorer rồi nhận quyết định bỏ qua. Chuỗi tiếng Việt hiện thẻ xác nhận Cài đặt Windows với nút thực thi khóa. Đảo thứ tự không tạo thẻ hoặc lấy mẫu. Hai ca native và ảnh lưu tại `D:/MilanTools/artifacts/milan-read-then-preview/18d8e22`.
+
 ## Lịch đọc qua ba tiến trình Tauri — 2026-12-22
 
 EXE debug `78dae71fe04167ed3ef16280cb09dc404a4a0165` lưu lịch RAM 85% với chu kỳ một phút qua nút trong màn Tự động. Lần chạy thứ hai hoàn tất mẫu khoảng 3,1 giây sau mốc đã lưu, hiện “Chưa đạt ngưỡng” và ghi nhận trong Hoạt động. Thu hồi từ UI xóa cấu hình. Lần chạy thứ ba kiểm cùng profile đã xóa lịch. Có ba biên nhận tại `D:/MilanTools/artifacts/milan-schedule/78dae71`. Ảnh debug quan sát ở 1.000 px cho thấy thẻ lịch cần cuộn để thấy kết quả.
+
+EXE release `94464ee0ec7a68e13cce2912f0677431d9df5ecd` đã lặp lại đủ ba tiến trình và đọc sau mốc khoảng 3,7 giây. Đã quan sát thẻ lịch và nút thu hồi trên ảnh Tauri 390 và 1.366 px, cả hai giữ trong chiều rộng viewport. Hồ sơ tại `D:/MilanTools/artifacts/milan-semantic/94464ee/schedule`. Vòng đời MSI và NSIS #6 qua cùng SHA với app data của fixture còn nguyên. CI #229 lượt một qua job checks và Android Rust, bước đóng APK gặp HTTP 429 Maven Central khi phân giải Kotlin. Đã chạy lại job thất bại trên cùng SHA. [Installer #6](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51037435178) · [CI #229](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51037366043)
 
 ## Release CSV và bộ cài cùng SHA — 2026-12-22
 

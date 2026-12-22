@@ -1,5 +1,7 @@
 # Chính sách trợ lý
 
+Auto có thể đọc dữ liệu cục bộ rồi chuẩn bị một thẻ mở ứng dụng hoặc trang Windows nếu câu yêu cầu nêu đúng thứ tự và đích đã có trong registry. Từng lượt đọc phải trả quan sát trước khi chuẩn bị thẻ. Khi thiếu dữ liệu, bị hủy hoặc kế hoạch có nhiều đích, Milan không cấp quyền từ chuỗi này. Mở đích vẫn cần xác nhận độc lập một lần.
+
 Auto có thể gắn bản xem trước XLSX vào kết quả đọc dung lượng ứng dụng. Bảng tính lấy đúng bản kiểm kê đã dùng cho kết quả và giữ phần dung lượng thiếu dưới dạng ô trống. Không có quyền xuất trong bản lưu hội thoại. Việc lưu cần mở bản xem trước và chọn tệp mới qua hộp thoại Windows.
 
 Auto có thể tạo bản nháp đối chiếu hai RFC khác nhau từ tên công khai. Bản nháp gồm hai URL chuẩn và chủ đề, hiển thị để người dùng xem lại trong phần Tài liệu. Nút đọc mới bắt đầu truy xuất với provider RFC hiện có. Câu hỏi xử lý trên thiết bị. Xuất báo cáo cần thao tác chọn tệp mới riêng.
