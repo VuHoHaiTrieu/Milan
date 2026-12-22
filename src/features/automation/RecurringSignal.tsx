@@ -72,61 +72,119 @@ export default function RecurringSignal({ condition, conditionLabels, language, 
   const [schedule, setSchedule] = useState(readSchedule);
   const live = useRef(schedule);
   const native = useRef<Promise<SignalObservation> | null>(null);
+  const revoking = useRef(false);
   const [minutes, setMinutes] = useState<Interval>(15);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<"save" | "revoke" | null>(null);
   const active = schedule !== null;
+  const supported = navigator.locks !== undefined;
 
-  const write = useCallback((next: Schedule | null): boolean => {
-    try {
-      if (next) window.localStorage.setItem(scheduleKey, JSON.stringify(next));
-      else window.localStorage.removeItem(scheduleKey);
-      live.current = next;
-      setSchedule(next);
-      setError(null);
-      return true;
-    } catch {
-      setError(next ? "save" : "revoke");
-      return false;
-    }
+  const showSchedule = useCallback((next: Schedule | null) => {
+    live.current = next;
+    setSchedule(next);
   }, []);
 
-  const readDue = useCallback(async () => {
-    const current = live.current;
-    if (!current || native.current || monitoringPaused || document.visibilityState !== "visible") return;
-    const now = Date.now();
-    const reserved = reserveDueSchedule(current, now);
-    if (!reserved || !write(reserved)) return;
-    setBusy(true);
-    let lastOutcome: Outcome;
-    try {
-      const reading = await withTimeout(
-        getOrCreateSharedRequest(native, () => evaluateMilanSignal(reserved.condition)), 10_000,
-      );
-      lastOutcome = reading.matched === null ? "unavailable" : reading.matched ? "matched" : "clear";
-    } catch {
-      lastOutcome = "unavailable";
-    } finally {
-      setBusy(false);
+  const write = useCallback((next: Schedule | null) => {
+    if (next) window.localStorage.setItem(scheduleKey, JSON.stringify(next));
+    else window.localStorage.removeItem(scheduleKey);
+    showSchedule(next);
+    setError(null);
+  }, [showSchedule]);
+
+  const changeSchedule = async (kind: "save" | "revoke") => {
+    if (kind === "revoke") {
+      revoking.current = true;
+      showSchedule(null);
     }
-    if (live.current !== reserved) return;
-    if (write({ ...reserved, lastAtMs: Date.now(), lastOutcome })) onActivity("scheduledCheck", lastOutcome);
-  }, [monitoringPaused, onActivity, write]);
+    setSaving(true);
+    try {
+      const change = () => {
+        if (kind === "revoke") {
+          write(null);
+          revoking.current = false;
+          onActivity("scheduledCheck", "revoked");
+          return;
+        }
+        const stored = parseSchedule(window.localStorage.getItem(scheduleKey));
+        write(stored ?? {
+          version: 1, condition, minutes, nextAtMs: Date.now() + minutes * 60_000,
+          lastAtMs: null, lastOutcome: null,
+        });
+      };
+      if (supported) await navigator.locks.request(scheduleKey, { signal: AbortSignal.timeout(2000) }, change);
+      else if (kind === "revoke") change();
+    } catch {
+      setError(kind);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const readDue = useCallback(async (stopped: () => boolean) => {
+    if (!live.current || native.current || revoking.current || document.visibilityState !== "visible") return;
+    let started = false;
+    try {
+      const sample = await navigator.locks.request(scheduleKey, { ifAvailable: true }, lock => {
+        if (!lock || stopped() || native.current || revoking.current || document.visibilityState !== "visible") return null;
+        const stored = parseSchedule(window.localStorage.getItem(scheduleKey));
+        const reserved = stored && reserveDueSchedule(stored, Date.now());
+        if (!reserved) {
+          showSchedule(stored);
+          return null;
+        }
+        write(reserved);
+        started = true;
+        setBusy(true);
+        const request = getOrCreateSharedRequest(native, () => evaluateMilanSignal(reserved.condition));
+        return { reserved, request };
+      });
+      if (!sample) return;
+      const lastOutcome = await withTimeout(sample.request, 10_000).then<Outcome, Outcome>(
+        reading => reading.matched === null ? "unavailable" : reading.matched ? "matched" : "clear",
+        () => "unavailable",
+      );
+      await navigator.locks.request(scheduleKey, { signal: AbortSignal.timeout(2000) }, () => {
+        if (revoking.current || window.localStorage.getItem(scheduleKey) !== JSON.stringify(sample.reserved)) return;
+        write({ ...sample.reserved, lastAtMs: Date.now(), lastOutcome });
+        onActivity("scheduledCheck", lastOutcome);
+      });
+    } catch {
+      if (!revoking.current) setError("save");
+    } finally {
+      if (started) setBusy(false);
+    }
+  }, [onActivity, showSchedule, write]);
 
   useEffect(() => {
-    if (!active || monitoringPaused) return;
-    return startResourcePolling(readDue, 10_000, false);
-  }, [active, monitoringPaused, readDue]);
+    const sync = (event: StorageEvent) => {
+      if ((event.key === scheduleKey || event.key === null) && !revoking.current) showSchedule(readSchedule());
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [showSchedule]);
+
+  useEffect(() => {
+    if (!active || monitoringPaused || !supported) return;
+    let stopped = false;
+    const stop = startResourcePolling(() => readDue(() => stopped), 10_000, false);
+    return () => {
+      stopped = true;
+      stop();
+    };
+  }, [active, monitoringPaused, readDue, supported]);
 
   const description = (value: SignalCondition) => `${conditionLabels[value.kind]} ${value.threshold}%`;
   return <section className="atlas-card recurring-signal" aria-labelledby="recurring-signal-title">
     <div className="panel-heading">
       <h2 id="recurring-signal-title">{vi ? "Kiểm tra định kỳ" : "Scheduled check"}</h2>
-      {schedule && <Badge state={monitoringPaused ? "neutral" : "good"}>
-        {monitoringPaused ? (vi ? "Tạm dừng" : "Paused") : (vi ? "Đã bật" : "Enabled")}
+      {schedule && <Badge state={monitoringPaused || !supported ? "neutral" : "good"}>
+        {monitoringPaused || !supported ? (vi ? "Tạm dừng" : "Paused") : (vi ? "Đã bật" : "Enabled")}
       </Badge>}
     </div>
     <p>{vi ? "Milan ghi kết quả đọc vào Hoạt động khi cửa sổ đang hiển thị. Lịch đã bật tiếp tục khi mở lại Milan." : "Milan records results in Activity while its window is visible. An enabled schedule resumes when Milan reopens."}</p>
+    {saving && <p role="status">{vi ? "Đang cập nhật lịch…" : "Updating schedule…"}</p>}
+    {!supported && <p role="status">{vi ? "Môi trường này chưa hỗ trợ lưu lịch kiểm tra an toàn." : "This environment cannot safely coordinate scheduled checks."}</p>}
     <p dir="auto">{description(schedule?.condition ?? condition)}</p>
     {schedule ? <>
       <p>{vi ? `Mỗi ${schedule.minutes} phút` : `Every ${schedule.minutes} min`} · {vi ? "Lượt tới" : "Next check"}{" "}
@@ -140,11 +198,7 @@ export default function RecurringSignal({ condition, conditionLabels, language, 
         }
       </p>}
       {busy && <p role="status">{vi ? "Đang đọc mẫu…" : "Reading a sample…"}</p>}
-      <Button onClick={() => {
-        live.current = null;
-        setSchedule(null);
-        if (write(null)) onActivity("scheduledCheck", "revoked");
-      }}>{vi ? "Tắt và xóa lịch" : "Disable and remove schedule"}</Button>
+      <Button disabled={saving} onClick={() => void changeSchedule("revoke")}>{vi ? "Tắt và xóa lịch" : "Disable and remove schedule"}</Button>
     </> : <>
       <div className="automation-fields">
         <label>{vi ? "Khoảng cách (phút)" : "Interval (minutes)"}
@@ -154,16 +208,13 @@ export default function RecurringSignal({ condition, conditionLabels, language, 
           }}>{intervals.map(interval => <option key={interval} value={interval}>{interval}</option>)}</select>
         </label>
       </div>
-      <Button tone="primary" disabled={busy || error === "revoke" || !validThreshold(condition.kind, condition.threshold)}
-        onClick={() => write({
-          version: 1, condition, minutes, nextAtMs: Date.now() + minutes * 60_000,
-          lastAtMs: null, lastOutcome: null,
-        })}>{vi ? "Lưu và bật lịch" : "Save and enable schedule"}</Button>
+      <Button tone="primary" disabled={!supported || busy || saving || error === "revoke" || !validThreshold(condition.kind, condition.threshold)}
+        onClick={() => void changeSchedule("save")}>{vi ? "Lưu và bật lịch" : "Save and enable schedule"}</Button>
     </>}
     {error && <div role="alert" className="notice error">
       {error === "revoke" ? <>
         {vi ? "Đã dừng trong phiên này. Chưa xóa được lịch đã lưu." : "Stopped for this session. The saved schedule could not be removed."}
-        <Button onClick={() => { if (write(null)) onActivity("scheduledCheck", "revoked"); }}>{vi ? "Thử xóa lại" : "Try removing again"}</Button>
+        <Button disabled={saving} onClick={() => void changeSchedule("revoke")}>{vi ? "Thử xóa lại" : "Try removing again"}</Button>
       </> : (vi ? "Milan không lưu được trạng thái lịch." : "Milan could not save the schedule.")}
     </div>}
   </section>;

@@ -216,6 +216,19 @@ try {
         5000, `View ${view} did not open`);
     };
     const click = label => evaluate(`([...document.querySelectorAll('.recurring-signal button')].find(button=>button.textContent===${JSON.stringify(label)}).click(),true)`);
+    const holdScheduleLock = () => evaluate(`new Promise(resolve => {
+      navigator.locks.request(${JSON.stringify(key)}, async () => {
+        await new Promise(release => {
+          window.__milanReleaseFixtureScheduleLock = release;
+          resolve(true);
+        });
+      });
+    })`);
+    const releaseScheduleLock = () => evaluate(`(() => {
+      window.__milanReleaseFixtureScheduleLock();
+      delete window.__milanReleaseFixtureScheduleLock;
+      return true;
+    })()`);
     await navigate("Tự động", "automation");
     record.processId = child.pid;
     if (suite === "--schedule-arm") {
@@ -227,7 +240,13 @@ try {
         return true;
       })()`);
       const before = Date.now();
-      await click("Lưu và bật lịch");
+      await holdScheduleLock();
+      try {
+        await click("Lưu và bật lịch");
+        await wait(150);
+        assert.equal(await state(), null);
+        record.creationWaitedForLock = true;
+      } finally { await releaseScheduleLock(); }
       const enabled = await until(state, 5000, "Schedule did not persist");
       assert.deepEqual(enabled.condition, { kind: "memoryHigh", threshold: 85 });
       assert.equal(enabled.minutes, 1);
@@ -268,8 +287,14 @@ try {
         .find(row => row.querySelector('strong')?.textContent === 'Kiểm tra định kỳ')?.innerText`), 5000, "Scheduled sample missing from Activity");
       assert(activity.includes(completed.lastOutcome === "matched" ? "Đạt ngưỡng" : "Chưa đạt ngưỡng"));
       await navigate("Tự động", "automation");
-      await click("Tắt và xóa lịch");
-      assert.equal(await state(), null);
+      await holdScheduleLock();
+      try {
+        await click("Tắt và xóa lịch");
+        await wait(150);
+        assert.deepEqual(await state(), completed);
+        record.revocationWaitedForLock = true;
+      } finally { await releaseScheduleLock(); }
+      await until(async () => (await state()) === null, 5000, "Revoked schedule remained in storage");
       record.completed = completed;
       record.activity = activity;
       record.revoked = true;
