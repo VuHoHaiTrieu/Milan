@@ -103,7 +103,7 @@ if (process.argv[2] === "--validate") {
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", ...scheduleSuites];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", ...scheduleSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -383,6 +383,58 @@ public static class ScratchpadReadback {
 ConvertTo-Json -InputObject @([ScratchpadReadback]::Read(${targetPid},1001),[ScratchpadReadback]::Read(${targetPid},1003)) -Compress`));
     assert.deepEqual(readback, [text, text]);
     record.nativeUi.readback = { input: true, result: true, independentWin32: true };
+    await save();
+  }
+
+  if (suite === "--read-then-preview") {
+    const ask = (query, language) => invoke("ask_device_assistant", {
+      request: { query, language }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+    });
+    const english = await ask("Check memory and disk space then open File Explorer.", "en");
+    const readings = english.steps.slice(0, 2);
+    assert.deepEqual(readings.map(step => step.actionId), ["system.memory.read", "system.storage.read"]);
+    assert(readings.every(step => step.collectedAtMs > 0 && ["completed", "partial"].includes(step.status) && !step.taskPreview));
+    const approval = english.steps.at(2);
+    assert.equal(english.steps.length, 3);
+    assert.equal(approval.status, "requiresApproval");
+    assert.equal(approval.taskPreview.operation.kind, "launchNavigation");
+    assert.match(approval.taskPreview.operation.plan.executable, /\\explorer\.exe$/i);
+    assert.deepEqual(await invoke("confirm_milan_task", {
+      previewId: approval.taskPreview.id, accepted: false,
+    }), { status: "declined" });
+    const reversed = await ask("Open File Explorer then check memory.", "en");
+    assert(reversed.steps.every(step => !step.taskPreview && !step.collectedAtMs));
+
+    const vietnamese = "Kiểm tra CPU và RAM, rồi mở Cài đặt Windows.";
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(button=>button.getAttribute('aria-label')==='Trợ lý').click(),true)`);
+    await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"), 6000, "Assistant composer unavailable");
+    await evaluate(`(() => {
+      const input = document.querySelector('#assistant-query');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,${JSON.stringify(vietnamese)});
+      input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    await until(() => evaluate("!!document.querySelector('.assistant-composer button[type=submit]:not(:disabled)')"), 5000, "Composer send button did not enable");
+    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+    await until(() => evaluate("!!document.querySelector('.assistant-launch-consent input')"), 12000, "Navigation consent missing after live readings");
+    const statuses = await evaluate(`[...document.querySelectorAll('.assistant-steps .assistant-step-status')].map(node => node.dataset.status)`);
+    assert.equal(statuses.length, 3);
+    assert(statuses.slice(0, 2).every(status => ["completed", "partial"].includes(status)));
+    assert.equal(statuses[2], "requiresApproval");
+    assert(await evaluate(`(() => {
+      const consent = document.querySelector('.assistant-launch-consent');
+      return !consent.querySelector('input').checked
+        && consent.closest('fieldset').querySelector('.button-row button').disabled;
+    })()`));
+    const capture = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+    await writeFile(path.join(artifact, "read-then-preview.png"), Buffer.from(capture.data, "base64"));
+    record.readThenPreview = {
+      englishReadings: readings.map(({ actionId, collectedAtMs, status }) => ({ actionId, collectedAtMs, status })),
+      englishPreviewDeclined: true,
+      reversedHadNoReadOrApproval: true,
+      vietnameseStatuses: statuses,
+      vietnameseConfirmationDisabled: true,
+    };
     await save();
   }
 

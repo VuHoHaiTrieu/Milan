@@ -554,7 +554,11 @@ impl IntentProvider for BilingualRules {
             .replace(" va ", "|");
         let mut actions = Vec::new();
         let mut previous_settings = false;
-        for original in clauses.split('|').map(str::trim) {
+        for original in clauses
+            .split('|')
+            .map(str::trim)
+            .filter(|clause| !clause.is_empty())
+        {
             let clause = conversational_clause(original);
             let native_target = NativeTarget::parse(clause).or_else(|| {
                 if previous_settings {
@@ -595,6 +599,9 @@ impl IntentProvider for BilingualRules {
                     return Err(IntentError::Unknown);
                 }
             }
+        }
+        if actions.is_empty() {
+            return Err(IntentError::Unknown);
         }
         Ok(actions)
     }

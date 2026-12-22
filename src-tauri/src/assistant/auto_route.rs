@@ -1,6 +1,7 @@
 use super::{
-    ActionId, ActionPlan, AssistantRequest, AssistantResponse, BilingualRules, IntentError,
-    IntentProvider, Language, MAX_QUERY_BYTES, Policy, calculation, chat, normalize, workflow,
+    ActionId, ActionPlan, ActionStep, AssistantRequest, AssistantResponse, BilingualRules,
+    IntentError, IntentProvider, Language, MAX_QUERY_BYTES, PlannedAction, Policy, StepStatus,
+    calculation, chat, normalize, workflow,
 };
 
 enum Route<'a> {
@@ -189,7 +190,7 @@ fn route(query: &str, language: Language) -> Route<'_> {
 pub(crate) fn respond(
     request: AssistantRequest,
     converse: impl FnOnce(AssistantRequest) -> AssistantResponse,
-    read: impl FnOnce(ActionPlan, &str, bool) -> AssistantResponse,
+    mut read: impl FnMut(ActionPlan, &str, bool) -> AssistantResponse,
 ) -> AssistantResponse {
     let query = request.query.trim();
     let language = match request.language.as_str() {
@@ -203,7 +204,66 @@ pub(crate) fn respond(
     match route(query, language) {
         Route::Chat => converse(request),
         Route::Calculate(outcome) => calculation::response(language, outcome),
-        Route::Read(plan) | Route::Navigate(plan) => read(plan, query, false),
+        Route::Read(plan) => read(plan, query, false),
+        Route::Navigate(plan) => {
+            if let Some((navigation, readings)) = read_before_navigation(&plan) {
+                let mut response = read(
+                    ActionPlan {
+                        language,
+                        actions: readings.to_vec(),
+                    },
+                    query,
+                    false,
+                );
+                let has_evidence = response.steps.len() == readings.len()
+                    && response
+                        .steps
+                        .iter()
+                        .zip(readings)
+                        .all(|(result, requested)| {
+                            result.action_id == requested.id
+                                && matches!(
+                                    result.status,
+                                    StepStatus::Completed | StepStatus::Partial
+                                )
+                                && result.collected_at_ms.is_some_and(|time| time > 0)
+                                && !result.evidence.is_empty()
+                        });
+                if has_evidence {
+                    let approval = read(
+                        ActionPlan {
+                            language,
+                            actions: vec![navigation],
+                        },
+                        query,
+                        false,
+                    );
+                    response.steps.extend(approval.steps);
+                } else {
+                    let stopped = response
+                        .steps
+                        .iter()
+                        .any(|step| step.status == StepStatus::Cancelled);
+                    response.steps.push(ActionStep {
+                        action_id: navigation.id,
+                        title: navigation.id.definition(language).title,
+                        status: if stopped { StepStatus::Cancelled } else { StepStatus::RequiresInput },
+                        related_view: None,
+                        collected_at_ms: None,
+                        evidence: vec![language.text(
+                            "Các bước đọc trước đó chưa đủ bằng chứng để chuẩn bị yêu cầu mở.",
+                            "The preceding reads did not provide enough evidence to prepare the launch.",
+                        ).into()],
+                        preview: None,
+                        native_preview: None,
+                        task_preview: None,
+                    });
+                }
+                response
+            } else {
+                read(plan, query, false)
+            }
+        }
         Route::Analyze(plan) => read(plan, query, true),
         Route::Mixed {
             question,
@@ -224,6 +284,21 @@ pub(crate) fn respond(
         }
         Route::Review => super::tasks::execution_review(query, language),
     }
+}
+
+fn read_before_navigation(plan: &ActionPlan) -> Option<(PlannedAction, &[PlannedAction])> {
+    let (last, readings) = plan.actions.split_last()?;
+    (last.target.is_some()
+        && last.id.definition(plan.language).policy == Policy::ConfirmNavigation
+        && !readings.is_empty()
+        && readings.iter().all(|step| {
+            step.target.is_none()
+                && matches!(
+                    step.id.definition(plan.language).policy,
+                    Policy::Read | Policy::WindowsRead
+                )
+        }))
+    .then_some((*last, readings))
 }
 
 #[cfg(test)]
@@ -278,6 +353,83 @@ mod tests {
             ),
             Route::Review
         ));
+    }
+
+    #[test]
+    fn one_navigation_can_follow_reads_but_not_scope_requests_or_other_targets() {
+        for query in [
+            "Check memory and disk space then open File Explorer.",
+            "Kiểm tra CPU và RAM, rồi mở Cài đặt Windows.",
+        ] {
+            let Route::Navigate(plan) = route(query, Language::Vi) else {
+                panic!("{query}");
+            };
+            let (navigation, readings) = read_before_navigation(&plan).unwrap();
+            assert_eq!(readings.len(), 2);
+            assert!(navigation.target.is_some());
+        }
+        for query in [
+            "Open File Explorer then check memory.",
+            "Check memory then open File Explorer and open Settings.",
+            "Find large files then open File Explorer.",
+            "Check memory then use dark mode then open File Explorer.",
+        ] {
+            let Route::Navigate(plan) = route(query, Language::En) else {
+                panic!("{query}");
+            };
+            assert!(read_before_navigation(&plan).is_none(), "{query}");
+        }
+    }
+
+    #[test]
+    fn navigation_preview_waits_for_evidence_and_is_skipped_on_failure_or_stop() {
+        for (status, called, final_status) in [
+            (StepStatus::Completed, 2, StepStatus::Blocked),
+            (StepStatus::Unavailable, 1, StepStatus::RequiresInput),
+            (StepStatus::Cancelled, 1, StepStatus::Cancelled),
+        ] {
+            let mut calls = 0;
+            let response = respond(
+                AssistantRequest {
+                    query: "Check memory then open File Explorer".into(),
+                    language: "en".into(),
+                    reply_style: None,
+                },
+                |_| panic!("Device plan should use the registry"),
+                |plan, _, _| {
+                    calls += 1;
+                    execute_read_fixture(plan, status)
+                },
+            );
+            assert_eq!(calls, called);
+            assert_eq!(response.steps.len(), 2);
+            assert_eq!(response.steps[0].action_id, ActionId::Memory);
+            assert_eq!(response.steps[1].action_id, ActionId::Launch);
+            assert_eq!(response.steps[1].status, final_status);
+        }
+    }
+
+    fn execute_read_fixture(plan: ActionPlan, status: StepStatus) -> AssistantResponse {
+        super::super::execute(
+            plan,
+            true,
+            || status == StepStatus::Cancelled,
+            |_| panic!("No state mutation in this case"),
+            |target, language| {
+                (
+                    super::super::native::NativeAvailability::Resolved,
+                    target.preview(language),
+                )
+            },
+            |id, _| {
+                assert_eq!(id, ActionId::Memory);
+                Ok(super::super::Observation {
+                    status,
+                    collected_at_ms: 1,
+                    evidence: vec!["fixture".into()],
+                })
+            },
+        )
     }
 
     #[test]
