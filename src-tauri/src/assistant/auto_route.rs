@@ -9,6 +9,7 @@ enum Route<'a> {
     Calculate(Result<calculation::Receipt, calculation::Error>),
     Read(ActionPlan),
     Navigate(ActionPlan),
+    Alternative(PlannedAction, PlannedAction),
     Analyze(ActionPlan),
     Mixed {
         question: &'a str,
@@ -176,6 +177,9 @@ fn route(query: &str, language: Language) -> Route<'_> {
     if let Some(plan) = read_after_excluded_launch(query, language) {
         return Route::Read(plan);
     }
+    if let Some((preferred, alternative)) = navigation_alternative(query, language) {
+        return Route::Alternative(preferred, alternative);
+    }
     if let Some(calculation) = calculation::interpret(query) {
         return Route::Calculate(calculation);
     }
@@ -247,6 +251,42 @@ fn route(query: &str, language: Language) -> Route<'_> {
     }
 }
 
+fn navigation_alternative(
+    query: &str,
+    language: Language,
+) -> Option<(PlannedAction, PlannedAction)> {
+    if !cfg!(windows)
+        || query.len() > MAX_QUERY_BYTES
+        || !query.chars().all(|character| {
+            character.is_alphanumeric()
+                || character.is_whitespace()
+                || matches!(character, ',' | ';' | '.')
+        })
+    {
+        return None;
+    }
+    let folded = normalize(&query.replace([',', ';'], " "));
+    let (preferred, alternative) = [
+        " otherwise ",
+        " if unavailable ",
+        " neu khong co ",
+        " neu khong thi ",
+    ]
+    .into_iter()
+    .find_map(|separator| folded.split_once(separator))?;
+    let navigation = |clause: &str| {
+        let actions = BilingualRules.parse(clause).ok()?;
+        let [step] = actions.as_slice() else {
+            return None;
+        };
+        (step.id.definition(language).policy == Policy::ConfirmNavigation && step.target.is_some())
+            .then_some(*step)
+    };
+    let preferred = navigation(preferred)?;
+    let alternative = navigation(alternative)?;
+    (preferred.target != alternative.target).then_some((preferred, alternative))
+}
+
 pub(crate) fn respond(
     request: AssistantRequest,
     converse: impl FnOnce(AssistantRequest) -> AssistantResponse,
@@ -265,6 +305,30 @@ pub(crate) fn respond(
         Route::Chat => converse(request),
         Route::Calculate(outcome) => calculation::response(language, outcome),
         Route::Read(plan) => read(plan, query, false),
+        Route::Alternative(preferred, alternative) => {
+            let mut prepare = |action| {
+                read(
+                    ActionPlan {
+                        language,
+                        actions: vec![action],
+                    },
+                    query,
+                    false,
+                )
+            };
+            let mut preferred_outcome = prepare(preferred);
+            if let [step] = preferred_outcome.steps.as_slice()
+                && step.action_id == preferred.id
+                && step.status == StepStatus::Unavailable
+                && step.task_preview.is_none()
+                && step.preview.is_none()
+                && step.collected_at_ms.is_none()
+            {
+                let alternative_outcome = prepare(alternative);
+                preferred_outcome.steps.extend(alternative_outcome.steps);
+            }
+            preferred_outcome
+        }
         Route::Navigate(plan) => {
             if let Some((navigation, readings)) = read_before_navigation(&plan) {
                 let mut response = read(
@@ -380,6 +444,11 @@ mod tests {
                 ActionId::Capacity,
             ),
             (
+                "Xin đừng khởi chạy Notepad. Chỉ kiểm tra dung lượng ổ đĩa.",
+                Language::Vi,
+                ActionId::Capacity,
+            ),
+            (
                 "Please don’t start Terminal. Just check available memory.",
                 Language::En,
                 ActionId::Memory,
@@ -413,6 +482,87 @@ mod tests {
                 ),
                 "{query}"
             );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn navigation_alternative_prepares_one_target_after_a_verified_unavailable_result() {
+        for (query, language) in [
+            (
+                "Open Calculator. If unavailable, open File Explorer.",
+                Language::En,
+            ),
+            (
+                "Mở ứng dụng Máy tính. Nếu không có, mở Trình quản lý tệp.",
+                Language::Vi,
+            ),
+        ] {
+            let Route::Alternative(preferred, alternative) = route(query, language) else {
+                panic!("expected two separately approved destinations for {query}");
+            };
+            assert_ne!(preferred.target, alternative.target);
+        }
+        for query in [
+            "Open Calculator, otherwise open File Explorer and open Settings.",
+            "Open Calculator, otherwise open Calculator.",
+            "Open Calculator, otherwise try to run PowerShell.",
+            "Don't open Calculator; otherwise open File Explorer.",
+            "“Open Calculator, otherwise open File Explorer.”",
+            "Check RAM then open Calculator, otherwise open File Explorer.",
+        ] {
+            assert!(
+                navigation_alternative(query, Language::En).is_none(),
+                "{query}"
+            );
+        }
+        for (status, expected_calls) in [
+            (StepStatus::Unavailable, 2),
+            (StepStatus::Unsupported, 1),
+            (StepStatus::Failed, 1),
+            (StepStatus::Cancelled, 1),
+            (StepStatus::RequiresApproval, 1),
+        ] {
+            let mut targets = Vec::new();
+            let response = respond(
+                AssistantRequest {
+                    query: "Open Calculator, otherwise open File Explorer.".into(),
+                    language: "en".into(),
+                    reply_style: None,
+                },
+                |_| panic!("the model should not choose a destination"),
+                |plan, _, _| {
+                    let [action] = plan.actions.as_slice() else {
+                        panic!("each preparation must check exactly one destination");
+                    };
+                    targets.push(action.target.unwrap());
+                    let mut response = message(Disposition::Planned, "Destination", "Fixture.");
+                    response.steps.push(ActionStep {
+                        action_id: action.id,
+                        title: action.id.definition(Language::En).title,
+                        status: if targets.len() == 1 {
+                            status
+                        } else {
+                            StepStatus::RequiresApproval
+                        },
+                        related_view: None,
+                        collected_at_ms: None,
+                        evidence: vec![],
+                        preview: None,
+                        native_preview: None,
+                        task_preview: None,
+                    });
+                    response
+                },
+            );
+            use crate::assistant::native::AppTarget;
+            assert_eq!(targets.len(), expected_calls);
+            assert_eq!(targets[0], NativeTarget::App(AppTarget::Calculator));
+            assert_eq!(response.steps.len(), expected_calls);
+            if expected_calls == 2 {
+                assert_eq!(targets[1], NativeTarget::App(AppTarget::Explorer));
+                assert_eq!(response.steps[1].status, StepStatus::RequiresApproval);
+            }
         }
     }
 

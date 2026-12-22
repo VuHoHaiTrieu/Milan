@@ -104,7 +104,7 @@ if (process.argv[2] === "--validate") {
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
 const inspectionSuites = ["--save-inspection", "--replay-inspection"];
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--pdf-page", ...scheduleSuites, ...inspectionSuites];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", ...scheduleSuites, ...inspectionSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -557,6 +557,37 @@ public static class ScratchpadReadback {
 ConvertTo-Json -InputObject @([ScratchpadReadback]::Read(${targetPid},1001),[ScratchpadReadback]::Read(${targetPid},1003)) -Compress`));
     assert.deepEqual(readback, [text, text]);
     record.nativeUi.readback = { input: true, result: true, independentWin32: true };
+    await save();
+  }
+
+  if (suite === "--navigation-alternative") {
+    const ask = (query, language) => invoke("ask_device_assistant", {
+      request: { query, language }, requestId: randomUUID(), interactionMode: "auto", useLocalModel: false,
+    });
+    const declineExplorer = async step => {
+      assert.equal(step.status, "requiresApproval");
+      assert.equal(step.taskPreview.operation.kind, "launchNavigation");
+      assert.match(step.taskPreview.operation.plan.executable, /\\explorer\.exe$/i);
+      assert.deepEqual(await invoke("confirm_milan_task", {
+        previewId: step.taskPreview.id, accepted: false,
+      }), { status: "declined" });
+    };
+    const primary = await ask("Open File Explorer, otherwise open Calculator.", "en");
+    assert.equal(primary.steps.length, 1);
+    await declineExplorer(primary.steps[0]);
+    const fallback = await ask("Mở ứng dụng Máy tính. Nếu không có, mở Trình quản lý tệp.", "vi");
+    assert.equal(fallback.steps[0].status, "unavailable", "The fallback fixture requires a host without Windows Calculator");
+    assert.equal(fallback.steps.length, 2);
+    assert(!fallback.steps[0].taskPreview);
+    await declineExplorer(fallback.steps[1]);
+    const rejected = await ask("Open Calculator, otherwise open File Explorer and open Settings.", "en");
+    assert(rejected.steps.every(step => !step.taskPreview && !step.collectedAtMs));
+    record.navigationAlternative = {
+      availablePrimaryStatuses: primary.steps.map(step => step.status),
+      unavailablePrimaryStatuses: fallback.steps.map(step => step.status),
+      selectedTarget: fallback.steps[1].nativePreview.target,
+      declinedBothPreviews: true, rejectedMultipleAlternatives: true,
+    };
     await save();
   }
 

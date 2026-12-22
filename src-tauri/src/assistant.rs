@@ -696,6 +696,7 @@ fn read_intent(clause: &str) -> Option<&'static [ActionId]> {
         | "battrey status"
         | "batery level" => &[Battery],
         "dung luong"
+        | "dung luong o dia"
         | "dung luong con trong"
         | "o dia con trong bao nhieu"
         | "available storage"

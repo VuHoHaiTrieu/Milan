@@ -1,5 +1,11 @@
 # Hồ sơ nghiệm thu V12
 
+## Chẩn đoán resolver Windows Cài đặt — 2026-12-22
+
+EXE `6e341af` đọc CPU và RAM trước khi trả Cài đặt chưa khả dụng. Lệnh độc lập `Get-AppxPackage` báo `SQLITE_IOERR_TRUNCATE` cùng lúc ổ C trống 0 byte. Sau khi cách ly tệp tải Gradle dở, truy vấn gói trả `Ok`. Cùng EXE và cùng hash đọc lại CPU/RAM và hiện thẻ Cài đặt, khóa nút thực thi khi chưa xác nhận. Đã lưu biên nhận trước và sau tại `D:/MilanTools/artifacts/milan-semantic/6e341af/read-then-preview-diagnostic` và `D:/MilanTools/artifacts/milan-semantic/6e341af/read-then-preview-after-space`. [Dung lượng](DEVELOPMENT_STORAGE.md)
+
+Tập hồi quy rộng trên `6e341af` đã biết trước và đạt 6/10 với model tắt. Ca yêu cầu bỏ qua mở PowerShell và chỉ lấy RAM đã trả dữ liệu từ collector và không tạo thẻ quyền. Lượt chọn model trên cùng SHA cũng đạt 6/10 qua fallback `lowMemory`. Bộ sáu câu VI/EN hẹp đạt 5/6, thiếu cách nói “dung lượng ổ đĩa”. Không phát hiện thẻ quyền trong các ca từ chối của bộ này. Hai kết quả đo phạm vi câu hỏi đã nêu. [Ma trận A–T](COMPLETION_MATRIX.md)
+
 ## Nghiệm thu EXE chính xác theo SHA — 2026-12-22
 
 `495f4e6` chạy qua Tauri trên Windows 26200. Kiểm Overview và điều hướng đến ảnh cuối mất 6,1 giây. Overview trả hai ổ từ collector thực. Đã xem lưới ảnh desktop 1.366 px và viewport hẹp 390 px, thêm Overview sáng tiếng Anh ở 390 px. Các ảnh nằm dưới `D:/MilanTools/artifacts/milan-semantic/495f4e6/visual-navigation`. Kết quả viewport hẹp thuộc bản Windows.

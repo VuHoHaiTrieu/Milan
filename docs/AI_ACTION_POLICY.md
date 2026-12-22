@@ -1,5 +1,7 @@
 # Chính sách trợ lý
 
+Auto có thể kiểm một đích mở ứng dụng được ưu tiên và một đích thay thế người dùng nêu rõ. Chỉ kiểm đích thay thế khi đích ưu tiên trả trạng thái không khả dụng lúc chuẩn bị. Nếu đích ưu tiên cần xác nhận, bị từ chối, bị chặn, bị dừng hoặc gặp lỗi khác, hệ thống giữ kết quả đó. Đích đã chọn vẫn qua xác nhận dùng một lần và hậu kiểm của registry điều hướng.
+
 Người dùng có thể lưu thứ tự kiểm tra từ kết quả thiết bị đã xác minh. Quy trình lưu chỉ gồm các loại đọc CPU, RAM, dung lượng và pin. Mỗi lần bấm chạy lại, Rust kiểm loại và số bước rồi lấy mẫu mới qua bộ thu hiện có. Nội dung hội thoại, giá trị đo và quyền mở ứng dụng nằm ngoài dữ liệu quy trình. Có thể thay hoặc xóa quy trình trong Trợ lý.
 
 Trợ lý có thể nhận dạng chữ ở một trang PDF người dùng chọn trên Windows. Bộ đọc dùng bản vẽ của trang và trích dẫn theo trang cùng dòng nhận dạng. Tệp giới hạn 8 MiB. Câu hỏi và kết quả chỉ dùng cho truy xuất cục bộ của lần đọc. [Windows PDF](https://learn.microsoft.com/en-us/uwp/api/windows.data.pdf?view=winrt-26100)

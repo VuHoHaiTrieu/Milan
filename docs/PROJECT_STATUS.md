@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Thử đích dự phòng trong kế hoạch Windows — 2026-12-22
+
+Auto chuẩn bị đích mở ứng dụng dự phòng do người dùng nêu khi bộ phân giải trả `Unavailable` cho đích ưu tiên. Mỗi lượt chuẩn bị chỉ nhận một đích. Đích dự phòng đi qua xác nhận mới, với quy tắc dừng và kiểm tra trước dispatch hiện có. Không tự đổi đích khi khả dụng, đã cần xác nhận, bị dừng hoặc có lỗi. Kiểm thử parser loại yêu cầu trích dẫn, nhánh nhiều đích và đích trùng. Bổ sung cụm tiếng Việt “dung lượng ổ đĩa” sau khi EXE `6e341af` bỏ qua cách nói này trong tập riêng.
+
+## Chẩn đoán AppX và bộ cài `6e341af` — 2026-12-22
+
+Tauri đã đọc CPU/RAM và hiển thị đích Cài đặt chưa khả dụng. Lệnh Windows chỉ đọc gói đăng ký cũng lỗi `SQLITE_IOERR_TRUNCATE` trên ổ C trống 0 byte. Sau khi cách ly một bản tải Gradle dở dang, lệnh đọc gói trả `Ok`. Cùng EXE lặp lại luồng VI/EN thành công, nút mở Cài đặt giữ khóa cho đến khi có xác nhận. [Hồ sơ dung lượng](DEVELOPMENT_STORAGE.md)
+
+`6e341af` có EXE/MSI/NSIS chưa ký và APK ARM64 ký thử. Android local dùng lại template Kotlin của Tauri 2.13.0 trong thư mục generated bị Git bỏ qua sau khi worktree dùng chung target thiếu `TauriActivity.kt`. APK sau đó qua ký v2/v3 và ZIP/ELF 16 KiB. CI #235 cùng SHA qua Windows và Android static. Windows installer #10 qua vòng đời trên VM. [CI #235](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51112955647) · [Installer #10](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51113249226)
+
 ## Yêu cầu đọc có loại trừ và cô lập fixture — 2026-12-22
 
 Auto tách câu loại trừ việc mở app khỏi yêu cầu chỉ đọc CPU, RAM, pin hoặc dung lượng. Các ca VI/EN kiểm đúng action đọc và không có đích mở ứng dụng. Câu trích dẫn, đường dẫn, nhiều bước mơ hồ và yêu cầu mở thật vẫn đi qua quy tắc hiện có. Không thêm adapter hoặc quyền.

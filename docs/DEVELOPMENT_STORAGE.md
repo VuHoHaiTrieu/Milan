@@ -1,5 +1,7 @@
 # Dung lượng môi trường phát triển
 
+Ngày 22/12/2026, Windows AppX báo `SQLITE_IOERR_TRUNCATE` khi ổ C về 0 byte. Đã cách ly một tệp tải Gradle 9.9.2 dở dang đã 10 ngày, kiểm SHA-256 bản sao trên D và kiểm định danh cùng khóa tải trước khi bỏ bản nguồn. Công cụ ghi 33.226.752 byte cấp phát được thu hồi, quan sát 11.390.976 byte trống trên C ngay sau đó. AppX trả lại gói Cài đặt trạng thái `Ok` và cùng EXE chạy lại ca tạo thẻ quyền thành công. Biên nhận và bản có thể phục hồi ở `D:/MilanTools/handoff/storage-recovery-2026-12-22/gradle-partial-quarantine-78a4193062a24c59977e13bb904f7f05`.
+
 Ngày 22/12/2026, ổ C lại về 0 byte trong lúc build. Đã chép nhóm cache `firebase-tools` `ba4f1959e38407b5` sang D và đối chiếu SHA-256 của đủ 19.581 tệp, rồi kiểm định danh trước khi bỏ bản nguồn. Đo 225.787.912 byte cấp phát được thu hồi và 272.179.200 byte trống trên C ngay sau lượt đó. Biên nhận và bản cách ly ở `D:/MilanTools/handoff/storage-recovery-2026-12-22/npx-quarantine-7305b181c8f946db8170fbb54a114e74`.
 
 Ổ C báo 0 byte trong lượt đóng gói ngày 21/12/2026. Đã xác định một nhóm `firebase-tools` trong cache tạm `npm-cache/_npx` từ tháng 9, có manifest npm và không có tiến trình đang dùng. Tạo bản cách ly trên D, đọc và đối chiếu SHA-256 của 17.921 tệp, rồi kiểm lại định danh NTFS trước khi bỏ bản nguồn. Số byte cấp phát đã thu hồi là 172.511.216. Dung lượng trống quan sát tăng lên 169.701.376 byte. Hệ điều hành, repo và profile người dùng giữ ngoài phạm vi này.
