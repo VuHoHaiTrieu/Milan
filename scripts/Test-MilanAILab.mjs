@@ -365,6 +365,18 @@ try {
       assert.equal(await reject(["cpu","cpu"]), "inspection_invalid_plan");
       assert.match(await reject(["launch"]), /unknown variant|invalid args/);
       await open();
+      for (const [width, height] of [[390, 844], [1366, 900]]) {
+        await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        const fits = await evaluate(`(() => {
+          const card = document.querySelector('.assistant-saved-inspection');
+          card.scrollIntoView({ block: 'end' });
+          const { left, right } = card.getBoundingClientRect();
+          return left >= 0 && right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+        })()`);
+        assert(fits);
+        const capture = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+        await writeFile(path.join(artifact, `inspection-replayed-${width}.png`), Buffer.from(capture.data, "base64"));
+      }
       await click("Xóa quy trình đã lưu");
       assert.equal(await state(), null);
       record.replayed = replayed;

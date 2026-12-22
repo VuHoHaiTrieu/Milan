@@ -1,5 +1,9 @@
 # Chính sách trợ lý
 
+Người dùng có thể lưu thứ tự kiểm tra từ kết quả thiết bị đã xác minh. Quy trình lưu chỉ gồm các loại đọc CPU, RAM, dung lượng và pin. Mỗi lần bấm chạy lại, Rust kiểm loại và số bước rồi lấy mẫu mới qua bộ thu hiện có. Nội dung hội thoại, giá trị đo và quyền mở ứng dụng nằm ngoài dữ liệu quy trình. Có thể thay hoặc xóa quy trình trong Trợ lý.
+
+Trợ lý có thể nhận dạng chữ ở một trang PDF người dùng chọn trên Windows. Bộ đọc dùng bản vẽ của trang và trích dẫn theo trang cùng dòng nhận dạng. Tệp giới hạn 8 MiB. Câu hỏi và kết quả chỉ dùng cho truy xuất cục bộ của lần đọc. [Windows PDF](https://learn.microsoft.com/en-us/uwp/api/windows.data.pdf?view=winrt-26100)
+
 Auto có thể đọc dữ liệu cục bộ rồi chuẩn bị một thẻ mở ứng dụng hoặc trang Windows nếu câu yêu cầu nêu đúng thứ tự và đích đã có trong registry. Từng lượt đọc phải trả quan sát trước khi chuẩn bị thẻ. Khi thiếu dữ liệu, bị hủy hoặc kế hoạch có nhiều đích, Milan không cấp quyền từ chuỗi này. Mở đích vẫn cần xác nhận độc lập một lần.
 
 Auto có thể gắn bản xem trước XLSX vào kết quả đọc dung lượng ứng dụng. Bảng tính lấy đúng bản kiểm kê đã dùng cho kết quả và giữ phần dung lượng thiếu dưới dạng ô trống. Không có quyền xuất trong bản lưu hội thoại. Việc lưu cần mở bản xem trước và chọn tệp mới qua hộp thoại Windows.

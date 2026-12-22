@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Lưu và đọc lại quy trình thiết bị — 2026-12-22
+
+Debug `158c40c` dùng hai tiến trình Tauri trên cùng profile. Tiến trình thứ nhất đọc CPU/RAM thật và lưu thứ tự. Tiến trình thứ hai chạy lại từ UI, nhận hai timestamp mới, từ chối bước trùng và thao tác mở ứng dụng khỏi quy trình, rồi xóa bản lưu. Worktree qua 90 frontend test, 173 Rust library test và Clippy. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+## Đọc trang PDF và chẩn đoán trên EXE — 2026-12-22
+
+Debug `9351042` qua Tauri Windows tại cửa chọn PDF. Trang 2/2 trả đúng dòng “AURORA INVOICE 8712” trong fixture. Backend từ chối trang 3, lượt đọc qua IPC mất 522 ms. Đã quan sát kết quả và trích dẫn trang ở ảnh 390 và 1.366 px.
+
+EXE release `9f7a4f9` qua chuỗi đọc số liệu rồi xin quyền mở ứng dụng VI/EN. Bộ hồi quy rộng đạt 5/10 khi tắt model và khi dùng Qwen 1.5B thực. Ba lượt chẩn đoán của Qwen hoàn tất trong khoảng 6,7 đến 13,4 giây. Bộ tám ca chẩn đoán và giới hạn hẹp đạt 8/8. Manifest giữ SHA, các bộ cài, APK ARM64 ký thử và biên nhận kiểm. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Lịch chia sẻ profile và hồ sơ release — 2026-12-22
 
 `553d621` kiểm ba tiến trình Tauri, khóa tranh chấp khi bật và thu hồi cùng mẫu RAM thực. Checkpoint release `94464ee` đã có manifest 23 hash, launcher, EXE/MSI/NSIS và APK ARM64 ký thử. CI #229 qua trên lượt chạy lại do Maven Central 429. Vòng đời bộ cài #6 qua cùng SHA. `9f7a4f9` chạy lại luồng chẩn đoán và các bước đọc rồi xin quyền trên EXE release. Windows và Android static CI #230 cùng vòng đời #7 qua đúng source. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [CI #230](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51040210003)

@@ -1,5 +1,13 @@
 # Milan Autonomous Engineering Ledger
 
+## Quy trình đọc do người dùng lưu — 2026-12-22
+
+`158c40c` lưu và đọc lại CPU/RAM qua hai tiến trình Tauri. Biên nhận xác minh timestamp mới, thứ tự bước lưu, từ chối kiểu ngoài phạm vi và xóa dữ liệu quy trình. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)
+
+## Nhận dạng một trang PDF và luồng Auto trên release — 2026-12-22
+
+`9351042` qua fixture PDF hai trang trong Tauri. Luồng IPC và hộp chọn tệp trả đúng trang 2, từ chối số trang ngoài tệp và giữ kết quả nhận dạng trong phiên. `9f7a4f9` qua đọc rồi xin quyền VI/EN, đạt 5/10 trên bộ hồi quy khi bật hoặc tắt Qwen 1.5B. CI #230 và vòng đời bộ cài #7 qua cùng SHA. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Tranh chấp lưu lịch và emulator — 2026-12-22
 
 `553d621` đã đợi khóa khi lưu hoặc thu hồi và qua ba lần mở Tauri. Release `94464ee` giữ manifest 23 hash và CI qua sau một lần lặp do Maven Central 429. Android emulator #4 cài và gửi lệnh mở APK ARM64, sau đó log nhận diện màn chào Google trên foreground. Thêm kiểm đúng foreground trước khi thu bằng chứng giao diện. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

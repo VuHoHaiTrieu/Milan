@@ -1,5 +1,17 @@
 # Hồ sơ nghiệm thu V12
 
+## Quy trình đọc được lưu rồi chạy lại — 2026-12-22
+
+Debug `158c40cc01882be3b6708d47da34c69a6663c3cb` qua Tauri Windows 26200. Người dùng thử gửi câu kiểm tra CPU và RAM, mở quy trình rồi lưu hai bước read-only. EXE mới mở dùng cùng WebView profile, bấm đọc lại và hiển thị timestamp lấy mẫu mới của hai bước theo thứ tự. IPC từ chối loại ngoài danh mục và loại lặp. Nút xóa bỏ cấu hình trên thiết bị. Biên nhận ở `D:/MilanTools/artifacts/milan-inspection/158c40c/replay`. Phạm vi là quy trình đọc đã thực hiện bên trong Milan.
+
+Release `c6349d7` lặp lại lịch RAM một phút với khóa tranh chấp qua ba tiến trình, đã quan sát ảnh 390 và 1.366 px. CI #231 qua Windows và Android static. Vòng đời bộ cài #8 qua cài mới, nâng cấp từ fixture và gỡ, giữ app data của fixture. Bộ EXE/MSI/NSIS và APK ARM64 ký thử nằm tại `D:/MilanTools/artifacts/milan-semantic/c6349d7`. [CI #231](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51042917158) · [Installer #8](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51043341896)
+
+## Chọn và nhận dạng một trang PDF — 2026-12-22
+
+EXE debug `935104260df688061de92713976977d2573c1b93` đọc một trang của fixture hai trang bằng Windows PDF và Windows OCR. IPC trả trang 2/2, đúng dòng “AURORA INVOICE 8712”, trong 522 ms. Trang 3 bị từ chối. Luồng chọn tệp Tauri và truy xuất từ khóa cũng hiển thị đúng trang 2. Đã quan sát ảnh ở 390 và 1.366 px. Hồ sơ ở `D:/MilanTools/artifacts/milan-pdf/9351042`. Đây là OCR trang được chọn và cần bộ nhận dạng phù hợp.
+
+Ở EXE release `9f7a4f9`, đã lặp lại luồng đọc rồi xin quyền, tám câu chẩn đoán hẹp và bộ mười câu hồi quy. Qwen2.5-1.5B-Instruct Q4_K_M xử lý ba ca chẩn đoán trong 13,36, 6,72 và 7,16 giây. Tỷ lệ toàn bộ bộ hồi quy là 5/10 với cả hai cấu hình. Biên nhận và 19 hash file dưới `D:/MilanTools/artifacts/milan-semantic/9f7a4f9/verified-checkpoint.json`. [CI #230](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51040210003) · [Installer #7](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51040211958)
+
 ## Tranh chấp khóa lưu lịch và màn chào Android — 2026-12-22
 
 Tauri debug `553d621a4a83d735dfce6fd81802ed264dea08b0` kiểm khóa chia sẻ được giữ trong fixture. Hành động bật lịch và thu hồi đều chờ khóa. Lần mở thứ hai lấy mẫu RAM thật, lần mở thứ ba xác nhận lịch đã xóa. Hai kích thước screenshot và ba biên nhận ở `D:/MilanTools/artifacts/milan-schedule/553d621`. Phép thử tạo tranh chấp trong một WebView. [Web Locks API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)
