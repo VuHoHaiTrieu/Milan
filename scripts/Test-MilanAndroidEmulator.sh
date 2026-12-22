@@ -86,16 +86,20 @@ if [[ ",$abis," != *,arm64-v8a,* || -z "$bridge" || "$bridge" == 0 ]]; then
   printf 'ARM64 translation unavailable. ABI list %s, native bridge %s\n' "$abis" "$bridge" >&2
   exit 1
 fi
-"${device[@]}" install "$signed"
+timeout 240s "${device[@]}" install --no-incremental "$signed" | tee "$scratch/install.txt"
+grep -Fxq 'Success' <(tr -d '\r' < "$scratch/install.txt")
 "${device[@]}" shell input keyevent KEYCODE_WAKEUP
 "${device[@]}" shell wm dismiss-keyguard
-"${device[@]}" shell am start -W -n "$app/.MainActivity" | tee "$scratch/launch.txt"
-grep -Fq 'Status: ok' "$scratch/launch.txt"
+timeout 90s "${device[@]}" shell am start -n "$app/.MainActivity" | tee "$scratch/launch.txt"
+grep -Fq "cmp=$app/.MainActivity" "$scratch/launch.txt"
+if grep -Eqi '(^Error|Exception)' "$scratch/launch.txt"; then exit 1; fi
 
-deadline=$((SECONDS+180))
+view_timeout=180
+if [[ "$accel" == off ]]; then view_timeout=420; fi
+deadline=$((SECONDS+view_timeout))
 while (( SECONDS < deadline )); do
-  if timeout 20s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
-     "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml" &&
+  if timeout 45s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
+     timeout 15s "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml" &&
      python3 - "$scratch/window.xml" "$app" <<'PY'
 import re
 import sys
@@ -142,4 +146,7 @@ PY
   sleep 4
 done
 echo "The native Android WebView did not expose a loaded Overview snapshot." >&2
+timeout 20s "${device[@]}" shell dumpsys activity activities |
+  grep -E 'topResumedActivity|mResumedActivity|com\.vuhohaitrieu\.milan' | tail -n 14 || true
+timeout 20s "${device[@]}" logcat -d -b crash -t 50 || true
 exit 1

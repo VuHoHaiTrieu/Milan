@@ -22,6 +22,8 @@ Lượt CI Android emulator ở `09d24e7` build xong APK ARM64. Job dừng tại
 
 Lượt `a176cdb` qua ký thử trên VM. Emulator từ chối khởi động ở `-accel off` khi runner không qua kiểm KVM. Log đề xuất tùy chọn TCG. Lượt kế tiếp chỉ truyền `ANDROID_I_WANT_MY_TCG=yes` cho tiến trình emulator nếu KVM chưa dùng được, giữ thao tác trong VM và tăng hạn boot theo chế độ mô phỏng. Log lượt hai giữ tại `D:/MilanTools/artifacts/milan-android-emulator/a176cdb`. [Emulator acceptance #2](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50975628723)
 
+Lượt `0d5c180` boot Android 35 bằng TCG, qua kiểm ABI và native bridge, rồi cài thành công APK ARM64. `am start -W` trả `Status: timeout` ở 25,5 giây, trước khi harness đọc UI. Lượt tiếp theo gửi yêu cầu mở một lần và chờ bằng chứng từ WebView bằng hạn riêng. Log còn ở `D:/MilanTools/artifacts/milan-android-emulator/0d5c180`. [Emulator acceptance #3](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50976885897)
+
 ## XLSX, xuất Word và bộ cài cùng SHA — 2026-12-22
 
 EXE release `3ee5a88753f9956a827f4f9c548fa2bcad75bf03`, SHA-256 `C3381E28B1F1DCAAE5EC2C213EC58A1E6C7BB6EC914E4439D085B674868472E8`. Trong Tauri Windows 26200, màn Ứng dụng hiện phạm vi 372 mục trước khi lưu. Biên nhận trong `D:/MilanTools/artifacts/milan-semantic/3ee5a88/application-workbook-retest`. Trình kiểm riêng mở gói XLSX, đối chiếu đủ 346 số đã báo cáo với IPC, đúng thứ tự giảm dần, tính lại `SUM(D2:D373)` ra 37.520.187 KiB. Hồi quy chặn dùng bản kiểm kê cũ. Lượt đầu lưu tên gợi ý của hộp thoại trong khi harness chờ tên khác. Lượt chạy lại dùng tên gợi ý và đã kiểm đủ. Excel UI còn mở.
