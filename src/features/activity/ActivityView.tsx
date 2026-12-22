@@ -7,7 +7,7 @@ const words = {
     activity: "Hoạt động", empty: "Chưa có hoạt động trong phiên.", clear: "Xóa lịch sử phiên",
     appearance: "Giao diện Milan", language: "Ngôn ngữ Milan", monitoring: "Theo dõi của Milan",
     assistant: "Yêu cầu Trợ lý", signal: "Quy tắc theo dõi", startupCheck: "Kiểm tra khi mở Milan",
-    timer: "Bộ đếm giờ Milan",
+    timer: "Bộ đếm giờ Milan", scheduledCheck: "Kiểm tra định kỳ",
     scratchpad: "Ghi chú tạm Milan",
     hostTrial: "Nghiệm thu Windows",
     applied: "Đã áp dụng", declined: "Đã bỏ qua", unavailable: "Chưa có kết quả",
@@ -19,7 +19,7 @@ const words = {
     activity: "Activity", empty: "No activity in this session.", clear: "Clear session history",
     appearance: "Milan appearance", language: "Milan language", monitoring: "Milan monitoring",
     assistant: "Assistant request", signal: "Monitoring rule", startupCheck: "Startup check",
-    timer: "Milan timer",
+    timer: "Milan timer", scheduledCheck: "Scheduled check",
     scratchpad: "Milan scratchpad",
     hostTrial: "Windows acceptance",
     applied: "Applied", declined: "Skipped", unavailable: "Result unavailable",
@@ -33,7 +33,8 @@ type Group = "assistant" | "device" | "automation" | "approval";
 function group(entry: ActivityEntry): Group {
   switch (entry.action) {
     case "assistant": return "assistant";
-    case "signal": return "automation";
+    case "signal":
+    case "scheduledCheck": return "automation";
     case "startupCheck": return "device";
     default: return "approval";
   }

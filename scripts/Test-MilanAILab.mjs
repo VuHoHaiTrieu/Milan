@@ -102,7 +102,8 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents"];
+const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", ...scheduleSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -116,10 +117,13 @@ assert.equal(hash, expectedHash.toLowerCase());
 const record = { source, sha256: hash, dataset: dataset.version, models: [] };
 await mkdir(artifact, { recursive: true });
 const rfcTask = suite === "--v19-rfc-save" || suite === "--v19-rfc-resume";
-const reopening = suite === "--v16-reopen" || suite === "--v19-rfc-resume";
+const scheduled = scheduleSuites.includes(suite);
+const reopening = suite === "--v16-reopen" || suite === "--v19-rfc-resume"
+  || (scheduled && suite !== "--schedule-arm");
 const docxReport = suite === "--v16-docx";
-const profileRecord = path.join(artifact, rfcTask ? "rfc-task-profile.txt" : "document-profile.txt");
-const evidenceFile = suite === "--v19-rfc-resume" ? "rfc-task-reopen.json" : reopening ? "document-reopen.json" : "ai-lab-runtime.json";
+const profileRecord = path.join(artifact, scheduled ? "schedule-profile.txt" : rfcTask ? "rfc-task-profile.txt" : "document-profile.txt");
+const evidenceFile = scheduled ? suite.slice(2) + ".json"
+  : suite === "--v19-rfc-resume" ? "rfc-task-reopen.json" : reopening ? "document-reopen.json" : "ai-lab-runtime.json";
 const save = () => writeFile(path.join(artifact, evidenceFile), JSON.stringify(record, null, 2) + "\n");
 const profile = reopening ? (await readFile(profileRecord,"utf8")).trim() : await mkdtemp("D:/MilanTools/temp/milan-ai-lab-");
 assert.match(path.normalize(profile), /^D:\\MilanTools\\temp\\milan-ai-lab-[a-zA-Z0-9]+$/i);
@@ -150,7 +154,7 @@ async function until(check, timeout, description) {
 const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
 for (const name of ["MILAN_PROFILE_ROOT", "MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
-if (suite === "--v16-documents" || docxReport || reopening || rfcTask) delete env.MILAN_BRAVE_SEARCH_TOKEN;
+if (suite === "--v16-documents" || docxReport || reopening || rfcTask || scheduled) delete env.MILAN_BRAVE_SEARCH_TOKEN;
 const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: true });
 let childError;
 child.on("error", error => { childError = error; });
@@ -202,6 +206,74 @@ try {
     return result.result.value;
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
+
+  if (scheduled) {
+    const key = "milan.automation.recurring-read.v1";
+    const state = () => evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`);
+    const navigate = async (label, view) => {
+      await evaluate(`([...document.querySelectorAll('.sidebar button')].find(button=>button.getAttribute('aria-label')===${JSON.stringify(label)}).click(),true)`);
+      await until(() => evaluate(`document.querySelector('main')?.dataset.view===${JSON.stringify(view)}`),
+        5000, `View ${view} did not open`);
+    };
+    const click = label => evaluate(`([...document.querySelectorAll('.recurring-signal button')].find(button=>button.textContent===${JSON.stringify(label)}).click(),true)`);
+    await navigate("Tự động", "automation");
+    record.processId = child.pid;
+    if (suite === "--schedule-arm") {
+      assert.equal(await state(), null);
+      await evaluate(`(() => {
+        const select = document.querySelector('.recurring-signal select');
+        select.value = '1';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()`);
+      const before = Date.now();
+      await click("Lưu và bật lịch");
+      const enabled = await until(state, 5000, "Schedule did not persist");
+      assert.deepEqual(enabled.condition, { kind: "memoryHigh", threshold: 85 });
+      assert.equal(enabled.minutes, 1);
+      assert(enabled.nextAtMs >= before + 60_000 && enabled.nextAtMs <= Date.now() + 60_000);
+      assert.equal(enabled.lastAtMs, null);
+      record.enabled = enabled;
+      await writeFile(profileRecord, profile + "\n");
+    } else if (suite === "--schedule-resume") {
+      const arm = JSON.parse(await readFile(path.join(artifact, "schedule-arm.json"), "utf8"));
+      assert.equal(arm.sha256, hash);
+      assert.notEqual(arm.processId, child.pid);
+      const enabled = await state();
+      assert.equal(enabled.version, 1);
+      assert.deepEqual(enabled.condition, arm.enabled.condition);
+      assert.equal(enabled.minutes, 1);
+      const completed = await until(async () => {
+        const schedule = await state();
+        return schedule?.lastAtMs != null && schedule;
+      }, 85_000, "Scheduled native sample did not finish");
+      assert(completed.lastAtMs >= arm.enabled.nextAtMs);
+      assert(completed.nextAtMs > completed.lastAtMs);
+      assert(["matched", "clear"].includes(completed.lastOutcome));
+      const screenshot = await call("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(artifact, "schedule-resumed.png"), Buffer.from(screenshot.data, "base64"));
+      await navigate("Hoạt động", "activity");
+      const activity = await until(() => evaluate(`[...document.querySelectorAll('.activity-event')]
+        .find(row => row.querySelector('strong')?.textContent === 'Kiểm tra định kỳ')?.innerText`), 5000, "Scheduled sample missing from Activity");
+      assert(activity.includes(completed.lastOutcome === "matched" ? "Đạt ngưỡng" : "Chưa đạt ngưỡng"));
+      await navigate("Tự động", "automation");
+      await click("Tắt và xóa lịch");
+      assert.equal(await state(), null);
+      record.completed = completed;
+      record.activity = activity;
+      record.revoked = true;
+    } else {
+      const resume = JSON.parse(await readFile(path.join(artifact, "schedule-resume.json"), "utf8"));
+      assert.equal(resume.sha256, hash);
+      assert.notEqual(resume.processId, child.pid);
+      assert.equal(await state(), null);
+      assert(await evaluate(`[...document.querySelectorAll('.recurring-signal button')]
+        .some(button => button.textContent === 'Lưu và bật lịch' && button.checkVisibility())`));
+      record.revocationSurvivedRestart = true;
+    }
+    await save();
+    console.log(JSON.stringify({ suite, ...record }, null, 2));
+  }
 
   if (suite === "--csv-documents") {
     const name = "milan-csv-fixture.csv";

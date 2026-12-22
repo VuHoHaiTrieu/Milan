@@ -1,45 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getOrCreateSharedRequest, withTimeout } from "../../app/asyncRequest";
 import type { ActivityAction, ActivityOutcome } from "../../app/activity";
-import { evaluateMilanSignal, type SignalCondition, type SignalKind, type SignalObservation } from "../../app/device";
+import { evaluateMilanSignal, type SignalCondition, type SignalObservation } from "../../app/device";
 import { startResourcePolling } from "../resources/resourcePolling";
 import { StartupCheckSetting } from "./StartupCheck";
 import { AtlasIcon, Badge, Button } from "../../components/atlas";
 import { formatTimestamp } from "../../app/format";
+import { kinds, limits, parseSignalDraft, validThreshold } from "./signalDraft";
+import RecurringSignal from "./RecurringSignal";
 
-const limits = {
-  memoryHigh: { initial: 85, min: 60, max: 95 },
-  batteryLow: { initial: 20, min: 5, max: 40 },
-  storageLow: { initial: 15, min: 5, max: 40 },
-} satisfies Record<SignalKind, { initial: number; min: number; max: number }>;
-const kinds = Object.keys(limits) as SignalKind[];
+export { parseSignalDraft } from "./signalDraft";
 const draftKey = "milan.automation.draft.v1";
-const defaultDraft: SignalCondition = { kind: "memoryHigh", threshold: limits.memoryHigh.initial };
-
-function validThreshold(kind: SignalKind, threshold: number): boolean {
-  return Number.isInteger(threshold) && threshold >= limits[kind].min && threshold <= limits[kind].max;
-}
-
-export function parseSignalDraft(raw: string | null): SignalCondition {
-  if (!raw || raw.length > 256) return defaultDraft;
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (typeof value === "object" && value !== null && Object.keys(value).length === 2 &&
-        "kind" in value && "threshold" in value && typeof value.threshold === "number") {
-      const kind = kinds.find(candidate => candidate === value.kind);
-      if (kind && validThreshold(kind, value.threshold)) return { kind, threshold: value.threshold };
-    }
-  } catch {
-    return defaultDraft;
-  }
-  return defaultDraft;
-}
 
 function loadDraft(): SignalCondition {
   try {
     return parseSignalDraft(window.localStorage.getItem(draftKey));
   } catch {
-    return defaultDraft;
+    return parseSignalDraft(null);
   }
 }
 
@@ -60,7 +37,7 @@ export function admitSignal(previous: SignalHistory, observed: SignalValue): { n
 
 const copy = {
   vi: {
-    heading: "Tự động hóa trong phiên", condition: "Điều kiện", threshold: "Ngưỡng (%)",
+    heading: "Tự động hóa", condition: "Điều kiện", threshold: "Ngưỡng (%)",
     memoryHigh: "RAM sử dụng từ ngưỡng", batteryLow: "Mức pin thấp hơn hoặc bằng ngưỡng",
     storageLow: "Dung lượng trống thấp hơn hoặc bằng ngưỡng",
     description: "Khi quy tắc bật, Milan đọc dữ liệu trong màn hình này mỗi 10 giây và ghi tín hiệu sau hai mẫu liên tiếp khớp.",
@@ -73,7 +50,7 @@ const copy = {
     draftError: "Không lưu được bản nháp. Bạn vẫn có thể thử quy tắc trong phiên này.",
   },
   en: {
-    heading: "Session automation", condition: "Condition", threshold: "Threshold (%)",
+    heading: "Automation", condition: "Condition", threshold: "Threshold (%)",
     memoryHigh: "Memory usage at or above the threshold", batteryLow: "Battery at or below the threshold",
     storageLow: "Free storage at or below the threshold",
     description: "When enabled, Milan reads evidence on this screen every 10 seconds and records a signal after two consecutive matching samples.",
@@ -210,6 +187,9 @@ export default function AutomationView({ active, monitoringPaused, language, onA
         {result.observation.percent === null ? "" : ` · ${result.observation.percent.toLocaleString(language, { maximumFractionDigits: 1 })}%`}</p><small>{formatTimestamp(Number(result.observation.collectedAtMs), language)}</small></div>
         : <p className="muted">{vi ? "Chưa đọc mẫu trong phiên này." : "No sample has been collected in this session."}</p>}
       <Button onClick={onOpenActivity}>{vi ? "Mở Hoạt động" : "Open Activity"}</Button>
-    </section><section className="atlas-card"><h2>{vi ? "Khi mở Milan" : "When Milan opens"}</h2><StartupCheckSetting language={language} onChange={onStartupDraftChange} /></section></div></div>
+    </section>
+    <RecurringSignal condition={condition} conditionLabels={t} language={language}
+      monitoringPaused={monitoringPaused} onActivity={onActivity} />
+    <section className="atlas-card"><h2>{vi ? "Khi mở Milan" : "When Milan opens"}</h2><StartupCheckSetting language={language} onChange={onStartupDraftChange} /></section></div></div>
   </section>;
 }

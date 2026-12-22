@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { admitSignal, parseSignalDraft } from "./AutomationView";
 import { parseStartupDraft } from "./StartupCheck";
+import { parseSchedule, reserveDueSchedule } from "./RecurringSignal";
 import { recordActivity, type ActivityEntry } from "../../app/activity";
 
 describe("session automation", () => {
@@ -42,5 +43,36 @@ describe("session automation", () => {
     expect(result).toHaveLength(40);
     expect(result[0]?.at).toBe(46);
     expect(result[result.length - 1]?.at).toBe(7);
+  });
+});
+
+describe("scheduled read", () => {
+  const draft = {
+    version: 1, condition: { kind: "memoryHigh", threshold: 85 }, minutes: 1,
+    nextAtMs: 60_000, lastAtMs: null, lastOutcome: null,
+  };
+
+  it("restores a bounded read and rejects extra authority or invalid receipts", () => {
+    expect(parseSchedule(JSON.stringify(draft))).toEqual(draft);
+    for (const overrides of [
+      { execute: true },
+      { condition: { ...draft.condition, path: "D:/private" } },
+      { condition: { kind: "delete", threshold: 85 } },
+      { minutes: 0 },
+      { nextAtMs: 9e15 },
+      { lastOutcome: "matched" },
+      { lastAtMs: 30_000, lastOutcome: "completed" },
+    ]) expect(parseSchedule(JSON.stringify({ ...draft, ...overrides }))).toBeNull();
+  });
+
+  it("takes one overdue sample and schedules from now without replaying missed minutes", () => {
+    const schedule = parseSchedule(JSON.stringify(draft));
+    if (!schedule) throw new Error("Invalid fixture");
+    expect(reserveDueSchedule(schedule, 59_999)).toBeNull();
+    const reserved = reserveDueSchedule(schedule, 720_000);
+    expect(reserved?.nextAtMs).toBe(780_000);
+    if (!reserved) throw new Error("Missing reservation");
+    expect(reserveDueSchedule(reserved, 720_000)).toBeNull();
+    expect(schedule.nextAtMs).toBe(60_000);
   });
 });

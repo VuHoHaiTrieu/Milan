@@ -40,6 +40,8 @@ Registry chỉ phát preview cho theme, ngôn ngữ và pause/resume theo dõi c
 
 Tự động hóa trong phiên đánh giá điều kiện typed trên dữ liệu local và chỉ ghi tín hiệu. Chạy thử không bật quy tắc. Người dùng có nút bật, tạm dừng, tiếp tục và thu hồi. Hoạt động giới hạn 40 sự kiện trong RAM, tách khỏi nội dung hội thoại.
 
+Lịch kiểm tra định kỳ do người dùng bật riêng trong màn hình Tự động. Lịch lưu một điều kiện giới hạn cho RAM, pin hoặc dung lượng và chu kỳ 1, 15 hoặc 60 phút. App chỉ gọi bộ đọc hiện có khi cửa sổ hiển thị và chức năng theo dõi đang bật. Sau khi mở lại, Milan đọc tối đa một mẫu quá hạn và tính lượt kế tiếp từ thời điểm đọc. Phần lưu cục bộ gồm cấu hình, mốc kiểm tra và trạng thái gần nhất. Lịch không nhận dữ liệu từ model hay hội thoại và không cấp quyền thao tác hệ điều hành. Tắt lịch xóa cấu hình lưu và bỏ kết quả đang chờ.
+
 ## V6. Xem trước điều hướng native
 
 Parser chỉ đề xuất ứng dụng hoặc trang OS đã định kiểu. Đích mơ hồ cần hỏi lại. Rust kiểm tra metadata đích trong quyền hệ điều hành hiện có. Preview OS yêu cầu gate Phase 6 riêng, bộ xác nhận app-owned chỉ xử lý các thay đổi của Milan. Không có route từ đề xuất ngôn ngữ tới dispatch native. Lịch sử ghi rõ yêu cầu bị chặn, cần xem lại hoặc có kết quả một phần. [Hồ sơ V6](ASSISTANT_V6_ACCEPTANCE.md)
