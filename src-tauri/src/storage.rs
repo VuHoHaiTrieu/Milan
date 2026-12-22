@@ -17,6 +17,10 @@ use std::{
 };
 use tauri::Manager;
 
+// These fixtures share the real process-wide scan quota. Quota tests use their own registry.
+#[cfg(all(test, windows))]
+pub(crate) static SCAN_FIXTURE_LOCK: Mutex<()> = Mutex::new(());
+
 #[derive(Clone)]
 struct JobControl {
     cancel: Arc<AtomicBool>,
@@ -1503,6 +1507,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn fixture_completes_without_mutation_or_silent_timeout() {
+        let _scan = SCAN_FIXTURE_LOCK.lock().unwrap();
         let fixture_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("workspace root")
@@ -1559,6 +1564,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn scoped_search_finds_a_small_nested_file_beyond_the_largest_sample() {
+        let _scan = SCAN_FIXTURE_LOCK.lock().unwrap();
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

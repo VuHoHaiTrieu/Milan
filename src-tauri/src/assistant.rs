@@ -680,6 +680,7 @@ fn read_intent(clause: &str) -> Option<&'static [ActionId]> {
         | "memory"
         | "memory usage"
         | "free memory"
+        | "available memory"
         | "bo nho"
         | "bo nho chinh"
         | "bo nho chinh con du bao nhieu"

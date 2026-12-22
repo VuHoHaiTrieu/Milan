@@ -1,5 +1,17 @@
 # Hồ sơ nghiệm thu V12
 
+## Nghiệm thu EXE chính xác theo SHA — 2026-12-22
+
+`495f4e6` chạy qua Tauri trên Windows 26200. Kiểm Overview và điều hướng đến ảnh cuối mất 6,1 giây. Overview trả hai ổ từ collector thực. Đã xem lưới ảnh desktop 1.366 px và viewport hẹp 390 px, thêm Overview sáng tiếng Anh ở 390 px. Các ảnh nằm dưới `D:/MilanTools/artifacts/milan-semantic/495f4e6/visual-navigation`. Kết quả viewport hẹp thuộc bản Windows.
+
+PDF trang 2/2 trả “AURORA INVOICE 8712” trong 360 ms và từ chối trang 3. XLSX từ kiểm kê thật có 372 dòng và 346 giá trị dung lượng, tổng 37.520.187 KiB theo dữ liệu báo cáo. DOCX chứa trích dẫn hai RFC. Cùng EXE kiểm lại Stop trong picker, đọc rồi xin quyền VI/EN, lưu và đọc lại hai mẫu CPU/RAM qua restart, cùng lịch RAM 85% có quyền bật riêng và thu hồi được kiểm trên tiến trình thứ ba. Phạm vi lịch là phiên có cửa sổ đang hiển thị. Manifest 74 tệp ở `D:/MilanTools/artifacts/milan-semantic/495f4e6/verified-checkpoint.json` ghi riêng bản cài do CI xây từ cùng SHA và bản đóng gói trên máy phát triển.
+
+Các fixture riêng trên Windows dùng tiến trình Win32 sở hữu bởi bộ kiểm thử, Edge profile cách ly và tệp tổng hợp. UIA xác minh control, PID, Stop và đọc lại checkbox qua Win32 trong 226 ms. Ca Edge đọc hai trang loopback trong 495 ms và chặn chuyển hướng trước khi server nhận đường dẫn ngoài quyền. Ca tệp lọc, di chuyển, đọc lại và phục hồi hai tệp trong 21 ms, giữ ba tệp đối chứng. Phạm vi các số đo là fixture. [CI #232](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51046660127) · [Installer #9](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51046707634)
+
+## Android Runtime và lỗi System UI — 2026-12-22
+
+Linux #6 `a5024e9` cài APK ARM64 thành công, xác minh MainActivity ở trên cùng hai lần và giữ ảnh cuối. Ảnh thật `D:/MilanTools/artifacts/milan-android-emulator/a5024e9/guest-final.png` hiện “System UI isn't responding”. Phép thử vẫn thiếu Overview. macOS Intel #7 nhận Hypervisor.Framework rồi lỗi Bash 3.2 khi mở rộng biến mảng tùy chọn rỗng cùng `set -u`. `208c17e` chọn biến môi trường trong subshell và dùng `exec` để giữ PID của guest. CI #234 qua cùng SHA. [Emulator #6](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51048511051) · [Emulator #7](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51048511921) · [CI #234](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51100586888)
+
 ## Android emulator và dịch vụ cài gói — 2026-12-22
 
 Lượt #5 `c6349d7` boot Android 35 bằng TCG và xác nhận có ARM64 native bridge. Lệnh cài dừng vì dịch vụ package của guest trả `Broken pipe` trước khi mở Milan. Log gốc ở `D:/MilanTools/artifacts/milan-android-emulator/c6349d7`. Lượt kế tiếp đợi dịch vụ trả lời hai lần, cài theo chế độ chép gói trước rồi xác minh kết quả. Nếu lỗi pipe lặp lại, harness chờ hồi phục và chỉ thử lại một lần khi guest chưa có app. [Emulator #5](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51042917329)

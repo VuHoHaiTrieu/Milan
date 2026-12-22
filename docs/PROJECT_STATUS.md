@@ -1,5 +1,19 @@
 # Trạng thái dự án
 
+## Yêu cầu đọc có loại trừ và cô lập fixture — 2026-12-22
+
+Auto tách câu loại trừ việc mở app khỏi yêu cầu chỉ đọc CPU, RAM, pin hoặc dung lượng. Các ca VI/EN kiểm đúng action đọc và không có đích mở ứng dụng. Câu trích dẫn, đường dẫn, nhiều bước mơ hồ và yêu cầu mở thật vẫn đi qua quy tắc hiện có. Không thêm adapter hoặc quyền.
+
+Trong một lượt Rust song song, phép tìm tệp fixture gặp `job_quota` vì ba fixture chia sẻ giới hạn hai tác vụ của tiến trình. Đã khóa riêng các fixture dùng registry đó để chạy tuần tự. Phép kiểm riêng vẫn xác minh quota thật. Chạy lại năm lượt với 16 luồng, mỗi lượt 174 test đạt và 9 test môi trường bị bỏ qua theo thiết kế. Clippy, Rust fmt, frontend lint, 90 frontend test và build đạt.
+
+## Bản đóng gói Windows và nghiệm thu Android — 2026-12-22
+
+Release `495f4e69406a2f7ca05e589caf68d2b064570f97` có manifest 74 tệp và 13 biên nhận Tauri. EXE đọc trang PDF được chọn, trích dẫn CSV, OCR theo vùng, ghi DOCX/XLSX qua picker, chặn ghi khi Stop hoặc khi dữ liệu cũ, lưu và chạy lại phép đọc CPU/RAM, cùng lịch RAM đã kiểm thu hồi qua ba tiến trình. Launcher đối chiếu SHA-256 và mở cửa sổ phản hồi trên profile riêng. Đã xem ảnh của 11 màn hình ở 390 và 1.366 px cùng ảnh Overview sáng tiếng Anh. Bộ kiểm tra không thấy tràn ngang trong 23 lần chụp. Bàn phím đã kiểm chuyển focus từ tiêu đề sang nút. TalkBack và Narrator còn mở.
+
+Windows EXE/MSI/NSIS chưa ký. APK ARM64 ký thử qua v2/v3 và kiểm ZIP/ELF 16 KiB. CI #232 qua hai job cùng SHA. Vòng đời #9 qua cài mới, nâng cấp từ gói fixture `0.0.1`, gỡ và giữ app data trên VM Windows. VM tạo bộ cài riêng từ cùng source. Hồ sơ ở `D:/MilanTools/artifacts/milan-semantic/495f4e6/verified-checkpoint.json`. Job Windows/Android static #234 cũng qua tại `208c17e`. [CI #232](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51046660127) · [Installer #9](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51046707634) · [CI #234](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51100586888)
+
+Emulator Linux #6 `a5024e9` cài và mở APK ARM64. Ảnh cuối hiển thị Android “System UI isn't responding” trước khi xác minh số liệu Overview. macOS Intel #7 nhận Hypervisor.Framework rồi dừng trước boot do danh sách rỗng dưới Bash 3.2 `set -u`. `208c17e` thay bước lựa chọn tăng tốc và đã chạy lại hai runner. [Emulator #6](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51048511051) · [Emulator #7](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51048511921) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Lưu và đọc lại quy trình thiết bị — 2026-12-22
 
 Debug `158c40c` dùng hai tiến trình Tauri trên cùng profile. Tiến trình thứ nhất đọc CPU/RAM thật và lưu thứ tự. Tiến trình thứ hai chạy lại từ UI, nhận hai timestamp mới, từ chối bước trùng và thao tác mở ứng dụng khỏi quy trình, rồi xóa bản lưu. Worktree qua 90 frontend test, 173 Rust library test và Clippy. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

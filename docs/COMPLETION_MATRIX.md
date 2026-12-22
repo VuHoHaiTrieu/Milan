@@ -11,16 +11,16 @@
 | G · Control | Có button trong luồng Scratchpad, hộp thoại ghi tệp và checkbox trong fixture khác tiến trình. Checkbox có hậu kiểm qua TogglePattern và Win32. Còn menu và select của ứng dụng ngoài Milan. |
 | H · Input | Kiểm điều hướng bàn phím trong Tauri và nhập liệu browser fixture. Chưa nghiệm thu primitive chuột, cuộn và chuyển cửa sổ tổng quát. |
 | I · Browser | Rust dùng Edge profile cách ly để nhập, gửi form, xác minh URL và đọc lại hai trang. Phép thử mạng từ chối chuyển hướng tới URL ngoài danh sách trước khi server nhận request. Adapter chỉ hoạt động trong bộ kiểm thử. |
-| J · Tài liệu | EXE release `88e94b3` nhận yêu cầu VI, xem trước và đọc hai RFC theo xác nhận, lưu DOCX qua picker native và kiểm XML chứa hai nguồn. Có nghiệm thu Markdown, khôi phục sau restart và đọc CSV với trích dẫn dòng nguồn. Debug `9351042` nhận dạng một trang PDF tiếng Anh qua picker. Còn đọc toàn tài liệu PDF và kiểm mở trong trình soạn thảo ngoài Milan. |
-| K · Bảng tính | EXE release `88e94b3` xuất XLSX từ Trợ lý qua picker. Trình kiểm độc lập đọc 372 dòng, đối chiếu 346 giá trị với kiểm kê thực, thứ tự giảm dần và tổng SUM. Còn Excel UI. |
+| J · Tài liệu | EXE `495f4e6` đọc đúng trang 2/2 của PDF tiếng Anh qua picker, từ chối trang ngoài tệp và trích dẫn đúng trang. Cùng EXE đọc CSV có trích dẫn dòng, đối chiếu hai RFC theo xác nhận và kiểm DOCX đã lưu qua picker. Trước đó đã có nghiệm thu Markdown và khôi phục sau restart. Còn đọc toàn tài liệu PDF và mở trong trình soạn thảo ngoài Milan. |
+| K · Bảng tính | EXE `495f4e6` xuất XLSX từ Trợ lý qua picker. Trình kiểm độc lập đọc 372 dòng, đối chiếu 346 giá trị với kiểm kê thực, thứ tự giảm dần và tổng SUM. Còn Excel UI. |
 | L · Tệp | Tauri chọn phạm vi fixture, phân loại 3 tệp và mở lại bản tóm tắt. Worktree `f9c165b` ghép tìm có bộ lọc với phân nhóm, xác minh và phục hồi hai tệp thật trong fixture. File Agent điều phối trong sản phẩm còn mở. |
 | M · Hệ thống | Mở Settings đã nghiệm thu. Chưa có bằng chứng thay đổi cài đặt host và hậu kiểm trong lượt này. |
 | N · Đa ứng dụng | Harness đã chuyển dữ liệu Edge sang tệp đính kèm Milan và kiểm trích dẫn. Còn thiếu nhiệm vụ do Milan điều phối qua nhiều ứng dụng. |
 | O · Thay thế ứng dụng | Còn thiếu tự đổi kế hoạch khi app vắng mặt. Resolver trả mức thiếu hoặc cần chọn lại. |
 | P · Quan sát lại | Scratchpad tìm mới control kết quả sau Invoke. Còn thiếu nghiệm thu thích nghi khi giao diện app ngoài thay đổi. |
 | Q · Phục hồi | Fixture Qwen đọc lại nguồn lưu trữ bị quá hạn. Tauri tiếp tục việc RFC sau restart. Giữ kiểm retry riêng cho hiệu ứng native. |
-| R · Teach/Replay | Debug `158c40c` lưu hai bước CPU/RAM đã có bằng chứng rồi lấy mẫu mới qua Tauri sau restart, kiểm loại ngoài danh mục và xóa quy trình. Còn ghi nhận và chạy lại thao tác trong ứng dụng ngoài Milan. |
-| S · Lịch | EXE release `94464ee` bật lịch RAM một phút, đọc sau khi khởi động lại Tauri và giữ hiệu lực thu hồi qua lần mở tiếp theo. Đã quan sát ở 390 và 1.366 px. Scope chỉ đọc khi cửa sổ hiển thị. Còn lịch nền khi đóng app và công việc nhiều bước. |
+| R · Teach/Replay | EXE `495f4e6` lưu hai bước CPU/RAM đã có bằng chứng rồi lấy mẫu mới qua Tauri sau restart, kiểm loại ngoài danh mục và xóa quy trình. Còn ghi nhận và chạy lại thao tác trong ứng dụng ngoài Milan. |
+| S · Lịch | EXE `495f4e6` bật lịch RAM một phút, đọc sau khi khởi động lại Tauri và giữ hiệu lực thu hồi qua lần mở tiếp theo. Đã quan sát ở 390 và 1.366 px. Scope chỉ đọc khi cửa sổ hiển thị. Còn lịch nền khi đóng app và công việc nhiều bước. |
 | T · Stop và quyền | Fixture UIA kiểm Stop. Tauri kiểm từ chối và dùng lại grant, OCR giữ văn bản chèn ở dạng trích dẫn, Stop và làm mới dữ liệu trong picker XLSX chặn ghi tệp. Phạm vi đo giới hạn ở các ca đã chạy. |
 
 Tập 10 câu từng giữ riêng đạt 2/10 khi tắt hoặc bật Qwen 1.5B trên `97e544f`. Chạy lại trên debug `a8746e7` khi tắt model đạt 5/10. Tập mới hẹp gồm bốn mục tiêu chẩn đoán và bốn giới hạn đạt 8/8 trên cùng debug, so với 6/8 ở `88e94b3`. `18d8e22` đã nghiệm thu thứ tự đọc rồi xin quyền qua Tauri, còn kết quả ngoài ứng dụng cần lần cấp quyền riêng. [Hồ sơ phép thử](RUNTIME_ACCEPTANCE.md)

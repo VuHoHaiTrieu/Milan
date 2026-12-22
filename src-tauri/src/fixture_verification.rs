@@ -305,6 +305,7 @@ fn scoped_search_organizes_selected_fixture_files_and_reads_them_back() {
         independent_scope.file("case-mirror.txt", b"Same name filter in a different scope.");
     let doc_group = fixture.group("documents");
     let archive_group = fixture.group("archives");
+    let scan = storage::SCAN_FIXTURE_LOCK.lock().unwrap();
     let scope = storage::register_selected_windows_scope(fixture.root()).unwrap();
     let run = storage::start_scan(
         ScanRequest {
@@ -333,6 +334,7 @@ fn scoped_search_organizes_selected_fixture_files_and_reads_them_back() {
         );
         thread::sleep(Duration::from_millis(10));
     };
+    drop(scan);
     assert_eq!(report.matched, 2);
     assert_eq!(report.unknown_metadata, 0);
     // Freeze exact paths and file identities before making any change.

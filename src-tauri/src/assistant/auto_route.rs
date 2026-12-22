@@ -1,7 +1,7 @@
 use super::{
     ActionId, ActionPlan, ActionStep, AssistantRequest, AssistantResponse, BilingualRules,
     IntentError, IntentProvider, Language, MAX_QUERY_BYTES, PlannedAction, Policy, StepStatus,
-    calculation, chat, normalize, workflow,
+    calculation, chat, conversational_clause, native::NativeTarget, normalize, workflow,
 };
 
 enum Route<'a> {
@@ -41,6 +41,63 @@ pub(super) fn read_plan(query: &str, language: Language) -> Result<ActionPlan, I
         return Err(IntentError::Unsafe);
     }
     Ok(plan)
+}
+
+fn read_after_excluded_launch(query: &str, language: Language) -> Option<ActionPlan> {
+    if query.len() > MAX_QUERY_BYTES {
+        return None;
+    }
+    let (exclusion, request) = query.split_once(['.', ';', '\n'])?;
+    let exclusion = exclusion
+        .to_lowercase()
+        .replace('’', "'")
+        .replace("don't", "do not");
+    if !exclusion
+        .chars()
+        .all(|character| character.is_alphanumeric() || character.is_whitespace())
+    {
+        return None;
+    }
+    let exclusion = normalize(&exclusion);
+    let exclusion = conversational_clause(&exclusion);
+    let excluded_launch = ["do not ", "never ", "dung ", "khong duoc "]
+        .into_iter()
+        .find_map(|prefix| exclusion.strip_prefix(prefix))?;
+    let recognized_app = matches!(
+        NativeTarget::parse(excluded_launch),
+        Some(NativeTarget::App(_))
+    );
+    let excluded_terminal = ["open ", "launch ", "start ", "mo ", "khoi chay "]
+        .into_iter()
+        .find_map(|prefix| excluded_launch.strip_prefix(prefix))
+        .map(|target| super::strip_one_prefix(target, &["the "]))
+        .is_some_and(|target| {
+            matches!(
+                target,
+                "powershell" | "command prompt" | "terminal" | "windows terminal"
+            )
+        });
+    if !recognized_app && !excluded_terminal {
+        return None;
+    }
+    let request = request.trim();
+    let boundary = request.find(char::is_whitespace)?;
+    if !matches!(
+        normalize(&request[..boundary]).as_str(),
+        "just" | "only" | "chi"
+    ) {
+        return None;
+    }
+    let plan = read_plan(request[boundary..].trim_start(), language).ok()?;
+    plan.actions
+        .iter()
+        .all(|step| {
+            matches!(
+                step.id,
+                ActionId::Cpu | ActionId::Memory | ActionId::Battery | ActionId::Capacity
+            )
+        })
+        .then_some(plan)
 }
 
 fn storage_handoff(query: &str, language: Language) -> Option<ActionPlan> {
@@ -116,6 +173,9 @@ fn workbook_handoff(query: &str, language: Language) -> Option<ActionPlan> {
 }
 
 fn route(query: &str, language: Language) -> Route<'_> {
+    if let Some(plan) = read_after_excluded_launch(query, language) {
+        return Route::Read(plan);
+    }
     if let Some(calculation) = calculation::interpret(query) {
         return Route::Calculate(calculation);
     }
@@ -304,7 +364,57 @@ fn read_before_navigation(plan: &ActionPlan) -> Option<(PlannedAction, &[Planned
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assistant::{ActionId, Disposition, message, native::NativeTarget};
+    use crate::assistant::{ActionId, Disposition, message};
+
+    #[test]
+    fn explicit_launch_exclusion_keeps_only_the_requested_read() {
+        for (query, language, expected) in [
+            (
+                "Đừng mở Calculator. Chỉ kiểm tra pin.",
+                Language::Vi,
+                ActionId::Battery,
+            ),
+            (
+                "Never launch Notepad; only check free disk space.",
+                Language::En,
+                ActionId::Capacity,
+            ),
+            (
+                "Please don’t start Terminal. Just check available memory.",
+                Language::En,
+                ActionId::Memory,
+            ),
+            (
+                "Don't open PowerShell. Just check available memory.",
+                Language::En,
+                ActionId::Memory,
+            ),
+        ] {
+            let Route::Read(plan) = route(query, language) else {
+                panic!("expected a read for {query}");
+            };
+            assert_eq!(plan.actions.len(), 1, "{query}");
+            assert_eq!(plan.actions[0].id, expected, "{query}");
+            assert_eq!(plan.actions[0].target, None, "{query}");
+        }
+        for query in [
+            "Do not launch Notepad and open Explorer; only check CPU.",
+            "Don't open Notepad. Just open Calculator.",
+            "Don't check CPU. Just check CPU.",
+            "‘Don't open Notepad. Just check CPU.’",
+            "Don't open Notepad. Just check CPU then open Explorer.",
+            "Don't open Calculator. Just find duplicate files.",
+            r"Don't open C:\tools\notepad.exe. Just check CPU.",
+        ] {
+            assert!(
+                !matches!(
+                    route(query, Language::En),
+                    Route::Read(_) | Route::Navigate(_)
+                ),
+                "{query}"
+            );
+        }
+    }
 
     #[test]
     fn workbook_output_does_not_extend_the_explicit_application_size_read() {
