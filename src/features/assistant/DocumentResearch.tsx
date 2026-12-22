@@ -35,7 +35,8 @@ function message(reason: string, vi: boolean) {
     case "ocr_failed": return vi ? "Không đọc được chữ trong ảnh này." : "The image text could not be read.";
     case "search_unsupported": return vi ? "Đối chiếu và lưu RFC hiện hỗ trợ Windows." : "RFC comparison and saving are currently available on Windows.";
     case "knowledge_invalid_question": return vi ? "Nhập câu hỏi có từ khóa cụ thể." : "Enter a question with specific terms.";
-    case "knowledge_invalid_document": return vi ? "Chọn tối đa ba tệp TXT hoặc Markdown UTF-8, mỗi tệp tối đa 96 KiB." : "Choose up to three UTF-8 TXT or Markdown files, each up to 96 KiB.";
+    case "knowledge_invalid_document": return vi ? "Chọn tối đa ba tệp TXT, Markdown hoặc CSV UTF-8, mỗi tệp tối đa 96 KiB." : "Choose up to three UTF-8 TXT, Markdown or CSV files, each up to 96 KiB.";
+    case "knowledge_invalid_csv": return vi ? "Chọn CSV phân cách bằng dấu phẩy, có dòng tiêu đề và cùng số cột ở mỗi bản ghi. Giới hạn 128 cột và 2.048 bản ghi." : "Choose a comma-separated CSV with headers and consistent columns. The limit is 128 columns and 2,048 records.";
     case "report_expired": return vi ? "Báo cáo đã hết hạn hoặc đã dùng để lưu. Hãy đối chiếu lại." : "The report expired or was already used to save. Compare the documents again.";
     case "report_already_exists": return vi ? "Tên tệp đã tồn tại. Hãy đối chiếu lại và chọn tên mới." : "That file already exists. Compare again and choose a new name.";
     case "report_invalid_path": return vi ? "Chọn tên đúng định dạng báo cáo trong thư mục cục bộ có thể truy cập." : "Choose a matching file extension in an accessible local folder.";
@@ -75,7 +76,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
   const reviewedDraft = useRef<RfcDraft | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const invalidFiles = mode === "ocr" ? files.length > 1 || files.some(file => !candidatePng(file))
-    : mode === "local" && (files.length > 3 || files.some(file => !/\.(txt|md)$/i.test(file.name) || file.size === 0 || file.size > maxDocumentBytes));
+    : mode === "local" && (files.length > 3 || files.some(file => !/\.(txt|md|csv)$/i.test(file.name) || file.size === 0 || file.size > maxDocumentBytes));
   const invalidQuestion = (mode !== "ocr" && !question.trim()) || new TextEncoder().encode(question.trim()).length > 512;
   const validUrls = urls.every(url => rfcDocumentUrl.test(url.trim())) && urls[0].trim() !== urls[1].trim();
   const validSource = mode === "rfc" ? validUrls : files.length > 0 && !invalidFiles
@@ -325,9 +326,9 @@ export default function DocumentResearch({ language, disabled, draft }: {
       </select>
       {mode !== "rfc" ? <>
         <Button disabled={disabled || busy || (mode === "ocr" && !ocrLanguages?.length)} aria-describedby={id + "-scope"} onClick={() => filePicker.current?.click()}>
-          {mode === "ocr" ? (vi ? "Chọn ảnh PNG…" : "Choose a PNG image…") : (vi ? "Chọn tệp TXT hoặc Markdown…" : "Choose TXT or Markdown files…")}
+          {mode === "ocr" ? (vi ? "Chọn ảnh PNG…" : "Choose a PNG image…") : (vi ? "Chọn tệp TXT, Markdown hoặc CSV…" : "Choose TXT, Markdown or CSV files…")}
         </Button>
-        <input key={mode} ref={filePicker} type="file" accept={mode === "ocr" ? ".png" : ".txt,.md"} multiple={mode === "local"} hidden disabled={disabled || busy} onChange={event => {
+        <input key={mode} ref={filePicker} type="file" accept={mode === "ocr" ? ".png" : ".txt,.md,.csv"} multiple={mode === "local"} hidden disabled={disabled || busy} onChange={event => {
           setFiles(Array.from(event.target.files ?? []));
           clearResults();
         }} />

@@ -7,6 +7,8 @@ const MAX_QUESTION_BYTES: usize = 512;
 const MAX_PASSAGE_BYTES: usize = 480;
 const PASSAGE_OVERLAP_BYTES: usize = 96;
 const PASSAGES_PER_SOURCE: usize = 2;
+const MAX_CSV_COLUMNS: usize = 128;
+const MAX_CSV_ROWS: usize = 2048;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -252,6 +254,65 @@ fn line_chunks(mut line: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+fn csv_passages(
+    text: &str,
+    query: &BTreeSet<String>,
+    cancelled: &impl Fn() -> bool,
+) -> Result<Vec<Passage>, &'static str> {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut reader = csv::Reader::from_reader(text.as_bytes());
+    let headers = reader.headers().map_err(|_| "knowledge_invalid_csv")?;
+    if headers.is_empty()
+        || headers.len() > MAX_CSV_COLUMNS
+        || headers.iter().any(|header| header.trim().is_empty())
+    {
+        return Err("knowledge_invalid_csv");
+    }
+    let header_terms: BTreeSet<_> = headers.iter().flat_map(terms).collect();
+    let row_query: BTreeSet<_> = query.difference(&header_terms).cloned().collect();
+    let mut record = csv::StringRecord::new();
+    let mut passages_by_row = Vec::new();
+    let mut rows = 0;
+    loop {
+        if cancelled() {
+            return Err("knowledge_stopped");
+        }
+        if !reader
+            .read_record(&mut record)
+            .map_err(|_| "knowledge_invalid_csv")?
+        {
+            break;
+        }
+        rows += 1;
+        if rows > MAX_CSV_ROWS {
+            return Err("knowledge_invalid_csv");
+        }
+        if row_query.is_empty() {
+            continue;
+        }
+        let position = record.position().ok_or("knowledge_invalid_csv")?;
+        let origin = position.line() as usize - 1;
+        let first = position.byte() as usize;
+        let last = reader.position().byte() as usize;
+        let raw = text.get(first..last).ok_or("knowledge_invalid_csv")?;
+        for mut passage in passages(raw.trim_end_matches('\n'), &row_query, 0, cancelled)? {
+            passage.first_line += origin;
+            passage.last_line += origin;
+            passages_by_row.push(passage);
+        }
+    }
+    passages_by_row.sort_by(|left, right| {
+        right
+            .terms
+            .intersection(&row_query)
+            .count()
+            .cmp(&left.terms.intersection(&row_query).count())
+            .then(left.first_line.cmp(&right.first_line))
+    });
+    passages_by_row.truncate(PASSAGES_PER_SOURCE);
+    Ok(passages_by_row)
+}
+
 pub(crate) fn inspect_local(
     documents: Vec<LocalDocument>,
     question: &str,
@@ -267,7 +328,7 @@ pub(crate) fn inspect_local(
                 || doc.name.chars().any(unsafe_text)
                 || !matches!(
                     doc.name.to_ascii_lowercase().rsplit_once('.'),
-                    Some((_, "txt" | "md"))
+                    Some((_, "txt" | "md" | "csv"))
                 )
                 || doc.text.trim().is_empty()
                 || doc.text.len() > MAX_DOCUMENT_BYTES
@@ -282,14 +343,15 @@ pub(crate) fn inspect_local(
     documents
         .into_iter()
         .map(|doc| {
+            let text = doc.text.trim_start_matches('\u{feff}');
+            let passages = if doc.name.to_ascii_lowercase().ends_with(".csv") {
+                csv_passages(text, &query, &cancelled)?
+            } else {
+                passages(text, &query, 0, &cancelled)?
+            };
             Ok(LocalReading {
                 name: doc.name,
-                passages: passages(
-                    doc.text.trim_start_matches('\u{feff}'),
-                    &query,
-                    0,
-                    &cancelled,
-                )?,
+                passages,
             })
         })
         .collect()
@@ -302,6 +364,33 @@ fn unsafe_text(ch: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_search_preserves_original_record_lines_and_treats_formula_text_as_data() {
+        let data = "Item,Amount,Note\r\nMigration,8712,\"First line\r\nSecond line, with a comma\"\r\nReview,48,\"=SUM(1,2)\"\r\n";
+        let doc = |text: &str| LocalDocument {
+            name: "Amounts.CSV".into(),
+            text: text.into(),
+        };
+        let migrated = inspect_local(vec![doc(data)], "Migration amount", || false).unwrap();
+        let passage = &migrated[0].passages[0];
+        assert_eq!((passage.first_line, passage.last_line), (2, 3));
+        assert_eq!(
+            passage.text,
+            "Migration,8712,\"First line\nSecond line, with a comma\""
+        );
+        let review = inspect_local(vec![doc(data)], "Review SUM", || false).unwrap();
+        assert_eq!(review[0].passages[0].first_line, 4);
+        assert!(review[0].passages[0].text.contains("=SUM(1,2)"));
+        assert!(matches!(
+            inspect_local(vec![doc("A,B\nOne,Two,Three")], "One", || false),
+            Err("knowledge_invalid_csv")
+        ));
+        assert!(matches!(
+            inspect_local(vec![doc(data)], "Review", || true),
+            Err("knowledge_stopped")
+        ));
+    }
 
     #[test]
     fn reserves_second_passage_for_distinct_source_evidence() {
