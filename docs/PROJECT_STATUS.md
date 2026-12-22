@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Trợ lý xuất bảng tính từ lần đọc hiện tại — 2026-12-22
+
+Bản debug `a38b9b1` nhận yêu cầu VI/EN đọc dung lượng ứng dụng và hiển thị nút xuất đúng bản kiểm kê đã phân tích. Đã chọn đích bằng picker Windows, đọc lại 372 dòng và 346 dung lượng, so công thức và tổng 37.520.187 KiB. Đường xuất từ màn Ứng dụng chạy lại trên cùng EXE và cho cùng hash bảng tính. 87 frontend test, 167 Rust library test và Clippy đã qua trên worktree. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+`d6db983` sắp công cụ tìm tiến trình thành hai hàng trên mobile. Đã quan sát thay đổi ở 390 px trên EXE release. 23 ảnh Tauri kiểm lại điều hướng, cuộn, Sáng/EN và kích thước nút điều hướng. CI #222 qua cùng SHA. `09d24e7` thêm job thử APK ARM64 trên emulator Android 35 của GitHub, có xác minh ABI và lớp dịch trước khi cài. [CI #222](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50972035386) · [Emulator acceptance](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50973553034)
+
 ## OCR vị trí dòng và xuất bảng tính — 2026-12-22
 
 EXE release `3ee5a88` đã xuất XLSX từ danh sách 372 mục trên Windows. Lượt mở lại độc lập xác nhận 346 giá trị có dung lượng, thứ tự giảm dần, công thức `SUM(D2:D373)` và tổng 37.520.187 KiB được báo cáo. WinRT OCR khoanh đúng dòng trong PNG ở 390 và 1.366 px. OCR tiếng Anh mất 147 ms. Chụp và quan sát ảnh xem trước XLSX ở hai kích thước. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

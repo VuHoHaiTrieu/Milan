@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Đường đi Trợ lý đến XLSX — 2026-12-22
+
+`a38b9b1` đã qua yêu cầu VI/EN, hiện scope và lưu qua picker Tauri. Bảng tính trong luồng Trợ lý và màn Ứng dụng có cùng hash ở lần kiểm đối chứng. `d6db983` đã chạy toolbar tiến trình mới ở 390 px. Job Android `09d24e7` đang kiểm khả năng chạy APK ARM64 trên emulator cách ly. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## XLSX, OCR vị trí và file fixture — 2026-12-22
 
 `3ee5a88` xuất XLSX 372 dòng trong Tauri, đối chiếu công thức và 346 giá trị. Đọc lại Word từ luồng RFC và khoanh vùng OCR cho PNG tiếng Anh trên cùng EXE. CI #221 và vòng đời MSI/NSIS đều thành công trên cùng SHA. Có hai worktree receipts riêng cho UIA checkbox và tổ chức tệp. Android APK kiểm ký thử cùng SHA, còn gate thiết bị. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)

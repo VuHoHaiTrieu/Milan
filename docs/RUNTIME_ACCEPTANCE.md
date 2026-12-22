@@ -1,5 +1,11 @@
 # Hồ sơ nghiệm thu V12
 
+## Trợ lý đến bảng tính và Process Explorer mobile — 2026-12-22
+
+Debug `a38b9b1d557493a3cdf6d333ce8b19c770e683b2` kiểm câu tiếng Anh qua IPC, câu tiếng Việt qua composer Tauri và luồng Ứng dụng cũ. Cả hai lần lưu native cho cùng hash XLSX `f5fe3dd6b2a36029ae4425505fb7926c2932ab6132b7d47173004f6acf900192`. Công thức, giá trị đã có và bản kiểm kê cũ bị từ chối đã được xác minh. Hai ảnh xem trước Trợ lý 390 và 1.366 px nằm tại `D:/MilanTools/artifacts/milan-workbook-assistant/a38b9b1/assistant-workbook`. Còn mở việc đọc tệp bằng Excel UI và áp dụng định tuyến ra ngoài phạm vi dung lượng ứng dụng.
+
+Release `d6db983` đã chụp lại bảng tiến trình ở 390 px. Thống kê phạm vi hiển thị ở hàng riêng phía trên công cụ tìm, chọn cột và làm mới. Hồ sơ `D:/MilanTools/artifacts/milan-semantic/d6db983/visual-navigation-settled` đo 0 tràn ngang khi chuyển giữa các màn đã kiểm. [CI #222](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50972035386)
+
 ## XLSX, xuất Word và bộ cài cùng SHA — 2026-12-22
 
 EXE release `3ee5a88753f9956a827f4f9c548fa2bcad75bf03`, SHA-256 `C3381E28B1F1DCAAE5EC2C213EC58A1E6C7BB6EC914E4439D085B674868472E8`. Trong Tauri Windows 26200, màn Ứng dụng hiện phạm vi 372 mục trước khi lưu. Biên nhận trong `D:/MilanTools/artifacts/milan-semantic/3ee5a88/application-workbook-retest`. Trình kiểm riêng mở gói XLSX, đối chiếu đủ 346 số đã báo cáo với IPC, đúng thứ tự giảm dần, tính lại `SUM(D2:D373)` ra 37.520.187 KiB. Hồi quy chặn dùng bản kiểm kê cũ. Lượt đầu lưu tên gợi ý của hộp thoại trong khi harness chờ tên khác. Lượt chạy lại dùng tên gợi ý và đã kiểm đủ. Excel UI còn mở.
