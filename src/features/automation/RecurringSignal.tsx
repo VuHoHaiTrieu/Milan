@@ -118,7 +118,7 @@ export default function RecurringSignal({ condition, conditionLabels, language, 
     return startResourcePolling(readDue, 10_000, false);
   }, [active, monitoringPaused, readDue]);
 
-  const description = (value: SignalCondition) => `${conditionLabels[value.kind]} · ${value.threshold}%`;
+  const description = (value: SignalCondition) => `${conditionLabels[value.kind]} ${value.threshold}%`;
   return <section className="atlas-card recurring-signal" aria-labelledby="recurring-signal-title">
     <div className="panel-heading">
       <h2 id="recurring-signal-title">{vi ? "Kiểm tra định kỳ" : "Scheduled check"}</h2>

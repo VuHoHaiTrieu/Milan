@@ -181,11 +181,11 @@ export default function AutomationView({ active, monitoringPaused, language, onA
         }}>{t.revoke}</Button>
       </> : <Button tone="primary" disabled={!valid || busy} onClick={() => setAuthorized(true)}>{t.grant}</Button>}
     </div>
-    </section><div className="automation-side"><section className="atlas-card"><h2>{t.observed}</h2>
+    </section><div className="automation-side"><section className="atlas-card"><h2>{vi ? "Mẫu quy tắc theo dõi" : "Monitoring rule sample"}</h2>
       {busy && <p role="status">{t.reading}</p>}{error && <p className="notice error" role="alert">{t.failed}</p>}
       {result ? <div role="status"><Badge>{result.dry ? t.dry : t.observed}</Badge><p>{result.observation.matched === null ? t.unavailable : result.observation.matched ? t.matched : t.clear}
         {result.observation.percent === null ? "" : ` · ${result.observation.percent.toLocaleString(language, { maximumFractionDigits: 1 })}%`}</p><small>{formatTimestamp(Number(result.observation.collectedAtMs), language)}</small></div>
-        : <p className="muted">{vi ? "Chưa đọc mẫu trong phiên này." : "No sample has been collected in this session."}</p>}
+        : <p className="muted">{vi ? "Chưa đọc mẫu cho quy tắc trong phiên này." : "The rule has no sample in this session."}</p>}
       <Button onClick={onOpenActivity}>{vi ? "Mở Hoạt động" : "Open Activity"}</Button>
     </section>
     <RecurringSignal condition={condition} conditionLabels={t} language={language}

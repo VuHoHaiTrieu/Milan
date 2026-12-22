@@ -250,8 +250,19 @@ try {
       assert(completed.lastAtMs >= arm.enabled.nextAtMs);
       assert(completed.nextAtMs > completed.lastAtMs);
       assert(["matched", "clear"].includes(completed.lastOutcome));
-      const screenshot = await call("Page.captureScreenshot", { format: "png" });
-      await writeFile(path.join(artifact, "schedule-resumed.png"), Buffer.from(screenshot.data, "base64"));
+      for (const [width, height] of [[390, 844], [1366, 900]]) {
+        await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        const bounds = await evaluate(`(() => {
+          const card = document.querySelector('.recurring-signal');
+          card.scrollIntoView({ block: 'center' });
+          const { left, right } = card.getBoundingClientRect();
+          return { left, right, viewport: innerWidth, scroll: document.documentElement.scrollWidth };
+        })()`);
+        assert(bounds.left >= 0 && bounds.right <= bounds.viewport && bounds.scroll <= bounds.viewport);
+        const screenshot = await call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+        await writeFile(path.join(artifact, `schedule-resumed-${width}.png`), Buffer.from(screenshot.data, "base64"));
+      }
+      await call("Emulation.clearDeviceMetricsOverride");
       await navigate("Hoạt động", "activity");
       const activity = await until(() => evaluate(`[...document.querySelectorAll('.activity-event')]
         .find(row => row.querySelector('strong')?.textContent === 'Kiểm tra định kỳ')?.innerText`), 5000, "Scheduled sample missing from Activity");
