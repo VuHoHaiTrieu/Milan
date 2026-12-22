@@ -7,13 +7,19 @@ on:
       - '.github/workflows/android-emulator-acceptance.yml'
       - 'scripts/Test-MilanAndroidEmulator.sh'
   workflow_dispatch:
+    inputs:
+      runtime:
+        description: Emulator runner
+        type: choice
+        default: linux
+        options: [linux, macos-intel]
 
 permissions:
   contents: read
 
 jobs:
   arm64-apk:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runtime == 'macos-intel' && 'macos-15-intel' || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

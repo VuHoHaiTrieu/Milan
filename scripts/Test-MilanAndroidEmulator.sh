@@ -3,12 +3,26 @@ set -euo pipefail
 umask 077
 
 if [[ "${GITHUB_ACTIONS:-}" != true || "${MILAN_ANDROID_RUNNER:-}" != github-hosted ||
-      "${RUNNER_OS:-}" != Linux || "$(git rev-parse HEAD)" != "${GITHUB_SHA:-}" ]]; then
-  echo "This check requires its dedicated GitHub-hosted Linux job and exact source commit." >&2
+      "${RUNNER_ARCH:-}" != X64 || "$(git rev-parse HEAD)" != "${GITHUB_SHA:-}" ||
+      ( "${RUNNER_OS:-}" != Linux && "${RUNNER_OS:-}" != macOS ) ]]; then
+  echo "This check requires its dedicated GitHub-hosted x64 job and exact source commit." >&2
   exit 1
 fi
 
-scratch=$(mktemp -d -p "$RUNNER_TEMP" milan-android.XXXXXXXX)
+if ! command -v timeout > /dev/null; then
+  timeout() {
+    python3 -c '
+import subprocess
+import sys
+try:
+    sys.exit(subprocess.run(sys.argv[2:], timeout=float(sys.argv[1].rstrip("s"))).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+' "$@"
+  }
+fi
+
+scratch=$(mktemp -d "$RUNNER_TEMP/milan-android.XXXXXXXX")
 evidence="$RUNNER_TEMP/milan-emulator-evidence"
 mkdir "$evidence"
 export ANDROID_AVD_HOME="$scratch/avd"
@@ -58,11 +72,15 @@ fi
 emulator="$sdk/emulator/emulator"
 accel=off
 cpu_mode=(env ANDROID_I_WANT_MY_TCG=yes)
-if [[ -r /dev/kvm && -w /dev/kvm ]] && "$emulator" -accel-check; then
+if [[ "$RUNNER_OS" == macOS ]]; then
+  "$emulator" -accel-check
+  accel=on
+  cpu_mode=()
+elif [[ -r /dev/kvm && -w /dev/kvm ]] && "$emulator" -accel-check; then
   accel=on
   cpu_mode=()
 fi
-printf 'Android CI processor mode: %s\n' "$([[ "$accel" == on ]] && printf KVM || printf TCG)"
+printf 'Android CI processor acceleration: %s (%s)\n' "$accel" "$RUNNER_OS"
 emulator_args=(
   -avd milan-ci -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim
   -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel "$accel"
@@ -203,7 +221,8 @@ print(json.dumps({
     "appAbi": "arm64-v8a",
     "emulatorAbis": sys.argv[3],
     "nativeBridge": sys.argv[4],
-    "kvm": sys.argv[5] == "on",
+    "hostOs": os.environ["RUNNER_OS"],
+    "hardwareAcceleration": sys.argv[5] == "on",
     "apkInstalled": True,
     "overviewReportedMetrics": True,
 }))

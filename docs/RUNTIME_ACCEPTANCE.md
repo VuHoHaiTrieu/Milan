@@ -4,6 +4,8 @@
 
 Lượt #5 `c6349d7` boot Android 35 bằng TCG và xác nhận có ARM64 native bridge. Lệnh cài dừng vì dịch vụ package của guest trả `Broken pipe` trước khi mở Milan. Log gốc ở `D:/MilanTools/artifacts/milan-android-emulator/c6349d7`. Lượt kế tiếp đợi dịch vụ trả lời hai lần, cài theo chế độ chép gói trước rồi xác minh kết quả. Nếu lỗi pipe lặp lại, harness chờ hồi phục và chỉ thử lại một lần khi guest chưa có app. [Emulator #5](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51042917329)
 
+Workflow có lựa chọn chạy tay trên GitHub-hosted macOS Intel để thử Hypervisor.Framework. Lượt này cần qua `-accel-check` trước khi mở guest và vẫn dùng cùng ảnh Android 35 cùng kiểm ABI. [Cấu hình tăng tốc Android Emulator](https://developer.android.com/studio/run/emulator-acceleration) · [Runner macOS Intel của GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
 ## Quy trình đọc được lưu rồi chạy lại — 2026-12-22
 
 Debug `158c40cc01882be3b6708d47da34c69a6663c3cb` qua Tauri Windows 26200. Người dùng thử gửi câu kiểm tra CPU và RAM, mở quy trình rồi lưu hai bước read-only. EXE mới mở dùng cùng WebView profile, bấm đọc lại và hiển thị timestamp lấy mẫu mới của hai bước theo thứ tự. IPC từ chối loại ngoài danh mục và loại lặp. Nút xóa bỏ cấu hình trên thiết bị. Biên nhận ở `D:/MilanTools/artifacts/milan-inspection/158c40c/replay`. Phạm vi là quy trình đọc đã thực hiện bên trong Milan.
