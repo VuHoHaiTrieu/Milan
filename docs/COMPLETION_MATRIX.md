@@ -21,7 +21,7 @@
 | Q · Phục hồi | Fixture Qwen đọc lại nguồn lưu trữ bị quá hạn. Tauri tiếp tục việc RFC sau restart. Giữ kiểm retry riêng cho hiệu ứng native. |
 | R · Teach/Replay | Chưa nghiệm thu học và chạy lại thao tác ứng dụng. |
 | S · Lịch | Timer trong phiên đã nghiệm thu ở mốc trước. Còn thiếu lịch bền vững. |
-| T · Stop và quyền | Fixture UIA kiểm Stop. Tauri kiểm từ chối và dùng lại grant, OCR giữ văn bản chèn ở dạng trích dẫn. Phạm vi đo giới hạn ở các ca đã chạy. |
+| T · Stop và quyền | Fixture UIA kiểm Stop. Tauri kiểm từ chối và dùng lại grant, OCR giữ văn bản chèn ở dạng trích dẫn, Stop và làm mới dữ liệu trong picker XLSX chặn ghi tệp. Phạm vi đo giới hạn ở các ca đã chạy. |
 
 Tập 10 câu mới đạt 2/10 tiêu chí định tuyến và đọc khi tắt hoặc bật Qwen 1.5B. Tỷ lệ này gồm ca từ chối và ca tạo preview. [Hồ sơ phép thử](RUNTIME_ACCEPTANCE.md)
 

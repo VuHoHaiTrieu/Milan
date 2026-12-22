@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
@@ -102,7 +102,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop"];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -674,6 +674,43 @@ public static class MilanSaveFixture {
         } finally { $archive.Dispose() }
       `));
   };
+
+  if (suite === "--workbook-stop") {
+    const initial = await invoke("get_application_report");
+    const filename = path.join(profile,"storage","milan-applications.xlsx");
+    const prepare = async id => {
+      const requestId = randomUUID();
+      await evaluate(`(window.pendingWorkbook=window.__TAURI_INTERNALS__.invoke('save_application_workbook',${JSON.stringify({workbookId:id,requestId,language:"en"})}).then(()=>null,error=>String(error)),true)`);
+      return requestId;
+    };
+    const visiblePicker = () => until(() => ps(`
+      Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+      $owner=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,[int]${child.pid})
+      $title=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'Save installed application sizes')
+      $class=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ClassNameProperty,'Tauri Window')
+      $root=[Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,[Windows.Automation.AndCondition]::new($owner,$class))
+      if ($root) {
+          $picker=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.AndCondition]::new($owner,$title))
+          if ($picker -and $picker.Current.ClassName -eq '#32770') { Write-Output ready }
+      }
+    `) === "ready",14000,"Owned native workbook picker did not open");
+    assert(initial.workbookId);
+    const requestId = await prepare(initial.workbookId);
+    await visiblePicker();
+    await until(() => invoke("cancel_assistant_request",{requestId}),5000,"Active workbook request did not accept Stop");
+    await chooseReportDestination(filename,"Save installed application sizes");
+    assert.equal(await evaluate("window.pendingWorkbook"),"search_stopped");
+    await assert.rejects(readFile(filename),{code:"ENOENT"});
+    await prepare(initial.workbookId);
+    await visiblePicker();
+    const refreshed = await invoke("get_application_report");
+    assert(refreshed.workbookId !== initial.workbookId);
+    await chooseReportDestination(filename,"Save installed application sizes");
+    assert.equal(await evaluate("window.pendingWorkbook"),"report_expired");
+    await assert.rejects(readFile(filename),{code:"ENOENT"});
+    record.workbookSafety={cancelledPickerWroteNoFile:true,stalePickerWroteNoFile:true,refreshedSourceRevokedOldSnapshot:true};
+    await save();
+  }
 
   if (suite === "--application-workbook" || suite === "--assistant-workbook") {
     const fromAssistant = suite === "--assistant-workbook";

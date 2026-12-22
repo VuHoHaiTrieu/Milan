@@ -6,6 +6,8 @@ Bản debug `a38b9b1` nhận yêu cầu VI/EN đọc dung lượng ứng dụng 
 
 `d6db983` sắp công cụ tìm tiến trình thành hai hàng trên mobile. Đã quan sát thay đổi ở 390 px trên EXE release. 23 ảnh Tauri kiểm lại điều hướng, cuộn, Sáng/EN và kích thước nút điều hướng. CI #222 qua cùng SHA. `09d24e7` thêm job thử APK ARM64 trên emulator Android 35 của GitHub, có xác minh ABI và lớp dịch trước khi cài. [CI #222](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50972035386) · [Emulator acceptance](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50973553034)
 
+`d6db983` có bộ EXE/MSI/NSIS và APK ARM64 ký thử theo manifest trên D. Đã chạy lại UIA checkbox và Stop trong 150 ms, cùng tìm kiếm, phân nhóm và phục hồi hai tệp trong 48 ms. `97e544f` đưa luồng Trợ lý đến XLSX lên feature branch. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## OCR vị trí dòng và xuất bảng tính — 2026-12-22
 
 EXE release `3ee5a88` đã xuất XLSX từ danh sách 372 mục trên Windows. Lượt mở lại độc lập xác nhận 346 giá trị có dung lượng, thứ tự giảm dần, công thức `SUM(D2:D373)` và tổng 37.520.187 KiB được báo cáo. WinRT OCR khoanh đúng dòng trong PNG ở 390 và 1.366 px. OCR tiếng Anh mất 147 ms. Chụp và quan sát ảnh xem trước XLSX ở hai kích thước. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

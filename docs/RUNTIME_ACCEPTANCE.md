@@ -1,10 +1,22 @@
 # Hồ sơ nghiệm thu V12
 
+## XLSX trong EXE release và thu hồi khi picker còn mở — 2026-12-22
+
+`97e544f2c9e9dc8176b67848b2418c2f86371e8c` qua kiểm VI/EN, hộp thoại Windows và đọc lại XLSX. Trình kiểm độc lập so 346 số liệu với kiểm kê 372 mục, đúng thứ tự và tổng 37.520.187 KiB. Đã quan sát bản xem trước trong Trợ lý ở 390 và 1.366 px. Phép thử Tauri riêng gửi Stop khi picker đã mở, rồi xác nhận tên tệp trong fixture. Backend trả `search_stopped` và tệp không xuất hiện. Phép thử làm mới kiểm kê trong lúc picker khác đang mở trả `report_expired` và tệp cũng không xuất hiện. Biên nhận ở `D:/MilanTools/artifacts/milan-semantic/97e544f/workbook-revocation`.
+
+Cùng SHA qua CI #224 và qua cài mới, nâng cấp, gỡ MSI/NSIS trên VM Windows. Lượt nâng cấp vẫn dùng bản fixture `0.0.1` với cùng payload, app data của fixture giữ đúng hash. [CI #224](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50974374056) · [Vòng đời installer #4](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50974440711)
+
 ## Trợ lý đến bảng tính và Process Explorer mobile — 2026-12-22
 
 Debug `a38b9b1d557493a3cdf6d333ce8b19c770e683b2` kiểm câu tiếng Anh qua IPC, câu tiếng Việt qua composer Tauri và luồng Ứng dụng cũ. Cả hai lần lưu native cho cùng hash XLSX `f5fe3dd6b2a36029ae4425505fb7926c2932ab6132b7d47173004f6acf900192`. Công thức, giá trị đã có và bản kiểm kê cũ bị từ chối đã được xác minh. Hai ảnh xem trước Trợ lý 390 và 1.366 px nằm tại `D:/MilanTools/artifacts/milan-workbook-assistant/a38b9b1/assistant-workbook`. Còn mở việc đọc tệp bằng Excel UI và áp dụng định tuyến ra ngoài phạm vi dung lượng ứng dụng.
 
 Release `d6db983` đã chụp lại bảng tiến trình ở 390 px. Thống kê phạm vi hiển thị ở hàng riêng phía trên công cụ tìm, chọn cột và làm mới. Hồ sơ `D:/MilanTools/artifacts/milan-semantic/d6db983/visual-navigation-settled` đo 0 tràn ngang khi chuyển giữa các màn đã kiểm. [CI #222](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50972035386)
+
+Manifest `D:/MilanTools/artifacts/milan-semantic/d6db983/verified-checkpoint.json` chốt 53 hash file, EXE/MSI/NSIS và APK ARM64 cùng SHA nguồn. Lượt Windows trên đúng source chạy UIA checkbox và Stop trong 150 ms, cùng phân nhóm, đọc lại và phục hồi hai tệp trong 48 ms. ADB cục bộ chưa có thiết bị.
+
+Lượt CI Android emulator ở `09d24e7` build xong APK ARM64. Job dừng tại ký thử do dấu `+` lọt vào đối số của keytool. Log gốc giữ ở `D:/MilanTools/artifacts/milan-android-emulator/09d24e7`. Bản sửa harness tách đối số thành mảng, đã chạy lại công cụ ký và xác minh v2/v3 trên D. Ca cài và mở Overview trong emulator còn chờ lượt CI mới. [Emulator acceptance #1](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50973553034)
+
+Lượt `a176cdb` qua ký thử trên VM. Emulator từ chối khởi động ở `-accel off` khi runner không qua kiểm KVM. Log đề xuất tùy chọn TCG. Lượt kế tiếp chỉ truyền `ANDROID_I_WANT_MY_TCG=yes` cho tiến trình emulator nếu KVM chưa dùng được, giữ thao tác trong VM và tăng hạn boot theo chế độ mô phỏng. Log lượt hai giữ tại `D:/MilanTools/artifacts/milan-android-emulator/a176cdb`. [Emulator acceptance #2](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50975628723)
 
 ## XLSX, xuất Word và bộ cài cùng SHA — 2026-12-22
 

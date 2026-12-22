@@ -55,18 +55,21 @@ if [[ -n "$("$adb_bin" devices | awk 'NR>1 && NF>0 {print $1}')" ]]; then
 fi
 emulator="$sdk/emulator/emulator"
 accel=off
+cpu_mode=(env ANDROID_I_WANT_MY_TCG=yes)
 if [[ -r /dev/kvm && -w /dev/kvm ]] && "$emulator" -accel-check; then
   accel=on
+  cpu_mode=()
 fi
+printf 'Android CI processor mode: %s\n' "$([[ "$accel" == on ]] && printf KVM || printf TCG)"
 emulator_args=(
   -avd milan-ci -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim
   -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel "$accel"
 )
-"$emulator" "${emulator_args[@]}" > "$scratch/emulator.txt" 2>&1 &
+"${cpu_mode[@]}" "$emulator" "${emulator_args[@]}" > "$scratch/emulator.txt" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
 device=("$adb_bin" -s emulator-5554)
-deadline=$((SECONDS+600))
+deadline=$((SECONDS+900))
 until [[ "$("${device[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
   if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
     tail -n 45 "$scratch/emulator.txt" >&2
@@ -89,7 +92,7 @@ fi
 "${device[@]}" shell am start -W -n "$app/.MainActivity" | tee "$scratch/launch.txt"
 grep -Fq 'Status: ok' "$scratch/launch.txt"
 
-deadline=$((SECONDS+120))
+deadline=$((SECONDS+180))
 while (( SECONDS < deadline )); do
   if timeout 20s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
      "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml" &&
