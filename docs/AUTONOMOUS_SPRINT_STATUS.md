@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Gói CSV và kiểm installer — 2026-12-22
+
+`88e94b3` có biên nhận release Windows cho picker CSV, XLSX, Stop, OCR và báo cáo DOCX. CI #227 và installer #5 qua cùng SHA nguồn. Bộ gói trên D gồm EXE/MSI/NSIS chưa ký và APK ARM64 ký thử. Emulator #3 đã cài thành công APK bằng native bridge rồi hết thời gian chờ Activity. Đã đẩy `4134aec` để thử riêng kết quả từ giao diện Overview. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)
+
 ## Đường đi Trợ lý đến XLSX — 2026-12-22
 
 `a38b9b1` đã qua yêu cầu VI/EN, hiện scope và lưu qua picker Tauri. Bảng tính trong luồng Trợ lý và màn Ứng dụng có cùng hash ở lần kiểm đối chứng. `d6db983` đã chạy toolbar tiến trình mới ở 390 px. Job Android `09d24e7` đang kiểm khả năng chạy APK ARM64 trên emulator cách ly. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

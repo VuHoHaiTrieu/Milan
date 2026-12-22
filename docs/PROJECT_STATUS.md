@@ -1,5 +1,11 @@
 # Trạng thái dự án
 
+## Checkpoint release CSV — 2026-12-22
+
+EXE release `88e94b31c35edcf5849f54a54a21f9302ff30ecd` đã chạy picker CSV, đọc công thức mẫu như văn bản và trích đúng dòng 2–3. Cùng EXE đã kiểm lại OCR, báo cáo Word, xuất bảng tính và thu hồi thao tác ghi khi hộp thoại đích còn mở. Biên nhận gồm 30 hash tệp và bộ EXE/MSI/NSIS/APK tại `D:/MilanTools/artifacts/milan-semantic/88e94b3/verified-checkpoint.json`. APK ARM64 ký thử qua v2/v3 và kiểm ZIP/ELF 16 KiB.
+
+87 frontend test, 168 Rust library test, Clippy, Windows confinement và kiểm phụ thuộc đã chạy. Windows và Android static qua CI #227. Vòng đời MSI/NSIS qua cài mới, nâng cấp từ fixture và gỡ trên VM Windows cùng SHA. Android emulator ở lượt #3 đã boot và cài APK, còn thiếu bằng chứng Overview. Lượt #4 tách kết quả mở Activity khỏi kiểm WebView. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [CI #227](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50978267577) · [Installer #5](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50978350224) · [Emulator #4](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51035936233)
+
 ## Tra cứu bản ghi trong CSV — 2026-12-22
 
 EXE debug `c1c4621` đã đọc CSV do hộp chọn tệp Tauri cung cấp, tìm bản ghi có trường được hỏi và trích đúng hai dòng của bản ghi có xuống dòng bên trong ô. Hậu kiểm từ chối bản ghi sai số cột, giữ `=SUM(400,300)` dưới dạng văn bản. Lượt kiểm Rust đạt 168 test và frontend đạt 87 test. Ba crate thêm vào lockfile được đối chiếu giấy phép, phiên bản Rust và OSV. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

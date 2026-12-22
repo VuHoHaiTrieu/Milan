@@ -1,5 +1,11 @@
 # Hồ sơ nghiệm thu V12
 
+## Release CSV và bộ cài cùng SHA — 2026-12-22
+
+`88e94b31c35edcf5849f54a54a21f9302ff30ecd` chạy lại đọc CSV bằng picker ở EXE release. Ca thực hiện đúng trích dẫn 2–3 với dòng mới trong ô, giữ công thức dưới dạng văn bản và từ chối chiều rộng sai. Các lượt XLSX, Stop khi picker đang mở, OCR vị trí và RFC sang DOCX cũng qua trên cùng EXE. Manifest `D:/MilanTools/artifacts/milan-semantic/88e94b3/verified-checkpoint.json` lưu 30 hash. EXE/MSI/NSIS chưa ký, APK ARM64 dùng khóa thử và qua v2/v3 cùng kiểm ZIP/ELF 16 KiB.
+
+Vòng đời trên VM GitHub-hosted qua cài mới, nâng cấp từ gói fixture `0.0.1` và gỡ cả MSI lẫn NSIS, giữ nguyên hash app data của fixture. Bộ cài build trong VM có hash riêng so với file trên D. [CI #227](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50978267577) · [Vòng đời installer #5](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50978350224)
+
 ## CSV chọn trong Trợ lý — 2026-12-22
 
 `c1c4621a0f4a404ffaeaea61e6fe3efa00b24002` đã chạy trong Tauri Windows 26200. Fixture CSV dùng CRLF và ô có dấu phẩy cùng dòng mới. IPC và UI cùng trả dòng 2–3, giữ số 8.712 và văn bản có trích dẫn. Bộ kiểm xác nhận công thức mẫu đọc nguyên dạng văn bản và lỗi khi một bản ghi sai độ rộng. Hai ảnh và biên nhận nằm tại `D:/MilanTools/artifacts/milan-csv/c1c4621/csv-documents`. Dữ liệu mẫu dùng riêng trong fixture.

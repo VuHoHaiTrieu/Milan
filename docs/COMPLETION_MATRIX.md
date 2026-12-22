@@ -11,8 +11,8 @@
 | G · Control | Có button trong luồng Scratchpad, hộp thoại ghi tệp và checkbox trong fixture khác tiến trình. Checkbox có hậu kiểm qua TogglePattern và Win32. Còn menu và select của ứng dụng ngoài Milan. |
 | H · Input | Kiểm điều hướng bàn phím trong Tauri và nhập liệu browser fixture. Chưa nghiệm thu primitive chuột, cuộn và chuyển cửa sổ tổng quát. |
 | I · Browser | Rust dùng Edge profile cách ly để nhập, gửi form, xác minh URL và đọc lại hai trang. Phép thử mạng từ chối chuyển hướng tới URL ngoài danh sách trước khi server nhận request. Adapter chỉ hoạt động trong bộ kiểm thử. |
-| J · Tài liệu | EXE release `4e6236c` nhận yêu cầu VI, xem trước và đọc hai RFC theo xác nhận, lưu DOCX qua picker native, đối chiếu hash và kiểm 68 đoạn XML chứa hai nguồn. Có nghiệm thu Markdown và khôi phục sau restart. Debug `c1c4621` đã đọc CSV với trích dẫn dòng nguồn. Còn PDF và kiểm mở trong trình soạn thảo ngoài Milan. |
-| K · Bảng tính | EXE release `3ee5a88` xuất XLSX qua picker. Trình kiểm độc lập đọc 372 dòng, đối chiếu 346 giá trị với kiểm kê thực, thứ tự giảm dần và tổng SUM. EXE debug `a38b9b1` chạy thêm yêu cầu VI/EN từ Trợ lý. Còn Excel UI. |
+| J · Tài liệu | EXE release `88e94b3` nhận yêu cầu VI, xem trước và đọc hai RFC theo xác nhận, lưu DOCX qua picker native và kiểm XML chứa hai nguồn. Có nghiệm thu Markdown, khôi phục sau restart và đọc CSV với trích dẫn dòng nguồn. Còn PDF và kiểm mở trong trình soạn thảo ngoài Milan. |
+| K · Bảng tính | EXE release `88e94b3` xuất XLSX từ Trợ lý qua picker. Trình kiểm độc lập đọc 372 dòng, đối chiếu 346 giá trị với kiểm kê thực, thứ tự giảm dần và tổng SUM. Còn Excel UI. |
 | L · Tệp | Tauri chọn phạm vi fixture, phân loại 3 tệp và mở lại bản tóm tắt. Worktree `f9c165b` ghép tìm có bộ lọc với phân nhóm, xác minh và phục hồi hai tệp thật trong fixture. File Agent điều phối trong sản phẩm còn mở. |
 | M · Hệ thống | Mở Settings đã nghiệm thu. Chưa có bằng chứng thay đổi cài đặt host và hậu kiểm trong lượt này. |
 | N · Đa ứng dụng | Harness đã chuyển dữ liệu Edge sang tệp đính kèm Milan và kiểm trích dẫn. Còn thiếu nhiệm vụ do Milan điều phối qua nhiều ứng dụng. |
