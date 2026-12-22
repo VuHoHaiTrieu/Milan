@@ -30,6 +30,10 @@ use crate::{
 };
 const FLAG: &str = "--milan-scratchpad";
 const TASK_BUDGET: Duration = Duration::from_secs(7);
+// The Windows provider can expose nested controls for the owned window chrome.
+// Search those nodes too so a truncated tree cannot hide a duplicate control.
+const CONTROL_DEPTH_LIMIT: u8 = 4;
+const CONTROL_COUNT_LIMIT: usize = 24;
 static SCRATCHPAD: Mutex<Option<Child>> = Mutex::new(None);
 
 pub fn run_if_requested() -> bool {
@@ -79,8 +83,8 @@ fn automate(
                 kind,
                 identity: ControlIdentity::AutomationId(id),
             },
-            1,
-            12,
+            CONTROL_DEPTH_LIMIT,
+            CONTROL_COUNT_LIMIT,
             check,
         )
     };
