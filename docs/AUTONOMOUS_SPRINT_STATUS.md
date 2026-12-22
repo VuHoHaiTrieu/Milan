@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Hai guest Android đã khởi động APK — 2026-12-22
+
+Linux #8 và macOS Intel #9 ở `208c17e` qua cài APK và mở MainActivity. Ảnh hai guest cho thấy tiến trình hệ thống ngừng phản hồi và chưa có kết quả Overview. Harness thêm sự kiện hệ thống và thử đường chạy API 34 và macOS ARM64. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Checkpoint EXE và Android — 2026-12-22
 
 `495f4e6` có 74 hash tệp và 13 biên nhận chạy EXE, gồm PDF trang được chọn, DOCX, XLSX, ghi lại hai phép đọc CPU/RAM và lịch RAM có thu hồi. Quan sát đủ 11 màn hình ở hai kích thước và Overview sáng tiếng Anh. Windows/Android static #232 và VM installer #9 qua cùng SHA. Emulator Linux #6 cài và mở ARM64 rồi gặp System UI ANR, còn thiếu Overview. Intel macOS nhận tăng tốc nhưng lỗi Bash 3.2 trước boot ở #7. Đã sửa tại `208c17e` và kích hoạt lại hai runner. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)

@@ -14,6 +14,9 @@ Windows EXE/MSI/NSIS chưa ký. APK ARM64 ký thử qua v2/v3 và kiểm ZIP/ELF
 
 Emulator Linux #6 `a5024e9` cài và mở APK ARM64. Ảnh cuối hiển thị Android “System UI isn't responding” trước khi xác minh số liệu Overview. macOS Intel #7 nhận Hypervisor.Framework rồi dừng trước boot do danh sách rỗng dưới Bash 3.2 `set -u`. `208c17e` thay bước lựa chọn tăng tốc và đã chạy lại hai runner. [Emulator #6](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51048511051) · [Emulator #7](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51048511921) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
 
+Lượt Linux #8 và macOS Intel #9 ở `208c17e` cài APK ARM64, ghi MainActivity ở foreground rồi cả hai về launcher với hộp thoại tiến trình hệ thống treo. Đã xem ảnh cuối của từng guest. Android Overview còn thiếu chứng cứ. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+
 ## Lưu và đọc lại quy trình thiết bị — 2026-12-22
 
 Debug `158c40c` dùng hai tiến trình Tauri trên cùng profile. Tiến trình thứ nhất đọc CPU/RAM thật và lưu thứ tự. Tiến trình thứ hai chạy lại từ UI, nhận hai timestamp mới, từ chối bước trùng và thao tác mở ứng dụng khỏi quy trình, rồi xóa bản lưu. Worktree qua 90 frontend test, 173 Rust library test và Clippy. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

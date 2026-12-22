@@ -3,11 +3,20 @@ set -euo pipefail
 umask 077
 
 if [[ "${GITHUB_ACTIONS:-}" != true || "${MILAN_ANDROID_RUNNER:-}" != github-hosted ||
-      "${RUNNER_ARCH:-}" != X64 || "$(git rev-parse HEAD)" != "${GITHUB_SHA:-}" ||
-      ( "${RUNNER_OS:-}" != Linux && "${RUNNER_OS:-}" != macOS ) ]]; then
-  echo "This check requires its dedicated GitHub-hosted x64 job and exact source commit." >&2
+      "$(git rev-parse HEAD)" != "${GITHUB_SHA:-}" ]]; then
+  echo "This check requires its dedicated GitHub-hosted job and exact source commit." >&2
   exit 1
 fi
+case "${RUNNER_OS:-}:${RUNNER_ARCH:-}" in
+  Linux:X64|macOS:X64) guest_abi=x86_64 ;;
+  macOS:ARM64) guest_abi=arm64-v8a ;;
+  *) echo 'Unsupported emulator host and architecture.' >&2; exit 1 ;;
+esac
+api="${MILAN_ANDROID_API:-35}"
+case "$api" in
+  34|35) ;;
+  *) echo 'Unsupported Android fixture API.' >&2; exit 1 ;;
+esac
 
 if ! command -v timeout > /dev/null; then
   timeout() {
@@ -60,7 +69,7 @@ grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$scratch/si
 grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$scratch/signature.txt"
 "$tools/zipalign" -c -P 16 4 "$signed"
 
-image='system-images;android-35;google_apis;x86_64'
+image="system-images;android-$api;google_apis;$guest_abi"
 sdkmanager emulator "$image"
 printf 'no\n' | avdmanager create avd -n milan-ci -k "$image" -d pixel_5
 adb_bin="$sdk/platform-tools/adb"
@@ -101,14 +110,16 @@ until [[ "$(timeout 20s "${device[@]}" shell getprop sys.boot_completed 2>/dev/n
 done
 [[ "$(timeout 20s "${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 [[ "$(timeout 20s "${device[@]}" shell id -u | tr -d '\r')" == 2000 ]]
-[[ "$(timeout 20s "${device[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" == 35 ]]
+[[ "$(timeout 20s "${device[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
+primary_abi=$(timeout 20s "${device[@]}" shell getprop ro.product.cpu.abi | tr -d '\r')
 abis=$(timeout 20s "${device[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')
 bridge=$(timeout 20s "${device[@]}" shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')
-if [[ ",$abis," != *,arm64-v8a,* || -z "$bridge" || "$bridge" == 0 ]]; then
-  printf 'ARM64 translation unavailable. ABI list %s, native bridge %s\n' "$abis" "$bridge" >&2
+if [[ "$primary_abi" != "$guest_abi" || ",$abis," != *,arm64-v8a,* ||
+      ( "$guest_abi" == x86_64 && ( -z "$bridge" || "$bridge" == 0 ) ) ]]; then
+  printf 'ARM64 guest support unavailable. Primary ABI %s, ABI list %s, native bridge %s\n' "$primary_abi" "$abis" "$bridge" >&2
   exit 1
 fi
-printf 'Android guest is ready. ABI list %s, native bridge %s\n' "$abis" "$bridge"
+printf 'Android guest is ready. API %s, primary ABI %s, ABI list %s, native bridge %s\n' "$api" "$primary_abi" "$abis" "$bridge"
 capture_screen() {
   if timeout 35s "${device[@]}" exec-out screencap -p > "$scratch/screen.png" &&
      [[ -s "$scratch/screen.png" ]]; then
@@ -205,7 +216,7 @@ PY
     capture_screen overview
     test -s "$evidence/overview.png"
     cp "$scratch/window.xml" "$evidence/overview.xml"
-    python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$accel" <<'PY' | tee "$evidence/runtime.json"
+    python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$accel" "$api" "$primary_abi" <<'PY' | tee "$evidence/runtime.json"
 import hashlib
 import json
 import os
@@ -219,8 +230,9 @@ print(json.dumps({
     "sourceSha": os.environ["GITHUB_SHA"],
     "apkSha256": sha(sys.argv[1]),
     "screenshotSha256": sha(sys.argv[2]),
-    "api": 35,
+    "api": int(sys.argv[6]),
     "appAbi": "arm64-v8a",
+    "primaryAbi": sys.argv[7],
     "emulatorAbis": sys.argv[3],
     "nativeBridge": sys.argv[4],
     "hostOs": os.environ["RUNNER_OS"],
@@ -238,4 +250,7 @@ capture_screen guest-final
 timeout 20s "${device[@]}" shell dumpsys activity activities |
   grep -E 'topResumedActivity|mResumedActivity|com\.vuhohaitrieu\.milan' | tail -n 14 || true
 timeout 20s "${device[@]}" logcat -d -b crash -t 50 || true
+timeout 25s "${device[@]}" logcat -d -b events -t 500 |
+  grep -E 'am_(anr|crash|proc_start|proc_died|activity_launch_time)|wm_(on_resume_called|resume_activity)' |
+  tail -n 80 > "$evidence/guest-events.txt" || true
 exit 1

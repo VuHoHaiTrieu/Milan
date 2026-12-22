@@ -12,14 +12,19 @@ on:
         description: Emulator runner
         type: choice
         default: linux
-        options: [linux, macos-intel]
+        options: [linux, macos-intel, macos-arm]
+      system_image:
+        description: Android system image API
+        type: choice
+        default: '35'
+        options: ['35', '34']
 
 permissions:
   contents: read
 
 jobs:
   arm64-apk:
-    runs-on: ${{ inputs.runtime == 'macos-intel' && 'macos-15-intel' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runtime == 'macos-arm' && 'macos-15' || inputs.runtime == 'macos-intel' && 'macos-15-intel' || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -37,6 +42,11 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: ''
+      - name: Probe the ARM64 host before building the APK
+        if: runner.arch == 'ARM64'
+        run: |
+          sdkmanager emulator
+          "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Build the ARM64 test APK from this commit
         run: |
           sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.1.13356709"
@@ -45,6 +55,7 @@ jobs:
       - name: Install and verify the Overview on an isolated Android emulator
         env:
           MILAN_ANDROID_RUNNER: ${{ runner.environment }}
+          MILAN_ANDROID_API: ${{ inputs.system_image || '35' }}
         run: bash scripts/Test-MilanAndroidEmulator.sh
       - name: Retain the isolated emulator evidence
         if: always()
