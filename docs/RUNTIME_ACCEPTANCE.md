@@ -1,5 +1,9 @@
 # Hồ sơ nghiệm thu V12
 
+## CSV chọn trong Trợ lý — 2026-12-22
+
+`c1c4621a0f4a404ffaeaea61e6fe3efa00b24002` đã chạy trong Tauri Windows 26200. Fixture CSV dùng CRLF và ô có dấu phẩy cùng dòng mới. IPC và UI cùng trả dòng 2–3, giữ số 8.712 và văn bản có trích dẫn. Bộ kiểm xác nhận công thức mẫu đọc nguyên dạng văn bản và lỗi khi một bản ghi sai độ rộng. Hai ảnh và biên nhận nằm tại `D:/MilanTools/artifacts/milan-csv/c1c4621/csv-documents`. Dữ liệu mẫu dùng riêng trong fixture.
+
 ## XLSX trong EXE release và thu hồi khi picker còn mở — 2026-12-22
 
 `97e544f2c9e9dc8176b67848b2418c2f86371e8c` qua kiểm VI/EN, hộp thoại Windows và đọc lại XLSX. Trình kiểm độc lập so 346 số liệu với kiểm kê 372 mục, đúng thứ tự và tổng 37.520.187 KiB. Đã quan sát bản xem trước trong Trợ lý ở 390 và 1.366 px. Phép thử Tauri riêng gửi Stop khi picker đã mở, rồi xác nhận tên tệp trong fixture. Backend trả `search_stopped` và tệp không xuất hiện. Phép thử làm mới kiểm kê trong lúc picker khác đang mở trả `report_expired` và tệp cũng không xuất hiện. Biên nhận ở `D:/MilanTools/artifacts/milan-semantic/97e544f/workbook-revocation`.

@@ -1,5 +1,9 @@
 # Trạng thái dự án
 
+## Tra cứu bản ghi trong CSV — 2026-12-22
+
+EXE debug `c1c4621` đã đọc CSV do hộp chọn tệp Tauri cung cấp, tìm bản ghi có trường được hỏi và trích đúng hai dòng của bản ghi có xuống dòng bên trong ô. Hậu kiểm từ chối bản ghi sai số cột, giữ `=SUM(400,300)` dưới dạng văn bản. Lượt kiểm Rust đạt 168 test và frontend đạt 87 test. Ba crate thêm vào lockfile được đối chiếu giấy phép, phiên bản Rust và OSV. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Trợ lý xuất bảng tính từ lần đọc hiện tại — 2026-12-22
 
 Bản debug `a38b9b1` nhận yêu cầu VI/EN đọc dung lượng ứng dụng và hiển thị nút xuất đúng bản kiểm kê đã phân tích. Đã chọn đích bằng picker Windows, đọc lại 372 dòng và 346 dung lượng, so công thức và tổng 37.520.187 KiB. Đường xuất từ màn Ứng dụng chạy lại trên cùng EXE và cho cùng hash bảng tính. 87 frontend test, 167 Rust library test và Clippy đã qua trên worktree. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

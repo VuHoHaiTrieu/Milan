@@ -1,5 +1,7 @@
 # Chính sách bảo mật
 
+Trợ lý nhận nội dung CSV UTF-8 từ tệp do người dùng chọn, với giới hạn kích thước hiện có và tối đa 128 cột, 2.048 bản ghi. Rust kiểm dòng tiêu đề và độ rộng từng bản ghi. Đoạn trả về giữ số dòng nguồn. Ô có dấu bằng, liên kết hoặc chỉ dẫn được hiển thị như văn bản. Luồng dùng parser cục bộ và giữ nội dung trong phiên.
+
 ## Bảng tính dung lượng ứng dụng
 
 Ứng dụng Windows hiển thị phạm vi bản kiểm kê trước khi mở hộp thoại lưu. Backend giữ bản sao giới hạn theo lần đọc, hết hạn sau 10 phút và thay thế khi làm mới. IPC nhận ID, ngôn ngữ và mã yêu cầu. Đường dẫn chỉ đến từ hộp thoại native. Tệp mới đi qua kiểm tra thư mục, create-new và đọc lại như báo cáo Word. Dữ liệu ứng dụng đi vào ô văn bản hoặc ô số. Công thức tổng do Rust tạo trên một cột nội bộ. Gói không chứa macro hoặc liên kết ngoài. [Công thức SpreadsheetML](https://learn.microsoft.com/en-us/office/open-xml/spreadsheet/working-with-formulas)
