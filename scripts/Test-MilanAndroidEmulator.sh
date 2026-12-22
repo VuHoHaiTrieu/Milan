@@ -27,9 +27,18 @@ with ZipFile(sys.argv[1]) as apk:
     assert native == {"arm64-v8a"}
     assert "lib/arm64-v8a/libmilan_lib.so" in apk.namelist()
 PY
-keytool -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 2 +  -dname "CN=Milan CI Test" -alias milan-fixture -keystore "$scratch/ci.p12" +  -storetype PKCS12 -storepass milan-ci-test
+key_args=(
+  -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 2
+  -dname "CN=Milan CI Test" -alias milan-fixture -keystore "$scratch/ci.p12"
+  -storetype PKCS12 -storepass milan-ci-test
+)
+keytool "${key_args[@]}"
 "$tools/zipalign" -f -P 16 4 "$unsigned" "$scratch/aligned.apk"
-"$tools/apksigner" sign --ks "$scratch/ci.p12" --ks-key-alias milan-fixture +  --ks-pass pass:milan-ci-test --out "$signed" "$scratch/aligned.apk"
+sign_args=(
+  sign --ks "$scratch/ci.p12" --ks-key-alias milan-fixture
+  --ks-pass pass:milan-ci-test --out "$signed" "$scratch/aligned.apk"
+)
+"$tools/apksigner" "${sign_args[@]}"
 "$tools/apksigner" verify --verbose "$signed" > "$scratch/signature.txt"
 grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$scratch/signature.txt"
 grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$scratch/signature.txt"
@@ -49,7 +58,11 @@ accel=off
 if [[ -r /dev/kvm && -w /dev/kvm ]] && "$emulator" -accel-check; then
   accel=on
 fi
-"$emulator" -avd milan-ci -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim +  -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel "$accel" +  > "$scratch/emulator.txt" 2>&1 &
+emulator_args=(
+  -avd milan-ci -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim
+  -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel "$accel"
+)
+"$emulator" "${emulator_args[@]}" > "$scratch/emulator.txt" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
 device=("$adb_bin" -s emulator-5554)
@@ -71,12 +84,14 @@ if [[ ",$abis," != *,arm64-v8a,* || -z "$bridge" || "$bridge" == 0 ]]; then
   exit 1
 fi
 "${device[@]}" install "$signed"
+"${device[@]}" shell input keyevent KEYCODE_WAKEUP
+"${device[@]}" shell wm dismiss-keyguard
 "${device[@]}" shell am start -W -n "$app/.MainActivity" | tee "$scratch/launch.txt"
 grep -Fq 'Status: ok' "$scratch/launch.txt"
 
 deadline=$((SECONDS+120))
 while (( SECONDS < deadline )); do
-  if "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
+  if timeout 20s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
      "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml" &&
      python3 - "$scratch/window.xml" "$app" <<'PY'
 import re
