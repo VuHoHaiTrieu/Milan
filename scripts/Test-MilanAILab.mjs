@@ -692,10 +692,11 @@ public static class MilanSaveFixture {
     assert.equal(await evaluate(`window.__TAURI_INTERNALS__.invoke('save_application_workbook',${JSON.stringify(staleArgs)}).then(()=>null,error=>String(error))`),
       "report_expired");
     await evaluate(`(${exportButton}.click(),true)`);
-    const preview = await until(() => evaluate("document.querySelector('[role=dialog]')?.textContent"), 5000, "Export preview unavailable");
+    const preview = await until(() => evaluate("document.querySelector('dialog[open]')?.textContent"), 5000, "Export preview unavailable");
     assert(preview.includes(String(inventory.returnedCount)));
     assert(preview.includes(String(sizes.length)));
-    const destination = path.join(profile,"storage","application-sizes.xlsx");
+    const filename = "milan-applications.xlsx";
+    const destination = path.join(profile,"storage",filename);
     await assert.rejects(readFile(destination), {code:"ENOENT"});
     for (const [width,height] of [[390,844],[1366,900]]) {
       await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
@@ -703,9 +704,9 @@ public static class MilanSaveFixture {
       const screenshot = await call("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
       await writeFile(path.join(artifact,`workbook-preview-${width}.png`),Buffer.from(screenshot.data,"base64"));
     }
-    await evaluate(`([...document.querySelectorAll('[role=dialog] button')].find(button=>button.textContent==='Chọn vị trí lưu tệp mới').click(),true)`);
+    await evaluate(`([...document.querySelectorAll('dialog[open] button')].find(button=>button.textContent==='Chọn vị trí lưu tệp mới').click(),true)`);
     await chooseReportDestination(destination,"Lưu bảng dung lượng ứng dụng");
-    await until(() => evaluate("[...document.querySelectorAll('.application-center [role=status]')].some(status=>status.textContent.includes('application-sizes.xlsx'))"),
+    await until(() => evaluate(`[...document.querySelectorAll('.application-center [role=status]')].some(status=>status.textContent.includes(${JSON.stringify(filename)}))`),
       10000,"Milan did not verify the saved workbook");
     const archivePath = Buffer.from(destination,"utf8").toString("base64");
     const reopened = JSON.parse(ps(`

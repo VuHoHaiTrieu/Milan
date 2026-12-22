@@ -6,14 +6,14 @@
 | B · Packaged app | Chủ dự án xác nhận mở Windows Settings ở `3afcacd`. Chưa kiểm sử dụng chức năng bên trong hoặc mở mọi gói. |
 | C · Ứng dụng chưa có workflow | Tìm control trong tiến trình Win32 tổng hợp bằng cấu trúc cây UIA. Còn thiếu quan sát ứng dụng ngoài phạm vi adapter đã duyệt. |
 | D · UIA | Fixture chạy control lồng nhau, kiểm trùng selector, trường bảo mật, PID và Stop. |
-| E · OCR và ảnh | OCR tiếng Anh trên PNG do harness cung cấp chạy trong Tauri. Chưa nối hậu kiểm OCR với control sống hoặc visual grounding dùng để thao tác. |
+| E · OCR và ảnh | Tauri Windows OCR PNG tiếng Anh và khoanh đúng dòng được chọn ở 390 và 1.366 px. Chưa nghiệm thu nhận dạng chức năng từ ảnh cửa sổ sống hoặc dùng vị trí để thao tác. |
 | F · Văn bản | Fixture Win32 ghi qua ValuePattern, đọc lại qua UIA và `WM_GETTEXT`. Tauri dừng Scratchpad khi cửa sổ Milan chưa có foreground. |
 | G · Control | Có button trong luồng Scratchpad và hộp thoại ghi tệp trong bài nghiệm thu riêng. Chưa qua menu, checkbox, select của ứng dụng ngoài phạm vi. |
 | H · Input | Kiểm điều hướng bàn phím trong Tauri và nhập liệu browser fixture. Chưa nghiệm thu primitive chuột, cuộn và chuyển cửa sổ tổng quát. |
 | I · Browser | Rust dùng Edge profile cách ly để nhập, gửi form, xác minh URL và đọc lại hai trang. Phép thử mạng từ chối chuyển hướng tới URL ngoài danh sách trước khi server nhận request. Adapter chỉ hoạt động trong bộ kiểm thử. |
 | J · Tài liệu | EXE release `4e6236c` nhận yêu cầu VI, xem trước và đọc hai RFC theo xác nhận, lưu DOCX qua picker native, đối chiếu hash và kiểm 68 đoạn XML chứa hai nguồn. Có nghiệm thu Markdown và khôi phục sau restart. Còn thiếu PDF và kiểm mở trong trình soạn thảo ngoài Milan. |
-| K · Bảng tính | Chưa tạo và hậu kiểm XLSX có công thức. |
-| L · Tệp | Tauri chọn phạm vi fixture, phân loại 3 tệp và mở lại bản tóm tắt. Có fixture rename và quarantine. Chưa có luồng tự tổ chức nhóm tệp theo mục tiêu mới. |
+| K · Bảng tính | EXE release `3ee5a88` xuất XLSX qua picker. Trình kiểm độc lập đọc 372 dòng, đối chiếu 346 giá trị với kiểm kê thực, thứ tự giảm dần và tổng SUM. Còn mở luồng yêu cầu tự nhiên và Excel UI. |
+| L · Tệp | Tauri chọn phạm vi fixture, phân loại 3 tệp và mở lại bản tóm tắt. Worktree `f9c165b` ghép tìm có bộ lọc với phân nhóm, xác minh và phục hồi hai tệp thật trong fixture. File Agent điều phối trong sản phẩm còn mở. |
 | M · Hệ thống | Mở Settings đã nghiệm thu. Chưa có bằng chứng thay đổi cài đặt host và hậu kiểm trong lượt này. |
 | N · Đa ứng dụng | Harness đã chuyển dữ liệu Edge sang tệp đính kèm Milan và kiểm trích dẫn. Còn thiếu nhiệm vụ do Milan điều phối qua nhiều ứng dụng. |
 | O · Thay thế ứng dụng | Còn thiếu tự đổi kế hoạch khi app vắng mặt. Resolver trả mức thiếu hoặc cần chọn lại. |

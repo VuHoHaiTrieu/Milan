@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## XLSX, OCR vị trí và file fixture — 2026-12-22
+
+`3ee5a88` xuất XLSX 372 dòng trong Tauri, đối chiếu công thức và 346 giá trị. Đọc lại Word từ luồng RFC và khoanh vùng OCR cho PNG tiếng Anh trên cùng EXE. CI #221 và vòng đời MSI/NSIS đều thành công trên cùng SHA. Có hai worktree receipts riêng cho UIA checkbox và tổ chức tệp. Android APK kiểm ký thử cùng SHA, còn gate thiết bị. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)
+
 ## Checkpoint release và chặn chuyển hướng — 2026-12-22
 
 `4e6236c` qua CI Windows và Android static. EXE release có biên nhận cho luồng Auto đối chiếu RFC và lưu Word. Bộ gói Windows và APK ARM64 ký thử cùng SHA nằm trên D. Trên Edge cách ly, phép thử dương đọc hai trang, còn server không nhận yêu cầu tới URL bị chặn trong ca 302. Ma trận A–T vẫn mở ở browser trong sản phẩm, ứng dụng ngoài Milan, bảng tính, lịch và các mục còn thiếu chứng cứ. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)

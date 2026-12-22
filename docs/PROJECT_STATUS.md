@@ -1,5 +1,13 @@
 # Trạng thái dự án
 
+## OCR vị trí dòng và xuất bảng tính — 2026-12-22
+
+EXE release `3ee5a88` đã xuất XLSX từ danh sách 372 mục trên Windows. Lượt mở lại độc lập xác nhận 346 giá trị có dung lượng, thứ tự giảm dần, công thức `SUM(D2:D373)` và tổng 37.520.187 KiB được báo cáo. WinRT OCR khoanh đúng dòng trong PNG ở 390 và 1.366 px. OCR tiếng Anh mất 147 ms. Chụp và quan sát ảnh xem trước XLSX ở hai kích thước. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+Bộ EXE/MSI/NSIS và APK ARM64 ký thử có cùng SHA nguồn `3ee5a88`. CI #221 qua Windows và Android. VM Windows cùng SHA qua cài mới, nâng cấp từ gói fixture và gỡ cả MSI lẫn NSIS. Còn gate thiết bị Android, định tuyến giữ riêng, Word/Excel UI và chuỗi đa ứng dụng. [CI #221](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50968158367) · [Vòng đời installer #3](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50968280124)
+
+Bản thử `3293255` trên worktree từ chối kết quả khi độ sâu duyệt UIA còn che khuất nhánh. Fixture Win32 khác tiến trình kiểm ID trùng, trường mật khẩu, Stop, ghi và đọc lại trên hai API, cùng TogglePattern và BM_GETCHECK cho checkbox. Lượt thử mất 246 ms. `f9c165b` quan sát bộ lọc thật, tổ chức hai tệp trong fixture, đọc lại và phục hồi nguyên định danh, đồng thời từ chối khi thư mục đích bị thay. Hai thay đổi có biên nhận worktree riêng.
+
 ## Checkpoint Windows và Android — 2026-12-22
 
 EXE release `4e6236c` đã chạy lại luồng đối chiếu hai RFC từ câu tiếng Việt. Bản xem trước ghi nhận 0 nguồn trước khi xác nhận. Tauri đọc hai nguồn, lưu DOCX qua picker và trình kiểm độc lập tìm đủ hai URL trong 68 đoạn của tệp 6.877 byte. Có bộ EXE, MSI, NSIS và APK ARM64 ký thử cùng SHA ở `D:/MilanTools/artifacts/milan-semantic/4e6236c`. CI #219 qua cả Windows và Android static. APK qua v2/v3 và căn chỉnh 16 KiB. ADB chưa có đích. Tập giữ riêng vẫn đạt 2/10 khi bật hoặc tắt Qwen 1.5B. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [CI #219](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50851093572)

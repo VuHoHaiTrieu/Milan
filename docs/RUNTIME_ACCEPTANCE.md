@@ -1,5 +1,27 @@
 # Hồ sơ nghiệm thu V12
 
+## XLSX, xuất Word và bộ cài cùng SHA — 2026-12-22
+
+EXE release `3ee5a88753f9956a827f4f9c548fa2bcad75bf03`, SHA-256 `C3381E28B1F1DCAAE5EC2C213EC58A1E6C7BB6EC914E4439D085B674868472E8`. Trong Tauri Windows 26200, màn Ứng dụng hiện phạm vi 372 mục trước khi lưu. Biên nhận trong `D:/MilanTools/artifacts/milan-semantic/3ee5a88/application-workbook-retest`. Trình kiểm riêng mở gói XLSX, đối chiếu đủ 346 số đã báo cáo với IPC, đúng thứ tự giảm dần, tính lại `SUM(D2:D373)` ra 37.520.187 KiB. Hồi quy chặn dùng bản kiểm kê cũ. Lượt đầu lưu tên gợi ý của hộp thoại trong khi harness chờ tên khác. Lượt chạy lại dùng tên gợi ý và đã kiểm đủ. Excel UI còn mở.
+
+Đã chạy lại Auto RFC → xác nhận nguồn → lưu Word qua picker → mở Open XML và đối chiếu hai URL. OCR tiếng Anh trên PNG và vị trí dòng có biên nhận 147 ms trên cùng EXE. Phép kiểm 390 và 1.366 px ghi ảnh riêng cho phần xem trước bảng tính và phần hiển thị vùng OCR. [CI #221](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50968158367)
+
+MSI và NSIS cùng SHA nguồn đã qua cài mới, nâng cấp từ `0.0.1` sinh từ cùng payload, gỡ và kiểm app data trên runner Windows GitHub. Gói từ VM có hash riêng. APK cục bộ cùng SHA đã kiểm ký thử v2/v3, ABI ARM64, ZIP/ELF 16 KiB. ADB không liệt kê thiết bị. SAF có 13 test JVM qua. Windows confinement qua 8 test và lượt junction riêng. [Vòng đời installer #3](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50968280124)
+
+Tauri mở Overview có snapshot từ hai ổ. `visual-navigation-settled` lưu 23 ảnh chụp từ 10 màn chính và bảng tiến trình sau khi bộ đọc có kết quả, gồm một ảnh Sáng/EN. Ở 390 và 1.366 px, log đo tràn ngang toàn trang và vùng chính đều bằng 0. Nút điều hướng mobile thấp nhất 54 px. Tab chuyển đến nút hiển thị. Đã quan sát ảnh hai kích thước và ghi nhận toolbar bảng tiến trình cần tăng chỗ cho thông báo phạm vi ở 390 px.
+
+Các bài dùng Qwen gặp `lowMemory` khi build đồng thời. Lượt chạy tuần tự sau build, bắt đầu ở 3.784–3.843 MiB RAM khả dụng, đã qua nhãn nguồn Chat và chẩn đoán thiết bị. Cùng bộ 10 câu giữ riêng đạt 2/10 khi dùng Qwen 1.5B và khi tắt. CI không đặt phép chấm đó thành đạt A–T.
+
+Fixture file `f9c165b7d083b643d42a46fef301de0950ffc016` tìm kiếm theo tên, kích thước và phân loại. Hai tệp được chuyển tới thư mục phân nhóm, đọc lại byte và phục hồi về đúng file ID trong 30 ms. Ba tệp ngoài kế hoạch giữ nguyên. Sai scope và thư mục đích bị thay đều bị chặn. Cả luồng chạy trong hai fixture do test tạo.
+
+## Hình học OCR và giới hạn cây UIA — 2026-12-22
+
+EXE debug `9fe7e10486601dc1f8243bdf8c48e7c7052617c4` nhận PNG tổng hợp và OCR bằng Windows. Chọn dòng hóa đơn hiển thị vùng chữ trong ảnh. Dòng có văn bản yêu cầu mở Notepad chỉ xuất hiện trong phần kết quả OCR. Hồ sơ và ảnh đã quan sát ở `D:/MilanTools/artifacts/milan-ocr-regions/9fe7e10/regions`. Đo được 146 ms và phép đọc pixel xác nhận viền màu dự kiến. Chưa kiểm nhận dạng tiếng Việt hoặc quan sát cửa sổ sống.
+
+UIA worktree `329325525625dd211d0c6785865daa09cff75ae9` chạy fixture Windows đa tiến trình, trả `control_search_limit` khi ID gần có khả năng trùng ở nhánh sâu, rồi dùng giới hạn đủ để xác định trùng. Đã thao tác checkbox tổng hợp và kiểm trạng thái bằng UIA và Win32. Bộ thử nền không thay đổi foreground.
+
+Edge fixture ở `3fb82bb` qua CI. Máy chủ loopback thấy đúng ba request trong ca redirect và không nhận request tới đích 302 ngoài danh sách. Ca dương đọc hai trang có link sinh ngẫu nhiên, từ chối PID sai và session hết hạn. [CI #220](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50854323062)
+
 ## Kiểm đúng EXE release — 2026-12-22
 
 `4e6236cb9269724e916d6cac59387208f853c00f` có manifest `D:/MilanTools/artifacts/milan-semantic/4e6236c/verified-checkpoint.json`. SHA-256 của EXE là `AA5EB023BE6C511C31AE3BA32A8CD7E8640BC9F279DCE8D434CD5861C079A4E3`. Hồ sơ `rfc-draft/ai-lab-runtime.json` ghi 0 nguồn trước duyệt, hai URL đã đọc và DOCX 6.877 byte, 68 đoạn, SHA-256 `1e23fa671c04a5ebb63eec802ec796c1cd89b43e2482a33fe3cc6bb519c9536c`. Trình kiểm đọc Open XML sau hộp thoại Windows. Word UI chưa được nghiệm thu. Các ca đọc lại báo cáo, Chat evidence, Computer Agent, OCR, đánh giá thiết bị và restart đều có biên nhận riêng. Lượt giữ riêng 2/10 đo tiêu chí định tuyến và đọc. [CI #219](https://github.com/VuHoHaiTrieu/Milan/actions/runs/50851093572)
