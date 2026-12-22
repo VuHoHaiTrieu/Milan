@@ -216,6 +216,7 @@ export interface AssistantResponse {
   steps: AssistantStep[];
   storageReviewId?: string;
   rfcDraft?: RfcDraft;
+  applicationWorkbook?: { id: number; rows: number; reportedSizes: number };
   agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
   chat?: { status: "complete" | "partial" | "stopped" | "unavailable" | "needsDevice"; text: string };
   calculation?: { expression: string; value: string; unit?: string; check?: { expected: string; matches: boolean } };

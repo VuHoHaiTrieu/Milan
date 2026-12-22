@@ -209,6 +209,12 @@ impl<'a> DeviceContext<'a> {
             .map_err(|_| ())
     }
 
+    #[cfg(windows)]
+    pub(super) fn application_workbook(&self) -> Option<crate::domain::ApplicationWorkbookPreview> {
+        let report = self.applications.get()?.as_ref().ok()?;
+        crate::application_workbook::prepare(report)
+    }
+
     pub(super) fn lookup_application(
         &self,
         name: &str,

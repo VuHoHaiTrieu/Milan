@@ -59,11 +59,70 @@ fn storage_handoff(query: &str, language: Language) -> Option<ActionPlan> {
     .then_some(plan)
 }
 
+fn workbook_handoff(query: &str, language: Language) -> Option<ActionPlan> {
+    if query.len() > MAX_QUERY_BYTES
+        || query.contains([
+            '"', '“', '”', '\'', '`', '‘', '’', ':', '/', '\\', '<', '>', '=',
+        ])
+        || matches!(BilingualRules.parse(query), Err(IntentError::Unsafe))
+    {
+        return None;
+    }
+    let text = normalize(query);
+    let (reading, output) = [
+        "|",
+        " and then ",
+        " then ",
+        " and ",
+        " sau do ",
+        " roi ",
+        " va ",
+    ]
+    .into_iter()
+    .find_map(|separator| text.rsplit_once(separator))?;
+    let output = output.trim();
+    let output = ["and then ", "then ", "sau do ", "roi "]
+        .into_iter()
+        .find_map(|prefix| output.strip_prefix(prefix))
+        .unwrap_or(output);
+    let format = [
+        "xuat ",
+        "luu thanh ",
+        "tao ",
+        "export to ",
+        "export as ",
+        "export ",
+        "save as ",
+        "create ",
+    ]
+    .into_iter()
+    .find_map(|prefix| output.strip_prefix(prefix))?;
+    if !matches!(
+        format,
+        "xlsx" | "bang xlsx" | "bang tinh xlsx" | "excel" | "an excel workbook" | "an xlsx file"
+    ) {
+        return None;
+    }
+    let plan = read_plan(reading.trim(), language).ok()?;
+    matches!(
+        plan.actions.as_slice(),
+        [super::PlannedAction {
+            id: ActionId::ApplicationStorage,
+            target: None
+        }]
+    )
+    .then_some(plan)
+}
+
 fn route(query: &str, language: Language) -> Route<'_> {
     if let Some(calculation) = calculation::interpret(query) {
         return Route::Calculate(calculation);
     }
-    if let Some(plan) = storage_handoff(query, language) {
+    if let Some(plan) = storage_handoff(query, language).or_else(|| {
+        cfg!(windows)
+            .then(|| workbook_handoff(query, language))
+            .flatten()
+    }) {
         return Route::Read(plan);
     }
     if query.len() <= MAX_QUERY_BYTES
@@ -171,6 +230,28 @@ pub(crate) fn respond(
 mod tests {
     use super::*;
     use crate::assistant::{ActionId, Disposition, message, native::NativeTarget};
+
+    #[test]
+    fn workbook_output_does_not_extend_the_explicit_application_size_read() {
+        for query in [
+            "Ứng dụng nào chiếm nhiều dung lượng ổ đĩa nhất, rồi xuất XLSX.",
+            "Which apps use the most storage and save as an Excel workbook?",
+        ] {
+            let plan = workbook_handoff(query, Language::Vi).unwrap();
+            assert_eq!(plan.actions.len(), 1);
+            assert_eq!(plan.actions[0].id, ActionId::ApplicationStorage);
+            assert_eq!(plan.actions[0].target, None);
+        }
+        for query in [
+            "Check memory then export xlsx",
+            "Open Windows Settings then export xlsx",
+            "Installed application sizes then export to C:\\Users\\report.xlsx",
+            "Quote “installed application sizes then export xlsx”",
+            "Installed application sizes then export xlsx and delete the files",
+        ] {
+            assert!(workbook_handoff(query, Language::En).is_none(), "{query}");
+        }
+    }
 
     #[test]
     fn auto_routes_natural_settings_to_exact_navigation_without_chat() {

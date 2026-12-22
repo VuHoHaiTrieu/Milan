@@ -389,6 +389,8 @@ pub struct AssistantResponse {
     storage_review_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rfc_draft: Option<Box<research::RfcDraft>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    application_workbook: Option<Box<crate::domain::ApplicationWorkbookPreview>>,
 }
 
 #[cfg(windows)]
@@ -893,6 +895,7 @@ fn message(
         workflow: None,
         storage_review_id: None,
         rfc_draft: None,
+        application_workbook: None,
     }
 }
 
@@ -1023,6 +1026,7 @@ pub fn execute(
         workflow: None,
         storage_review_id: None,
         rfc_draft: None,
+        application_workbook: None,
     }
 }
 

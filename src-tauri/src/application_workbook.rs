@@ -9,7 +9,9 @@ use std::{
 
 use crate::{
     assistant::report_file::{office_archive, push_xml_text},
-    domain::{ApplicationInfo, ApplicationReport, Metric, MetricStatus},
+    domain::{
+        ApplicationInfo, ApplicationReport, ApplicationWorkbookPreview, Metric, MetricStatus,
+    },
 };
 
 const SNAPSHOT_TTL: Duration = Duration::from_secs(600);
@@ -69,24 +71,30 @@ fn bounded_text(metric: &Metric<String>) -> String {
     bounded
 }
 
-pub(crate) fn prepare(report: &ApplicationReport) -> Option<u32> {
+pub(crate) fn prepare(report: &ApplicationReport) -> Option<ApplicationWorkbookPreview> {
     let mut latest = LATEST.lock().ok()?;
     *latest = None;
     if report.applications.is_empty() {
         return None;
     }
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let rows: Vec<_> = report.applications.iter().map(Row::new).collect();
+    let preview = ApplicationWorkbookPreview {
+        id,
+        rows: rows.len() as u32,
+        reported_sizes: rows.iter().filter(|row| row.kib.is_some()).count() as u32,
+    };
     *latest = Some((
         id,
         Arc::new(Snapshot {
             created: Instant::now(),
-            rows: report.applications.iter().map(Row::new).collect(),
+            rows,
             observed: report.observed_count,
             inaccessible: report.inaccessible_count,
             truncated: report.truncated,
         }),
     ));
-    Some(id)
+    Some(preview)
 }
 
 pub(crate) fn get(id: u32) -> Result<Arc<Snapshot>, &'static str> {

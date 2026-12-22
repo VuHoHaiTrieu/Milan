@@ -102,7 +102,7 @@ if (process.argv[2] === "--validate") {
 }
 
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--ocr-regions"];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions"];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
@@ -675,7 +675,8 @@ public static class MilanSaveFixture {
       `));
   };
 
-  if (suite === "--application-workbook") {
+  if (suite === "--application-workbook" || suite === "--assistant-workbook") {
+    const fromAssistant = suite === "--assistant-workbook";
     const inventory = await invoke("get_application_report");
     assert(inventory.workbookId && inventory.returnedCount > 0);
     const sizes = inventory.applications
@@ -683,10 +684,29 @@ public static class MilanSaveFixture {
       .map(app => app.installedSizeBytes.value / 1024)
       .sort((a, b) => b - a);
     assert(sizes.length > 1 && sizes.every(Number.isSafeInteger));
-    const nav = `[...document.querySelectorAll('.sidebar button')].find(button=>button.getAttribute('aria-label')==='Ứng dụng')`;
+    const nav = `[...document.querySelectorAll('.sidebar button')].find(button=>button.getAttribute('aria-label')===${JSON.stringify(fromAssistant ? "Trợ lý" : "Ứng dụng")})`;
     assert(await evaluate(`Boolean(${nav})`));
     await evaluate(`(${nav}.click(),true)`);
-    const exportButton = `[...document.querySelectorAll('.application-center button')].find(button=>button.textContent.includes('.xlsx')&&!button.disabled)`;
+    if (fromAssistant) {
+      const english = await invoke("ask_device_assistant", {
+        request:{query:"Which apps use the most storage? Then save as an Excel workbook.",language:"en"},
+        requestId:randomUUID(),interactionMode:"auto",useLocalModel:false,
+      });
+      assert.deepEqual(english.steps.map(step=>step.actionId),["system.applications.storage.read"]);
+      assert(english.applicationWorkbook?.id && english.applicationWorkbook.rows === inventory.returnedCount);
+      assert.equal(english.applicationWorkbook.reportedSizes,sizes.length);
+      await until(() => evaluate("document.querySelector('#assistant-query')?.checkVisibility()"),5000,"Assistant composer unavailable");
+      const query = "Ứng dụng nào chiếm nhiều dung lượng ổ đĩa nhất, rồi xuất XLSX.";
+      await evaluate(`(() => {
+        const field=document.querySelector('#assistant-query');
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,${JSON.stringify(query)});
+        field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+        return true;
+      })()`);
+      await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+    }
+    const section = fromAssistant ? ".assistant-answer" : ".application-center";
+    const exportButton = `[...document.querySelectorAll('${section} button')].find(button=>button.textContent.includes('.xlsx')&&!button.disabled)`;
     await until(() => evaluate(`Boolean(${exportButton})`), 8000, "Workbook export unavailable");
     const staleArgs = {workbookId:inventory.workbookId,requestId:randomUUID(),language:"vi"};
     assert.equal(await evaluate(`window.__TAURI_INTERNALS__.invoke('save_application_workbook',${JSON.stringify(staleArgs)}).then(()=>null,error=>String(error))`),
@@ -706,7 +726,7 @@ public static class MilanSaveFixture {
     }
     await evaluate(`([...document.querySelectorAll('dialog[open] button')].find(button=>button.textContent==='Chọn vị trí lưu tệp mới').click(),true)`);
     await chooseReportDestination(destination,"Lưu bảng dung lượng ứng dụng");
-    await until(() => evaluate(`[...document.querySelectorAll('.application-center [role=status]')].some(status=>status.textContent.includes(${JSON.stringify(filename)}))`),
+    await until(() => evaluate(`[...document.querySelectorAll('${section} [role=status]')].some(status=>status.textContent.includes(${JSON.stringify(filename)}))`),
       10000,"Milan did not verify the saved workbook");
     const archivePath = Buffer.from(destination,"utf8").toString("base64");
     const reopened = JSON.parse(ps(`
@@ -741,7 +761,7 @@ public static class MilanSaveFixture {
     await writeFile(path.join(artifact,"verified-application-sizes.xlsx"),workbook);
     record.applicationWorkbook={rows:reopened.dataRows,reportedSizes:sizes.length,formula:reopened.formula,
       reportedTotalKib:reopened.sum,bytes:workbook.length,sha256:createHash("sha256").update(workbook).digest("hex"),
-      previewBeforeWrite:true,staleSnapshotRejected:true};
+      previewBeforeWrite:true,staleSnapshotRejected:true,requestedFromAssistant:fromAssistant};
     await save();
   }
 

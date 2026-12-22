@@ -401,6 +401,14 @@ pub struct ApplicationReport {
     pub reason: Option<String>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ApplicationWorkbookPreview {
+    pub id: u32,
+    pub rows: u32,
+    pub reported_sizes: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanScope {

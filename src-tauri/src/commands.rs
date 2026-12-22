@@ -873,7 +873,8 @@ pub async fn get_application_report(
         #[cfg(windows)]
         let workbook_id = (window.label() == "main")
             .then(|| crate::application_workbook::prepare(&report))
-            .flatten();
+            .flatten()
+            .map(|preview| preview.id);
         #[cfg(not(windows))]
         let workbook_id = {
             let _ = window;

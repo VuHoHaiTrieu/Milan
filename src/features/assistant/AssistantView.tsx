@@ -10,6 +10,7 @@ import DocumentResearch from "./DocumentResearch";
 import StorageReview from "./StorageReview";
 import ConversationArchive from "./ConversationArchive";
 import AssistantChatText from "./AssistantChatText";
+import ApplicationWorkbookExport from "../applications/ApplicationWorkbookExport";
 import type { ArchivedChat } from "./archiveStorage";
 import ReplyPreference from "./ReplyPreference";
 import { readReplyPreference } from "./replyPreferenceStorage";
@@ -695,6 +696,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 : t.destinations[step.relatedView]} <AtlasIcon name="arrow"/></Button>}
             </li>; })}
           </ol>}
+          {response.applicationWorkbook && <ApplicationWorkbookExport {...response.applicationWorkbook}
+            language={language} disabled={waiting || clearing || approving !== null} />}
           {(response.chat || response.agent?.notice === "inferenceFailed") && <Button disabled={waiting || clearing} onClick={() => { setInteractionMode(response.chat && response.chat.status !== "needsDevice" ? "chat" : "device"); setQuery(asked); input.current?.focus(); }}>
             {response.chat?.status === "needsDevice" ? (vi ? "Chuyển sang Thiết bị" : "Switch to Device") : (vi ? "Sửa để thử lại" : "Edit and retry")}
           </Button>}

@@ -1741,6 +1741,19 @@ pub(crate) fn run_auto(
                     observation
                 },
             );
+            #[cfg(windows)]
+            let response = {
+                let mut response = response;
+                if !cancelled()
+                    && Instant::now() < deadline
+                    && let [step] = response.steps.as_slice()
+                    && step.action_id == ActionId::ApplicationStorage
+                    && matches!(step.status, StepStatus::Completed | StepStatus::Partial)
+                {
+                    response.application_workbook = device.application_workbook().map(Box::new);
+                }
+                response
+            };
             if let Some(requested) = requested {
                 super::workflow::finish(language, &requested, response, |action| {
                     device.workflow_signal(action)
