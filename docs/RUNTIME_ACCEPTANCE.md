@@ -1,5 +1,9 @@
 # Hồ sơ nghiệm thu V12
 
+## Android emulator và dịch vụ cài gói — 2026-12-22
+
+Lượt #5 `c6349d7` boot Android 35 bằng TCG và xác nhận có ARM64 native bridge. Lệnh cài dừng vì dịch vụ package của guest trả `Broken pipe` trước khi mở Milan. Log gốc ở `D:/MilanTools/artifacts/milan-android-emulator/c6349d7`. Lượt kế tiếp đợi dịch vụ trả lời hai lần, cài theo chế độ chép gói trước rồi xác minh kết quả. Nếu lỗi pipe lặp lại, harness chờ hồi phục và chỉ thử lại một lần khi guest chưa có app. [Emulator #5](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51042917329)
+
 ## Quy trình đọc được lưu rồi chạy lại — 2026-12-22
 
 Debug `158c40cc01882be3b6708d47da34c69a6663c3cb` qua Tauri Windows 26200. Người dùng thử gửi câu kiểm tra CPU và RAM, mở quy trình rồi lưu hai bước read-only. EXE mới mở dùng cùng WebView profile, bấm đọc lại và hiển thị timestamp lấy mẫu mới của hai bước theo thứ tự. IPC từ chối loại ngoài danh mục và loại lặp. Nút xóa bỏ cấu hình trên thiết bị. Biên nhận ở `D:/MilanTools/artifacts/milan-inspection/158c40c/replay`. Phạm vi là quy trình đọc đã thực hiện bên trong Milan.

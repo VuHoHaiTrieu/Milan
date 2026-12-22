@@ -89,17 +89,50 @@ if [[ ",$abis," != *,arm64-v8a,* || -z "$bridge" || "$bridge" == 0 ]]; then
   exit 1
 fi
 printf 'Android guest is ready. ABI list %s, native bridge %s\n' "$abis" "$bridge"
-timeout 240s "${device[@]}" install --no-incremental "$signed" | tee "$scratch/install.txt"
-grep -Fxq 'Success' <(tr -d '\r' < "$scratch/install.txt")
-timeout 30s "${device[@]}" shell input keyevent KEYCODE_WAKEUP
-timeout 30s "${device[@]}" shell wm dismiss-keyguard
-
 capture_screen() {
   if timeout 35s "${device[@]}" exec-out screencap -p > "$scratch/screen.png" &&
      [[ -s "$scratch/screen.png" ]]; then
     mv "$scratch/screen.png" "$evidence/$1.png"
   fi
 }
+wait_for_package_service() {
+  local limit=$((SECONDS+120))
+  local stable=0
+  while (( SECONDS < limit )); do
+    if timeout 20s "${device[@]}" shell cmd package path android 2>/dev/null | grep -q '^package:/'; then
+      stable=$((stable+1))
+      if (( stable == 2 )); then return 0; fi
+    else
+      stable=0
+    fi
+    sleep 6
+  done
+  echo 'The isolated guest package service did not answer two consecutive checks.' >&2
+  return 1
+}
+install_milan() {
+  timeout 240s "${device[@]}" install --no-incremental --no-streaming "$signed" 2>&1 |
+    tee "$scratch/install.txt" &&
+    grep -Fxq 'Success' <(tr -d '\r' < "$scratch/install.txt")
+}
+if ! wait_for_package_service; then capture_screen guest-package-service; exit 1; fi
+if ! install_milan; then
+  if ! grep -Fq 'Failure calling service package: Broken pipe' "$scratch/install.txt" ||
+     ! wait_for_package_service; then
+    capture_screen guest-install-failed
+    exit 1
+  fi
+  if timeout 20s "${device[@]}" shell cmd package path "$app" 2>/dev/null | grep -q '^package:/'; then
+    echo 'The guest has a package after the interrupted install. Exact install remains unverified.' >&2
+    capture_screen guest-install-unverified
+    exit 1
+  fi
+  echo 'Retrying the same install after recovery of the isolated guest package service.'
+  if ! install_milan; then capture_screen guest-install-retry; exit 1; fi
+fi
+timeout 30s "${device[@]}" shell input keyevent KEYCODE_WAKEUP
+timeout 30s "${device[@]}" shell wm dismiss-keyguard
+
 launch_milan() {
   timeout 90s "${device[@]}" shell am start -n "$app/.MainActivity" | tee "$scratch/launch.txt"
   grep -Fq "cmp=$app/.MainActivity" "$scratch/launch.txt"
