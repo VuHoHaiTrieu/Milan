@@ -27,6 +27,7 @@ pub struct Fixture {
     root: PathBuf,
     root_id: scan_windows::Identity,
     entries: RefCell<Vec<PathBuf>>,
+    groups: RefCell<Vec<(PathBuf, scan_windows::Identity)>>,
 }
 
 impl Fixture {
@@ -46,6 +47,7 @@ impl Fixture {
             root_id: scan_windows::pin(&root).unwrap().identity,
             root,
             entries: RefCell::new(Vec::new()),
+            groups: RefCell::new(Vec::new()),
         }
     }
 
@@ -53,7 +55,29 @@ impl Fixture {
         &self.root
     }
 
+    fn group(&self, name: &str) -> PathBuf {
+        assert!(!name.is_empty() && name.bytes().all(|ch| ch.is_ascii_lowercase()));
+        let path = self.root.join(name);
+        fs::create_dir(&path).unwrap();
+        self.groups
+            .borrow_mut()
+            .push((path.clone(), identity(&path)));
+        path
+    }
+
     pub(crate) fn slot(&self, name: &str) -> PathBuf {
+        self.slot_under(&self.root, name)
+    }
+
+    fn slot_under(&self, parent: &Path, name: &str) -> PathBuf {
+        assert!(
+            parent == self.root
+                || self
+                    .groups
+                    .borrow()
+                    .iter()
+                    .any(|(group, _)| group == parent)
+        );
         assert!(
             !name.is_empty()
                 && name.len() < 128
@@ -64,7 +88,7 @@ impl Fixture {
         );
         assert_ne!(name, ".");
         assert_ne!(name, "..");
-        let path = self.root.join(name);
+        let path = parent.join(name);
         self.entries.borrow_mut().push(path.clone());
         path
     }
@@ -81,7 +105,7 @@ impl Fixture {
     }
 
     fn owns(&self, path: &Path) -> bool {
-        path.parent() == Some(&self.root) && self.entries.borrow().iter().any(|entry| entry == path)
+        self.entries.borrow().iter().any(|entry| entry == path)
     }
 
     fn rename_checked(
@@ -119,11 +143,41 @@ impl Fixture {
         {
             return Err("scope_changed");
         }
+        let open_parent = |entry: &Path| -> Result<(PathBuf, File), &'static str> {
+            let parent = entry.parent().ok_or("outside_fixture")?;
+            let (full_path, expected) = if parent == self.root {
+                (path.clone(), self.root_id)
+            } else {
+                let name = parent.file_name().ok_or("outside_fixture")?;
+                let groups = self.groups.borrow();
+                let (_, id) = groups
+                    .iter()
+                    .find(|(group, _)| group == parent)
+                    .ok_or("outside_fixture")?;
+                (path.join(name), *id)
+            };
+            let pin = OpenOptions::new()
+                .access_mode((FILE_READ_ATTRIBUTES | FILE_READ_DATA).0)
+                .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+                .custom_flags((FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS).0)
+                .open(&full_path)
+                .map_err(|_| "scope_changed")?;
+            scan_windows::check_attributes(&pin).map_err(|_| "scope_changed")?;
+            if !pin.metadata().map_err(|_| "scope_changed")?.is_dir()
+                || scan_windows::identity(&pin).ok() != Some(expected)
+                || expected.0 != self.root_id.0
+            {
+                return Err("scope_changed");
+            }
+            Ok((full_path, pin))
+        };
+        let (source_path, source_parent) = open_parent(source)?;
+        let (destination_directory, destination_parent) = open_parent(destination)?;
         let handle = OpenOptions::new()
             .access_mode((DELETE | FILE_READ_ATTRIBUTES | FILE_READ_DATA).0)
             .share_mode(FILE_SHARE_READ.0)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
-            .open(path.join(source.file_name().ok_or("outside_fixture")?))
+            .open(source_path.join(source.file_name().ok_or("outside_fixture")?))
             .map_err(|_| "target_unavailable")?;
         scan_windows::check_attributes(&handle).map_err(|_| "unsafe_source")?;
         if !scan_windows::single_link(&handle).unwrap_or(false) {
@@ -135,7 +189,9 @@ impl Fixture {
         Ok(RenameSource {
             _ancestors: ancestors,
             directory,
-            path,
+            source_parent,
+            destination_parent,
+            destination_directory,
             handle,
             destination,
         })
@@ -145,7 +201,9 @@ impl Fixture {
 struct RenameSource<'a> {
     _ancestors: scan_windows::PinnedPath,
     directory: File,
-    path: PathBuf,
+    source_parent: File,
+    destination_parent: File,
+    destination_directory: PathBuf,
     handle: File,
     destination: &'a Path,
 }
@@ -163,6 +221,9 @@ const _: () = assert!(offset_of!(RenameInfo, name) == offset_of!(FILE_RENAME_INF
 impl RenameSource<'_> {
     fn rename(self) -> Result<(), &'static str> {
         scan_windows::check_attributes(&self.directory).map_err(|_| "scope_changed")?;
+        scan_windows::check_attributes(&self.source_parent).map_err(|_| "scope_changed")?;
+        scan_windows::check_attributes(&self.destination_parent).map_err(|_| "scope_changed")?;
+        scan_windows::check_attributes(&self.handle).map_err(|_| "unsafe_source")?;
         if !scan_windows::single_link(&self.handle).unwrap_or(false) {
             return Err("unsafe_source");
         }
@@ -173,7 +234,7 @@ impl RenameSource<'_> {
             name: [0; 512],
         };
         let name: Vec<u16> = self
-            .path
+            .destination_directory
             .join(self.destination.file_name().ok_or("outside_fixture")?)
             .as_os_str()
             .encode_wide()
@@ -208,12 +269,138 @@ impl Drop for Fixture {
         for path in self.entries.get_mut() {
             let _ = fs::remove_file(path);
         }
+        for (group, _) in self.groups.get_mut() {
+            let _ = fs::remove_dir(group);
+        }
         let _ = fs::remove_dir(&self.root);
     }
 }
 
 fn identity(path: &Path) -> scan_windows::Identity {
     scan_windows::identity(&scan_windows::open_metadata(path).unwrap()).unwrap()
+}
+
+#[test]
+fn scoped_search_organizes_selected_fixture_files_and_reads_them_back() {
+    use crate::{
+        domain::{ScanRequest, ScanStatus},
+        storage,
+    };
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+
+    let started = Instant::now();
+    let fixture = Fixture::new();
+    let document = fixture.file("case-brief.txt", b"Approved synthetic meeting notes.");
+    let archive = fixture.file("case-bundle.zip", b"Synthetic archive metadata fixture.");
+    let small = fixture.file("case-tiny.txt", b"x");
+    let unrelated = fixture.file(
+        "unrelated.txt",
+        b"Synthetic file outside the request filter.",
+    );
+    let independent_scope = Fixture::new();
+    let outside =
+        independent_scope.file("case-mirror.txt", b"Same name filter in a different scope.");
+    let doc_group = fixture.group("documents");
+    let archive_group = fixture.group("archives");
+    let scope = storage::register_selected_windows_scope(fixture.root()).unwrap();
+    let run = storage::start_scan(
+        ScanRequest {
+            scope_id: scope.scope_id,
+            top_n: 1,
+            search: Some(
+                serde_json::from_str(
+                    r#"{"nameContains":"case-","minBytes":10,"maxBytes":128,"sort":"name"}"#,
+                )
+                .unwrap(),
+            ),
+        },
+        None,
+    )
+    .unwrap();
+    let report = loop {
+        let status = storage::get_job(&run.job_id, None).unwrap();
+        match status.status {
+            ScanStatus::Completed => break status.result.unwrap().search.unwrap(),
+            ScanStatus::Pending | ScanStatus::Running => (),
+            _ => panic!("Fixture search failed: {:?}", status.error),
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "fixture search timed out"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(report.matched, 2);
+    assert_eq!(report.unknown_metadata, 0);
+    // Freeze exact paths and file identities before making any change.
+    let plan = report
+        .entries
+        .iter()
+        .map(|entry| {
+            let source = fixture.root().join(&entry.relative_path);
+            let folder = match entry.category.as_deref() {
+                Some("documents") => &doc_group,
+                Some("archives") => &archive_group,
+                category => panic!("Unexpected search category {category:?}"),
+            };
+            assert!(source == document || source == archive);
+            let destination = fixture.slot_under(folder, &entry.relative_path);
+            assert!(!destination.exists());
+            (
+                identity(&source),
+                fs::read(&source).unwrap(),
+                source,
+                destination,
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(plan.len(), 2);
+    assert!(document.exists() && archive.exists());
+    let blocked = fixture.slot_under(&doc_group, "case-mirror.txt");
+    assert_eq!(
+        fixture.rename_checked(&outside, &blocked, identity(&outside)),
+        Err("outside_fixture")
+    );
+
+    for (id, bytes, source, destination) in &plan {
+        fixture.rename_checked(source, destination, *id).unwrap();
+        assert!(!source.exists());
+        assert_eq!(identity(destination), *id);
+        assert_eq!(fs::read(destination).unwrap(), *bytes);
+    }
+    assert_eq!(fs::read(&small).unwrap(), b"x");
+    assert_eq!(
+        fs::read(&unrelated).unwrap(),
+        b"Synthetic file outside the request filter."
+    );
+    assert_eq!(
+        fs::read(&outside).unwrap(),
+        b"Same name filter in a different scope."
+    );
+    for (id, bytes, source, destination) in &plan {
+        fixture.rename_checked(destination, source, *id).unwrap();
+        assert!(!destination.exists());
+        assert_eq!(identity(source), *id);
+        assert_eq!(fs::read(source).unwrap(), *bytes);
+    }
+    let original_name = fixture.root().join("old-documents");
+    fs::rename(&doc_group, &original_name).unwrap();
+    fs::create_dir(&doc_group).unwrap();
+    let changed = fixture.slot_under(&doc_group, "case-brief.txt");
+    assert_eq!(
+        fixture.rename_checked(&document, &changed, identity(&document)),
+        Err("scope_changed"),
+    );
+    assert!(document.is_file() && !changed.exists());
+    fs::remove_dir(&doc_group).unwrap();
+    fs::rename(original_name, &doc_group).unwrap();
+    println!(
+        "File organization fixture matched=2 moved=2 readBack=2 restored=2 unchanged=3 elapsed_ms={}",
+        started.elapsed().as_millis()
+    );
 }
 
 #[test]
@@ -486,6 +673,7 @@ fn recovery_after_child_interruption_is_idempotent_and_rechecks_identity() {
         root,
         root_id: scope,
         entries: RefCell::new(Vec::new()),
+        groups: RefCell::new(Vec::new()),
     };
     fixture.slot("prepared.json");
     let source = fixture.slot("source.bin");
