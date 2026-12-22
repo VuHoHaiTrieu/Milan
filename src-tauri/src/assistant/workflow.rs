@@ -30,19 +30,25 @@ pub(super) fn diagnostic_scope(query: &str, language: Language) -> Option<Result
     if query.len() > super::MAX_QUERY_BYTES {
         return None;
     }
-    let folded = normalize(query);
-    let clause = folded.strip_suffix(" duoc khong").unwrap_or(&folded);
-    let words: Vec<_> = clause
-        .split(|ch: char| ch.is_whitespace() || ch == '|')
-        .filter(|word| !word.is_empty())
+    let folded = normalize(&query.replace(['.', '?', '!', '\r'], "\n"));
+    let text = folded.trim_end_matches(['|', ' ']);
+    let text = text.strip_suffix(" duoc khong").unwrap_or(text);
+    let clauses: Vec<Vec<_>> = text
+        .split('|')
+        .map(|clause| clause.split_whitespace().collect())
         .collect();
-    let has = |terms: &[&str]| terms.iter().any(|term| contains_phrase(&words, term));
+    let has = |terms: &[&str]| {
+        terms
+            .iter()
+            .any(|term| clauses.iter().any(|words| contains_phrase(words, term)))
+    };
     let device = has(&[
         "my pc",
         "my device",
         "my laptop",
         "my computer",
         "may toi",
+        "may minh",
         "may tinh",
         "thiet bi",
     ]);
@@ -61,7 +67,7 @@ pub(super) fn diagnostic_scope(query: &str, language: Language) -> Option<Result
         "tai sao",
     ]);
     let timing = has(&[
-        "slow", "sluggish", "lagging", "crawl", "cham", "giat", "lag",
+        "slow", "sluggish", "lagging", "crawl", "freezes", "freezing", "cham", "giat", "lag",
     ]);
     let storage = has(&[
         "nearly full",
@@ -493,6 +499,52 @@ fn summarize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnosis_keeps_word_phrases_inside_sentence_boundaries() {
+        for (query, language) in [
+            (
+                "Máy tôi chạy chậm khi chuyển qua nhiều ứng dụng. Kiểm tra tài nguyên giúp tôi.",
+                Language::Vi,
+            ),
+            (
+                "Máy tôi chạy chậm khi chuyển qua ứng dụng. Phân tích nguyên nhân giúp tôi.",
+                Language::Vi,
+            ),
+            (
+                "May minh bi giat khi chuyen cua so, kiem tra may giup minh.",
+                Language::Vi,
+            ),
+            (
+                "My laptop freezes after waking from sleep. Can you investigate?",
+                Language::En,
+            ),
+        ] {
+            let scope = diagnostic_scope(query, language).unwrap().unwrap();
+            assert!(
+                scope
+                    .actions
+                    .iter()
+                    .any(|action| action.id == ActionId::Memory)
+            );
+            assert!(
+                scope
+                    .actions
+                    .iter()
+                    .all(|action| action.target.is_none() && admits(action.id))
+            );
+        }
+        for query in [
+            "Máy tôi chạy chậm khi đổi ứng dụng. Đừng kiểm tra tiến trình.",
+            "Máy mình bị giật. Kiểm tra trước rồi mở trình duyệt.",
+            "My laptop freezes after waking. Check it if battery is above 20%.",
+        ] {
+            assert!(
+                matches!(diagnostic_scope(query, Language::En), Some(Err(()))),
+                "{query}"
+            );
+        }
+    }
 
     #[test]
     fn diagnosis_bounds_scope_and_does_not_interpret_negation_as_permission() {
