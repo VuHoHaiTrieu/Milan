@@ -71,21 +71,23 @@ if [[ -n "$("$adb_bin" devices | awk 'NR>1 && NF>0 {print $1}')" ]]; then
 fi
 emulator="$sdk/emulator/emulator"
 accel=off
-cpu_mode=(env ANDROID_I_WANT_MY_TCG=yes)
 if [[ "$RUNNER_OS" == macOS ]]; then
   "$emulator" -accel-check
   accel=on
-  cpu_mode=()
 elif [[ -r /dev/kvm && -w /dev/kvm ]] && "$emulator" -accel-check; then
   accel=on
-  cpu_mode=()
 fi
 printf 'Android CI processor acceleration: %s (%s)\n' "$accel" "$RUNNER_OS"
 emulator_args=(
   -avd milan-ci -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim
   -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel "$accel"
 )
-"${cpu_mode[@]}" "$emulator" "${emulator_args[@]}" > "$scratch/emulator.txt" 2>&1 &
+(
+  if [[ "$accel" == off ]]; then
+    export ANDROID_I_WANT_MY_TCG=yes
+  fi
+  exec "$emulator" "${emulator_args[@]}"
+) > "$scratch/emulator.txt" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
 device=("$adb_bin" -s emulator-5554)
