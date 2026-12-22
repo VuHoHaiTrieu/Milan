@@ -181,6 +181,8 @@
   .pagination { flex-wrap: wrap; }
 }
 @media (max-width: 540px) {
+  .process-toolbar { flex-direction: column; align-items: stretch; gap: .75rem; }
+  .process-actions input { flex: 1 0 100%; min-width: 0; }
   .application-table th.app-name-column { width: auto; }
   .application-table .app-version-column { display: none; }
   .application-table th.app-size-column { width: 6.5rem; }
