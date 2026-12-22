@@ -76,6 +76,8 @@ pub(crate) fn last_input_tick() -> Option<u32> {
 pub(crate) enum ControlIdentity<'a> {
     AutomationId(&'a str),
     ClassName(&'a str),
+    #[cfg(test)]
+    Name(&'a str),
 }
 
 #[derive(Clone, Copy)]
@@ -164,6 +166,10 @@ impl<'a> ControlTree<'a> {
                     }
                     ControlIdentity::ClassName(name) => {
                         unsafe { element.CurrentClassName() }.map(|value| value == name)
+                    }
+                    #[cfg(test)]
+                    ControlIdentity::Name(name) => {
+                        unsafe { element.CurrentName() }.map(|value| value == name)
                     }
                 }
                 .map_err(|_| "control_changed")?;
@@ -258,7 +264,7 @@ mod tests {
                 0,
                 0,
                 320,
-                225,
+                310,
                 None,
                 None,
                 None,
@@ -315,6 +321,37 @@ mod tests {
                 root,
                 2009usize,
                 156,
+            );
+            let options = CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("LISTBOX"),
+                w!(""),
+                WS_CHILD | WS_VISIBLE | WS_BORDER | WINDOW_STYLE(LBS_NOTIFY as u32),
+                10,
+                188,
+                280,
+                60,
+                Some(root),
+                Some(HMENU(2010usize as *mut _)),
+                None,
+                None,
+            )
+            .unwrap();
+            for (index, label) in [w!("Balanced"), w!("Detailed")].into_iter().enumerate() {
+                assert_eq!(
+                    SendMessageW(
+                        options,
+                        LB_ADDSTRING,
+                        Some(WPARAM(0)),
+                        Some(LPARAM(label.0 as isize))
+                    )
+                    .0,
+                    index as isize,
+                );
+            }
+            assert_eq!(
+                SendMessageW(options, LB_SETCURSEL, Some(WPARAM(0)), Some(LPARAM(0))).0,
+                0
             );
             let _ = ShowWindow(root, SW_SHOWNOACTIVATE);
             println!("MILAN_FIXTURE_HWND={},{}", root.0 as usize, edit.0 as usize);
@@ -482,6 +519,50 @@ mod tests {
         );
         assert_eq!(value_from_window, 1);
 
+        let options_window = unsafe { GetDlgItem(Some(root), 2010) }.unwrap();
+        let options = ControlTree::attach(&client, options_window, pid).unwrap();
+        let selected_option = ControlSelector {
+            kind: UIA_ListItemControlTypeId,
+            identity: ControlIdentity::Name("Detailed"),
+        };
+        let item = options.find(selected_option, 2, 4, check).unwrap();
+        let pattern: IUIAutomationSelectionItemPattern =
+            unsafe { item.GetCurrentPatternAs(UIA_SelectionItemPatternId) }.unwrap();
+        let container = unsafe { pattern.CurrentSelectionContainer() }.unwrap();
+        assert!(tree.same(
+            &container,
+            &unsafe { client.ElementFromHandle(options_window) }.unwrap()
+        ));
+        assert!(!unsafe { pattern.CurrentIsSelected() }.unwrap().as_bool());
+        check().unwrap();
+        unsafe { pattern.Select() }.unwrap();
+        let refreshed_item = options.find(selected_option, 2, 4, check).unwrap();
+        assert!(options.same(&item, &refreshed_item));
+        let observed_selection: IUIAutomationSelectionItemPattern =
+            unsafe { refreshed_item.GetCurrentPatternAs(UIA_SelectionItemPatternId) }.unwrap();
+        assert!(
+            unsafe { observed_selection.CurrentIsSelected() }
+                .unwrap()
+                .as_bool()
+        );
+        let mut selection_from_window = 0;
+        assert_ne!(
+            unsafe {
+                SendMessageTimeoutW(
+                    options_window,
+                    LB_GETCURSEL,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+                    700,
+                    Some(&mut selection_from_window),
+                )
+                .0
+            },
+            0,
+        );
+        assert_eq!(selection_from_window, 1);
+
         let value = editable_value(&element, pid).unwrap();
         let text = BSTR::from("Milan isolated UI Automation fixture");
         unsafe {
@@ -517,7 +598,7 @@ mod tests {
             );
         }
         println!(
-            "Native UIA fixture elapsed_ms={}",
+            "Native UIA fixture list_selection_verified=true elapsed_ms={}",
             started.elapsed().as_millis()
         );
     }

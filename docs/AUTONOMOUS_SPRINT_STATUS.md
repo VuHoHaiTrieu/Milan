@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Windows runtime và lựa chọn đích dự phòng — 2026-12-23
+
+`f792aeb` hoàn thành 17 lượt Tauri trên Windows và ghi 80 hash. Đọc app vắng, đề xuất một đích thay thế, dừng tại thẻ quyền, fixture UIA chọn mục và ca tệp phục hồi đều có biên nhận. Luồng Edge sang Milan qua harness đã đối chiếu hai nguồn. Bộ rộng 6/10, bộ chẩn đoán hẹp 8/8 và bộ loại trừ 6/6. CI #237 và vòng đời Windows #11 qua đúng source. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)
+
 ## Hai guest Android đã khởi động APK — 2026-12-22
 
 Linux #8 và macOS Intel #9 ở `208c17e` qua cài APK và mở MainActivity. Ảnh hai guest cho thấy tiến trình hệ thống ngừng phản hồi và chưa có kết quả Overview. Harness thêm sự kiện hệ thống và thử đường chạy API 34 và macOS ARM64. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

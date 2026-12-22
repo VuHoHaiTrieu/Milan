@@ -1,5 +1,13 @@
 # Hồ sơ nghiệm thu V12
 
+## Kế hoạch dự phòng và ứng dụng cách ly — 2026-12-23
+
+EXE `f792aeb` trả `requiresApproval` cho File Explorer khả dụng và bỏ qua dự phòng. Trong ca VI, Calculator vắng mặt, nên kết quả gồm `unavailable` rồi `requiresApproval` cho Trình quản lý tệp. Harness bỏ qua cả hai thẻ và xác minh chuỗi có hiệu ứng bổ sung không tạo thẻ. Sáu ca yêu cầu có loại trừ đều đạt, ba ca dương lấy mẫu thật trong 131–135 ms và ba ca giới hạn không đọc hoặc mở app. Bộ rộng vẫn ở 6/10 khi tắt model. Bộ mới cho chẩn đoán và giới hạn đạt 8/8.
+
+Edge thật trong profile loopback lấy hai trang, tạo một tệp trung gian đã kiểm SHA-256. Harness chuyển tệp sang EXE Tauri và thấy Milan trích lại đúng 40 GiB và 55 GiB. Dữ liệu tổng hợp và vai trò điều phối của harness được ghi trong biên nhận. Fixture tách riêng dùng Rust để điều khiển Edge, đọc hai trang trong 402 ms và chặn 302 trước đường dẫn ngoài quyền. Fixture Win32 chọn mục “Detailed” theo tên trong list có owner PID riêng. UIA trả đã chọn, Win32 đọc đúng chỉ số 1. Ca UIA có cả ghi văn bản, checklist và chọn mục trong 161 ms. Fixture tệp xác minh di chuyển, đọc lại và phục hồi hai mục, giữ ba mục đối chứng trong 26 ms. Đã qua Windows Tauri với EXE, còn ứng dụng tác nghiệp ngoài fixture cần nghiệm thu theo từng đích.
+
+Ảnh Windows quan sát ở 390 và 1.366 px, thêm Overview sáng tiếng Anh. Lượt điều hướng và kiểm Overview mất 5,4 giây. PDF trang 2/2 qua OCR trong 342 ms. Cùng EXE xuất DOCX 68 đoạn và XLSX 372 dòng, 346 giá trị có dung lượng, rồi qua hồi quy CSV, OCR PNG, Stop ghi tệp, lưu và chạy lại phép đọc, lịch RAM và thu hồi qua ba tiến trình. Hồ sơ ở `D:/MilanTools/artifacts/milan-semantic/f792aeb/verified-checkpoint.json`. [CI #237](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51116693767) · [Installer #11](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51116693460) · [UIA SelectionItem](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nn-uiautomationclient-iuiautomationselectionitempattern)
+
 ## Chẩn đoán resolver Windows Cài đặt — 2026-12-22
 
 EXE `6e341af` đọc CPU và RAM trước khi trả Cài đặt chưa khả dụng. Lệnh độc lập `Get-AppxPackage` báo `SQLITE_IOERR_TRUNCATE` cùng lúc ổ C trống 0 byte. Sau khi cách ly tệp tải Gradle dở, truy vấn gói trả `Ok`. Cùng EXE và cùng hash đọc lại CPU/RAM và hiện thẻ Cài đặt, khóa nút thực thi khi chưa xác nhận. Đã lưu biên nhận trước và sau tại `D:/MilanTools/artifacts/milan-semantic/6e341af/read-then-preview-diagnostic` và `D:/MilanTools/artifacts/milan-semantic/6e341af/read-then-preview-after-space`. [Dung lượng](DEVELOPMENT_STORAGE.md)

@@ -1,5 +1,13 @@
 # Trạng thái dự án
 
+## Windows EXE `f792aeb` và tiến độ Android — 2026-12-23
+
+`f792aeb7aaf5b50078bd336a1f22fcae1e73dac1` có manifest 80 tệp, 18 biên nhận và 17 lượt harness Tauri kết thúc. Đích dự phòng chỉ hiện sau kết quả Calculator không khả dụng. Sáu ca có loại trừ đều đạt. Ở bộ rộng, 6/10 câu đạt khi tắt model, còn bốn câu về áp lực lưu trữ, mở Explorer sau khi đọc, đăng ký Chrome và một cách nói Cài đặt. Bộ chẩn đoán hẹp đạt 8/8. Hai thẻ cho đích đã chọn được bỏ qua. Bộ EXE/MSI/NSIS chưa ký và APK ARM64 ký thử có trong `D:/MilanTools/artifacts/milan-semantic/f792aeb/verified-checkpoint.json`.
+
+Đã quan sát 23 ảnh Tauri Windows gồm 11 màn hình ở 390 và 1.366 px cùng Overview sáng tiếng Anh. Overview đọc hai ổ. Không phát hiện tràn ngang; Tab từ tiêu đề đến nút hiển thị đúng focus. Cùng EXE kiểm tài liệu, lưu bảng tính, chạy lại hai phép đọc, lịch RAM và chuyển dữ liệu từ hai nguồn Edge sang Milan qua harness. Fixture Win32 bổ sung chọn mục có tên “Detailed” và hậu kiểm độc lập bằng `LB_GETCURSEL`. Edge fixture gặp `EBUSY` lúc tạo file cổng và qua lại sau khi chờ trong deadline cũ. Phạm vi fixture dùng cửa sổ và tệp tổng hợp được sở hữu bởi bộ kiểm thử.
+
+CI #237 qua Windows và Android static. Vòng đời MSI/NSIS #11 cùng source qua cài mới, nâng cấp và gỡ, giữ dữ liệu fixture. macOS ARM64 #11 ở source harness `ef17b54` build APK và qua `-accel-check`, rồi QEMU trả `HV_UNSUPPORTED` khi mở guest. Android vật lý được chủ dự án hoãn. Hai emulator GitHub-hosted còn lại tiếp tục theo dõi. [CI #237](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51116693767) · [Installer #11](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51116693460) · [Android ARM64 #11](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51114811169)
+
 ## Thử đích dự phòng trong kế hoạch Windows — 2026-12-22
 
 Auto chuẩn bị đích mở ứng dụng dự phòng do người dùng nêu khi bộ phân giải trả `Unavailable` cho đích ưu tiên. Mỗi lượt chuẩn bị chỉ nhận một đích. Đích dự phòng đi qua xác nhận mới, với quy tắc dừng và kiểm tra trước dispatch hiện có. Không tự đổi đích khi khả dụng, đã cần xác nhận, bị dừng hoặc có lỗi. Kiểm thử parser loại yêu cầu trích dẫn, nhánh nhiều đích và đích trùng. Bổ sung cụm tiếng Việt “dung lượng ổ đĩa” sau khi EXE `6e341af` bỏ qua cách nói này trong tập riêng.

@@ -110,7 +110,8 @@ try {
       const port = Number((await readFile(path.join(profile, "DevToolsActivePort"), "utf8")).split(/\r?\n/, 1)[0]);
       return Number.isInteger(port) && port > 1024 && port <= 65535 ? port : null;
     } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+      // Edge can briefly hold the port file exclusively while writing it on Windows.
+      if (error.code !== "ENOENT" && error.code !== "EBUSY") throw error;
       return null;
     }
   });
