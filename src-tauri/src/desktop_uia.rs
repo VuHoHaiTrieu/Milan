@@ -180,9 +180,10 @@ impl<'a> ControlTree<'a> {
                     found = Some(element.clone());
                 }
             }
-            if depth < max_depth
-                && let Some(child) = optional(unsafe { walker.GetFirstChildElement(&element) })?
-            {
+            if let Some(child) = optional(unsafe { walker.GetFirstChildElement(&element) })? {
+                if depth == max_depth {
+                    return Err("control_search_limit");
+                }
                 pending.push((child, depth + 1));
             }
         }
@@ -257,7 +258,7 @@ mod tests {
                 0,
                 0,
                 320,
-                140,
+                225,
                 None,
                 None,
                 None,
@@ -306,6 +307,14 @@ mod tests {
                 root,
                 2002usize,
                 130,
+            );
+            widget(
+                w!("BUTTON"),
+                w!("Synthetic confirmation"),
+                WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
+                root,
+                2009usize,
+                156,
             );
             let _ = ShowWindow(root, SW_SHOWNOACTIVATE);
             println!("MILAN_FIXTURE_HWND={},{}", root.0 as usize, edit.0 as usize);
@@ -399,7 +408,12 @@ mod tests {
         };
         assert!(matches!(
             tree.find(selector("2001"), 1, 20, check),
-            Err("control_unavailable")
+            Err("control_search_limit")
+        ));
+        // A directly visible match cannot hide a deeper duplicate past the depth limit.
+        assert!(matches!(
+            tree.find(selector("2077"), 1, 20, check),
+            Err("control_search_limit")
         ));
         assert!(matches!(
             tree.find(selector("2001"), 3, 1, check),
@@ -428,6 +442,46 @@ mod tests {
             editable_value(&element, std::process::id()),
             Err("control_changed")
         ));
+        let checkbox_selector = ControlSelector {
+            kind: UIA_CheckBoxControlTypeId,
+            identity: ControlIdentity::AutomationId("2009"),
+        };
+        let checkbox = tree.find(checkbox_selector, 3, 20, check).unwrap();
+        let checkbox_handle = unsafe { GetDlgItem(Some(root), 2009) }.unwrap();
+        let checkbox_before: IUIAutomationTogglePattern =
+            unsafe { checkbox.GetCurrentPatternAs(UIA_TogglePatternId) }.unwrap();
+        assert_eq!(
+            unsafe { checkbox_before.CurrentToggleState() }.unwrap(),
+            ToggleState_Off
+        );
+        check().unwrap();
+        unsafe { checkbox_before.Toggle() }.unwrap();
+        let refreshed = tree.find(checkbox_selector, 3, 20, check).unwrap();
+        assert!(tree.same(&checkbox, &refreshed));
+        let checkbox_after: IUIAutomationTogglePattern =
+            unsafe { refreshed.GetCurrentPatternAs(UIA_TogglePatternId) }.unwrap();
+        assert_eq!(
+            unsafe { checkbox_after.CurrentToggleState() }.unwrap(),
+            ToggleState_On
+        );
+        let mut value_from_window = 0;
+        assert_ne!(
+            unsafe {
+                SendMessageTimeoutW(
+                    checkbox_handle,
+                    BM_GETCHECK,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+                    700,
+                    Some(&mut value_from_window),
+                )
+                .0
+            },
+            0
+        );
+        assert_eq!(value_from_window, 1);
+
         let value = editable_value(&element, pid).unwrap();
         let text = BSTR::from("Milan isolated UI Automation fixture");
         unsafe {
