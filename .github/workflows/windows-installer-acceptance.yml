@@ -59,12 +59,40 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable-x86_64-pc-windows-msvc
-      - name: Build the exe from the requested source
+      - name: Verify the VM and the classic editor profile
+        env:
+          MILAN_EDITOR_VM: ${{ runner.environment }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_EDITOR_VM -ne 'github-hosted' -or
+              (git rev-parse HEAD) -ne $env:GITHUB_SHA) {
+            throw 'Dedicated VM and exact source are required'
+          }
+          $root = 'D:\MilanTools'
+          if (Test-Path -LiteralPath $root) { throw 'Expected a fresh fixture root' }
+          New-Item -ItemType Directory -Path "$root\temp","$root\native-editor" -Force | Out-Null
+          $notepad = Join-Path ([Environment]::SystemDirectory) 'notepad.exe'
+          $digest = (Get-FileHash -LiteralPath $notepad).Hash
+          $signature = Get-AuthenticodeSignature -LiteralPath $notepad
+          $publisherVerified = $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'O=Microsoft Corporation'
+          $profileMatched = $digest -eq '468FFE129C395ABF6B21A09EFDF261910A95FB98AA982EAD73CAA7B2B684577E'
+          [ordered]@{
+            sourceSha = $env:GITHUB_SHA
+            windowsBuild = (Get-CimInstance Win32_OperatingSystem).BuildNumber
+            notepadSha256 = $digest
+            publisherVerified = $publisherVerified
+            profileMatched = $profileMatched
+          } | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath "$root\native-editor\preflight.json"
+          if (!$publisherVerified -or !$profileMatched) { throw 'The VM Notepad does not match the verified Milan profile' }
+      - name: Build the NSIS package from the requested source
         shell: powershell
         run: |
           npm ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm run tauri build -- --no-bundle --ci --no-sign
+          $override = Join-Path $env:RUNNER_TEMP 'milan-editor-bundle.json'
+          Set-Content -Encoding ascii -LiteralPath $override -Value '{"bundle":{"useLocalToolsDir":true}}'
+          npm run tauri build -- --bundles nsis --ci --no-sign --config $override
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Verify the Notepad trial on a disposable Windows guest
         env:
@@ -76,10 +104,16 @@ jobs:
             throw 'Dedicated VM and exact source are required'
           }
           $root = 'D:\MilanTools'
-          if (Test-Path -LiteralPath $root) { throw 'Expected a fresh fixture root' }
-          New-Item -ItemType Directory -Path "$root\temp" -Force | Out-Null
-          $exe = (Resolve-Path -LiteralPath '.\src-tauri\target\release\milan.exe').Path
+          $version = (Get-Content -Raw '.\src-tauri\tauri.conf.json' | ConvertFrom-Json).version
+          $setup = (Resolve-Path -LiteralPath ".\src-tauri\target\release\bundle\nsis\Milan_${version}_x64-setup.exe").Path
+          $destination = "$root\editor-install"
+          $process = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$destination") -WindowStyle Hidden -PassThru
+          if (!$process.WaitForExit(120000) -or $process.ExitCode -ne 0) { throw 'Editor fixture installation failed' }
+          $exe = (Resolve-Path -LiteralPath "$destination\milan.exe").Path
           $hash = (Get-FileHash -LiteralPath $exe).Hash
+          if ($hash -ne (Get-FileHash -LiteralPath '.\src-tauri\target\release\milan.exe').Hash) {
+            throw 'Installed application differs from the built EXE'
+          }
           node .\scripts\Test-MilanAILab.mjs $exe "$root\native-editor" $env:GITHUB_SHA $hash 9684 --notepad-vm
           exit $LASTEXITCODE
       - name: Retain the editor receipt
@@ -87,6 +121,6 @@ jobs:
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: milan-native-editor-vm
-          path: D:/MilanTools/native-editor/ai-lab-runtime.json
+          path: D:/MilanTools/native-editor/*.json
           if-no-files-found: ignore
           retention-days: 7
