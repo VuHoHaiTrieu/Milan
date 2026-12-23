@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Nghiệm thu ứng dụng ngoài Milan trên VM — 2026-12-23
+
+Editor #14 build EXE rồi dừng tại WebView2. Editor #16 xác minh được chữ ký Notepad nhưng digest của Windows 26100 khác hồ sơ. VM dừng trước hiệu ứng. A–T và chỉ tiêu tổng thể còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Sửa giới hạn duyệt UIA của Scratchpad — 2026-12-23
 
 Probe release `f792aeb` phát hiện Scratchpad mở được nhưng dừng trước khi ghi vì giới hạn tìm control. `a652d1b` sửa ngân sách trên cửa sổ riêng đã được ghim. Tauri debug và release xác nhận thao tác, so hai vùng văn bản qua Win32 và từ chối lặp preview đã bỏ qua. CI #239 và MSI/NSIS #12 đã qua cùng source. 84 hash đóng gói và biên nhận nằm dưới `D:/MilanTools/artifacts/milan-semantic/a652d1b`. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

@@ -2,7 +2,7 @@
 
 | Computer Intelligence A–T | Mức nghiệm thu hiện tại |
 | --- | --- |
-| A · Win32 | Tauri tạo thẻ mở File Explorer. App Paths đã đối chiếu file đăng ký Edge và Chrome. Chưa nghiệm thu mở và sử dụng Win32 tổng quát. |
+| A · Win32 | Tauri tạo thẻ mở File Explorer. App Paths đã đối chiếu file đăng ký Edge và Chrome. Lượt Notepad trên VM Windows 26100 kiểm chữ ký Microsoft và dừng vì digest khác hồ sơ cho phép. Còn mở và sử dụng Win32 tổng quát. |
 | B · Packaged app | Chủ dự án xác nhận mở Windows Settings ở `3afcacd`. Chưa kiểm sử dụng chức năng bên trong hoặc mở mọi gói. |
 | C · Ứng dụng chưa có workflow | Tìm control trong tiến trình Win32 tổng hợp bằng cấu trúc cây UIA. Còn thiếu quan sát ứng dụng ngoài phạm vi adapter đã duyệt. |
 | D · UIA | Fixture chạy control lồng nhau, kiểm trùng selector, trường bảo mật, PID và Stop. Vượt giới hạn độ sâu trả yêu cầu dừng khi chưa xác định được đích duy nhất. |

@@ -6,6 +6,10 @@ Release `f792aeb` trả `windowOpened` và `control_search_limit` khi yêu cầu
 
 EXE release `a652d1b` lặp lại ca ghi chú trong 265 ms, xác minh hậu kiểm Win32 và hai ca từ chối. Lượt lịch đầu thất bại ở assertion so timestamp từ WebView với đồng hồ Node. Đã chuyển hai mốc đối chiếu sang cùng WebView và lưu các giá trị. Ba lượt lịch khởi tạo, khởi động lại và thu hồi trên cùng EXE sau đó đều qua. Biên nhận cùng EXE nằm ở `D:/MilanTools/artifacts/milan-semantic/a652d1b`.
 
+## Notepad trên VM — 2026-12-23
+
+Lượt #14 đã build EXE rồi dừng vì chưa có listener WebView2. Lượt #16 xác minh chữ ký Notepad trên Windows 26100 thành công. Digest khác hồ sơ Milan nên harness dừng trước cài hoặc mở editor. Kết quả xác minh tổ hợp Notepad và Milan trên VM vẫn còn mở. Biên nhận ở `D:/MilanTools/artifacts/milan-windows-editor/9b36520/verified-run.json`. [Editor #14](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51273883410) · [Editor #16](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51275690846)
+
 ## Kết quả các emulator GitHub-hosted — 2026-12-23
 
 `ef17b54` chạy ba lượt. Linux #10 không ghi `sys.boot_completed` trong 900 giây với TCG. macOS ARM64 #11 qua `-accel-check` và build APK, nhưng `qemu-system-aarch64-headless` lỗi `HV_UNSUPPORTED` trước khi boot. macOS Intel API 34 #12 nhận native bridge, cài APK, ghi MainActivity ở foreground rồi quay về launcher. Ảnh kiểm SHA-256 hiện “System UI isn't responding”. Event log có `am_anr` ở `com.google.android.as`. Phép đo chưa xác minh Overview Android có số liệu. Android vật lý được chủ dự án hoãn. [Linux #10](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51114751961) · [macOS ARM64 #11](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51114811169) · [macOS Intel API 34 #12](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51114818433)

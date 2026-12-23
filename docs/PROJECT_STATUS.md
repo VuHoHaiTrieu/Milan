@@ -20,6 +20,10 @@ Bổ sung chế độ thủ công `editor` cho VM Windows GitHub-hosted. Kiểm 
 
 Lượt Editor #14 `baa0d4f` build EXE trên Windows 26100 và dừng trước thử Notepad vì WebView2 không mở listener trong VM. Lượt sau kiểm chữ ký và digest của Notepad trước khi build, rồi thử qua NSIS để dùng luồng chuẩn bị WebView2 của bộ cài. Bằng chứng lỗi ở `D:/MilanTools/artifacts/milan-windows-editor/baa0d4f`. [Editor #14](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51273883410) · [Tauri và WebView2](https://v2.tauri.app/distribute/windows-installer/#webview2-installation-options)
 
+Lượt Editor #16 `9b36520` xác minh chữ ký Microsoft của Notepad trên Windows 26100. SHA-256 `84B484FD3636F2CA3E468D2821D97AACDE8A143A2724A3AE65F48A33CA2FD258` khác hồ sơ đã duyệt. Lượt thử dừng trước build, cài đặt và mở editor. Biên nhận đã kiểm digest artifact ở `D:/MilanTools/artifacts/milan-windows-editor/9b36520/verified-run.json`. [Editor #16](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51275690846)
+
+CI #242 và vòng đời bộ cài #15 đều đạt trên `9b36520`, cùng commit kiểm Notepad. Bộ gói bàn giao ở `a652d1b`. Các commit sau đó bổ sung test và tài liệu nghiệm thu. [CI #242](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51275689231) · [Installer #15](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51275689276)
+
 ## Windows EXE `f792aeb` và tiến độ Android — 2026-12-23
 
 `f792aeb7aaf5b50078bd336a1f22fcae1e73dac1` có manifest 80 tệp, 18 biên nhận và 17 lượt harness Tauri kết thúc. Đích dự phòng chỉ hiện sau kết quả Calculator không khả dụng. Sáu ca có loại trừ đều đạt. Ở bộ rộng, 6/10 câu đạt khi tắt model, còn bốn câu về áp lực lưu trữ, mở Explorer sau khi đọc, đăng ký Chrome và một cách nói Cài đặt. Bộ chẩn đoán hẹp đạt 8/8. Hai thẻ cho đích đã chọn được bỏ qua. Bộ EXE/MSI/NSIS chưa ký và APK ARM64 ký thử có trong `D:/MilanTools/artifacts/milan-semantic/f792aeb/verified-checkpoint.json`.
