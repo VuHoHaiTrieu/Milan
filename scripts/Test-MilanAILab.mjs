@@ -104,9 +104,14 @@ if (process.argv[2] === "--validate") {
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
 const inspectionSuites = ["--save-inspection", "--replay-inspection"];
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", ...scheduleSuites, ...inspectionSuites];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", ...scheduleSuites, ...inspectionSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
+if (suite === "--notepad-vm") {
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  assert.equal(process.env.MILAN_EDITOR_VM, "github-hosted");
+  assert.equal(process.env.GITHUB_SHA, source);
+}
 assert(path.isAbsolute(executable) && path.extname(executable) === ".exe");
 assert.match(artifact, /^D:[\\/]/i);
 assert.match(source, /^[a-f0-9]{40}$/i);
@@ -577,6 +582,66 @@ public static class ScratchpadReadback {
 ConvertTo-Json -InputObject @([ScratchpadReadback]::Read(${targetPid},1001),[ScratchpadReadback]::Read(${targetPid},1003)) -Compress`));
     assert.deepEqual(readback, [text, text]);
     record.nativeUi.readback = { input: true, result: true, independentWin32: true };
+    await save();
+  }
+
+  if (suite === "--notepad-vm") {
+    const notepad = JSON.parse(ps(`
+$file=Join-Path ([Environment]::SystemDirectory) 'notepad.exe'
+$signature=Get-AuthenticodeSignature -LiteralPath $file
+[pscustomobject]@{
+  hash=(Get-FileHash -LiteralPath $file).Hash
+  signedByMicrosoft=$signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'O=Microsoft Corporation'
+} | ConvertTo-Json -Compress`));
+    record.notepad = { scope: "GitHub-hosted Windows VM and Milan's fixed synthetic text", ...notepad };
+    await save();
+    assert(notepad.signedByMicrosoft, "The built-in editor signature was not verified");
+    assert.equal(ps("@(Get-Process -Name notepad -ErrorAction SilentlyContinue).Count"), "0");
+    const request = { query: "Test Notepad acceptance", language: "en" };
+    const state = await invoke("ask_device_assistant", {
+      request, requestId: randomUUID(), interactionMode: "device", useLocalModel: false,
+    });
+    const step = state.steps[0];
+    record.notepad.preparation = step?.status ?? null;
+    await save();
+    assert.equal(step?.taskPreview?.operation.kind, "notepadTrial", "Milan did not recognize the editor profile on this VM");
+    assert.equal(step.taskPreview.operation.trial.text, "Milan V11 acceptance");
+    const start = performance.now();
+    const receipt = await invoke("confirm_milan_task", { previewId: step.taskPreview.id, accepted: true });
+    record.notepad.receipt = receipt;
+    record.notepad.elapsedMs = Math.round(performance.now() - start);
+    await save();
+    assert.equal(receipt.status, "notepadTrial");
+    assert.deepEqual(receipt.outcome, { stage: "textVerified", error: null });
+    const proof = JSON.parse(ps(`
+$owned=@(Get-CimInstance Win32_Process -Filter 'Name="notepad.exe" AND ParentProcessId=${child.pid}')
+if ($owned.Count -ne 1 -or $owned[0].ExecutablePath -ne (Join-Path ([Environment]::SystemDirectory) 'notepad.exe')) { throw 'Expected an owned classic editor' }
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class EditorReadback {
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w, StringBuilder l, uint flags, uint timeout, out IntPtr count);
+    public static bool Verify(uint owner) {
+        uint pid;
+        var window = GetForegroundWindow();
+        if (GetWindowThreadProcessId(window, out pid) == 0 || pid != owner) return false;
+        var edit = FindWindowEx(window, IntPtr.Zero, "Edit", null);
+        if (edit == IntPtr.Zero || FindWindowEx(window, edit, "Edit", null) != IntPtr.Zero
+            || GetWindowThreadProcessId(edit, out pid) == 0 || pid != owner) return false;
+        var text = new StringBuilder(64);
+        IntPtr count;
+        return SendMessageTimeout(edit, 13, (IntPtr)text.Capacity, text, 0x22, 700, out count) != IntPtr.Zero
+            && text.ToString() == "Milan V11 acceptance";
+    }
+}
+'@
+ConvertTo-Json -InputObject ([EditorReadback]::Verify($owned[0].ProcessId)) -Compress`));
+    assert.equal(proof, true);
+    record.notepad.independentWin32 = true;
     await save();
   }
 

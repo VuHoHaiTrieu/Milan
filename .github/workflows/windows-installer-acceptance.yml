@@ -7,12 +7,19 @@ on:
       - '.github/workflows/windows-installer-acceptance.yml'
       - 'scripts/Test-MilanWindowsInstaller.ps1'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Windows acceptance scenario
+        type: choice
+        default: lifecycle
+        options: [lifecycle, editor]
 
 permissions:
   contents: read
 
 jobs:
   lifecycle:
+    if: inputs.mode != 'editor'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -38,3 +45,48 @@ jobs:
           MILAN_INSTALLER_VM: ${{ runner.environment }}
         shell: powershell
         run: .\scripts\Test-MilanWindowsInstaller.ps1
+
+  native-editor:
+    if: inputs.mode == 'editor'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-msvc
+      - name: Build the exe from the requested source
+        shell: powershell
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run tauri build -- --no-bundle --ci --no-sign
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify the Notepad trial on a disposable Windows guest
+        env:
+          MILAN_EDITOR_VM: ${{ runner.environment }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:MILAN_EDITOR_VM -ne 'github-hosted' -or (git rev-parse HEAD) -ne $env:GITHUB_SHA) {
+            throw 'Dedicated VM and exact source are required'
+          }
+          $root = 'D:\MilanTools'
+          if (Test-Path -LiteralPath $root) { throw 'Expected a fresh fixture root' }
+          New-Item -ItemType Directory -Path "$root\temp" -Force | Out-Null
+          $exe = (Resolve-Path -LiteralPath '.\src-tauri\target\release\milan.exe').Path
+          $hash = (Get-FileHash -LiteralPath $exe).Hash
+          node .\scripts\Test-MilanAILab.mjs $exe "$root\native-editor" $env:GITHUB_SHA $hash 9684 --notepad-vm
+          exit $LASTEXITCODE
+      - name: Retain the editor receipt
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: milan-native-editor-vm
+          path: D:/MilanTools/native-editor/ai-lab-runtime.json
+          if-no-files-found: ignore
+          retention-days: 7

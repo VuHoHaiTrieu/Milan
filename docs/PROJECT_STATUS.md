@@ -14,6 +14,10 @@ Hồ sơ 84 tệp và 19 biên nhận runtime cùng SHA ở `D:/MilanTools/artif
 
 Sau khi đóng gói, mở rộng fixture Win32 để gửi `WM_CHAR` tới đúng ô Edit do tiến trình thử sở hữu. Hậu kiểm UIA và `WM_GETTEXT` thấy ký tự ở đúng vị trí, cùng các ca danh sách và checkbox. Bộ kiểm này hoạt động ở phạm vi fixture và không gửi phím qua hàng đợi nhập toàn máy.
 
+EXE cùng SHA đã chạy Qwen2.5-1.5B Q4_K_M thật. Tập rộng vẫn 6/10. Ba ca chẩn đoán dùng model trong 7,63–13,83 giây. Hai thử Scratchpad với lựa chọn model dừng ở `target_changed` trước khi mở editor. Biên nhận bổ sung ở `D:/MilanTools/artifacts/milan-semantic/a652d1b/model-observation.json`. [CI #240 cho test và tài liệu](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51270723294)
+
+Bổ sung chế độ thủ công `editor` cho VM Windows GitHub-hosted. Kiểm đúng SHA, chữ ký Microsoft của Notepad, hồ sơ định danh trong Milan và đúng văn bản tổng hợp. Có hậu kiểm Win32 độc lập. Ca được xem xét riêng với bộ cài và pilot trên máy người dùng.
+
 ## Windows EXE `f792aeb` và tiến độ Android — 2026-12-23
 
 `f792aeb7aaf5b50078bd336a1f22fcae1e73dac1` có manifest 80 tệp, 18 biên nhận và 17 lượt harness Tauri kết thúc. Đích dự phòng chỉ hiện sau kết quả Calculator không khả dụng. Sáu ca có loại trừ đều đạt. Ở bộ rộng, 6/10 câu đạt khi tắt model, còn bốn câu về áp lực lưu trữ, mở Explorer sau khi đọc, đăng ký Chrome và một cách nói Cài đặt. Bộ chẩn đoán hẹp đạt 8/8. Hai thẻ cho đích đã chọn được bỏ qua. Bộ EXE/MSI/NSIS chưa ký và APK ARM64 ký thử có trong `D:/MilanTools/artifacts/milan-semantic/f792aeb/verified-checkpoint.json`.
