@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Sửa giới hạn duyệt UIA của Scratchpad — 2026-12-23
+
+Probe release `f792aeb` phát hiện Scratchpad mở được nhưng dừng trước khi ghi vì giới hạn tìm control. `a652d1b` sửa ngân sách trên cửa sổ riêng đã được ghim. Tauri debug và release xác nhận thao tác, so hai vùng văn bản qua Win32 và từ chối lặp preview đã bỏ qua. CI #239 và MSI/NSIS #12 đã qua cùng source. 84 hash đóng gói và biên nhận nằm dưới `D:/MilanTools/artifacts/milan-semantic/a652d1b`. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Windows runtime và lựa chọn đích dự phòng — 2026-12-23
 
 `f792aeb` hoàn thành 17 lượt Tauri trên Windows và ghi 80 hash. Đọc app vắng, đề xuất một đích thay thế, dừng tại thẻ quyền, fixture UIA chọn mục và ca tệp phục hồi đều có biên nhận. Luồng Edge sang Milan qua harness đã đối chiếu hai nguồn. Bộ rộng 6/10, bộ chẩn đoán hẹp 8/8 và bộ loại trừ 6/6. CI #237 và vòng đời Windows #11 qua đúng source. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận A–T](COMPLETION_MATRIX.md)

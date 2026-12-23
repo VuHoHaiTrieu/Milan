@@ -246,6 +246,7 @@ mod tests {
     };
 
     const FIXTURE: &str = "MILAN_UIA_TEST_CHILD";
+    const EM_SETSEL: u32 = 0x00b1;
 
     #[test]
     #[ignore = "child entry for the isolated native editor fixture"]
@@ -596,9 +597,70 @@ mod tests {
                 String::from_utf16(&readback[..length]).unwrap(),
                 "Milan isolated UI Automation fixture"
             );
+
+            // Send the character only to the owned Edit. The system focus and
+            // input queue belong to whichever application the user is using.
+            assert_eq!(
+                GetDlgItem(Some(GetParent(edit).unwrap()), 2001).unwrap(),
+                edit
+            );
+            let mut owner = 0;
+            GetWindowThreadProcessId(edit, Some(&mut owner));
+            assert_eq!(owner, pid);
+            check().unwrap();
+            assert_ne!(
+                SendMessageTimeoutW(
+                    edit,
+                    EM_SETSEL,
+                    WPARAM(length),
+                    LPARAM(length as isize),
+                    SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+                    700,
+                    None,
+                )
+                .0,
+                0,
+            );
+            assert_ne!(
+                SendMessageTimeoutW(
+                    edit,
+                    WM_CHAR,
+                    WPARAM('!' as usize),
+                    LPARAM(1),
+                    SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+                    700,
+                    None,
+                )
+                .0,
+                0,
+            );
+            let edited = tree.find(selector("2001"), 3, 20, check).unwrap();
+            assert!(tree.same(&verified, &edited));
+            let expected = "Milan isolated UI Automation fixture!";
+            assert_eq!(
+                editable_value(&edited, pid)
+                    .unwrap()
+                    .CurrentValue()
+                    .unwrap(),
+                expected
+            );
+            assert_ne!(
+                SendMessageTimeoutW(
+                    edit,
+                    WM_GETTEXT,
+                    WPARAM(readback.len()),
+                    LPARAM(readback.as_mut_ptr() as isize),
+                    SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+                    700,
+                    Some(&mut length),
+                )
+                .0,
+                0,
+            );
+            assert_eq!(String::from_utf16(&readback[..length]).unwrap(), expected);
         }
         println!(
-            "Native UIA fixture list_selection_verified=true elapsed_ms={}",
+            "Native UIA fixture list_selection_verified=true targeted_character_verified=true elapsed_ms={}",
             started.elapsed().as_millis()
         );
     }

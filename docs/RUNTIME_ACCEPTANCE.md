@@ -1,5 +1,15 @@
 # Hồ sơ nghiệm thu V12
 
+## Phép ghi Scratchpad sau lỗi tìm control — 2026-12-23
+
+Release `f792aeb` trả `windowOpened` và `control_search_limit` khi yêu cầu viết ghi chú, trace không có `set_text`. Cơ chế duyệt UIA từ `a9930a1` từ chối cây chưa duyệt hết trong giới hạn và Scratchpad vẫn chỉ cấp một cấp. Bản `a652d1b` mở ngân sách duyệt cho cửa sổ Milan sở hữu. Tauri debug chạy lại đúng nội dung, kiểm `set_text` rồi `invoke` và đọc cả vùng nhập lẫn vùng kết quả bằng Win32 độc lập. Từ chối trước khi mở và lặp preview đã từ chối đều không tạo tiến trình Scratchpad. Biên nhận trước và sau nằm ở `D:/MilanTools/artifacts/milan-semantic/f792aeb/scratchpad-runtime` và `D:/MilanTools/artifacts/milan-scratchpad/a652d1b/consent-and-readback`.
+
+EXE release `a652d1b` lặp lại ca ghi chú trong 265 ms, xác minh hậu kiểm Win32 và hai ca từ chối. Lượt lịch đầu thất bại ở assertion so timestamp từ WebView với đồng hồ Node. Đã chuyển hai mốc đối chiếu sang cùng WebView và lưu các giá trị. Ba lượt lịch khởi tạo, khởi động lại và thu hồi trên cùng EXE sau đó đều qua. Biên nhận cùng EXE nằm ở `D:/MilanTools/artifacts/milan-semantic/a652d1b`.
+
+## Kết quả các emulator GitHub-hosted — 2026-12-23
+
+`ef17b54` chạy ba lượt. Linux #10 không ghi `sys.boot_completed` trong 900 giây với TCG. macOS ARM64 #11 qua `-accel-check` và build APK, nhưng `qemu-system-aarch64-headless` lỗi `HV_UNSUPPORTED` trước khi boot. macOS Intel API 34 #12 nhận native bridge, cài APK, ghi MainActivity ở foreground rồi quay về launcher. Ảnh kiểm SHA-256 hiện “System UI isn't responding”. Event log có `am_anr` ở `com.google.android.as`. Phép đo chưa xác minh Overview Android có số liệu. Android vật lý được chủ dự án hoãn. [Linux #10](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51114751961) · [macOS ARM64 #11](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51114811169) · [macOS Intel API 34 #12](https://github.com/VuHoHaiTrieu/Milan/actions/runs/51114818433)
+
 ## Kế hoạch dự phòng và ứng dụng cách ly — 2026-12-23
 
 EXE `f792aeb` trả `requiresApproval` cho File Explorer khả dụng và bỏ qua dự phòng. Trong ca VI, Calculator vắng mặt, nên kết quả gồm `unavailable` rồi `requiresApproval` cho Trình quản lý tệp. Harness bỏ qua cả hai thẻ và xác minh chuỗi có hiệu ứng bổ sung không tạo thẻ. Sáu ca yêu cầu có loại trừ đều đạt, ba ca dương lấy mẫu thật trong 131–135 ms và ba ca giới hạn không đọc hoặc mở app. Bộ rộng vẫn ở 6/10 khi tắt model. Bộ mới cho chẩn đoán và giới hạn đạt 8/8.
