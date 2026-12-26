@@ -101,13 +101,17 @@ if (process.argv[2] === "--validate") {
   process.exit(0);
 }
 
-const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
+const [executable, artifact, source, expectedHash, portArgument = "9684", suite, researchTopic] = process.argv.slice(2);
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
 const inspectionSuites = ["--save-inspection", "--replay-inspection"];
 const identitySuite = "--windows-identity";
 const researchAgent = "--public-research-agent";
 const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, researchAgent, ...scheduleSuites, ...inspectionSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
+if (researchTopic !== undefined) {
+  assert.equal(suite, researchAgent);
+  assert.match(researchTopic, /^[A-Za-z]{2,}(?: [A-Za-z]{2,}){1,3}$/);
+}
 assert.equal(process.platform, "win32");
 if (suite === "--notepad-vm") {
   assert.equal(process.env.GITHUB_ACTIONS, "true");
@@ -1321,7 +1325,7 @@ public static class MilanSaveFixture {
   }
 
   if (suite === researchAgent) {
-    const topic = "Linus Pauling";
+    const topic = researchTopic ?? "Linus Pauling";
     const panel = "document.querySelector('.assistant-public-search')";
     await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
     await until(() => evaluate(`Boolean(${panel})`), 5000, "Public research panel unavailable");
