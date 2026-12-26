@@ -1,6 +1,9 @@
 use super::knowledge::Passage;
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(windows, test))]
+pub(super) mod public_task;
+
 #[derive(Serialize)]
 pub(crate) struct RfcDraft {
     urls: [String; 2],
@@ -128,7 +131,7 @@ impl DocumentComparison {
 }
 
 #[cfg(windows)]
-fn literal(out: &mut String, text: &str) {
+pub(super) fn literal(out: &mut String, text: &str) {
     for line in text.lines() {
         out.push_str("    ");
         out.extend(line.chars().filter(|ch| {
@@ -344,6 +347,26 @@ fn bounded_text(text: String, limit: usize) -> Option<String> {
 }
 
 #[cfg(any(windows, test))]
+fn valid_doi(doi: &str) -> bool {
+    let Some((prefix, suffix)) = doi.split_once('/') else {
+        return false;
+    };
+    let Some(registrant) = prefix.strip_prefix("10.") else {
+        return false;
+    };
+    (4..=9).contains(&registrant.len())
+        && registrant.bytes().all(|byte| byte.is_ascii_digit())
+        && doi.len() <= 180
+        && !suffix.is_empty()
+        && suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-._/()".contains(&byte))
+        && !suffix
+            .split('/')
+            .any(|segment| matches!(segment, "" | "." | ".."))
+}
+
+#[cfg(any(windows, test))]
 fn decode(bytes: &[u8], host: &str, retrieved_at_ms: u128) -> Result<SearchResults, &'static str> {
     use serde::Deserialize;
     #[derive(Deserialize)]
@@ -506,19 +529,7 @@ fn decode_crossref(bytes: &[u8], retrieved_at_ms: u128) -> Result<SearchResults,
         .into_iter()
         .filter_map(|item| {
             let doi = item.doi?;
-            let (prefix, suffix) = doi.split_once('/')?;
-            let registrant = prefix.strip_prefix("10.")?;
-            if !(4..=9).contains(&registrant.len())
-                || !registrant.bytes().all(|byte| byte.is_ascii_digit())
-                || doi.len() > 180
-                || suffix.is_empty()
-                || !suffix
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"-._/()".contains(&byte))
-                || suffix
-                    .split('/')
-                    .any(|segment| matches!(segment, "" | "." | ".."))
-            {
+            if !valid_doi(&doi) {
                 return None;
             }
             let title = item
@@ -858,6 +869,7 @@ fn fetch(
             Some(&8192u32.to_ne_bytes()),
         )
         .map_err(fail)?;
+        remaining()?;
         WinHttpSendRequest(request.raw(), headers.as_deref(), None, 0, 0, 0).map_err(fail)?;
         WinHttpSetTimeouts(request.raw(), 2000, 2000, 2000, remaining()?).map_err(fail)?;
         WinHttpReceiveResponse(request.raw(), ptr::null_mut()).map_err(fail)?;

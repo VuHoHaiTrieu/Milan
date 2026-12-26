@@ -41,6 +41,58 @@ pub(super) struct Model {
 }
 
 impl Model {
+    pub(super) fn select_index(
+        &self,
+        system: &'static str,
+        observation: Value,
+        count: usize,
+        deadline: Instant,
+    ) -> Result<usize, ProviderError> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Selection {
+            next: usize,
+        }
+
+        let body = serde_json::to_vec(&json!({
+            "model": runtime::MODEL_ALIAS,
+            "stream": false,
+            "temperature": 0,
+            "max_tokens": 24,
+            "chat_template_kwargs": {"enable_thinking": false},
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": observation.to_string()}
+            ],
+            "response_format": {"type": "json_schema", "json_schema": {
+                "name": "approved_action", "strict": true, "schema": {
+                    "type": "object",
+                    "required": ["next"],
+                    "additionalProperties": false,
+                    "properties": {"next": {"type": "integer", "enum": (0..count).collect::<Vec<_>>()}}
+                }
+            }}
+        }))
+        .map_err(|_| ProviderError::Invalid)?;
+        let bytes = exchange(self.runtime.child(), Route::Completion, &body, deadline)?;
+        let envelope: Envelope =
+            serde_json::from_slice(&bytes).map_err(|_| ProviderError::Invalid)?;
+        let [choice] = envelope.choices.as_slice() else {
+            return Err(ProviderError::Invalid);
+        };
+        if choice.finish_reason != "stop"
+            || choice.message.tool_calls.is_some()
+            || choice.message.content.len() > 128
+        {
+            return Err(ProviderError::Invalid);
+        }
+        let choice: Selection =
+            serde_json::from_str(&choice.message.content).map_err(|_| ProviderError::Invalid)?;
+        (choice.next < count)
+            .then_some(choice.next)
+            .ok_or(ProviderError::Invalid)
+    }
+
     pub(super) fn name(&self) -> &'static str {
         self.runtime.child().model_name()
     }

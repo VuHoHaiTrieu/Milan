@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Research · Vòng lặp dùng phạm vi mạng đã duyệt
+
+Tái sử dụng worker, lease của model local, nguồn HTTPS và bộ xuất tệp mới của Research. Agent nhận kết quả sau từng truy vấn và lựa chọn một bước typed. Backend kiểm nguồn, giới hạn thời gian, số lượt và revocation. Phase của lượt còn trong profile khi khởi động lại. Phạm vi mạng và quyền ghi tệp đều cần thao tác riêng của người dùng. [Chính sách bảo mật](../SECURITY.md)
+
 ### Windows · Bằng chứng nhận diện và snapshot thực thi
 
 `PinnedExecutable` mở tệp qua đường dẫn cục bộ đã ghim, đọc đường dẫn chuẩn và file ID từ handle. App Paths có thể bổ sung phiên bản và kết quả Authenticode cục bộ. Luồng khám phá trả bằng chứng, không cấp quyền mở ứng dụng. Snapshot dùng lúc thực thi gắn với đường dẫn chuẩn, ID thư mục, ID tệp và SHA-256 của toàn bộ ảnh thực thi. Pilot Notepad giữ đúng digest do chủ dự án duyệt. Explorer vẫn kiểm tiến trình desktop shell và cửa sổ tệp tiền cảnh. [ADR host](V11_HOST_ACCEPTANCE_ADR.md) · [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust)

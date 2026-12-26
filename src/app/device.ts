@@ -155,6 +155,25 @@ export function searchPublicEncyclopedia(query: string, language: "vi" | "en", r
   return invoke("search_public_encyclopedia", { query, language, requestId, provider });
 }
 
+export type ResearchOrigin = "wikipedia" | "crossref";
+export interface PublicResearchStep {
+  action: "search" | "read";
+  origin: ResearchOrigin;
+  result: "found" | "empty" | "verified" | "failed";
+  error?: string;
+}
+export interface PublicResearchReport {
+  model: string;
+  complete: boolean;
+  steps: PublicResearchStep[];
+  sources: { origin: ResearchOrigin; title: string; url: string; text: string; retrievedAtMs: number }[];
+  reason: string | null;
+  reportId: string | null;
+}
+export function researchPublicTopic(query: string, language: "vi" | "en", requestId: string, modelMode: AssistantModelMode): Promise<PublicResearchReport> {
+  return invoke("research_public_topic", { query, language, requestId, modelMode });
+}
+
 export interface SourcePassage {
   firstLine: number;
   lastLine: number;

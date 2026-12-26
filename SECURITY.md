@@ -1,5 +1,11 @@
 # Chính sách bảo mật
 
+## Agent nghiên cứu công khai trên Windows
+
+- Một lượt bắt đầu khi người dùng xác nhận chủ đề công khai và hai đích API trong cửa sổ Milan. Rust giới hạn lượt ở bốn GET HTTPS và 75 giây. Model chỉ chọn chỉ số trong menu hiện tại. Backend tự dựng URL từ chủ đề đã duyệt hoặc ID bản ghi hợp lệ trả về từ API và tắt redirect, cookie và xác thực.
+- Model nhận tiêu đề ứng viên dưới dạng dữ liệu không tin cậy. Phần trích và metadata đầy đủ đi thẳng vào kết quả được Rust đối chiếu. Chỉ hai bản ghi có định danh khác nhau đã được đối chiếu mới mở bước hoàn tất. Stop thu hồi lượt và ngăn các bước mới. Một truy vấn đã gửi tới nguồn công khai không thể được thu hồi từ xa.
+- Profile chỉ lưu trạng thái lượt. Mở lại Milan cần nhập chủ đề và cấp quyền lại. Xuất Markdown là thao tác riêng qua hộp thoại hệ điều hành, dùng tệp mới được kiểm lại. Văn bản nguồn xuất dưới dạng văn bản nguyên dạng trong khối Markdown thụt đầu dòng.
+
 ## Nhận diện ảnh thực thi Windows và phạm vi Auto
 
 - App Paths cung cấp nguồn ứng viên Win32. Backend ghim tệp và thư mục, lấy tên chuẩn từ handle và có thể xác minh Authenticode nhúng hoặc catalog SHA-256 bằng trust store cục bộ. Kiểm tra này không thực hiện truy vấn thu hồi trực tuyến. Publisher xác minh được chỉ là bằng chứng nhận diện. Khi phát hiện nhiều tệp, kết quả yêu cầu làm rõ, không tạo launch plan.

@@ -99,6 +99,7 @@ pub fn run() {
             commands::stop_assistant_model,
             commands::clear_assistant_context,
             commands::search_public_encyclopedia,
+            commands::research_public_topic,
             commands::compare_rfc_documents,
             commands::save_rfc_comparison,
             commands::inspect_local_documents,

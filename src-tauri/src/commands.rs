@@ -191,10 +191,75 @@ pub async fn search_public_encyclopedia(
 }
 
 #[cfg(windows)]
+#[tauri::command]
+pub async fn research_public_topic(
+    window: tauri::WebviewWindow,
+    query: String,
+    language: String,
+    request_id: String,
+    model_mode: crate::assistant::agent::ModelMode,
+) -> Result<crate::assistant::agent::public_research::Report, String> {
+    use crate::assistant::agent::public_research;
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    let worker = AssistantWorker::try_acquire(window.label(), request_id.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        #[derive(Clone, serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Progress<'a> {
+            request_id: &'a str,
+            step: &'a public_research::Step,
+        }
+
+        let mut report = public_research::run(
+            &query,
+            &language,
+            model_mode,
+            || worker.cancelled(),
+            |step| {
+                let _ = window.emit(
+                    "public-research-step",
+                    Progress {
+                        request_id: &request_id,
+                        step,
+                    },
+                );
+            },
+        )
+        .map_err(str::to_owned)?;
+        let markdown = report.markdown(query.trim());
+        let mut pending = RFC_REPORT.lock().map_err(|_| "worker_unavailable")?;
+        if worker.cancelled() {
+            return Err("search_stopped".into());
+        }
+        if let Some(markdown) = markdown {
+            *pending = Some(PreparedRfcReport {
+                id: request_id.clone(),
+                markdown,
+                created: std::time::Instant::now(),
+                public_topic: true,
+            });
+            report.report_id = Some(request_id);
+        }
+        Ok(report)
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn research_public_topic() -> Result<(), &'static str> {
+    Err("search_unsupported")
+}
+
+#[cfg(windows)]
 struct PreparedRfcReport {
     id: String,
     markdown: String,
     created: std::time::Instant,
+    public_topic: bool,
 }
 
 #[cfg(windows)]
@@ -232,6 +297,7 @@ pub async fn compare_rfc_documents(
                     id: request_id.clone(),
                     markdown: result.markdown(&question),
                     created: std::time::Instant::now(),
+                    public_topic: false,
                 });
                 result.report_id = Some(request_id);
             }
@@ -263,20 +329,18 @@ pub async fn save_rfc_comparison(
             let is_current = |report: &PreparedRfcReport| {
                 report.id == report_id && report.created.elapsed().as_secs() < 600
             };
-            {
-                if !RFC_REPORT
-                    .lock()
-                    .map_err(|_| "worker_unavailable")?
-                    .as_ref()
-                    .is_some_and(is_current)
-                {
-                    return Err("report_expired".into());
-                }
-            }
-            let title = if language == "vi" {
-                "Lưu báo cáo RFC thành tệp mới"
-            } else {
-                "Save the RFC report as a new file"
+            let public_topic = RFC_REPORT
+                .lock()
+                .map_err(|_| "worker_unavailable")?
+                .as_ref()
+                .filter(|report| is_current(report))
+                .ok_or("report_expired")?
+                .public_topic;
+            let title = match (language.as_str(), public_topic) {
+                ("vi", true) => "Lưu báo cáo nguồn thành tệp mới",
+                (_, true) => "Save the research report as a new file",
+                ("vi", false) => "Lưu báo cáo RFC thành tệp mới",
+                (_, false) => "Save the RFC report as a new file",
             };
             let filename = format!("milan-research.{}", format.extension());
             let Some(path) = select_new_report_path(
@@ -627,6 +691,10 @@ pub fn cancel_assistant_request(window: tauri::WebviewWindow, request_id: String
         return false;
     };
     run.cancelled.store(true, Ordering::Release);
+    #[cfg(windows)]
+    if let Ok(mut pending) = RFC_REPORT.lock() {
+        let _ = pending.take_if(|report| report.id == request_id);
+    }
     crate::assistant::agent::stop_active_model();
     true
 }

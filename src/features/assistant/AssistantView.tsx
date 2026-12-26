@@ -587,7 +587,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       stickToEnd.current = near;
       setAwayFromEnd(!near);
     }}>
-      <PublicSearch language={language} disabled={waiting || clearing || approving !== null} />
+      <PublicSearch language={language} modelMode={modelMode} disabled={waiting || clearing || approving !== null} />
       <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null} draft={researchDraft} />
       <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing || approving !== null}
         activeId={activeConversation} onSaved={setActiveConversation} onResume={chat => void clearConversation(chat)} onNew={() => void clearConversation()} />

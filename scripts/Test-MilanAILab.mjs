@@ -105,7 +105,8 @@ const [executable, artifact, source, expectedHash, portArgument = "9684", suite]
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
 const inspectionSuites = ["--save-inspection", "--replay-inspection"];
 const identitySuite = "--windows-identity";
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, ...scheduleSuites, ...inspectionSuites];
+const researchAgent = "--public-research-agent";
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, researchAgent, ...scheduleSuites, ...inspectionSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 if (suite === "--notepad-vm") {
@@ -169,6 +170,7 @@ let childError;
 child.on("error", error => { childError = error; });
 let socket;
 let invoke;
+let webviewConnected = false;
 const scratchpadChildren = () => JSON.parse(ps(`ConvertTo-Json -InputObject @(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${child.pid}' | Where-Object Name -eq 'milan.exe' | Where-Object CommandLine -Match ' --milan-scratchpad$' | Select-Object ProcessId,ExecutablePath,CreationDate) -Compress`))
   .filter(process => process.ExecutablePath && path.normalize(process.ExecutablePath).toLowerCase() === path.normalize(executable).toLowerCase());
 try {
@@ -192,6 +194,7 @@ try {
     socket.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
     socket.addEventListener("error", () => { clearTimeout(timeout); reject(Error("WebView connection failed")); }, { once: true });
   });
+  webviewConnected = true;
   const pending = new Map();
   let requestNumber = 0;
   socket.addEventListener("message", event => {
@@ -1317,6 +1320,58 @@ public static class MilanSaveFixture {
     await save();
   }
 
+  if (suite === researchAgent) {
+    const topic = "Linus Pauling";
+    const panel = "document.querySelector('.assistant-public-search')";
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
+    await until(() => evaluate(`Boolean(${panel})`), 5000, "Public research panel unavailable");
+    await evaluate(`(() => {
+      ${panel}.open = true;
+      const provider=document.querySelector('#milan-public-provider');
+      provider.value='agent';
+      provider.dispatchEvent(new Event('change',{bubbles:true}));
+      return true;
+    })()`);
+    await evaluate(`(() => {
+      const field=document.querySelector('#milan-public-query');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,${JSON.stringify(topic)});
+      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    const disclosure = await evaluate("document.querySelector('#milan-public-disclosure').textContent");
+    assert.match(disclosure, /(?:vi|en)\.wikipedia\.org \+ api\.crossref\.org/);
+    assert.equal(await evaluate(`Boolean(${panel}.querySelector('section'))`), false);
+    const started = performance.now();
+    await evaluate(`(${panel}.querySelector('button[type=submit]').click(),true)`);
+    await until(() => evaluate(`(${panel}.querySelector('form[aria-busy=false]') && Boolean(${panel}.querySelector('[role=status]')))`), 85_000, "Research agent did not terminate");
+    const outcome = await evaluate(`(() => {
+      const panel=${panel};
+      return { status: panel.querySelector('[role=status]').textContent,
+        steps: [...panel.querySelectorAll('ol[aria-label] li')].map(item=>item.textContent),
+        sources: [...panel.querySelectorAll('section li')].map(item=>({title:item.querySelector('strong').textContent,
+          text:item.querySelector('p').textContent,url:item.querySelector('small').textContent})) };
+    })()`);
+    record.publicResearch = {topic, disclosure, ...outcome, elapsedMs: Math.round(performance.now() - started)};
+    await save();
+    assert.match(outcome.status, /Two sources verified|Đã xác minh hai nguồn/);
+    assert(outcome.steps.length >= 3 && outcome.steps.length <= 4);
+    assert.equal(outcome.sources.length, 2);
+    assert.equal(new Set(outcome.sources.map(source => source.url)).size, 2);
+    for (const {title, text, url} of outcome.sources) {
+      assert(title && text);
+      assert.match(url, /^https:\/\/(?:(?:vi|en)\.wikipedia\.org\/\?oldid=\d+$|doi\.org\/10\.)/);
+    }
+    const destination = path.join(profile, "storage", "verified-public-research.md");
+    await evaluate(`(${panel}.querySelector('section button').click(),true)`);
+    const english = outcome.status.startsWith("Two sources");
+    await chooseReportDestination(destination, english ? "Save the research report as a new file" : "Lưu báo cáo nguồn thành tệp mới");
+    await until(() => evaluate(`${panel}.querySelector('section').textContent.includes('verified-public-research.md')`), 10000, "Milan did not acknowledge the saved report");
+    const report = await readFile(destination);
+    assert(report.toString().includes(topic));
+    for (const evidence of outcome.sources) assert(report.toString().includes(evidence.url));
+    record.publicResearch.export = {bytes: report.length, sha256: createHash("sha256").update(report).digest("hex")};
+    await save();
+  }
   if (suite === "--rfc-draft") {
     const query = "Đối chiếu hai tài liệu RFC 9110 và RFC9111 về Cache-Control max-age freshness";
     const urls = ["https://www.rfc-editor.org/rfc/rfc9110.txt", "https://www.rfc-editor.org/rfc/rfc9111.txt"];
@@ -1882,6 +1937,19 @@ public static class MilanSaveFixture {
   }
 } catch (error) {
   record.error = error.message;
+  if (!webviewConnected && Number.isSafeInteger(child.pid)) {
+    try {
+      record.webviewStartup = JSON.parse(ps(`
+        $process=Get-Process -Id ${child.pid} -ErrorAction SilentlyContinue
+        $webview=@(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${child.pid}' | Where-Object Name -eq 'msedgewebview2.exe')
+        @{appRunning=($null -ne $process); appSession=$process.SessionId;
+          harnessSession=(Get-Process -Id $PID).SessionId; hasWindow=($null -ne $process -and $process.MainWindowHandle -ne 0);
+          webviewChildren=$webview.Count} | ConvertTo-Json -Compress
+      `));
+    } catch (diagnosticError) {
+      record.webviewDiagnosticError = diagnosticError.message.split("\n")[0];
+    }
+  }
   throw error;
 } finally {
   if (invoke && socket?.readyState === WebSocket.OPEN) await invoke("stop_assistant_model").catch(() => {});

@@ -13,6 +13,8 @@ pub(crate) mod computer;
 #[cfg(windows)]
 mod local_model;
 #[cfg(windows)]
+pub(crate) mod public_research;
+#[cfg(windows)]
 mod runtime;
 #[cfg(test)]
 mod tests;

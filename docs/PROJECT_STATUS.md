@@ -1,5 +1,13 @@
 # Trạng thái dự án
 
+## Agent nghiên cứu công khai theo lượt — 2026-12-26
+
+Tra cứu công khai trong Trợ lý có chế độ chọn bước bằng model cục bộ. `assistant/agent/public_research.rs` tạo menu từ kết quả truy vấn và giữ bốn lượt truy cập trong 75 giây. `assistant/research/public_task.rs` đối chiếu page ID và revision của Wikipedia hoặc DOI của Crossref. Giao diện hiển thị tiến trình, lý do chưa hoàn tất và các bản ghi đã xác minh. Người dùng chọn riêng đích xuất Markdown. Profile ghi trạng thái lượt để báo gián đoạn khi mở lại.
+
+Trên D, Rust lib đạt 183 ca, 10 ca native/model ở chế độ chạy riêng. Frontend đạt 90 ca và npm audit trả 0 cảnh báo. Bộ AI Lab vẫn có 126 ca đã kiểm định dạng. Hệ điều hành host Windows build 26200 dùng desktop `Default` và session 1, có cửa sổ foreground cùng session. Đây là bằng chứng về desktop đang hoạt động. Kết quả cấp foreground cho cửa sổ đích và WebView2 trên runner Windows cần kiểm riêng. Ổ C đã hết dung lượng trong lúc kiểm tra, ổ D còn khoảng 50 GiB.
+
+Benchmark 150 nhiệm vụ, đánh giá holdout 95%, Browser Agent điều khiển trình duyệt và tác vụ desktop nhiều ứng dụng vẫn chờ nghiệm thu. Ưu tiên chạy chế độ nghiên cứu qua Windows Tauri với Qwen, xác minh tệp xuất và giữ dấu vết của lựa chọn thực tế trước khi mở rộng phạm vi công cụ.
+
 ## Snapshot thực thi Windows và lập kế hoạch đọc Auto — 2026-12-26
 
 Windows dùng chung handle ghim cho App Paths, Explorer và pilot Notepad. App Paths bổ sung phiên bản tệp và chữ ký Authenticode cục bộ khi quan sát được. Explorer ràng buộc thẻ xác nhận với đường dẫn chuẩn, định danh thư mục/tệp và SHA-256. Pilot Notepad giữ digest host theo ADR và kiểm lại publisher cũng như process image. Phép thử Windows đọc chữ ký và phiên bản System32 Notepad đã qua mà không dùng digest host. Phép thử này không mở Notepad.
