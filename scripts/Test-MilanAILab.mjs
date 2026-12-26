@@ -318,7 +318,10 @@ public static class MilanObservationWindow {
         await setGoal();
         await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
         const scope = `([...document.querySelectorAll('.assistant-answer button')].find(button=>['Chọn cửa sổ','Choose a window'].includes(button.textContent)))`;
-        await until(() => evaluate(`Boolean(${scope})`), 55000, "Auto did not request window access");
+        await until(() => evaluate(`Boolean(${scope} || document.querySelector('.assistant-answer')) && document.querySelector('.assistant-composer').getAttribute('aria-busy')==='false'`), 55000, "Auto goal did not settle");
+        record.autoScope = await evaluate(`({offered:Boolean(${scope}), outcome:document.querySelector('.assistant-answer h3')?.textContent ?? document.querySelector('.assistant-answer p')?.textContent})`);
+        await save();
+        assert(record.autoScope.offered, "Auto did not request window access");
         await evaluate(`(${scope}.click(),true)`);
       } else {
         await evaluate("(document.querySelector('.assistant-window-scope button').click(),true)");
@@ -2128,7 +2131,9 @@ public static class MilanSaveFixture {
         $webview=@(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${child.pid}' | Where-Object Name -eq 'msedgewebview2.exe')
         @{appRunning=($null -ne $process); appSession=$process.SessionId;
           harnessSession=(Get-Process -Id $PID).SessionId; hasWindow=($null -ne $process -and $process.MainWindowHandle -ne 0);
-          webviewChildren=$webview.Count} | ConvertTo-Json -Compress
+          webviewChildren=$webview.Count;
+          debugPortArgumentObserved=(@($webview | Where-Object CommandLine -match '(?:^|[ "])--remote-debugging-port=${port}(?:[ "]|$)').Count -gt 0);
+          webviewInAppSession=(@($webview | Where-Object SessionId -eq $process.SessionId).Count -gt 0)} | ConvertTo-Json -Compress
       `));
     } catch (diagnosticError) {
       record.webviewDiagnosticError = diagnosticError.message.split("\n")[0];

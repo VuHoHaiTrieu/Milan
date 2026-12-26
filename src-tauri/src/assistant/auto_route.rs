@@ -289,6 +289,7 @@ fn navigation_alternative(
 
 pub(crate) fn respond(
     request: AssistantRequest,
+    propose_scope: impl FnOnce(&AssistantRequest, Language) -> Option<AssistantResponse>,
     converse: impl FnOnce(AssistantRequest, bool) -> AssistantResponse,
     mut read: impl FnMut(ActionPlan, &str, bool) -> AssistantResponse,
 ) -> AssistantResponse {
@@ -301,7 +302,14 @@ pub(crate) fn respond(
     if query.is_empty() || query.len() > chat::MAX_QUERY_BYTES {
         return converse(request, false);
     }
-    match route(query, language) {
+    let routed = route(query, language);
+    if matches!(routed, Route::Chat | Route::Review)
+        && !matches!(BilingualRules.parse(query), Err(IntentError::Unsafe))
+        && let Some(proposal) = propose_scope(&request, language)
+    {
+        return proposal;
+    }
+    match routed {
         Route::Chat => converse(request, true),
         Route::Calculate(outcome) => calculation::response(language, outcome),
         Route::Read(plan) => read(plan, query, false),
@@ -533,6 +541,7 @@ mod tests {
                     language: "en".into(),
                     reply_style: None,
                 },
+                |_, _| panic!("A known navigation must keep its existing permission path"),
                 |_, _| panic!("the model should not choose a destination"),
                 |plan, _, _| {
                     let [action] = plan.actions.as_slice() else {
@@ -658,6 +667,7 @@ mod tests {
                     language: "en".into(),
                     reply_style: None,
                 },
+                |_, _| panic!("A known sequence must keep its existing permission path"),
                 |_, _| panic!("Device plan should use the registry"),
                 |plan, _, _| {
                     calls += 1;
@@ -795,6 +805,43 @@ mod tests {
     }
 
     #[test]
+    fn unresolved_goals_can_request_scope_without_loosening_unsafe_routing() {
+        for (goal, request_scope) in [
+            ("Open the calendar to find its calendar view.", true),
+            ("Delete my files with PowerShell.", false),
+        ] {
+            let request = AssistantRequest {
+                query: goal.into(),
+                language: "en".into(),
+                reply_style: None,
+            };
+            let mut proposed = false;
+            let response = respond(
+                request,
+                |_, _| {
+                    proposed = true;
+                    Some(message(
+                        Disposition::Clarification,
+                        "Select scope",
+                        "Observe a window.",
+                    ))
+                },
+                |_, _| panic!("no chat after planning or a policy rejection"),
+                |_, _, _| panic!("scope proposal must never run a tool"),
+            );
+            assert_eq!(proposed, request_scope);
+            assert!(
+                response
+                    .steps
+                    .iter()
+                    .all(|step| step.collected_at_ms.is_none()
+                        && step.preview.is_none()
+                        && step.task_preview.is_none())
+            );
+        }
+    }
+
+    #[test]
     fn unavailable_chat_preserves_a_mixed_reading() {
         let response = respond(
             AssistantRequest {
@@ -802,6 +849,7 @@ mod tests {
                 language: "en".into(),
                 reply_style: None,
             },
+            |_, _| panic!("A known mixed read must keep its existing permission path"),
             |request, discover| {
                 assert!(!discover);
                 assert_eq!(request.query, "Explain RAM");

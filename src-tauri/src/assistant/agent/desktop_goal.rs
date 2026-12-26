@@ -259,16 +259,16 @@ pub(super) fn request_scope(
         cancelled,
     };
     let model = local_model::start(mode, cancelled, deadline).ok()?;
-    let actions = [false, true];
+    let actions = [true, false];
     let menu = goal_runtime::menu(&actions, |select| {
         if *select {
-            json!("requestReadOnlyWindowScope")
+            json!({"action":"askToObserveWindow", "useWhen":"The answer depends on controls, labels or availability in a real open application."})
         } else {
-            json!("answerOrClarify")
+            json!({"action":"useExistingAnswerOrReview", "useWhen":"A live window observation would not help answer this goal."})
         }
     });
     let selected = runtime.select(&actions, json!({"goal":goal,"menu":menu}), |observation,count,deadline| {
-        model.select_index("Choose whether the task needs an observation of controls in an actual Windows application. Request window scope only when the user needs evidence about the interface visible now. For information, device metrics, file questions, actions and unsupported goals, choose answerOrClarify. This choice cannot grant permission. Return only JSON.", observation, count, deadline).map_err(|_| "invalid_choice")
+        model.select_index("Select the next step needed for the goal. Ask to observe when the answer depends on specific visible controls or their availability in an open app. General advice, device metrics and file questions need no live window. Asking to observe only offers the user a window picker. Return only the chosen menu index as JSON.", observation, count, deadline).map_err(|_| "invalid_choice")
     }).ok()?;
     if !selected {
         return None;

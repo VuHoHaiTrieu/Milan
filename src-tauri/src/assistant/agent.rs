@@ -1896,6 +1896,18 @@ pub(crate) fn run_auto(
     }
     super::auto_route::respond(
         request,
+        |request, language| {
+            #[cfg(windows)]
+            if let Some(mode) = model_mode
+                && !cancelled()
+                && discovery_scope(&request.query).is_empty()
+            {
+                return desktop_goal::request_scope(request, language, mode, deadline, &cancelled);
+            }
+            #[cfg(not(windows))]
+            let _ = (request, language);
+            None
+        },
         |request, discover| {
             if discover
                 && let Some(mode) = model_mode
@@ -1908,15 +1920,6 @@ pub(crate) fn run_auto(
                     &progress,
                     deadline,
                 )
-            {
-                return response;
-            }
-            #[cfg(windows)]
-            if discover
-                && let (Some(mode), Some(language)) = (model_mode, language)
-                && !cancelled()
-                && let Some(response) =
-                    desktop_goal::request_scope(&request, language, mode, deadline, &cancelled)
             {
                 return response;
             }
