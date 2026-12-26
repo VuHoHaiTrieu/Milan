@@ -131,16 +131,19 @@ fn environment(windows: bool) -> ModelEnvironment<'static> {
 fn auto_discovery_offers_only_explicit_aggregate_metrics() {
     let scope = discovery_scope("I'd like a number for the CPU load");
     assert!(scope.is_empty());
-    let scope = discovery_scope("Give me a sense of how the CPU and RAM are doing");
+    let scope = discovery_scope("Give me a sense of how the CPU and RAM are doing right now");
     assert_eq!(
         scope.iter().map(|step| step.id).collect::<Vec<_>>(),
         [ActionId::Cpu, ActionId::Memory]
     );
     assert!(scope.iter().all(|step| step.target.is_none()));
     for query in [
-        "Review RAM without reading it",
-        "Kiểm tra CPU nếu pin thấp",
-        "Explain the command \"check RAM\".",
+        "Review RAM right now without reading it",
+        "Kiểm tra CPU lúc này nếu pin thấp",
+        "Explain the command \"check RAM right now\".",
+        "What is the difference between physical memory and RAM?",
+        "Explain the concept of RAM right now.",
+        "Give me a sense of how the CPU works.",
         "Open the installed editor and list its files",
         "Search the web for information about CPU load",
     ] {
@@ -150,7 +153,7 @@ fn auto_discovery_offers_only_explicit_aggregate_metrics() {
 
 #[test]
 fn auto_discovery_can_answer_without_reading_and_rejects_unoffered_tools() {
-    let scope = discovery_scope("Give me a sense of how the CPU is doing");
+    let scope = discovery_scope("Give me a sense of how the CPU is doing right now");
     assert_eq!(scope.len(), 1);
     let answer = r#"{"decision":"answer","goal":"other","tools":[]}"#;
     let unsupported = r#"{"decision":"tools","goal":"applications","tools":[{"tool":"inspect_applications","rank":0}]}"#;
@@ -158,7 +161,7 @@ fn auto_discovery_can_answer_without_reading_and_rejects_unoffered_tools() {
         let mut model = Script::new(&[proposal]);
         let run = ModelRun::turn(
             &mut model,
-            "Give me a sense of how the CPU is doing",
+            "Give me a sense of how the CPU is doing right now",
             ModelEnvironment {
                 discover: true,
                 requested_actions: &scope,

@@ -570,6 +570,25 @@ try {
     assert.equal(preview.operation.text, text);
     assert.notEqual(preview.id, rejected.id);
     assert.deepEqual(scratchpadChildren(), []);
+    const expectedImage = "'" + executable.replaceAll("'", "''") + "'";
+    record.nativeUiPreflight = JSON.parse(ps(
+      "Add-Type -TypeDefinition @'\n" +
+      'using System; using System.Runtime.InteropServices; public static class FixtureFocus {' +
+      '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' +
+      '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);' +
+      '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }' +
+      "\n'@\n" +
+      "$target=Get-Process -Id " + child.pid + "; " +
+      "if ($target.Path -ne " + expectedImage + " -or !$target.MainWindowHandle) { throw 'Fixture main window unavailable' }; " +
+      "$owner=0; [void][FixtureFocus]::GetWindowThreadProcessId($target.MainWindowHandle,[ref]$owner); " +
+      "if ($owner -ne $target.Id) { throw 'Fixture window owner changed' }; " +
+      "$initial=[FixtureFocus]::GetForegroundWindow() -eq $target.MainWindowHandle; " +
+      "$permitted=$initial -or [FixtureFocus]::SetForegroundWindow($target.MainWindowHandle); " +
+      "Start-Sleep -Milliseconds 250; " +
+      "ConvertTo-Json -InputObject @{initial=$initial; permitted=$permitted; observed=([FixtureFocus]::GetForegroundWindow() -eq $target.MainWindowHandle)} -Compress"
+    ));
+    await save();
+    assert(record.nativeUiPreflight.observed, "Windows did not give the isolated Milan window foreground");
     const start = performance.now();
     const receipt = await invoke("confirm_milan_task", { previewId: preview.id, accepted: true });
     record.nativeUi = {

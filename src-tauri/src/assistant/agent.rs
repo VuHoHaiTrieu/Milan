@@ -1348,7 +1348,38 @@ fn discovery_scope(query: &str) -> Vec<PlannedAction> {
         .split(|ch: char| ch.is_whitespace() || ch == '|')
         .filter(|part| !part.is_empty())
         .collect();
-    if [
+    let mentions = |phrases: &[&str]| {
+        phrases
+            .iter()
+            .any(|phrase| super::contains_phrase(&words, phrase))
+    };
+    let opening = super::conversational_clause(&normalized);
+    let explanatory = [
+        "explain ",
+        "define ",
+        "what is the difference ",
+        "what does ",
+        "giai thich ",
+        "dinh nghia ",
+        "khac nhau the nao ",
+    ]
+    .iter()
+    .any(|prefix| opening.starts_with(prefix));
+    if explanatory
+        || !mentions(&[
+            "live snapshot",
+            "live readings",
+            "right now",
+            "at the moment",
+            "luc nay",
+            "ngay bay gio",
+            "so lieu hien tai",
+            "so lieu thuc te",
+        ])
+    {
+        return Vec::new();
+    }
+    if mentions(&[
         "without",
         "exclude",
         "except",
@@ -1367,10 +1398,7 @@ fn discovery_scope(query: &str) -> Vec<PlannedAction> {
         "neu",
         "khi",
         "roi",
-    ]
-    .iter()
-    .any(|phrase| super::contains_phrase(&words, phrase))
-    {
+    ]) {
         return Vec::new();
     }
     // Free-form proposals can ask for explicitly referenced aggregate metrics.

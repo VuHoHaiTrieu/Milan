@@ -46,7 +46,10 @@ pub fn observe_condition(
         }
     }
     fn ratio(value: u64, total: u64) -> Option<f64> {
-        (total != 0 && value <= total).then(|| value as f64 / total as f64 * 100.)
+        if total == 0 || value > total {
+            return None;
+        }
+        Some(value as f64 / total as f64 * 100.)
     }
     let percent = match condition.kind {
         SignalKind::MemoryHigh => observed(&snapshot.memory.used_bytes)
