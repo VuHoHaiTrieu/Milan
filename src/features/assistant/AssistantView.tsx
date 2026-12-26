@@ -5,6 +5,7 @@ import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import { confirmMilanTask, getMilanTimer, replayDeviceInspection, stopMilanExecution, type NativePlanner, type RfcDraft, type TaskPreview, type TimerSnapshot } from "../../app/device";
+import { listAssistantWindows, type DesktopChoices } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
 import StorageReview from "./StorageReview";
@@ -216,6 +217,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [chatText, setChatText] = useState("");
   const [interactionMode, setInteractionMode] = useState<AssistantMode>("auto");
+  const [windowChoices, setWindowChoices] = useState<DesktopChoices | null>(null);
+  const [chosenWindow, setChosenWindow] = useState("");
+  const [windowStatus, setWindowStatus] = useState<"loading" | "unavailable" | "expired" | "changed" | "memory" | "stopped" | null>(null);
   const [modelControls, setModelControls] = useState(false);
   const [replyStyle, setReplyStyle] = useState(() => {
     try { return readReplyPreference(window.localStorage); } catch { return null; }
@@ -251,7 +255,22 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const selectedModel = models.find(item => item.mode === modelMode);
   const selectedStatus = selectedModel?.status ?? modelStatus;
   const canUseModel = selectedStatus === "available" || selectedStatus === "running";
-  const blocked = clearing || waiting || approving !== null || !query.trim() || !fits;
+  const blocked = clearing || waiting || approving !== null || !query.trim() || !fits || windowStatus === "loading";
+
+  async function chooseWindow(goal?: string) {
+    setWindowStatus("loading");
+    setWindowChoices(null);
+    setChosenWindow("");
+    if (goal !== undefined) setQuery(goal);
+    try {
+      const choices = await withTimeout(listAssistantWindows(), 5000);
+      if (!alive.current) return;
+      setWindowChoices(choices);
+      setWindowStatus(null);
+    } catch {
+      if (alive.current) setWindowStatus("unavailable");
+    }
+  }
 
   function jumpToEnd() {
     const viewport = conversation.current;
@@ -328,11 +347,18 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submitted = query.trim();
-    if (!submitted || !fits) return;
-    const useInference = canChat || useModel;
+    if (!submitted || blocked) return;
+    const desktopSelection = isAuto && windowChoices && chosenWindow !== ""
+      ? { pickerId: windowChoices.id, index: Number(chosenWindow) } : undefined;
+    const useInference = canChat || useModel || desktopSelection !== undefined;
+    if (desktopSelection) {
+      setWindowChoices(null);
+      setChosenWindow("");
+      setWindowStatus(null);
+    }
     const handled = await runRequest(submitted, useInference ? 55_000 : 15_000, id =>
       askDeviceAssistant({ query: submitted, language, replyStyle: canChat ? replyStyle ?? undefined : undefined },
-        id, useInference, modelMode, interactionMode));
+        id, useInference, modelMode, interactionMode, desktopSelection));
     if (handled && alive.current) setQuery(current => current.trim() === submitted ? "" : current);
   }
 
@@ -359,7 +385,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       if (reason instanceof Error && reason.message === "assistant_timeout") {
         void cancelAssistantRequest(idForRequest).catch(() => false);
       }
-      if (alive.current) setError(reason === "assistant_busy" ? "busy" :
+      const windowError = reason === "window_selection_expired" ? "expired" : reason === "target_changed" ? "changed"
+        : reason === "low_memory" ? "memory" : reason === "stopped" ? "stopped"
+        : reason === "window_picker_unavailable" || reason === "automation_unavailable" || reason === "model_unavailable" ? "unavailable" : null;
+      if (alive.current && windowError) setWindowStatus(windowError);
+      if (alive.current && !windowError) setError(reason === "assistant_busy" ? "busy" :
         reason instanceof Error && reason.message === "assistant_timeout" ? "timeout" : "error");
       if (alive.current) onActivity("assistant", "unavailable");
       return false;
@@ -603,6 +633,16 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {(!response.chat || response.steps.length > 0) && <h3>{response.title}</h3>}
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (response.workflow || !response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
+          {response.desktopScopeRequested && isAuto && <Button disabled={waiting || clearing || approving !== null || windowStatus === "loading"} onClick={() => void chooseWindow(asked)}>{vi ? "Chọn cửa sổ" : "Choose a window"}</Button>}
+          {response.desktopObservation && <div className="assistant-workflow atlas-card">
+            <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong> · {response.desktopObservation.model}</p>
+            {response.desktopObservation.changed && <p>{vi ? "Giao diện thay đổi khi đang kiểm tra." : "The interface changed during inspection."}</p>}
+            {response.desktopObservation.truncated && <p>{vi ? "Chỉ đọc được một phần giao diện trong giới hạn quan sát." : "Only part of the interface could be read within the observation limit."}</p>}
+            <ul>{response.desktopObservation.controls.map((control, index) => <li key={index} dir="auto">
+              {control.label || (vi ? { button: "Nút", toggle: "Ô chọn", menu: "Menu", tab: "Thẻ", input: "Ô nhập" } : { button: "Button", toggle: "Toggle", menu: "Menu", tab: "Tab", input: "Input" })[control.kind]}
+              {control.enabled ? "" : (vi ? " · Không khả dụng" : " · Unavailable")}
+            </li>)}</ul>
+          </div>}
           {response.rfcDraft && <Button disabled={waiting || clearing || approving !== null} onClick={() => {
             if (response.rfcDraft) setResearchDraft({ ...response.rfcDraft });
           }}>{vi ? "Xem trước hai nguồn RFC" : "Review the two RFC sources"}</Button>}
@@ -755,6 +795,20 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         </>}
       </div>}
       <form className="assistant-composer atlas-card" onSubmit={submit} aria-busy={waiting}>
+        {isAuto && modelStatus && modelStatus !== "unsupported" && <div className="assistant-window-scope">
+          <Button type="button" disabled={waiting || clearing || approving !== null || windowStatus === "loading"} onClick={() => void chooseWindow()}>{vi ? "Chọn cửa sổ để quan sát" : "Choose a window to observe"}</Button>
+          {windowChoices && (windowChoices.windows.length ? <>
+            <label htmlFor="assistant-window">{vi ? "Cửa sổ cho lượt này" : "Window for this goal"}</label>
+            <select id="assistant-window" value={chosenWindow} onChange={event => setChosenWindow(event.target.value)}>
+              <option value="">{vi ? "Chọn cửa sổ" : "Choose a window"}</option>
+              {windowChoices.windows.map((title, index) => <option key={index} value={index}>{title}</option>)}
+            </select>
+            {chosenWindow !== "" && <p className="muted">{vi ? "Khi gửi, Milan cho model cục bộ đọc nhãn điều khiển của cửa sổ này trong một lượt." : "Sending lets the local model read the control labels of this window for this goal."}</p>}
+          </> : <p role="status">{vi ? "Chưa có cửa sổ phù hợp." : "No eligible windows found."}</p>)}
+          {windowStatus && windowStatus !== "loading" && <p role="status">{(vi ? {
+            unavailable: "Chưa thể quan sát cửa sổ.", expired: "Lựa chọn đã hết hạn. Hãy chọn lại cửa sổ.", changed: "Cửa sổ đã thay đổi. Hãy chọn lại.", memory: "Chưa đủ RAM cho model cục bộ.", stopped: "Đã dừng quan sát cửa sổ.",
+          } : { unavailable: "Window observation is unavailable.", expired: "Selection expired. Choose the window again.", changed: "The window changed. Choose it again.", memory: "The local model needs more available memory.", stopped: "Window observation stopped." })[windowStatus]}</p>}
+        </div>}
         <label htmlFor="assistant-query" className="sr-only">{t.prompt}</label>
         <textarea ref={input} id="assistant-query" rows={1} value={query} maxLength={canChat ? chatInputLimit : inputLimit} placeholder={canChat ? (vi ? "Hỏi Milan…" : "Ask Milan…") : t.placeholder}
           aria-invalid={!fits} aria-describedby={!fits ? "assistant-limit" : undefined} onChange={event => setQuery(event.target.value)}
@@ -768,7 +822,12 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         <div className="assistant-composer-bar">
           <select aria-label={vi ? "Chế độ gửi" : "Request mode"} value={interactionMode} disabled={waiting || clearing} onChange={event => {
             const value = event.target.value;
-            if (value === "auto" || value === "chat" || value === "device") setInteractionMode(value);
+            if (value === "auto" || value === "chat" || value === "device") {
+              setInteractionMode(value);
+              setWindowChoices(null);
+              setChosenWindow("");
+              setWindowStatus(null);
+            }
           }}>
             <option value="auto">{automatic}</option>
             <option value="device">{vi ? "Thiết bị" : "Device"}</option>

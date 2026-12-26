@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Auto · Menu công cụ theo phạm vi do người dùng cấp
+
+Giữ `9ee05c6` làm checkpoint. Tái sử dụng llama.cpp và native UIA. Runtime kiểm deadline, Stop và chỉ số tool, còn adapter kiểm quyền đích và hậu điều kiện. Auto có thể đề xuất scope cửa sổ ngay trong hội thoại. Việc gửi mục tiêu cùng lựa chọn cửa sổ mở scope UIA chỉ đọc một lần. [Kiến trúc và đối chiếu công nghệ](UNIVERSAL_AGENT_ARCHITECTURE.md)
+
 ### Research · Vòng lặp dùng phạm vi mạng đã duyệt
 
 Tái sử dụng worker, lease của model local, nguồn HTTPS và bộ xuất tệp mới của Research. Agent nhận kết quả sau từng truy vấn và lựa chọn một bước typed. Backend kiểm nguồn, giới hạn thời gian, số lượt và revocation. Phase của lượt còn trong profile khi khởi động lại. Phạm vi mạng và quyền ghi tệp đều cần thao tác riêng của người dùng. [Chính sách bảo mật](../SECURITY.md)

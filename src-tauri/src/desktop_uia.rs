@@ -92,7 +92,43 @@ pub(crate) struct ControlTree<'a> {
     owner: i32,
 }
 
+fn optional_element(
+    result: windows::core::Result<IUIAutomationElement>,
+) -> Result<Option<IUIAutomationElement>, &'static str> {
+    match result {
+        Ok(element) => Ok(Some(element)),
+        Err(error) if error.code().is_ok() => Ok(None),
+        Err(_) => Err("control_changed"),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ControlKind {
+    Button,
+    Toggle,
+    Menu,
+    Tab,
+    Input,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct ControlLabel {
+    pub kind: ControlKind,
+    pub label: String,
+    pub enabled: bool,
+}
+
+pub(crate) struct ControlObservation {
+    pub controls: Vec<ControlLabel>,
+    pub truncated: bool,
+}
+
 impl<'a> ControlTree<'a> {
+    pub(crate) fn same_root(&self, other: &Self) -> bool {
+        self.same(&self.root, &other.root)
+    }
+
     pub(crate) fn attach(
         client: &'a IUIAutomation,
         window: HWND,
@@ -118,6 +154,93 @@ impl<'a> ControlTree<'a> {
         unsafe { self.client.CompareElements(previous, current) }.is_ok_and(|same| same.as_bool())
     }
 
+    pub(crate) fn labels(
+        &self,
+        check: impl Fn() -> Result<(), &'static str>,
+    ) -> Result<ControlObservation, &'static str> {
+        check()?;
+        let walker =
+            unsafe { self.client.ControlViewWalker() }.map_err(|_| "control_unavailable")?;
+        let first = optional_element(unsafe { walker.GetFirstChildElement(&self.root) })?;
+        let mut pending: Vec<_> = first.into_iter().map(|element| (element, 1)).collect();
+        let mut controls = Vec::new();
+        let mut truncated = false;
+        let mut visited = 0;
+        while let Some((element, depth)) = pending.pop() {
+            check()?;
+            if visited == 72 || controls.len() == 24 {
+                truncated = true;
+                break;
+            }
+            visited += 1;
+            if let Some(next) = optional_element(unsafe { walker.GetNextSiblingElement(&element) })?
+            {
+                pending.push((next, depth));
+            }
+            if unsafe { element.CurrentProcessId() }.ok() != Some(self.owner)
+                || !unsafe { element.CurrentIsPassword() }.is_ok_and(|value| !value.as_bool())
+            {
+                continue;
+            }
+            let kind = unsafe { element.CurrentControlType() }.map_err(|_| "control_changed")?;
+            // Document, list and tree contents can contain customer data. Observe
+            // only the chrome and the existence of editable controls.
+            // Windows names these imported constants with PascalCase segments.
+            #[allow(non_upper_case_globals)]
+            let (kind, descend) = match kind {
+                UIA_ButtonControlTypeId => (Some(ControlKind::Button), false),
+                UIA_CheckBoxControlTypeId | UIA_RadioButtonControlTypeId => {
+                    (Some(ControlKind::Toggle), false)
+                }
+                UIA_MenuItemControlTypeId => (Some(ControlKind::Menu), false),
+                UIA_TabItemControlTypeId => (Some(ControlKind::Tab), false),
+                UIA_EditControlTypeId | UIA_ComboBoxControlTypeId => {
+                    (Some(ControlKind::Input), false)
+                }
+                UIA_GroupControlTypeId
+                | UIA_PaneControlTypeId
+                | UIA_ToolBarControlTypeId
+                | UIA_MenuBarControlTypeId
+                | UIA_TabControlTypeId
+                | UIA_CustomControlTypeId => (None, true),
+                _ => (None, false),
+            };
+            if let Some(kind) = kind
+                && unsafe { element.CurrentIsOffscreen() }.is_ok_and(|value| !value.as_bool())
+            {
+                let label = if kind == ControlKind::Input {
+                    String::new()
+                } else {
+                    let name = unsafe { element.CurrentName() }.map_err(|_| "control_changed")?;
+                    bounded_label(&name.to_string(), 72)
+                };
+                let enabled = unsafe { element.CurrentIsEnabled() }
+                    .map_err(|_| "control_changed")?
+                    .as_bool();
+                controls.push(ControlLabel {
+                    kind,
+                    label,
+                    enabled,
+                });
+            }
+            if descend
+                && let Some(child) =
+                    optional_element(unsafe { walker.GetFirstChildElement(&element) })?
+            {
+                if depth == 6 {
+                    truncated = true;
+                } else {
+                    pending.push((child, depth + 1));
+                }
+            }
+        }
+        check()?;
+        Ok(ControlObservation {
+            controls,
+            truncated,
+        })
+    }
+
     pub(crate) fn find(
         &self,
         selector: ControlSelector<'_>,
@@ -125,23 +248,13 @@ impl<'a> ControlTree<'a> {
         max_nodes: usize,
         check: impl Fn() -> Result<(), &'static str>,
     ) -> Result<IUIAutomationElement, &'static str> {
-        fn optional(
-            result: windows::core::Result<IUIAutomationElement>,
-        ) -> Result<Option<IUIAutomationElement>, &'static str> {
-            match result {
-                Ok(element) => Ok(Some(element)),
-                // TreeWalker can return a null interface with a successful HRESULT.
-                Err(error) if error.code().is_ok() => Ok(None),
-                Err(_) => Err("control_changed"),
-            }
-        }
         check()?;
         if unsafe { self.root.CurrentProcessId() }.ok() != Some(self.owner) {
             return Err("target_changed");
         }
         let walker =
             unsafe { self.client.ControlViewWalker() }.map_err(|_| "control_unavailable")?;
-        let first = optional(unsafe { walker.GetFirstChildElement(&self.root) })?;
+        let first = optional_element(unsafe { walker.GetFirstChildElement(&self.root) })?;
         let mut pending: Vec<_> = first.into_iter().map(|element| (element, 1)).collect();
         let mut found = None;
         let mut visited = 0;
@@ -152,7 +265,8 @@ impl<'a> ControlTree<'a> {
                 return Err("control_search_limit");
             }
             visited += 1;
-            if let Some(next) = optional(unsafe { walker.GetNextSiblingElement(&element) })? {
+            if let Some(next) = optional_element(unsafe { walker.GetNextSiblingElement(&element) })?
+            {
                 pending.push((next, depth));
             }
             if unsafe { element.CurrentProcessId() }.map_err(|_| "control_changed")? != self.owner {
@@ -186,7 +300,8 @@ impl<'a> ControlTree<'a> {
                     found = Some(element.clone());
                 }
             }
-            if let Some(child) = optional(unsafe { walker.GetFirstChildElement(&element) })? {
+            if let Some(child) = optional_element(unsafe { walker.GetFirstChildElement(&element) })?
+            {
                 if depth == max_depth {
                     return Err("control_search_limit");
                 }
@@ -196,6 +311,16 @@ impl<'a> ControlTree<'a> {
         check()?;
         found.ok_or("control_unavailable")
     }
+}
+
+pub(crate) fn bounded_label(text: &str, limit: usize) -> String {
+    text.trim()
+        .chars()
+        .filter(|ch| {
+            !ch.is_control() && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .take(limit)
+        .collect()
 }
 
 pub(crate) fn editable_value(

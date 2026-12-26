@@ -106,7 +106,8 @@ const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revok
 const inspectionSuites = ["--save-inspection", "--replay-inspection"];
 const identitySuite = "--windows-identity";
 const researchAgent = "--public-research-agent";
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, researchAgent, ...scheduleSuites, ...inspectionSuites];
+const desktopGoal = "--desktop-goal";
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, researchAgent, desktopGoal, ...scheduleSuites, ...inspectionSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 if (researchTopic !== undefined) {
   assert.equal(suite, researchAgent);
@@ -175,6 +176,7 @@ child.on("error", error => { childError = error; });
 let socket;
 let invoke;
 let webviewConnected = false;
+let desktopFixture;
 const scratchpadChildren = () => JSON.parse(ps(`ConvertTo-Json -InputObject @(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${child.pid}' | Where-Object Name -eq 'milan.exe' | Where-Object CommandLine -Match ' --milan-scratchpad$' | Select-Object ProcessId,ExecutablePath,CreationDate) -Compress`))
   .filter(process => process.ExecutablePath && path.normalize(process.ExecutablePath).toLowerCase() === path.normalize(executable).toLowerCase());
 try {
@@ -222,6 +224,67 @@ try {
     return result.result.value;
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
+
+  if (suite === desktopGoal) {
+    const fixture = `Milan observation fixture ${randomUUID()}`;
+    const first = `Review ${randomUUID().slice(0, 8)}`;
+    const second = `Print ${randomUUID().slice(0, 8)}`;
+    const secret = `Synthetic credential ${randomUUID()}`;
+    const script = `
+      Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+      $form=New-Object Windows.Forms.Form
+      $form.Text='${fixture}'
+      $form.ClientSize=New-Object Drawing.Size(475,140)
+      $form.StartPosition='CenterScreen'
+      $review=New-Object Windows.Forms.Button
+      $review.Text='${first}'
+      $review.SetBounds(16,16,160,35)
+      $form.Controls.Add($review)
+      $print=New-Object Windows.Forms.Button
+      $print.Text='${second}'
+      $print.Enabled=$false
+      $print.SetBounds(194,16,160,35)
+      $form.Controls.Add($print)
+      $password=New-Object Windows.Forms.TextBox
+      $password.UseSystemPasswordChar=$true
+      $password.AccessibleName='${secret}'
+      $password.Text='${secret}'
+      $password.SetBounds(16,65,260,25)
+      $form.Controls.Add($password)
+      [Windows.Forms.Application]::Run($form)
+    `;
+    desktopFixture = spawn("powershell.exe", ["-NoProfile", "-Sta", "-EncodedCommand", Buffer.from(script,"utf16le").toString("base64")],
+      {env, cwd: profile, stdio: "ignore", windowsHide: true});
+    await until(() => ps(`$item=Get-Process -Id ${desktopFixture.pid} -ErrorAction SilentlyContinue; if($item -and $item.MainWindowHandle -ne 0 -and $item.MainWindowTitle -eq '${fixture}'){Write-Output ready}`) === "ready", 12000, "Desktop fixture did not start");
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
+    await until(() => evaluate("Boolean(document.querySelector('.assistant-window-scope button'))"), 10000, "Window scope picker is unavailable");
+    await evaluate("(document.querySelector('.assistant-window-scope button').click(),true)");
+    await until(() => evaluate(`Boolean([...document.querySelectorAll('#assistant-window option')].find(item=>item.textContent===${JSON.stringify(fixture)}))`), 8000, "Fixture missing from window picker");
+    await evaluate(`(() => {
+      const picker=document.querySelector('#assistant-window');
+      picker.value=[...picker.options].find(item=>item.textContent===${JSON.stringify(fixture)}).value;
+      picker.dispatchEvent(new Event('change',{bubbles:true}));
+      const field=document.querySelector('#assistant-query');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Inspect the button labels in the selected window and check which are available.');
+      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    assert(await evaluate("Boolean(document.querySelector('.assistant-window-scope .muted'))"));
+    const started = performance.now();
+    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+    await until(() => evaluate("document.querySelector('.assistant-composer').getAttribute('aria-busy')==='false'"), 60000, "Desktop goal did not settle");
+    const outcome = await evaluate(`(() => ({
+      evidence: document.querySelector('.assistant-answer .assistant-workflow')?.textContent,
+      labels: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>item.textContent),
+      scopeStatus: document.querySelector('.assistant-window-scope [role=status]')?.textContent,
+    }))()`);
+    record.desktopGoal = { ...outcome, elapsedMs: Math.round(performance.now() - started) };
+    await save();
+    assert.match(outcome.evidence, /Control labels verified|Đã đối chiếu nhãn điều khiển/);
+    assert(outcome.labels.includes(first));
+    assert(outcome.labels.some(label => label.startsWith(second) && /Unavailable|Không khả dụng/.test(label)));
+    assert(!outcome.evidence.includes(secret));
+  }
   const registration = async query => {
     const reply = await invoke("ask_device_assistant", {
       request: {query, language: "en"},
@@ -1987,6 +2050,7 @@ public static class MilanSaveFixture {
       }
     }
   } finally {
+    desktopFixture?.kill();
     child.kill();
     await save();
   }

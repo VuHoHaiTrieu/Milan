@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::json;
 
-use super::{ModelMode, Notice, local_model};
+use super::{ModelMode, Notice, goal_runtime::Runtime, local_model};
 use crate::assistant::research::public_task::{self, Candidate, Evidence, Origin, TopicTerms};
 
 const REQUEST_LIMIT: usize = 6;
@@ -124,8 +124,7 @@ pub(crate) fn run(
         &grant,
         &terms,
         model.name(),
-        |observation, count| {
-            let deadline = grant.deadline.min(Instant::now() + Duration::from_secs(12));
+        |observation, count, deadline| {
             model
                 .select_index(SYSTEM, observation, count, deadline)
                 .map_err(|_| "research_plan_invalid")
@@ -147,7 +146,7 @@ fn run_task(
     grant: &Grant<'_>,
     terms: &TopicTerms,
     model: &'static str,
-    mut choose: impl FnMut(serde_json::Value, usize) -> Result<usize, &'static str>,
+    mut choose: impl FnMut(serde_json::Value, usize, Instant) -> Result<usize, &'static str>,
     mut execute: impl FnMut(Effect<'_>) -> Result<Observation, &'static str>,
     mut emit: impl FnMut(&Step),
 ) -> Result<Report, &'static str> {
@@ -161,6 +160,10 @@ fn run_task(
     };
     let mut candidates: Vec<CandidateState> = Vec::new();
     let mut searched = Vec::new();
+    let runtime = Runtime {
+        deadline: grant.deadline,
+        cancelled: grant.cancelled,
+    };
     for _ in 0..=REQUEST_LIMIT {
         if (grant.cancelled)() {
             return Err("search_stopped");
@@ -202,7 +205,8 @@ fn run_task(
             Action::Finish => json!({"id":id, "action":"finish"}),
             Action::Stop => json!({"id":id, "action":"stop"}),
         }).collect::<Vec<_>>();
-        let choice = choose(
+        let choice = runtime.select(
+            &actions,
             json!({
                 "userTopic": grant.query,
                 "requiredSources": REQUIRED_SOURCES,
@@ -211,19 +215,19 @@ fn run_task(
                 "observations": report.steps,
                 "menu": menu
             }),
-            actions.len(),
+            &mut choose,
         );
-        if (grant.cancelled)() {
-            return Err("search_stopped");
-        }
-        if Instant::now() >= grant.deadline {
-            report.reason = Some("research_deadline");
-            break;
-        }
-        let action = match choice
-            .and_then(|index| actions.get(index).copied().ok_or("research_plan_invalid"))
-        {
+        let action = match choice {
             Ok(action) => action,
+            Err("stopped") => return Err("search_stopped"),
+            Err("timed_out") => {
+                report.reason = Some("research_deadline");
+                break;
+            }
+            Err("invalid_choice") => {
+                report.reason = Some("research_plan_invalid");
+                break;
+            }
             Err(error) => {
                 report.reason = Some(error);
                 break;
@@ -332,7 +336,7 @@ mod tests {
             &grant(&|| false),
             &TopicTerms::new("Public comparison topic"),
             "fixture",
-            |observation, _| {
+            |observation, _, _| {
                 let index = turn.get();
                 turn.set(index + 1);
                 if index == 1 {
@@ -391,7 +395,7 @@ mod tests {
             &grant,
             &TopicTerms::new(grant.query),
             "fixture",
-            |_, _| Ok(usize::MAX),
+            |_, _, _| Ok(usize::MAX),
             |_| panic!("outside scope"),
             |_| {},
         )
@@ -403,7 +407,7 @@ mod tests {
             &grant,
             &TopicTerms::new(grant.query),
             "fixture",
-            |_, _| {
+            |_, _, _| {
                 cancelled.set(true);
                 Ok(0)
             },

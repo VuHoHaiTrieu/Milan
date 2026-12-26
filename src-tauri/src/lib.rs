@@ -91,6 +91,8 @@ pub fn run() {
             commands::get_health_assessment,
             commands::get_diagnostic_report,
             commands::ask_device_assistant,
+            #[cfg(windows)]
+            commands::list_assistant_windows,
             commands::replay_device_inspection,
             commands::cancel_assistant_request,
             commands::assistant_model_status,

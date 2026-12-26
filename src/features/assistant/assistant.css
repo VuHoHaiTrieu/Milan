@@ -87,6 +87,9 @@
 .assistant-timer-count { display: inline-flex; align-items: center; gap: .45rem; color: var(--accent); font-variant-numeric: tabular-nums; }
 .assistant-composer { padding: .35rem .45rem; display: grid; gap: .2rem; background: var(--surface); border-color: var(--line-strong); }
 .assistant-composer:focus-within { border-color: var(--accent); }
+.assistant-window-scope { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; min-width: 0; }
+.assistant-window-scope select { min-width: 0; max-width: 100%; }
+.assistant-window-scope p { flex-basis: 100%; }
 .assistant-composer textarea { width: 100%; overflow-y: auto; resize: none; border: 1px solid transparent; background: transparent; padding: .6rem .5rem; max-height: min(22dvh, 8rem); }
 .assistant-composer textarea:focus-visible { outline-offset: -2px; }
 .assistant-composer p { margin: 0 .5rem; font-size: var(--fs-caption); }

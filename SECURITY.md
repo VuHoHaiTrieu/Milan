@@ -1,5 +1,11 @@
 # Chính sách bảo mật
 
+## Quan sát cửa sổ từ Trợ lý Auto
+
+Danh sách cửa sổ chỉ xuất hiện sau thao tác mở picker ở WebView chính. Tiêu đề cửa sổ ở lại phần chọn đích. Quyền quan sát cấp khi người dùng chọn cửa sổ và gửi mục tiêu. ID danh sách dùng một lần và hết hạn sau 90 giây. Backend giữ HWND, PID, thread, thời điểm tạo process và tiêu đề, kiểm lại khi bắt đầu và khi đọc UIA. Adapter từ chối process elevated, cửa sổ bị thu nhỏ hoặc thay đổi và kiểm sở hữu ở từng node trong cây.
+
+Model cục bộ nhận mục tiêu, menu trạng thái hiện tại và nhãn control đã chọn. Cây giới hạn độ sâu, số node và số nhãn. Trường mật khẩu, giá trị ô nhập, nội dung tài liệu, ảnh màn hình và nội dung clipboard nằm ngoài scope của adapter. Nhãn là dữ liệu không tin cậy. Quyền này chỉ đọc UIA. Stop và deadline chặn bước mới, lựa chọn ngoài menu bị từ chối. Adapter đọc lại trước khi trả bằng chứng và bỏ nhãn cũ nếu quan sát thay đổi.
+
 ## Agent nghiên cứu công khai trên Windows
 
 - Một lượt bắt đầu khi người dùng xác nhận chủ đề công khai và hai đích API trong cửa sổ Milan. Rust giới hạn lượt ở sáu GET HTTPS và 75 giây. Model chỉ chọn chỉ số trong menu hiện tại. Backend tự dựng URL từ chủ đề đã duyệt hoặc ID bản ghi hợp lệ trả về từ API và tắt redirect, cookie và xác thực.

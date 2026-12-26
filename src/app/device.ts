@@ -238,6 +238,17 @@ export interface AssistantProgress {
   progress: { stage: "loading" | "planning" | "collecting"; title: string | null; completed: number };
 }
 export interface AssistantChatDelta { requestId: string; text: string; }
+export interface DesktopChoices { id: number; windows: string[]; }
+export interface DesktopSelection { pickerId: number; index: number; }
+export interface DesktopObservation {
+  model: string | null;
+  status: "verified" | "partial" | "invalid_choice" | "timed_out" | "no_available_action";
+  observations: number;
+  changed: boolean;
+  truncated: boolean;
+  controls: { kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean }[];
+}
+export function listAssistantWindows(): Promise<DesktopChoices> { return invoke("list_assistant_windows"); }
 export type EvidenceVerification = "verified" | "partial" | "missing" | "rejected" | "cancelled";
 export interface AssistantResponse {
   schemaVersion: 2;
@@ -248,6 +259,8 @@ export interface AssistantResponse {
   storageReviewId?: string;
   rfcDraft?: RfcDraft;
   applicationWorkbook?: { id: number; rows: number; reportedSizes: number };
+  desktopObservation?: DesktopObservation;
+  desktopScopeRequested?: boolean;
   agent?: { provider: AssistantProvider; goal: string | null; notice: AssistantNotice | null; model?: string | null };
   chat?: { status: "complete" | "partial" | "stopped" | "unavailable" | "needsDevice"; text: string };
   calculation?: { expression: string; value: string; unit?: string; check?: { expected: string; matches: boolean } };
@@ -261,8 +274,8 @@ export interface AssistantResponse {
     planning?: { proposals: number; validated: number; executedBatches: number; supplementedReads?: number };
   };
 }
-export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto", interactionMode: AssistantMode = "device"): Promise<AssistantResponse> {
-  return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel, modelMode, interactionMode });
+export function askDeviceAssistant(request: AssistantRequest, requestId: string, useLocalModel = false, modelMode: AssistantModelMode = "auto", interactionMode: AssistantMode = "device", desktopSelection?: DesktopSelection): Promise<AssistantResponse> {
+  return invoke<AssistantResponse>("ask_device_assistant", { request, requestId, useLocalModel, modelMode, interactionMode, desktopSelection });
 }
 export function getAssistantModelStatus(modelMode: AssistantModelMode = "auto"): Promise<AssistantModelStatus> { return invoke("assistant_model_status", { modelMode }); }
 export function stopAssistantModel(): Promise<boolean> { return invoke("stop_assistant_model"); }

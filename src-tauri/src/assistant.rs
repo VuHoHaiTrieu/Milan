@@ -34,6 +34,14 @@ pub struct AssistantRequest {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) struct DesktopSelection {
+    picker_id: u32,
+    index: usize,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ArchivedChatTurn {
     question: String,
@@ -393,6 +401,11 @@ pub struct AssistantResponse {
     rfc_draft: Option<Box<research::RfcDraft>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     application_workbook: Option<Box<crate::domain::ApplicationWorkbookPreview>>,
+    #[cfg(windows)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desktop_observation: Option<Box<agent::desktop_goal::Report>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    desktop_scope_requested: bool,
 }
 
 #[cfg(windows)]
@@ -907,6 +920,9 @@ fn message(
         storage_review_id: None,
         rfc_draft: None,
         application_workbook: None,
+        #[cfg(windows)]
+        desktop_observation: None,
+        desktop_scope_requested: false,
     }
 }
 
@@ -1038,6 +1054,9 @@ pub fn execute(
         storage_review_id: None,
         rfc_draft: None,
         application_workbook: None,
+        #[cfg(windows)]
+        desktop_observation: None,
+        desktop_scope_requested: false,
     }
 }
 

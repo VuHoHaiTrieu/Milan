@@ -23,18 +23,20 @@ pub enum AssistantMode {
 
 #[tauri::command]
 pub async fn ask_device_assistant(
-    app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     request: AssistantRequest,
     request_id: String,
     use_local_model: Option<bool>,
     model_mode: Option<crate::assistant::agent::ModelMode>,
     interaction_mode: Option<AssistantMode>,
+    desktop_selection: Option<crate::assistant::DesktopSelection>,
 ) -> Result<AssistantResponse, String> {
+    use tauri::Manager;
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
     }
     let guard = AssistantWorker::try_acquire(window.label(), request_id.clone())?;
+    let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let started = std::time::Instant::now();
         let mut session = ASSISTANT_SESSION
@@ -64,6 +66,25 @@ pub async fn ask_device_assistant(
             );
         };
         let mode = interaction_mode.unwrap_or_default();
+        if let Some(selection) = desktop_selection {
+            if !matches!(mode, AssistantMode::Auto) {
+                return Err("invalid_goal".into());
+            }
+            #[cfg(windows)]
+            return crate::assistant::agent::desktop_goal::respond(
+                &request,
+                selection,
+                selected_model,
+                || guard.cancelled(),
+                progress,
+            )
+            .map_err(str::to_owned);
+            #[cfg(not(windows))]
+            {
+                let _ = selection;
+                return Err("window_picker_unavailable".into());
+            }
+        }
         let response = match mode {
             AssistantMode::Device => crate::assistant::agent::run(
                 request,
@@ -117,6 +138,20 @@ pub async fn ask_device_assistant(
     })
     .await
     .map_err(|_| "worker_unavailable".to_string())?
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn list_assistant_windows(
+    window: tauri::WebviewWindow,
+) -> Result<crate::assistant::agent::desktop_goal::Choices, String> {
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    tauri::async_runtime::spawn_blocking(crate::assistant::agent::desktop_goal::choices)
+        .await
+        .map_err(|_| "worker_unavailable")?
+        .map_err(str::to_owned)
 }
 
 #[derive(Clone, serde::Serialize)]

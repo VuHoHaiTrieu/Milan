@@ -11,6 +11,10 @@ mod browser_fixture;
 #[cfg(windows)]
 pub(crate) mod computer;
 #[cfg(windows)]
+pub(crate) mod desktop_goal;
+#[cfg(any(windows, test))]
+mod goal_runtime;
+#[cfg(windows)]
 mod local_model;
 #[cfg(windows)]
 pub(crate) mod public_research;
@@ -1904,6 +1908,15 @@ pub(crate) fn run_auto(
                     &progress,
                     deadline,
                 )
+            {
+                return response;
+            }
+            #[cfg(windows)]
+            if discover
+                && let (Some(mode), Some(language)) = (model_mode, language)
+                && !cancelled()
+                && let Some(response) =
+                    desktop_goal::request_scope(&request, language, mode, deadline, &cancelled)
             {
                 return response;
             }
