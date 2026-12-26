@@ -1328,7 +1328,7 @@ public static class MilanSaveFixture {
     await evaluate(`(() => {
       ${panel}.open = true;
       const provider=document.querySelector('#milan-public-provider');
-      provider.value='agent';
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(provider,'agent');
       provider.dispatchEvent(new Event('change',{bubbles:true}));
       return true;
     })()`);
@@ -1340,6 +1340,7 @@ public static class MilanSaveFixture {
     })()`);
     const disclosure = await evaluate("document.querySelector('#milan-public-disclosure').textContent");
     assert.match(disclosure, /(?:vi|en)\.wikipedia\.org \+ api\.crossref\.org/);
+    assert.match(disclosure, /Up to six requests to verify three records|Tối đa sáu yêu cầu để xác minh ba bản ghi/);
     assert.equal(await evaluate(`Boolean(${panel}.querySelector('section'))`), false);
     const started = performance.now();
     await evaluate(`(${panel}.querySelector('button[type=submit]').click(),true)`);
@@ -1348,24 +1349,33 @@ public static class MilanSaveFixture {
       const panel=${panel};
       return { status: panel.querySelector('[role=status]').textContent,
         steps: [...panel.querySelectorAll('ol[aria-label] li')].map(item=>item.textContent),
-        sources: [...panel.querySelectorAll('section li')].map(item=>({title:item.querySelector('strong').textContent,
-          text:item.querySelector('p').textContent,url:item.querySelector('small').textContent})) };
+        sources: [...panel.querySelectorAll(':scope > section li')].map(item=>({title:item.querySelector('strong')?.textContent,
+          text:item.querySelector('p')?.textContent,url:item.querySelector('small')?.textContent})) };
     })()`);
     record.publicResearch = {topic, disclosure, ...outcome, elapsedMs: Math.round(performance.now() - started)};
     await save();
-    assert.match(outcome.status, /Two sources verified|Đã xác minh hai nguồn/);
-    assert(outcome.steps.length >= 3 && outcome.steps.length <= 4);
-    assert.equal(outcome.sources.length, 2);
-    assert.equal(new Set(outcome.sources.map(source => source.url)).size, 2);
+    assert.match(outcome.status, /Three sources verified|Đã xác minh ba nguồn/);
+    assert(outcome.steps.length >= 4 && outcome.steps.length <= 6);
+    assert.equal(outcome.sources.length, 3);
+    assert.equal(new Set(outcome.sources.map(source => source.url)).size, 3);
     for (const {title, text, url} of outcome.sources) {
       assert(title && text);
       assert.match(url, /^https:\/\/(?:(?:vi|en)\.wikipedia\.org\/\?oldid=\d+$|doi\.org\/10\.)/);
     }
-    const destination = path.join(profile, "storage", "verified-public-research.md");
-    await evaluate(`(${panel}.querySelector('section button').click(),true)`);
-    const english = outcome.status.startsWith("Two sources");
-    await chooseReportDestination(destination, english ? "Save the research report as a new file" : "Lưu báo cáo nguồn thành tệp mới");
-    await until(() => evaluate(`${panel}.querySelector('section').textContent.includes('verified-public-research.md')`), 10000, "Milan did not acknowledge the saved report");
+    const filename = "milan-research.md";
+    const destination = path.join(profile, "storage", filename);
+    await assert.rejects(readFile(destination), {code:"ENOENT"});
+    const saveButton = `${panel}.querySelector(':scope > section button')`;
+    assert.match(await evaluate(`${saveButton}.textContent`), /Save Markdown report|Lưu báo cáo Markdown/);
+    await evaluate(`(${saveButton}.click(),true)`);
+    const english = outcome.status.startsWith("Three sources");
+    try {
+      await chooseReportDestination(destination, english ? "Save the research report as a new file" : "Lưu báo cáo nguồn thành tệp mới");
+    } catch (error) {
+      record.publicResearch.exportStatus = await evaluate(`([...${panel}.querySelectorAll('[role=status]')].map(item=>item.textContent))`);
+      throw error;
+    }
+    await until(() => evaluate(`${panel}.querySelector(':scope > section').textContent.includes(${JSON.stringify(filename)})`), 10000, "Milan did not acknowledge the saved report");
     const report = await readFile(destination);
     assert(report.toString().includes(topic));
     for (const evidence of outcome.sources) assert(report.toString().includes(evidence.url));

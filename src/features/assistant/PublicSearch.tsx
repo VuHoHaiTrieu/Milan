@@ -44,7 +44,7 @@ export default function PublicSearch({ language, modelMode, disabled }: {
     let unregister: (() => void) | undefined;
     void listen<{ requestId: string; step: PublicResearchStep }>("public-research-step", ({ payload }) => {
       if (!disposed && active.current?.id === payload.requestId && !active.current.cancelled) {
-        setSteps(current => current.length < 4 ? [...current, payload.step] : current);
+        setSteps(current => current.length < 6 ? [...current, payload.step] : current);
       }
     }).then(unlisten => {
       if (disposed) unlisten();
@@ -144,7 +144,7 @@ export default function PublicSearch({ language, modelMode, disabled }: {
   const partialReason = research?.reason === "research_deadline" ? (vi ? "Đã hết thời gian tra cứu." : "The research timed out.")
     : research?.reason === "research_plan_invalid" ? (vi ? "Model không đưa ra bước hợp lệ." : "The model did not return a valid next step.")
     : research?.reason === "research_agent_stopped" ? (vi ? "Model đã chọn dừng." : "The model chose to stop.")
-    : vi ? "Chưa thu được đủ hai bản ghi đã xác minh." : "Fewer than two records were verified.";
+    : vi ? "Chưa thu được đủ ba bản ghi đã xác minh." : "Fewer than three records were verified.";
   const message = error === "search_stopped" ? (vi ? "Đã dừng tra cứu." : "Search stopped.")
     : error === "research_model_low_memory" ? (vi ? "RAM khả dụng chưa đủ để chạy model." : "There is not enough available memory to start the model.")
     : error === "research_model_unavailable" ? (vi ? "Chưa khởi động được model cục bộ." : "The local model could not start.")
@@ -187,8 +187,8 @@ export default function PublicSearch({ language, modelMode, disabled }: {
         placeholder={direct ? "https://www.rfc-editor.org/rfc/rfc9110.txt" : undefined}
         disabled={busy || saving} aria-describedby="milan-public-disclosure" aria-invalid={!!query.trim() && (limit || invalidInput)} />
       <p className="muted" id="milan-public-disclosure">{provider === "agent" ? (vi
-        ? "Gửi đúng chủ đề này đến " + hosts + ". Tối đa bốn yêu cầu. Model cục bộ chọn bản ghi để kiểm tra."
-        : "Send this exact public topic to " + hosts + ". Up to four requests. The local model selects records to verify.") : direct ? (vi ? "Milan đọc phần tóm tắt từ tài liệu văn bản của RFC Editor." : "Milan reads the abstract from a plain-text RFC Editor document.") : vi
+        ? "Gửi đúng chủ đề này đến " + hosts + ". Tối đa sáu yêu cầu để xác minh ba bản ghi. Model cục bộ chọn bản ghi cần kiểm tra."
+        : "Send this exact public topic to " + hosts + ". Up to six requests to verify three records. The local model selects records to verify.") : direct ? (vi ? "Milan đọc phần tóm tắt từ tài liệu văn bản của RFC Editor." : "Milan reads the abstract from a plain-text RFC Editor document.") : vi
         ? `Chỉ gửi nội dung của ô này đến ${host}. Hãy dùng chủ đề công khai và tránh thông tin cá nhân.`
         : `Only this field is sent to ${host}. Use a public topic and leave out personal information.`}</p>
       {provider === "brave" && <p className="muted">{vi ? "Mỗi lần gửi dùng một lượt truy vấn trong gói Brave đã cấu hình." : "Each submission uses one request from the configured Brave plan."}</p>}
@@ -213,7 +213,7 @@ export default function PublicSearch({ language, modelMode, disabled }: {
       {steps.map((step, index) => <li key={index}>{step.action === "search" ? (vi ? "Tìm" : "Search") : (vi ? "Đọc bản ghi" : "Read record")} · {originName[step.origin]} · {statusName[step.result]}</li>)}
     </ol>}
     {research && <section aria-live="polite">
-      <p role="status">{research.complete ? (vi ? "Đã xác minh hai nguồn." : "Two sources verified.") : (vi
+      <p role="status">{research.complete ? (vi ? "Đã xác minh ba nguồn." : "Three sources verified.") : (vi
         ? "Nghiên cứu chưa hoàn tất. Chỉ hiển thị nguồn đã xác minh."
         : "Research is incomplete. Only verified sources are shown.")} · {research.model}</p>
       {!research.complete && <p>{partialReason}</p>}

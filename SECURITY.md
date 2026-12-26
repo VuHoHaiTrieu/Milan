@@ -2,8 +2,8 @@
 
 ## Agent nghiên cứu công khai trên Windows
 
-- Một lượt bắt đầu khi người dùng xác nhận chủ đề công khai và hai đích API trong cửa sổ Milan. Rust giới hạn lượt ở bốn GET HTTPS và 75 giây. Model chỉ chọn chỉ số trong menu hiện tại. Backend tự dựng URL từ chủ đề đã duyệt hoặc ID bản ghi hợp lệ trả về từ API và tắt redirect, cookie và xác thực.
-- Model nhận tiêu đề ứng viên dưới dạng dữ liệu không tin cậy. Phần trích và metadata đầy đủ đi thẳng vào kết quả được Rust đối chiếu. Chỉ hai bản ghi có định danh khác nhau đã được đối chiếu mới mở bước hoàn tất. Stop thu hồi lượt và ngăn các bước mới. Một truy vấn đã gửi tới nguồn công khai không thể được thu hồi từ xa.
+- Một lượt bắt đầu khi người dùng xác nhận chủ đề công khai và hai đích API trong cửa sổ Milan. Rust giới hạn lượt ở sáu GET HTTPS và 75 giây. Model chỉ chọn chỉ số trong menu hiện tại. Backend tự dựng URL từ chủ đề đã duyệt hoặc ID bản ghi hợp lệ trả về từ API và tắt redirect, cookie và xác thực.
+- Model nhận tiêu đề ứng viên dưới dạng dữ liệu không tin cậy. Phần trích và metadata đầy đủ đi thẳng vào kết quả được Rust đối chiếu. Sau khi đã đối chiếu ba bản ghi có định danh khác nhau, menu mới có bước hoàn tất. Stop thu hồi lượt và ngăn các bước mới. Một truy vấn đã gửi tới nguồn công khai không thể được thu hồi từ xa.
 - Profile chỉ lưu trạng thái lượt. Mở lại Milan cần nhập chủ đề và cấp quyền lại. Xuất Markdown là thao tác riêng qua hộp thoại hệ điều hành, dùng tệp mới được kiểm lại. Văn bản nguồn xuất dưới dạng văn bản nguyên dạng trong khối Markdown thụt đầu dòng.
 
 ## Nhận diện ảnh thực thi Windows và phạm vi Auto

@@ -2,7 +2,9 @@
 
 ## Agent nghiên cứu công khai theo lượt — 2026-12-26
 
-Tra cứu công khai trong Trợ lý có chế độ chọn bước bằng model cục bộ. `assistant/agent/public_research.rs` tạo menu từ kết quả truy vấn và giữ bốn lượt truy cập trong 75 giây. `assistant/research/public_task.rs` đối chiếu page ID và revision của Wikipedia hoặc DOI của Crossref. Giao diện hiển thị tiến trình, lý do chưa hoàn tất và các bản ghi đã xác minh. Người dùng chọn riêng đích xuất Markdown. Profile ghi trạng thái lượt để báo gián đoạn khi mở lại.
+Tra cứu công khai trong Trợ lý có chế độ chọn bước bằng model cục bộ. `assistant/agent/public_research.rs` tạo menu từ kết quả truy vấn và giữ sáu lượt truy cập trong 75 giây. `assistant/research/public_task.rs` đối chiếu page ID và revision của Wikipedia hoặc DOI của Crossref. Giao diện hiển thị tiến trình, lý do chưa hoàn tất và các bản ghi đã xác minh. Người dùng chọn riêng đích xuất Markdown. Profile ghi trạng thái lượt để báo gián đoạn khi mở lại.
+
+Trên EXE debug `9c82793`, Qwen 4B tìm chủ đề Linus Pauling và chọn hai revision Wikipedia qua giao diện Tauri trong 24,3 giây. Hộp thoại native ghi `milan-research.md` trong profile thử. Mở lại tệp 2.129 byte kiểm được chủ đề và hai URL revision. Parser của bài kiểm thử ban đầu dự kiến tên khác với tên hộp thoại đã dùng. Ngưỡng sản phẩm sau đó tăng lên ba nguồn và được kiểm riêng.
 
 Trên D, Rust lib đạt 183 ca, 10 ca native/model ở chế độ chạy riêng. Frontend đạt 90 ca và npm audit trả 0 cảnh báo. Bộ AI Lab vẫn có 126 ca đã kiểm định dạng. Hệ điều hành host Windows build 26200 dùng desktop `Default` và session 1, có cửa sổ foreground cùng session. Đây là bằng chứng về desktop đang hoạt động. Kết quả cấp foreground cho cửa sổ đích và WebView2 trên runner Windows cần kiểm riêng. Ổ C đã hết dung lượng trong lúc kiểm tra, ổ D còn khoảng 50 GiB.
 
