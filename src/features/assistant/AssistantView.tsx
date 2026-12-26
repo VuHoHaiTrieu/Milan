@@ -634,7 +634,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (response.workflow || !response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.desktopScopeRequested && isAuto && <Button disabled={waiting || clearing || approving !== null || windowStatus === "loading"} onClick={() => void chooseWindow(asked)}>{vi ? "Chọn cửa sổ" : "Choose a window"}</Button>}
-          {response.desktopObservation && <div className="assistant-workflow atlas-card">
+          {response.desktopObservation && <div className="assistant-workflow atlas-card" data-goal-steps={response.desktopObservation.steps.join(",")}>
             <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong> · {response.desktopObservation.model}</p>
             {response.desktopObservation.changed && <p>{vi ? "Giao diện thay đổi khi đang kiểm tra." : "The interface changed during inspection."}</p>}
             {response.desktopObservation.truncated && <p>{vi ? "Chỉ đọc được một phần giao diện trong giới hạn quan sát." : "Only part of the interface could be read within the observation limit."}</p>}

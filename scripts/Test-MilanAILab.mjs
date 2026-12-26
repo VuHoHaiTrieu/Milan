@@ -231,7 +231,16 @@ try {
     const second = `Print ${randomUUID().slice(0, 8)}`;
     const secret = `Synthetic credential ${randomUUID()}`;
     const script = `
+      $ErrorActionPreference='Stop'
       Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+      Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MilanObservationWindow {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+}
+'@
       $form=New-Object Windows.Forms.Form
       $form.Text='${fixture}'
       $form.ClientSize=New-Object Drawing.Size(475,140)
@@ -251,39 +260,84 @@ try {
       $password.Text='${secret}'
       $password.SetBounds(16,65,260,25)
       $form.Controls.Add($password)
+      $form.Add_Shown({
+        [void][MilanObservationWindow]::ShowWindow($form.Handle, 4)
+        [Console]::WriteLine('visible=' + [MilanObservationWindow]::IsWindowVisible($form.Handle))
+      })
       [Windows.Forms.Application]::Run($form)
     `;
-    desktopFixture = spawn("powershell.exe", ["-NoProfile", "-Sta", "-EncodedCommand", Buffer.from(script,"utf16le").toString("base64")],
-      {env, cwd: profile, stdio: "ignore", windowsHide: true});
-    await until(() => ps(`$item=Get-Process -Id ${desktopFixture.pid} -ErrorAction SilentlyContinue; if($item -and $item.MainWindowHandle -ne 0 -and $item.MainWindowTitle -eq '${fixture}'){Write-Output ready}`) === "ready", 12000, "Desktop fixture did not start");
+    const scriptFile = path.join(profile, "desktop-fixture.ps1");
+    await writeFile(scriptFile, script);
+    desktopFixture = spawn("powershell.exe", ["-NoProfile", "-Sta", "-WindowStyle", "Hidden", "-File", scriptFile],
+      {env, cwd: profile, stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
+    let fixtureOutput = "";
+    let fixtureError = "";
+    desktopFixture.stdout.on("data", chunk => { fixtureOutput = (fixtureOutput + chunk).slice(-1000); });
+    desktopFixture.stderr.on("data", chunk => { fixtureError = (fixtureError + chunk).slice(-1000); });
+    await until(() => {
+      assert.equal(desktopFixture.exitCode, null, `Desktop fixture exited: ${fixtureError}`);
+      return fixtureOutput.trim() === "visible=True";
+    }, 12000, "Desktop fixture did not show its form");
     await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
     await until(() => evaluate("Boolean(document.querySelector('.assistant-window-scope button'))"), 10000, "Window scope picker is unavailable");
-    await evaluate("(document.querySelector('.assistant-window-scope button').click(),true)");
-    await until(() => evaluate(`Boolean([...document.querySelectorAll('#assistant-window option')].find(item=>item.textContent===${JSON.stringify(fixture)}))`), 8000, "Fixture missing from window picker");
-    await evaluate(`(() => {
-      const picker=document.querySelector('#assistant-window');
-      picker.value=[...picker.options].find(item=>item.textContent===${JSON.stringify(fixture)}).value;
-      picker.dispatchEvent(new Event('change',{bubbles:true}));
-      const field=document.querySelector('#assistant-query');
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Inspect the button labels in the selected window and check which are available.');
-      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
-      return true;
-    })()`);
-    assert(await evaluate("Boolean(document.querySelector('.assistant-window-scope .muted'))"));
+    const mode = process.env.MILAN_DESKTOP_TEST_MODEL ?? "auto";
+    assert(["auto", "lightweight", "balanced"].includes(mode));
+    if (mode !== "auto") {
+      await evaluate("(document.querySelector('.assistant-model-toggle').click(),true)");
+      const option = `document.querySelector('#assistant-mode select option[value=${JSON.stringify(mode)}]')`;
+      await until(() => evaluate(`Boolean(${option} && !${option}.disabled)`), 8000, "Requested model is unavailable");
+      await evaluate(`(() => {
+        const select=${option}.parentElement;
+        select.value=${JSON.stringify(mode)};
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+        return true;
+      })()`);
+    }
+    const approveWindow = async () => {
+      await evaluate("(document.querySelector('.assistant-window-scope button').click(),true)");
+      try {
+        await until(() => evaluate(`Boolean([...document.querySelectorAll('#assistant-window option')].find(item=>item.textContent===${JSON.stringify(fixture)}))`), 8000, "Fixture missing from window picker");
+      } catch (error) {
+        record.windowPicker = await evaluate(`({ count: document.querySelectorAll('#assistant-window option').length, status: document.querySelector('.assistant-window-scope [role=status]')?.textContent })`);
+        throw error;
+      }
+      await evaluate(`(() => {
+        const picker=document.querySelector('#assistant-window');
+        picker.value=[...picker.options].find(item=>item.textContent===${JSON.stringify(fixture)}).value;
+        picker.dispatchEvent(new Event('change',{bubbles:true}));
+        const field=document.querySelector('#assistant-query');
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Inspect the button labels in the selected window and check which are available.');
+        field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+        return true;
+      })()`);
+      assert(await evaluate("Boolean(document.querySelector('.assistant-window-scope .muted'))"));
+    };
+    await approveWindow();
     const started = performance.now();
     await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
     await until(() => evaluate("document.querySelector('.assistant-composer').getAttribute('aria-busy')==='false'"), 60000, "Desktop goal did not settle");
     const outcome = await evaluate(`(() => ({
       evidence: document.querySelector('.assistant-answer .assistant-workflow')?.textContent,
+      steps: document.querySelector('.assistant-answer .assistant-workflow')?.dataset.goalSteps,
       labels: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>item.textContent),
       scopeStatus: document.querySelector('.assistant-window-scope [role=status]')?.textContent,
     }))()`);
-    record.desktopGoal = { ...outcome, elapsedMs: Math.round(performance.now() - started) };
+    record.desktopGoal = { ...outcome, mode, elapsedMs: Math.round(performance.now() - started) };
     await save();
     assert.match(outcome.evidence, /Control labels verified|Đã đối chiếu nhãn điều khiển/);
     assert(outcome.labels.includes(first));
     assert(outcome.labels.some(label => label.startsWith(second) && /Unavailable|Không khả dụng/.test(label)));
     assert(!outcome.evidence.includes(secret));
+    assert.equal(outcome.steps, "observeWindow,inspectControls,finishWithEvidence");
+    await approveWindow();
+    await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+    await until(() => evaluate("Boolean(document.querySelector('.assistant-composer[aria-busy=true] .assistant-composer-bar button[type=button]'))"), 5000, "Desktop goal cannot be stopped from the composer");
+    await evaluate("(document.querySelector('.assistant-composer-bar button[type=button]').click(),true)");
+    await until(() => evaluate("document.querySelector('.assistant-composer').getAttribute('aria-busy')==='false'"), 12000, "Stop did not settle the desktop goal");
+    assert.match(await evaluate("document.querySelector('.assistant-window-scope [role=status]')?.textContent"), /Window observation stopped|Đã dừng quan sát cửa sổ/);
+    assert.equal(await evaluate("document.querySelectorAll('.assistant-answer [data-goal-steps]').length"), 1);
+    record.desktopGoal.stopped = true;
+    await save();
   }
   const registration = async query => {
     const reply = await invoke("ask_device_assistant", {
