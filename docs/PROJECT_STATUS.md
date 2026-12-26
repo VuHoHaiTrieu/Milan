@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Kiến trúc Agent theo mục tiêu và phạm vi Windows — 2026-12-27
+
+Checkpoint trước thay đổi là `9ee05c6`. Auto cho phép chọn cửa sổ từ composer và cho model cục bộ yêu cầu quyền quan sát khi gặp mục tiêu chưa được quy tắc xử lý. `goal_runtime` dùng cùng kiểm tra menu, deadline và Stop cho quan sát UIA và tra cứu công khai. Adapter UIA chọn đích theo phiên, loại process elevated và đọc nhãn điều khiển trong cây giới hạn. Bằng chứng được đọc lại trên đúng cửa sổ. Biến động giao diện làm mất hiệu lực quan sát trước. [Đối chiếu công nghệ](UNIVERSAL_AGENT_ARCHITECTURE.md) · [Phạm vi](../SECURITY.md)
+
+EXE debug `cdcedc2` chạy ca WinForms riêng từ mục tiêu tự nhiên qua giao diện Auto. Qwen 4B đối chiếu hai nút với trạng thái khả dụng khác nhau trong 12,2 giây, loại trường mật khẩu giả và dừng lượt sau qua Stop. Cùng bài thử với Qwen 1.5B cho kết quả một phần sau 4,7 giây vì model chọn Stop trước khi đọc nhãn. Harness chuẩn bị cửa sổ, gửi mục tiêu, chọn scope và kiểm kết quả. Nó không chọn bước thay model. Thay đổi tiếp theo đưa quan sát ban đầu vào trước lần chọn công cụ để model có trạng thái thực ngay từ lượt đầu.
+
+Probe Win32 ở session 1 thấy foreground hiện hữu, không ở chế độ menu, lần nhập gần nhất cách 139 giây và `SPI_GETFOREGROUNDLOCKTIMEOUT` là 2.147.483.647 ms. Điều kiện hết hạn khóa không thỏa ở mẫu đo này. UIA chỉ đọc theo cửa sổ đã chọn chạy được mà không thay foreground. WebView2 khởi động trong các lượt host. Cổng CDP trên runner bộ cài #19 cần được chẩn đoán độc lập theo session và môi trường process. [Quy tắc foreground của Windows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
+
+Các cổng tương tác ứng dụng thật chưa có workflow, thao tác đa ứng dụng, pointer, keyboard và fallback hình ảnh còn mở. Tiêu chí T1–T15 và benchmark 150 nhiệm vụ vẫn áp dụng. Android hiện kiểm theo CI static. Emulator và thiết bị vật lý cần runtime riêng.
+
 ## Agent nghiên cứu công khai theo lượt — 2026-12-26
 
 Tra cứu công khai trong Trợ lý có chế độ chọn bước bằng model cục bộ. `assistant/agent/public_research.rs` tạo menu từ kết quả truy vấn và giữ sáu lượt truy cập trong 75 giây. `assistant/research/public_task.rs` đối chiếu page ID và revision của Wikipedia hoặc DOI của Crossref. Giao diện hiển thị tiến trình, lý do chưa hoàn tất và các bản ghi đã xác minh. Người dùng chọn riêng đích xuất Markdown. Profile ghi trạng thái lượt để báo gián đoạn khi mở lại.

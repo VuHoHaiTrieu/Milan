@@ -230,6 +230,9 @@ try {
     const first = `Review ${randomUUID().slice(0, 8)}`;
     const second = `Print ${randomUUID().slice(0, 8)}`;
     const secret = `Synthetic credential ${randomUUID()}`;
+    const change = process.env.MILAN_DESKTOP_TEST_CHANGE === "1";
+    const autoRoute = process.env.MILAN_DESKTOP_TEST_AUTOROUTE === "1";
+    const signal = path.join(profile, "change-window-state.flag");
     const script = `
       $ErrorActionPreference='Stop'
       Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -260,6 +263,17 @@ public static class MilanObservationWindow {
       $password.Text='${secret}'
       $password.SetBounds(16,65,260,25)
       $form.Controls.Add($password)
+      $changeTimer=New-Object Windows.Forms.Timer
+      $changeTimer.Interval=25
+      $changeTimer.Add_Tick({
+        if ([IO.File]::Exists('${signal.replaceAll("'", "''")}')) {
+          $changeTimer.Stop()
+          $review.Enabled=$false
+          $print.Enabled=$true
+          [Console]::WriteLine('stateChanged=True')
+        }
+      })
+      $changeTimer.Start()
       $form.Add_Shown({
         [void][MilanObservationWindow]::ShowWindow($form.Handle, 4)
         [Console]::WriteLine('visible=' + [MilanObservationWindow]::IsWindowVisible($form.Handle))
@@ -293,8 +307,22 @@ public static class MilanObservationWindow {
         return true;
       })()`);
     }
-    const approveWindow = async () => {
-      await evaluate("(document.querySelector('.assistant-window-scope button').click(),true)");
+    const setGoal = () => evaluate(`(() => {
+      const field=document.querySelector('#assistant-query');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Look at the open application and tell me which buttons are enabled.');
+      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      return true;
+    })()`);
+    const approveWindow = async (fromGoal = false) => {
+      if (fromGoal) {
+        await setGoal();
+        await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+        const scope = `([...document.querySelectorAll('.assistant-answer button')].find(button=>['Chọn cửa sổ','Choose a window'].includes(button.textContent)))`;
+        await until(() => evaluate(`Boolean(${scope})`), 55000, "Auto did not request window access");
+        await evaluate(`(${scope}.click(),true)`);
+      } else {
+        await evaluate("(document.querySelector('.assistant-window-scope button').click(),true)");
+      }
       try {
         await until(() => evaluate(`Boolean([...document.querySelectorAll('#assistant-window option')].find(item=>item.textContent===${JSON.stringify(fixture)}))`), 8000, "Fixture missing from window picker");
       } catch (error) {
@@ -305,16 +333,27 @@ public static class MilanObservationWindow {
         const picker=document.querySelector('#assistant-window');
         picker.value=[...picker.options].find(item=>item.textContent===${JSON.stringify(fixture)}).value;
         picker.dispatchEvent(new Event('change',{bubbles:true}));
-        const field=document.querySelector('#assistant-query');
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Inspect the button labels in the selected window and check which are available.');
-        field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
         return true;
       })()`);
+      await setGoal();
       assert(await evaluate("Boolean(document.querySelector('.assistant-window-scope .muted'))"));
     };
-    await approveWindow();
+    await approveWindow(autoRoute);
+    if (change) {
+      await evaluate(`(() => {
+        const api=window.__TAURI_INTERNALS__;
+        return api.invoke('plugin:event|listen', {event:'milan-assistant-progress',target:{kind:'Any'},handler:api.transformCallback(({payload})=>{
+          if (payload.progress.stage==='collecting' && payload.progress.completed===1) window.milanFixtureObserved=true;
+        })});
+      })()`);
+    }
     const started = performance.now();
     await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
+    if (change) {
+      await until(() => evaluate("window.milanFixtureObserved"), 25000, "No first live observation");
+      await writeFile(signal, "", {flag:"wx"});
+      await until(() => fixtureOutput.includes("stateChanged=True"), 4000, "Fixture did not change state");
+    }
     await until(() => evaluate("document.querySelector('.assistant-composer').getAttribute('aria-busy')==='false'"), 60000, "Desktop goal did not settle");
     const outcome = await evaluate(`(() => ({
       evidence: document.querySelector('.assistant-answer .assistant-workflow')?.textContent,
@@ -322,13 +361,16 @@ public static class MilanObservationWindow {
       labels: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>item.textContent),
       scopeStatus: document.querySelector('.assistant-window-scope [role=status]')?.textContent,
     }))()`);
-    record.desktopGoal = { ...outcome, mode, elapsedMs: Math.round(performance.now() - started) };
+    record.desktopGoal = { ...outcome, mode, change, autoRoute, elapsedMs: Math.round(performance.now() - started) };
     await save();
     assert.match(outcome.evidence, /Control labels verified|Đã đối chiếu nhãn điều khiển/);
-    assert(outcome.labels.includes(first));
-    assert(outcome.labels.some(label => label.startsWith(second) && /Unavailable|Không khả dụng/.test(label)));
+    assert(outcome.labels.includes(change ? second : first));
+    assert(outcome.labels.some(label => label.startsWith(change ? first : second) && /Unavailable|Không khả dụng/.test(label)));
     assert(!outcome.evidence.includes(secret));
-    assert.equal(outcome.steps, "observeWindow,inspectControls,finishWithEvidence");
+    assert(outcome.steps.startsWith("observeWindow,"));
+    assert(outcome.steps.includes("inspectControls"));
+    assert(outcome.steps.endsWith(",finishWithEvidence"));
+    if (change) assert(outcome.steps.includes(",windowChanged,"));
     await approveWindow();
     await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
     await until(() => evaluate("Boolean(document.querySelector('.assistant-composer[aria-busy=true] .assistant-composer-bar button[type=button]'))"), 5000, "Desktop goal cannot be stopped from the composer");

@@ -247,7 +247,7 @@ export interface DesktopObservation {
   changed: boolean;
   truncated: boolean;
   controls: { kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean }[];
-  steps: ("observeWindow" | "inspectControls" | "finishWithEvidence" | "stop")[];
+  steps: ("observeWindow" | "inspectControls" | "finishWithEvidence" | "windowChanged" | "stop")[];
 }
 export function listAssistantWindows(): Promise<DesktopChoices> { return invoke("list_assistant_windows"); }
 export type EvidenceVerification = "verified" | "partial" | "missing" | "rejected" | "cancelled";
