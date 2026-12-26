@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod application_identity;
+#[cfg(windows)]
 mod application_workbook;
 mod applications;
 mod assistant;
@@ -36,6 +38,8 @@ mod scan_windows;
 pub mod scratchpad;
 mod storage;
 mod transaction;
+#[cfg(windows)]
+mod windows_signature;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

@@ -568,6 +568,7 @@ struct ToolCall {
 enum Decision {
     Tools,
     Done,
+    Answer,
     Clarify,
     Unavailable,
     ChooseFolder,
@@ -689,6 +690,7 @@ struct PlanningInput<'a> {
     guard_source: Option<Tool>,
     read_slots: usize,
     allow_done: bool,
+    allow_answer: bool,
     previous: &'a [Receipt],
     observed: &'a [Receipt],
 }
@@ -1043,6 +1045,7 @@ struct ModelRun {
     goal: Option<Goal>,
     notice: Option<Notice>,
     clarification: bool,
+    answer: bool,
     storage_handoff: Option<ActionId>,
     planning: super::workflow::Planning,
 }
@@ -1062,6 +1065,7 @@ impl ModelRun {
             goal: None,
             notice: None,
             clarification: false,
+            answer: false,
             storage_handoff: None,
             planning: super::workflow::Planning::default(),
         };
@@ -1159,7 +1163,9 @@ impl ModelRun {
                 request: query,
                 language: environment.language.text("vi", "en"),
                 assessment: environment.assessment,
-                allow_done: environment.requested_actions.is_empty() && turn > 0,
+                allow_done: (environment.discover || environment.requested_actions.is_empty())
+                    && turn > 0,
+                allow_answer: environment.discover && turn == 0,
                 // A file request may ask for scope. Storage authorizes collection separately.
                 tools: if storage_handoffs.is_empty() {
                     tools
@@ -1190,6 +1196,7 @@ impl ModelRun {
                         ranks,
                         conditional,
                     ) && (proposal.decision != Decision::Done || input.allow_done)
+                        && (proposal.decision != Decision::Answer || input.allow_answer)
                         && proposal
                             .decision
                             .folder_handoff()
@@ -1232,6 +1239,10 @@ impl ModelRun {
             }
             match proposal.decision {
                 Decision::Done => return run,
+                Decision::Answer => {
+                    run.answer = true;
+                    return run;
+                }
                 Decision::Clarify => {
                     run.clarification = true;
                     return run;
@@ -1298,6 +1309,7 @@ struct ModelEnvironment<'a> {
     windows: bool,
     language: Language,
     assessment: bool,
+    discover: bool,
     ranks: u8,
     requested_rank: Option<u8>,
     ranked_tool: Tool,
@@ -1317,6 +1329,159 @@ fn result(language: Language, steps: Vec<ActionStep>) -> AssistantResponse {
     );
     response.steps = steps;
     response
+}
+
+fn discovery_scope(query: &str) -> Vec<PlannedAction> {
+    if query.len() > super::MAX_QUERY_BYTES
+        || query.contains(['"', '“', '”', '\'', '‘', '’', '`', '\\', '/'])
+        || conditional_request(query)
+        || chat::requests_web_search(query)
+        || matches!(
+            super::BilingualRules.parse(query),
+            Err(super::IntentError::Unsafe)
+        )
+    {
+        return Vec::new();
+    }
+    let normalized = super::normalize(query);
+    let words: Vec<_> = normalized
+        .split(|ch: char| ch.is_whitespace() || ch == '|')
+        .filter(|part| !part.is_empty())
+        .collect();
+    if [
+        "without",
+        "exclude",
+        "except",
+        "never",
+        "avoid",
+        "not",
+        "no",
+        "if",
+        "unless",
+        "then",
+        "when",
+        "dung",
+        "khong",
+        "ngoai tru",
+        "bo qua",
+        "neu",
+        "khi",
+        "roi",
+    ]
+    .iter()
+    .any(|phrase| super::contains_phrase(&words, phrase))
+    {
+        return Vec::new();
+    }
+    // Free-form proposals can ask for explicitly referenced aggregate metrics.
+    // App/process identity, files, network requests and effects stay in their
+    // existing scoped paths. Mentioning a metric constrains the offer only.
+    mentioned_resources(query)
+        .into_iter()
+        .filter(|tool| {
+            matches!(
+                tool,
+                Tool::InspectCpu
+                    | Tool::InspectMemory
+                    | Tool::InspectBattery
+                    | Tool::InspectCapacity
+            )
+        })
+        .map(|tool| PlannedAction {
+            id: tool.action(),
+            target: None,
+        })
+        .collect()
+}
+
+fn discover_reads(
+    request: &AssistantRequest,
+    mode: ModelMode,
+    conversation: &mut Conversation,
+    app: &tauri::AppHandle,
+    cancelled: &impl Fn() -> bool,
+    progress: &impl Fn(Progress),
+    deadline: Instant,
+) -> Option<AssistantResponse> {
+    let language = match request.language.as_str() {
+        "vi" => Language::Vi,
+        "en" => Language::En,
+        _ => return None,
+    };
+    let query = request.query.trim();
+    let scope = discovery_scope(query);
+    let stopped = || cancelled() || Instant::now() >= deadline;
+    if scope.is_empty() || stopped() {
+        return None;
+    }
+    progress(Progress {
+        stage: Stage::Loading,
+        title: None,
+        completed: 0,
+    });
+    let mut model = local_model::start(mode, cancelled, deadline).ok()?;
+    let mut device = DeviceContext::new(app, false);
+    conversation.expire(Instant::now());
+    let run = ModelRun::turn(
+        &mut model,
+        query,
+        ModelEnvironment {
+            windows: cfg!(windows),
+            language,
+            assessment: false,
+            discover: true,
+            ranks: 0,
+            requested_rank: None,
+            ranked_tool: Tool::InspectRankedProcess,
+            requested_actions: &scope,
+            previous: &conversation.previous,
+            deadline,
+        },
+        cancelled,
+        progress,
+        |call| {
+            let id = call.tool.action();
+            let step = execute_step(
+                PlannedAction { id, target: None },
+                language,
+                app,
+                "main",
+                &mut device,
+                stopped,
+            );
+            (step, 0, device.observed_percent(id))
+        },
+    );
+    if run.answer {
+        return None;
+    }
+    if !stopped() && !run.receipts.is_empty() {
+        conversation.previous = run.receipts;
+        conversation.previous_at = Some(Instant::now());
+    }
+    let mut response = if run.steps.is_empty() {
+        super::message(
+            Disposition::Clarification,
+            language.text("Cần làm rõ yêu cầu thiết bị", "Clarify the device request"),
+            language.text(
+                "Hãy nêu phép đọc thiết bị cần thực hiện hoặc chọn ứng dụng đích từ những đích được hỗ trợ.",
+                "Specify the device reading or choose a supported application target.",
+            ),
+        )
+    } else {
+        result(language, run.steps)
+    };
+    tag(
+        &mut response,
+        Source::LocalModel,
+        run.goal,
+        run.notice,
+        language,
+    );
+    if let Some(summary) = &mut response.agent {
+        summary.model = Some(model.name());
+    }
+    Some(response)
 }
 
 fn tag(
@@ -1697,7 +1862,21 @@ pub(crate) fn run_auto(
     }
     super::auto_route::respond(
         request,
-        |request| {
+        |request, discover| {
+            if discover
+                && let Some(mode) = model_mode
+                && let Some(response) = discover_reads(
+                    &request,
+                    mode,
+                    conversation,
+                    app,
+                    &cancelled,
+                    &progress,
+                    deadline,
+                )
+            {
+                return response;
+            }
             converse_until(
                 request,
                 model_mode,
@@ -1867,6 +2046,7 @@ fn assess_device(
                     windows: cfg!(windows),
                     language,
                     assessment: true,
+                    discover: false,
                     ranks: 0,
                     requested_rank: None,
                     ranked_tool: Tool::InspectRankedProcess,
@@ -2317,6 +2497,7 @@ pub fn run(
                 windows: cfg!(windows),
                 language,
                 assessment: false,
+                discover: false,
                 ranks: conversation.rank_count(ranked_tool),
                 requested_rank,
                 ranked_tool,

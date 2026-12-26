@@ -1,5 +1,13 @@
 # Trạng thái dự án
 
+## Snapshot thực thi Windows và lập kế hoạch đọc Auto — 2026-12-26
+
+Windows dùng chung handle ghim cho App Paths, Explorer và pilot Notepad. App Paths bổ sung phiên bản tệp và chữ ký Authenticode cục bộ khi quan sát được. Explorer ràng buộc thẻ xác nhận với đường dẫn chuẩn, định danh thư mục/tệp và SHA-256. Pilot Notepad giữ digest host theo ADR và kiểm lại publisher cũng như process image. Phép thử Windows đọc chữ ký và phiên bản System32 Notepad đã qua mà không dùng digest host. Phép thử này không mở Notepad.
+
+Auto đưa yêu cầu chưa khớp quy tắc vào planner đọc khi người dùng bật model và câu hỏi nêu CPU, RAM, pin hoặc dung lượng trong phạm vi cho phép. Model có thể chuyển sang giải thích, yêu cầu làm rõ hoặc chọn phép đọc đã được cung cấp. Kết quả bước trước có thể dùng để chọn bước sau. Thử nghiệm có kiểm phạm vi, từ chối tool lạ, phân nhánh giải thích và đổi bước theo receipt.
+
+Kiểm tra trên `D:\MilanTools` đạt 179 Rust test, 90 frontend test, build và npm audit không có cảnh báo. Phép thử Authenticode thật đạt trong 30 ms. Fixture UIA chọn mục, nhập ký tự và đọc lại đạt trong 279 ms. Bộ 126 ca của AI Lab qua kiểm tra định dạng; benchmark tổng quát 150 nhiệm vụ chưa nghiệm thu. Workflow Windows ghi SHA nguồn và hash EXE/MSI/NSIS sau vòng đời cài đặt, rồi thử luồng đăng ký ứng dụng chỉ đọc trên gói. Kết quả workflow cần đối chiếu theo SHA.
+
 ## Khôi phục thao tác ghi chú tạm — 2026-12-23
 
 EXE `f792aeb` tái hiện `control_search_limit` trong cửa sổ Scratchpad sau xác nhận và trước quyết định `set_text`. Giới hạn duyệt một cấp không phù hợp sau khi bộ tìm UIA bắt buộc duyệt đủ phần cây để xác định control duy nhất. `a652d1b` cấp ngân sách tối đa bốn cấp và 24 nút trên cửa sổ đã được xác thực của Scratchpad. Điều kiện khớp PID, kiểu control, ID, hậu kiểm và Stop tiếp tục áp dụng.

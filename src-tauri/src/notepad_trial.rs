@@ -1,28 +1,17 @@
 use std::{
-    fs::File,
-    io::Read,
-    os::windows::io::AsRawHandle,
-    path::PathBuf,
     process::{Child, Command},
     sync::{Mutex, atomic::AtomicBool},
     time::{Duration, Instant},
 };
 
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use windows::{
-    Win32::{
-        Foundation::{HANDLE, HWND},
-        System::{
-            SystemInformation::GetSystemDirectoryW,
-            Threading::{PROCESS_NAME_WIN32, QueryFullProcessImageNameW},
-        },
-        UI::Accessibility::UIA_EditControlTypeId,
-    },
-    core::{BSTR, PWSTR},
+    Win32::{Foundation::HWND, UI::Accessibility::UIA_EditControlTypeId},
+    core::BSTR,
 };
 
 use crate::{
+    application_identity::{ImageSnapshot, PinnedExecutable},
     assistant::agent::{
         ModelMode,
         computer::{Observation, Planner, Trace},
@@ -32,7 +21,6 @@ use crate::{
         ControlIdentity, ControlSelector, ControlTree, automation, editable_value, foreground_of,
         guard, has_class, last_input_tick,
     },
-    scan_windows::{self, Identity, PinnedPath},
     scratchpad::{Outcome, Stage},
 };
 
@@ -51,66 +39,33 @@ pub(crate) struct NotepadTrial {
     path: String,
     text: &'static str,
     #[serde(skip)]
-    file: Identity,
+    image: ImageSnapshot,
 }
 
-fn verified_executable() -> Result<(PathBuf, PinnedPath, File, Identity), &'static str> {
-    let mut buffer = [0u16; 1024];
-    let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
-    if length == 0 || length >= buffer.len() {
-        return Err("notepad_unavailable");
-    }
-    let directory = String::from_utf16(&buffer[..length]).map_err(|_| "notepad_unavailable")?;
-    let pin =
-        scan_windows::pin(PathBuf::from(directory).as_path()).map_err(|_| "notepad_unavailable")?;
-    let path = pin.path.join("notepad.exe");
-    let mut file = scan_windows::open_metadata(&path).map_err(|_| "notepad_unavailable")?;
-    let len = file.metadata().map_err(|_| "notepad_unavailable")?.len();
-    if !(1..=4 * 1024 * 1024).contains(&len) {
+fn verified_executable() -> Result<(PinnedExecutable, ImageSnapshot), &'static str> {
+    let executable = PinnedExecutable::system_notepad().ok_or("notepad_unavailable")?;
+    let image = executable
+        .snapshot(4 * 1024 * 1024)
+        .ok_or("notepad_unverified")?;
+    // The existing host pilot covers one exact image. Discovery of another
+    // Microsoft-signed image never extends this grant.
+    if image.digest != CLASSIC_DIGEST
+        || !executable
+            .signature()
+            .is_some_and(|signature| signature.microsoft_windows)
+    {
         return Err("notepad_unverified");
     }
-    let mut hash = Sha256::new();
-    let mut block = [0; 32 * 1024];
-    loop {
-        let read = file.read(&mut block).map_err(|_| "notepad_unverified")?;
-        if read == 0 {
-            break;
-        }
-        hash.update(&block[..read]);
-    }
-    if hash.finalize().as_slice() != CLASSIC_DIGEST {
-        return Err("notepad_unverified");
-    }
-    let identity = scan_windows::identity(&file).map_err(|_| "notepad_unverified")?;
-    Ok((path, pin, file, identity))
+    Ok((executable, image))
 }
 
 pub(crate) fn prepare() -> Result<NotepadTrial, &'static str> {
-    let (path, _, _, file) = verified_executable()?;
+    let (_, image) = verified_executable()?;
     Ok(NotepadTrial {
-        path: path.display().to_string(),
+        path: image.path.display().to_string(),
         text: TEXT,
-        file,
+        image,
     })
-}
-
-fn matches_image(child: &Child, expected: Identity) -> bool {
-    let mut path = [0u16; 1024];
-    let mut len = path.len() as u32;
-    let read = unsafe {
-        QueryFullProcessImageNameW(
-            HANDLE(child.as_raw_handle().cast()),
-            PROCESS_NAME_WIN32,
-            PWSTR(path.as_mut_ptr()),
-            &mut len,
-        )
-    };
-    read.is_ok()
-        && String::from_utf16(&path[..len as usize])
-            .ok()
-            .and_then(|path| scan_windows::open_metadata(PathBuf::from(path).as_path()).ok())
-            .and_then(|file| scan_windows::identity(&file).ok())
-            == Some(expected)
 }
 
 pub(crate) fn execute(
@@ -132,8 +87,8 @@ pub(crate) fn execute(
         let origin = HWND(owner as *mut _);
         guard(origin, std::process::id(), stopped, deadline)?;
         let initial_input = initial_input.ok_or("input_unavailable")?;
-        let (path, directory, _image, file) = verified_executable()?;
-        if file != trial.file || path.to_str() != Some(&trial.path) {
+        let (executable, image) = verified_executable()?;
+        if image != trial.image {
             return Err("target_changed");
         }
         let mut slot = ACTIVE_WINDOW.try_lock().map_err(|_| "task_busy")?;
@@ -146,8 +101,8 @@ pub(crate) fn execute(
         if last_input_tick() != Some(initial_input) {
             return Err("user_interrupted");
         }
-        let child = Command::new(path)
-            .current_dir(&directory.path)
+        let child = Command::new(&image.path)
+            .current_dir(image.path.parent().ok_or("notepad_unavailable")?)
             .spawn()
             .map_err(|_| "launch_failed")?;
         *slot = Some(child);
@@ -166,7 +121,7 @@ pub(crate) fn execute(
             guard(origin, std::process::id(), stopped, deadline)?;
             std::thread::sleep(Duration::from_millis(35));
         };
-        if !matches_image(child, file) {
+        if !executable.matches_process(child) {
             return Err("target_changed");
         }
         let _apartment = Apartment::enter().map_err(|_| "automation_unavailable")?;

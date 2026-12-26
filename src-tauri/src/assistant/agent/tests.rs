@@ -117,6 +117,7 @@ fn environment(windows: bool) -> ModelEnvironment<'static> {
         windows,
         language: Language::En,
         assessment: false,
+        discover: false,
         ranks: 0,
         requested_rank: None,
         ranked_tool: Tool::InspectRankedProcess,
@@ -124,6 +125,88 @@ fn environment(windows: bool) -> ModelEnvironment<'static> {
         previous: &[],
         deadline: Instant::now() + Duration::from_secs(5),
     }
+}
+
+#[test]
+fn auto_discovery_offers_only_explicit_aggregate_metrics() {
+    let scope = discovery_scope("I'd like a number for the CPU load");
+    assert!(scope.is_empty());
+    let scope = discovery_scope("Give me a sense of how the CPU and RAM are doing");
+    assert_eq!(
+        scope.iter().map(|step| step.id).collect::<Vec<_>>(),
+        [ActionId::Cpu, ActionId::Memory]
+    );
+    assert!(scope.iter().all(|step| step.target.is_none()));
+    for query in [
+        "Review RAM without reading it",
+        "Kiểm tra CPU nếu pin thấp",
+        "Explain the command \"check RAM\".",
+        "Open the installed editor and list its files",
+        "Search the web for information about CPU load",
+    ] {
+        assert!(discovery_scope(query).is_empty(), "{query}");
+    }
+}
+
+#[test]
+fn auto_discovery_can_answer_without_reading_and_rejects_unoffered_tools() {
+    let scope = discovery_scope("Give me a sense of how the CPU is doing");
+    assert_eq!(scope.len(), 1);
+    let answer = r#"{"decision":"answer","goal":"other","tools":[]}"#;
+    let unsupported = r#"{"decision":"tools","goal":"applications","tools":[{"tool":"inspect_applications","rank":0}]}"#;
+    for (proposal, should_answer) in [(answer, true), (unsupported, false)] {
+        let mut model = Script::new(&[proposal]);
+        let run = ModelRun::turn(
+            &mut model,
+            "Give me a sense of how the CPU is doing",
+            ModelEnvironment {
+                discover: true,
+                requested_actions: &scope,
+                ..environment(true)
+            },
+            || false,
+            |_| {},
+            |_| panic!("no tool execution allowed"),
+        );
+        assert_eq!(run.answer, should_answer);
+        assert!(run.steps.is_empty());
+        if !should_answer {
+            assert_eq!(run.notice, Some(Notice::InvalidPlan));
+        }
+    }
+}
+
+#[test]
+fn auto_discovery_replans_using_a_read_receipt_without_repeating_a_tool() {
+    let query = "Walk me through how hard the CPU and RAM are working right now";
+    let scope = discovery_scope(query);
+    let mut model = Script::new(&[
+        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_cpu","rank":0}]}"#,
+        r#"{"decision":"tools","goal":"resources","tools":[{"tool":"inspect_memory","rank":0}]}"#,
+    ]);
+    let run = ModelRun::turn(
+        &mut model,
+        query,
+        ModelEnvironment {
+            discover: true,
+            requested_actions: &scope,
+            ..environment(true)
+        },
+        || false,
+        |_| {},
+        |call| (observed(call, StepStatus::Completed), 0, Some(12)),
+    );
+    assert_eq!(
+        run.steps
+            .iter()
+            .map(|step| step.action_id)
+            .collect::<Vec<_>>(),
+        [ActionId::Cpu, ActionId::Memory]
+    );
+    assert_eq!(model.inputs[1]["observed"][0]["percent"], 12);
+    let remaining = model.inputs[1]["tools"].as_array().unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0]["id"], "inspect_memory");
 }
 
 fn observed(call: ToolCall, status: StepStatus) -> ActionStep {

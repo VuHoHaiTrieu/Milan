@@ -46,6 +46,38 @@ jobs:
         shell: powershell
         run: .\scripts\Test-MilanWindowsInstaller.ps1
 
+      - name: Retain verified Windows packages
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: windows-packages-${{ github.sha }}
+          path: ${{ runner.temp }}/milan-windows-acceptance
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Verify read-only registration in the packaged product
+        id: identity
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Test-Path -LiteralPath 'D:\')) { throw 'The hosted desktop has no drive D for the isolated profile.' }
+          New-Item -ItemType Directory -Path 'D:\MilanTools\temp' -Force | Out-Null
+          $artifact = Join-Path $env:RUNNER_TEMP 'milan-windows-acceptance'
+          $manifest = Get-Content -LiteralPath (Join-Path $artifact 'windows-packages.json') -Raw | ConvertFrom-Json
+          if ($manifest.sourceSha -ne $env:GITHUB_SHA) { throw 'Artifact revision mismatch.' }
+          $exe = Join-Path $artifact 'milan.exe'
+          $entry = $manifest.files | Where-Object name -eq 'milan.exe'
+          node scripts/Test-MilanAILab.mjs $exe 'D:\MilanTools\windows-identity' $manifest.sourceSha $entry.sha256 9684 --windows-identity
+          exit $LASTEXITCODE
+
+      - name: Retain the runtime result
+        if: always() && steps.identity.outcome != 'skipped'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: windows-identity-${{ github.sha }}
+          path: D:/MilanTools/windows-identity/ai-lab-runtime.json
+          if-no-files-found: warn
+          retention-days: 7
+
   native-editor:
     if: inputs.mode == 'editor'
     runs-on: windows-latest

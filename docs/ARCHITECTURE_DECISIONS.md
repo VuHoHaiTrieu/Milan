@@ -1,5 +1,13 @@
 # Nhật ký quyết định (ADR)
 
+### Windows · Bằng chứng nhận diện và snapshot thực thi
+
+`PinnedExecutable` mở tệp qua đường dẫn cục bộ đã ghim, đọc đường dẫn chuẩn và file ID từ handle. App Paths có thể bổ sung phiên bản và kết quả Authenticode cục bộ. Luồng khám phá trả bằng chứng, không cấp quyền mở ứng dụng. Snapshot dùng lúc thực thi gắn với đường dẫn chuẩn, ID thư mục, ID tệp và SHA-256 của toàn bộ ảnh thực thi. Pilot Notepad giữ đúng digest do chủ dự án duyệt. Explorer vẫn kiểm tiến trình desktop shell và cửa sổ tệp tiền cảnh. [ADR host](V11_HOST_ACCEPTANCE_ADR.md) · [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust)
+
+### Auto · Lập kế hoạch đọc khi quy tắc chưa xác định được intent
+
+Auto có thể đưa yêu cầu chưa khớp quy tắc qua `ModelRun` hiện có. Backend giới hạn danh mục suy luận mới vào CPU, RAM, pin và dung lượng được đề cập. Model chọn giải thích, làm rõ hoặc đề xuất một phép đọc đã được chào. Bằng chứng từ phép đọc trở lại vòng lập kế hoạch. Các đường có quyền riêng tiếp tục dùng registry và xác nhận hiện có.
+
 ### Research · Xuất Word từ báo cáo đã chuẩn bị
 
 DOCX dùng WordprocessingML tối thiểu bên trong gói ZIP lưu nguyên văn. Windows dùng `zip` MIT ở phiên bản ghim, tắt tính năng mặc định, với ba tên phần cố định. Dùng lại quyền chọn tệp, giới hạn dữ liệu và hậu kiểm của luồng Markdown. Định dạng là một tham số có kiểu và không yêu cầu ứng dụng Office. [Open XML](https://learn.microsoft.com/en-us/office/open-xml/general/how-to-create-a-package) · [zip 9.10.0](https://docs.rs/crate/zip/9.10.0)

@@ -62,6 +62,10 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
+      - name: Read the local identity of System32 Notepad
+        working-directory: src-tauri
+        run: cargo test --lib signed_system_application_is_discovered_without_the_host_pilot_digest -- --ignored
+
   android-static:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -289,20 +289,20 @@ fn navigation_alternative(
 
 pub(crate) fn respond(
     request: AssistantRequest,
-    converse: impl FnOnce(AssistantRequest) -> AssistantResponse,
+    converse: impl FnOnce(AssistantRequest, bool) -> AssistantResponse,
     mut read: impl FnMut(ActionPlan, &str, bool) -> AssistantResponse,
 ) -> AssistantResponse {
     let query = request.query.trim();
     let language = match request.language.as_str() {
         "vi" => Language::Vi,
         "en" => Language::En,
-        _ => return converse(request),
+        _ => return converse(request, false),
     };
     if query.is_empty() || query.len() > chat::MAX_QUERY_BYTES {
-        return converse(request);
+        return converse(request, false);
     }
     match route(query, language) {
-        Route::Chat => converse(request),
+        Route::Chat => converse(request, true),
         Route::Calculate(outcome) => calculation::response(language, outcome),
         Route::Read(plan) => read(plan, query, false),
         Route::Alternative(preferred, alternative) => {
@@ -396,11 +396,14 @@ pub(crate) fn respond(
         } => {
             let question = question.to_owned();
             let readings = read(plan, command, false);
-            let mut answer = converse(AssistantRequest {
-                query: question,
-                language: request.language,
-                reply_style: request.reply_style,
-            });
+            let mut answer = converse(
+                AssistantRequest {
+                    query: question,
+                    language: request.language,
+                    reply_style: request.reply_style,
+                },
+                false,
+            );
             answer.title =
                 language.text("Trả lời và kiểm tra thiết bị", "Answer and device readings");
             answer.steps = readings.steps;
@@ -530,7 +533,7 @@ mod tests {
                     language: "en".into(),
                     reply_style: None,
                 },
-                |_| panic!("the model should not choose a destination"),
+                |_, _| panic!("the model should not choose a destination"),
                 |plan, _, _| {
                     let [action] = plan.actions.as_slice() else {
                         panic!("each preparation must check exactly one destination");
@@ -655,7 +658,7 @@ mod tests {
                     language: "en".into(),
                     reply_style: None,
                 },
-                |_| panic!("Device plan should use the registry"),
+                |_, _| panic!("Device plan should use the registry"),
                 |plan, _, _| {
                     calls += 1;
                     execute_read_fixture(plan, status)
@@ -799,7 +802,8 @@ mod tests {
                 language: "en".into(),
                 reply_style: None,
             },
-            |request| {
+            |request, discover| {
+                assert!(!discover);
                 assert_eq!(request.query, "Explain RAM");
                 let mut answer = message(Disposition::Planned, "Chat", "");
                 answer.chat = Some(Box::new(chat::Answer {

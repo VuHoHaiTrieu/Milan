@@ -297,6 +297,9 @@ impl Choices {
         }
         tools.retain(|(_, call)| !input.observed.iter().any(|receipt| receipt.call == *call));
         let mut terminal = vec!["clarify", "unavailable"];
+        if input.allow_answer {
+            terminal.push("answer");
+        }
         terminal.extend(
             input
                 .storage_handoffs
@@ -332,6 +335,7 @@ impl Choices {
             }
             let (decision, goal) = match wire.first.as_str() {
                 "done" => (Decision::Done, Goal::Other),
+                "answer" => (Decision::Answer, Goal::Other),
                 "clarify" => (Decision::Clarify, Goal::Other),
                 "unavailable" => (Decision::Unavailable, Goal::Other),
                 "choose_folder" => (Decision::ChooseFolder, Goal::Storage),
@@ -431,6 +435,7 @@ fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>,
                 id,
                 match id {
                     "clarify" => "Ask what to inspect when the request has no identifiable goal",
+                    "answer" => "The user asks for an explanation or conversation and does not request a live device reading",
                     "unavailable" => {
                         "The requested capability or effect is outside the offered tools"
                     }
@@ -854,6 +859,7 @@ mod tests {
             guard_source: None,
             read_slots: 1,
             allow_done: false,
+            allow_answer: false,
             previous: &[],
             observed: &[],
         };

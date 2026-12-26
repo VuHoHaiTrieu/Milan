@@ -153,7 +153,7 @@ Assert-NsisVersion $nsisFolder $version
 if ((Assert-InstalledFile $nsisFolder) -ne $nsisImage) { throw 'NSIS clean installation did not match the upgraded package.' }
 Uninstall-Nsis $nsisFolder
 
-[ordered]@{
+$receipt = [ordered]@{
     sourceSha = $revision
     baseline = "$older"
     baselineUsesSamePayload = $true
@@ -161,4 +161,27 @@ Uninstall-Nsis $nsisFolder
     msi = @{ fresh = $true; upgrade = $true; uninstall = $true; installedSha256 = $msiImage; packageSha256 = (Get-FileHash -LiteralPath $nextMsi).Hash }
     nsis = @{ fresh = $true; upgrade = $true; uninstall = $true; installedSha256 = $nsisImage; packageSha256 = (Get-FileHash -LiteralPath $nextNsis).Hash }
     appDataPreserved = $true
-} | ConvertTo-Json -Depth 4
+}
+$evidence = Join-Path $runnerTemp 'milan-windows-acceptance'
+if (Test-Path -LiteralPath $evidence) { throw 'Expected a new artifact directory.' }
+New-Item -ItemType Directory -Path $evidence | Out-Null
+$files = @(
+    (Join-Path $env:CARGO_TARGET_DIR 'release/milan.exe'),
+    $nextMsi,
+    $nextNsis
+)
+$receipt['files'] = @(
+    foreach ($path in $files) {
+        $entry = Get-Item -LiteralPath $path
+        $digest = (Get-FileHash -LiteralPath $entry.FullName).Hash
+        $destination = Join-Path $evidence $entry.Name
+        Copy-Item -LiteralPath $entry.FullName -Destination $destination
+        if ((Get-FileHash -LiteralPath $destination).Hash -ne $digest) {
+            throw 'The artifact copy does not match the built package.'
+        }
+        [ordered]@{ name = $entry.Name; bytes = $entry.Length; sha256 = $digest }
+    }
+)
+$receiptJson = $receipt | ConvertTo-Json -Depth 5
+[IO.File]::WriteAllText((Join-Path $evidence 'windows-packages.json'), $receiptJson)
+Write-Output $receiptJson

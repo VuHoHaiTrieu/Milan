@@ -1,5 +1,11 @@
 # Chính sách bảo mật
 
+## Nhận diện ảnh thực thi Windows và phạm vi Auto
+
+- App Paths cung cấp nguồn ứng viên Win32. Backend ghim tệp và thư mục, lấy tên chuẩn từ handle và có thể xác minh Authenticode nhúng hoặc catalog SHA-256 bằng trust store cục bộ. Kiểm tra này không thực hiện truy vấn thu hồi trực tuyến. Publisher xác minh được chỉ là bằng chứng nhận diện. Khi phát hiện nhiều tệp, kết quả yêu cầu làm rõ, không tạo launch plan.
+- Explorer gắn xác nhận với snapshot SHA-256 và các ID đã ghim. Pilot Notepad vẫn cần đúng snapshot được duyệt, chữ ký gốc Microsoft theo policy hệ thống, cửa sổ mới và editor trống. Thay đổi phiên bản cần xác minh và cấp quyền lại. [ADR host](docs/V11_HOST_ACCEPTANCE_ADR.md)
+- Đường lập kế hoạch Auto mới chỉ cung cấp phép đọc tổng hợp cho tài nguyên được nêu. Lệnh có điều kiện chưa giải được, trích dẫn, loại trừ, đường dẫn và yêu cầu web không đi qua luồng này. Schema và backend vẫn kiểm action, tham số, hạn và Stop. Luồng khám phá không nhận đường dẫn, quyền mới hoặc thao tác do model tự khai báo.
+
 Trợ lý nhận nội dung CSV UTF-8 từ tệp do người dùng chọn, với giới hạn kích thước hiện có và tối đa 128 cột, 2.048 bản ghi. Rust kiểm dòng tiêu đề và độ rộng từng bản ghi. Đoạn trả về giữ số dòng nguồn. Ô có dấu bằng, liên kết hoặc chỉ dẫn được hiển thị như văn bản. Luồng dùng parser cục bộ và giữ nội dung trong phiên.
 
 ## Bảng tính dung lượng ứng dụng

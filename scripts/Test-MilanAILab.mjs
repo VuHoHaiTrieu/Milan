@@ -104,7 +104,8 @@ if (process.argv[2] === "--validate") {
 const [executable, artifact, source, expectedHash, portArgument = "9684", suite] = process.argv.slice(2);
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
 const inspectionSuites = ["--save-inspection", "--replay-inspection"];
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", ...scheduleSuites, ...inspectionSuites];
+const identitySuite = "--windows-identity";
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, ...scheduleSuites, ...inspectionSuites];
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 assert.equal(process.platform, "win32");
 if (suite === "--notepad-vm") {
@@ -214,6 +215,37 @@ try {
     return result.result.value;
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
+  const registration = async query => {
+    const reply = await invoke("ask_device_assistant", {
+      request: {query, language: "en"},
+      requestId: randomUUID(),
+      interactionMode: "auto",
+    });
+    assert.equal(reply.steps.length, 1);
+    const [step] = reply.steps;
+    assert.equal(step.actionId, "system.applications.read");
+    assert(!step.preview && !step.nativePreview && !step.taskPreview);
+    return {status: step.status, evidence: step.evidence};
+  };
+  if (suite === identitySuite) {
+    const packageIdentity = await registration("Check app registration for Windows Security");
+    assert.equal(packageIdentity.status, "completed");
+    assert(packageIdentity.evidence.some(item => item.includes("Microsoft.SecHealthUI")));
+    const edge = await registration("Check app registration for Microsoft Edge");
+    assert.equal(edge.status, "partial");
+    assert(edge.evidence.some(item => item.includes("Microsoft Edge")));
+    const absent = await registration("Check app registration for Milan synthetic fixture invalid app 4896");
+    assert.equal(absent.status, "unavailable");
+    record.identity = {
+      packageIdentity,
+      edge,
+      absent,
+      versionObserved: edge.evidence.some(item => item.startsWith("File version ")),
+      signatureObserved: edge.evidence.some(item => item.startsWith("Publisher from local signature verification ")),
+    };
+    await save();
+    console.log(JSON.stringify(record.identity));
+  }
 
   if (scheduled) {
     const key = "milan.automation.recurring-read.v1";
@@ -1022,14 +1054,6 @@ ConvertTo-Json -InputObject ([EditorReadback]::Verify($owned[0].ProcessId)) -Com
         await writeFile(path.join(artifact,`ocr-region-${width}.png`),Buffer.from(capture.data,"base64"));
       }
     }
-    const registration = async query => {
-      const reply = await invoke("ask_device_assistant", {request:{query,language:"en"},requestId:randomUUID(),interactionMode:"auto"});
-      assert.equal(reply.steps.length,1);
-      const [step] = reply.steps;
-      assert.equal(step.actionId,"system.applications.read");
-      assert(!step.preview && !step.nativePreview && !step.taskPreview);
-      return {status:step.status,evidence:step.evidence};
-    };
     const packaged = await registration("Check app registration for Windows Security");
     assert.equal(packaged.status,"completed",JSON.stringify(packaged));
     assert(packaged.evidence.some(item=>item.includes("Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI")));

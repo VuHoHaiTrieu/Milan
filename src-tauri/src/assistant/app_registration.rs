@@ -1,5 +1,5 @@
 use super::{Language, Observation, StepStatus, normalize};
-use crate::{desktop_com::WinRtApartment, scan_windows};
+use crate::{application_identity::PinnedExecutable, desktop_com::WinRtApartment};
 use std::{
     path::{Component, Path},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -105,23 +105,14 @@ pub(super) fn observe_app_paths(
             let Some(path) = registered_executable(&path, &name) else {
                 continue;
             };
-            let Some(directory) = path
-                .parent()
-                .and_then(|parent| scan_windows::pin(parent).ok())
-            else {
+            let Some(executable) = PinnedExecutable::open(path) else {
                 continue;
             };
-            let Ok(file) = scan_windows::open_metadata(&directory.path.join(path.file_name()?))
-            else {
-                continue;
-            };
-            if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
-                continue;
-            }
-            if let Ok(id) = scan_windows::identity(&file)
-                && !matched.contains(&id)
+            if !matched
+                .iter()
+                .any(|entry: &PinnedExecutable| entry.id == executable.id)
             {
-                matched.push(id);
+                matched.push(executable);
             }
         }
     }
@@ -132,29 +123,64 @@ pub(super) fn observe_app_paths(
         .duration_since(UNIX_EPOCH)
         .ok()?
         .as_millis();
-    let unique = matched.len() == 1;
     let label = match name.as_str() {
         "msedge.exe" => "Microsoft Edge",
         "chrome.exe" => "Google Chrome",
         _ => query,
     };
-    Some(Observation {
-        status: if unique { StepStatus::Partial } else { StepStatus::RequiresInput },
-        collected_at_ms,
-        evidence: vec![
-            format!("{} · {}", visible(label), name),
-            if unique {
-                language.text(
-                    "App Paths khớp một định danh tệp cục bộ. Nhà phát hành chưa được xác minh.",
-                    "App Paths matches one local file identity. The publisher has yet to be verified.",
-                )
+    let mut evidence = vec![format!("{} · {}", visible(label), name)];
+    let status =
+        if let [executable] = matched.as_slice() {
+            if let Some(version) = executable.version() {
+                let [major, minor, build, revision] = version;
+                evidence.push(format!(
+                    "{} {major}.{minor}.{build}.{revision}",
+                    language.text("Phiên bản tệp", "File version")
+                ));
+            }
+            if cancelled() {
+                return None;
+            }
+            if let Some(signature) = executable.signature() {
+                evidence.push(format!(
+                    "{} {}",
+                    language.text(
+                        "Nhà phát hành theo chữ ký cục bộ",
+                        "Publisher from local signature verification"
+                    ),
+                    visible(&signature.publisher)
+                ));
+                evidence.push(
+                    if signature.catalog {
+                        language.text("Chữ ký catalog Windows", "Windows catalog signature")
+                    } else {
+                        language.text("Chữ ký nhúng trong tệp", "Embedded signature")
+                    }
+                    .into(),
+                );
             } else {
+                evidence.push(language.text(
+                "App Paths khớp một định danh tệp cục bộ. Chưa xác minh được chữ ký.",
+                "App Paths matches one local file identity. Signature verification is unavailable.",
+            ).into());
+            }
+            StepStatus::Partial
+        } else {
+            evidence.push(
                 language.text(
                     "App Paths trỏ tới nhiều tệp khác nhau. Cần xác định lại ứng dụng.",
                     "App Paths points to distinct files. The application must be disambiguated.",
-                )
-            }.into(),
-        ],
+                ).into()
+        );
+            StepStatus::RequiresInput
+        };
+    if cancelled() {
+        return None;
+    }
+    Some(Observation {
+        status,
+        collected_at_ms,
+        evidence,
     })
 }
 
