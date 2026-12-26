@@ -21,6 +21,7 @@ enum Record {
 #[derive(Clone, Debug)]
 pub(in crate::assistant) struct Candidate {
     pub title: String,
+    pub topic_match: bool,
     record: Record,
 }
 
@@ -29,6 +30,7 @@ impl Candidate {
     pub(crate) fn fixture_publication(id: u32) -> Self {
         Self {
             title: format!("Publication {id} · untrusted example text"),
+            topic_match: true,
             record: Record::Doi(format!("10.1234/example.{id}")),
         }
     }
@@ -58,6 +60,69 @@ pub(crate) struct Evidence {
     pub retrieved_at_ms: u128,
 }
 
+pub(in crate::assistant) struct TopicTerms(std::collections::HashSet<String>);
+
+impl TopicTerms {
+    pub fn new(topic: &str) -> Self {
+        let topic = crate::assistant::normalize(topic);
+        let terms = words(&topic)
+            .filter(|term| {
+                !matches!(
+                    *term,
+                    "a" | "an"
+                        | "and"
+                        | "for"
+                        | "in"
+                        | "of"
+                        | "on"
+                        | "the"
+                        | "to"
+                        | "with"
+                        | "cac"
+                        | "cho"
+                        | "cua"
+                        | "mot"
+                        | "nhung"
+                        | "tai"
+                        | "trong"
+                        | "va"
+                        | "ve"
+                        | "voi"
+                )
+            })
+            .map(str::to_owned)
+            .collect();
+        Self(terms)
+    }
+
+    pub fn matches(&self, title: &str, excerpt: &str) -> bool {
+        let title = crate::assistant::normalize(title);
+        let excerpt = crate::assistant::normalize(excerpt);
+        let matched: std::collections::HashSet<_> = words(&title)
+            .chain(words(&excerpt))
+            .filter(|term| self.0.contains(*term))
+            .collect();
+        let required = self.0.len().div_ceil(2).max(2).min(self.0.len());
+        required > 0 && matched.len() >= required
+    }
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|term| !term.is_empty())
+}
+
+#[cfg(test)]
+#[test]
+fn topic_matches_use_words_across_title_and_excerpt() {
+    let terms = TopicTerms::new("and Áster Vale");
+    assert!(terms.matches("Vale, Aster", "Catalogue entry"));
+    assert!(terms.matches("Aster", "A reference to the Vale garden"));
+    assert!(!terms.matches("A general timeline", "Asterism and Vale"));
+    assert!(!terms.matches("A general timeline", "Vale"));
+    assert!(!TopicTerms::new("and of").matches("and of", ""));
+}
+
 pub(in crate::assistant) fn validate(query: &str, language: &str) -> Result<(), &'static str> {
     host(language)?;
     endpoint(query)?;
@@ -69,6 +134,7 @@ pub(in crate::assistant) fn find(
     origin: Origin,
     query: &str,
     language: &str,
+    topic_terms: &TopicTerms,
     cancelled: impl Fn() -> bool,
 ) -> Result<Vec<Candidate>, &'static str> {
     let results = super::search_one(
@@ -105,6 +171,8 @@ pub(in crate::assistant) fn find(
                 }
             };
             Some(Candidate {
+                topic_match: topic_terms
+                    .matches(&source.title, source.excerpt.as_deref().unwrap_or_default()),
                 title: source.title,
                 record,
             })

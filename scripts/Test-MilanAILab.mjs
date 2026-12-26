@@ -1361,6 +1361,9 @@ public static class MilanSaveFixture {
     for (const {title, text, url} of outcome.sources) {
       assert(title && text);
       assert.match(url, /^https:\/\/(?:(?:vi|en)\.wikipedia\.org\/\?oldid=\d+$|doi\.org\/10\.)/);
+      for (const term of topic.toLowerCase().split(" ")) {
+        assert(`${title} ${text}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).includes(term), `Missing ${term} in ${url}`);
+      }
     }
     const filename = "milan-research.md";
     const destination = path.join(profile, "storage", filename);
@@ -1380,6 +1383,14 @@ public static class MilanSaveFixture {
     assert(report.toString().includes(topic));
     for (const evidence of outcome.sources) assert(report.toString().includes(evidence.url));
     record.publicResearch.export = {bytes: report.length, sha256: createHash("sha256").update(report).digest("hex")};
+    await save();
+    await evaluate(`(${panel}.querySelector('button[type=submit]').click(),true)`);
+    await until(() => evaluate(`Boolean(${panel}.querySelector('form[aria-busy=true] button[type=button]'))`), 3000, "Stop unavailable while researching");
+    await evaluate(`(${panel}.querySelector('form button[type=button]').click(),true)`);
+    await until(() => evaluate(`${panel}.querySelector('form').getAttribute('aria-busy')==='false'`), 16_000, "Stop did not settle the research worker");
+    assert.equal(await evaluate(`Boolean(${panel}.querySelector(':scope > section'))`), false);
+    assert.equal(await evaluate("localStorage.getItem('milan.public-research.phase.v1')"), "interrupted");
+    record.publicResearch.stopped = true;
     await save();
   }
   if (suite === "--rfc-draft") {

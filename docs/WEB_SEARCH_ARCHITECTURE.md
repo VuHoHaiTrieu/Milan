@@ -1,6 +1,6 @@
 # Tra cứu nguồn công khai trong Milan
 
-Chế độ Agent dùng cùng hai nguồn Wikipedia và Crossref với một lần xác nhận chủ đề. Qwen chọn bước tìm hoặc đọc trong menu do Rust lập lại sau từng yêu cầu. Ba bản ghi đã đối chiếu được hiển thị cùng trích đoạn Wikipedia hoặc metadata Crossref. Bản Markdown cần người dùng chọn tệp mới. [Giới hạn và quyền](../SECURITY.md)
+Chế độ Agent dùng cùng hai nguồn Wikipedia và Crossref với một lần xác nhận chủ đề. Qwen chọn bước tìm hoặc đọc trong menu do Rust lập lại sau từng yêu cầu. Tiêu đề và trích đoạn hoặc metadata phải chứa đủ từ khóa chủ đề mới được tính vào ba bản ghi đã đối chiếu. Kiểm tra từ khóa là điều kiện tối thiểu để lọc lạc đề. Bản Markdown cần người dùng chọn tệp mới. [Giới hạn và quyền](../SECURITY.md)
 
 V16 thêm lựa chọn Brave Search dùng `MILAN_BRAVE_SEARCH_TOKEN` riêng của tiến trình Windows do người dùng cấu hình. Mỗi lần gửi hiện tên đích và sử dụng một yêu cầu thuộc gói của người dùng. Credential chỉ đi trong header HTTPS đến `api.search.brave.com`, không chuyển hướng, không trả key về WebView và không ghi log. Danh sách trả về là metadata HTTPS, có deduplication và không tự theo URL. Thiếu token đã kiểm trong Tauri; parse phản hồi đã kiểm fixture. Chưa gọi provider bằng gói hoặc credential thật. [Brave Web Search API](https://api-dashboard.search.brave.com/api-reference/web/search/get)
 

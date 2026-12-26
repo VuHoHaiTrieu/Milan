@@ -210,7 +210,8 @@ export default function PublicSearch({ language, modelMode, disabled }: {
       ? "Không lưu được trạng thái lượt này trong hồ sơ cục bộ."
       : "The local profile could not save the status of this run."}</p>}
     {steps.length > 0 && <ol aria-label={vi ? "Các bước đã thực hiện" : "Executed steps"}>
-      {steps.map((step, index) => <li key={index}>{step.action === "search" ? (vi ? "Tìm" : "Search") : (vi ? "Đọc bản ghi" : "Read record")} · {originName[step.origin]} · {statusName[step.result]}</li>)}
+      {steps.map((step, index) => <li key={index}>{step.action === "search" ? (vi ? "Tìm" : "Search") : (vi ? "Đọc bản ghi" : "Read record")} · {originName[step.origin]} · {step.error === "research_topic_missing"
+        ? (vi ? "Không thấy đủ từ khóa chủ đề" : "Too few topic keywords found") : statusName[step.result]}</li>)}
     </ol>}
     {research && <section aria-live="polite">
       <p role="status">{research.complete ? (vi ? "Đã xác minh ba nguồn." : "Three sources verified.") : (vi
