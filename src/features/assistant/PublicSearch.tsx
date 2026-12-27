@@ -211,7 +211,8 @@ export default function PublicSearch({ language, modelMode, disabled }: {
       : "The local profile could not save the status of this run."}</p>}
     {steps.length > 0 && <ol aria-label={vi ? "Các bước đã thực hiện" : "Executed steps"}>
       {steps.map((step, index) => <li key={index}>{step.action === "search" ? (vi ? "Tìm" : "Search") : (vi ? "Đọc bản ghi" : "Read record")} · {originName[step.origin]} · {step.error === "research_topic_missing"
-        ? (vi ? "Không thấy đủ từ khóa chủ đề" : "Too few topic keywords found") : statusName[step.result]}</li>)}
+        ? (vi ? "Không thấy đủ từ khóa chủ đề" : "Too few topic keywords found")
+        : step.error === "search_timeout" ? (vi ? "Nguồn phản hồi quá thời hạn" : "The source timed out") : statusName[step.result]}</li>)}
     </ol>}
     {research && <section aria-live="polite">
       <p role="status">{research.complete ? (vi ? "Đã xác minh ba nguồn." : "Three sources verified.") : (vi

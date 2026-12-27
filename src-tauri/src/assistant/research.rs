@@ -776,7 +776,7 @@ fn fetch(
     };
     use windows::{
         Win32::Networking::WinHttp::*,
-        core::{PCWSTR, w},
+        core::{HRESULT, PCWSTR, w},
     };
 
     struct Handle(std::ptr::NonNull<c_void>);
@@ -805,7 +805,7 @@ fn fetch(
             .collect::<Vec<u16>>()
     });
     let deadline = Instant::now() + Duration::from_secs(10);
-    let remaining = || {
+    let remaining = |limit| {
         if cancelled() {
             return Err("search_stopped");
         }
@@ -813,13 +813,15 @@ fn fetch(
             .saturating_duration_since(Instant::now())
             .as_millis();
         if left == 0 {
-            return Err("search_unavailable");
+            return Err("search_timeout");
         }
-        Ok(left.min(3000) as i32)
+        Ok(left.min(limit) as i32)
     };
-    let fail = |_| {
+    let fail = |error: windows::core::Error| {
         if cancelled() {
             "search_stopped"
+        } else if error.code() == HRESULT::from_win32(ERROR_WINHTTP_TIMEOUT) {
+            "search_timeout"
         } else {
             "search_unavailable"
         }
@@ -839,7 +841,7 @@ fn fetch(
             PCWSTR::null(),
             0,
         ))?;
-        WinHttpSetTimeouts(session.raw(), 2000, 2000, 2000, remaining()?).map_err(fail)?;
+        WinHttpSetTimeouts(session.raw(), 2000, 2000, 2000, remaining(3000)?).map_err(fail)?;
         let connection = Handle::new(WinHttpConnect(
             session.raw(),
             PCWSTR(host_utf16.as_ptr()),
@@ -869,9 +871,17 @@ fn fetch(
             Some(&8192u32.to_ne_bytes()),
         )
         .map_err(fail)?;
-        remaining()?;
+        remaining(3000)?;
         WinHttpSendRequest(request.raw(), headers.as_deref(), None, 0, 0, 0).map_err(fail)?;
-        WinHttpSetTimeouts(request.raw(), 2000, 2000, 2000, remaining()?).map_err(fail)?;
+        // Crossref can have a slower first byte. Header wait remains bounded
+        // by the original request deadline; body reads keep the shorter cap.
+        let header_limit = if host == "api.crossref.org" {
+            6500
+        } else {
+            3000
+        };
+        WinHttpSetTimeouts(request.raw(), 2000, 2000, 2000, remaining(header_limit)?)
+            .map_err(fail)?;
         WinHttpReceiveResponse(request.raw(), ptr::null_mut()).map_err(fail)?;
         let mut status = 0u32;
         let mut size = 4;
@@ -921,7 +931,7 @@ fn fetch(
         }
         let mut chunk = [0; 4096];
         loop {
-            WinHttpSetTimeouts(request.raw(), 2000, 2000, 2000, remaining()?).map_err(fail)?;
+            WinHttpSetTimeouts(request.raw(), 2000, 2000, 2000, remaining(3000)?).map_err(fail)?;
             let mut read = 0;
             WinHttpReadData(
                 request.raw(),
@@ -944,7 +954,7 @@ fn fetch(
             bytes.extend_from_slice(&chunk[..read as usize]);
         }
     }
-    remaining()?;
+    remaining(3000)?;
     Ok(bytes)
 }
 

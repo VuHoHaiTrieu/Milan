@@ -1552,6 +1552,13 @@ public static class MilanSaveFixture {
     assert.match(disclosure, /(?:vi|en)\.wikipedia\.org \+ api\.crossref\.org/);
     assert.match(disclosure, /Up to six requests to verify three records|Tối đa sáu yêu cầu để xác minh ba bản ghi/);
     assert.equal(await evaluate(`Boolean(${panel}.querySelector('section'))`), false);
+    await evaluate(`(() => {
+      const api=window.__TAURI_INTERNALS__;
+      window.milanPublicResearchTrace=[];
+      return api.invoke('plugin:event|listen', {event:'public-research-step',target:{kind:'Any'},handler:api.transformCallback(({payload})=>{
+        if (window.milanPublicResearchTrace.length < 6) window.milanPublicResearchTrace.push(payload.step);
+      })});
+    })()`);
     const started = performance.now();
     await evaluate(`(${panel}.querySelector('button[type=submit]').click(),true)`);
     await until(() => evaluate(`(${panel}.querySelector('form[aria-busy=false]') && Boolean(${panel}.querySelector('[role=status]')))`), 85_000, "Research agent did not terminate");
@@ -1562,7 +1569,7 @@ public static class MilanSaveFixture {
         sources: [...panel.querySelectorAll(':scope > section li')].map(item=>({title:item.querySelector('strong')?.textContent,
           text:item.querySelector('p')?.textContent,url:item.querySelector('small')?.textContent})) };
     })()`);
-    record.publicResearch = {topic, disclosure, ...outcome, elapsedMs: Math.round(performance.now() - started)};
+    record.publicResearch = {topic, disclosure, ...outcome, trace: await evaluate("window.milanPublicResearchTrace"), elapsedMs: Math.round(performance.now() - started)};
     await save();
     assert.match(outcome.status, /Three sources verified|Đã xác minh ba nguồn/);
     assert(outcome.steps.length >= 4 && outcome.steps.length <= 6);

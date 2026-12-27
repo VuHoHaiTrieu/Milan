@@ -4,7 +4,7 @@
 | --- | --- |
 | A · Win32 | Tauri tạo thẻ mở File Explorer gắn snapshot. App Paths đối chiếu bản cài Win32 và có thể bổ sung phiên bản/chữ ký. Kiểm riêng trên Windows đọc chữ ký và phiên bản của Notepad thật. Pilot trên VM vẫn cần đúng hồ sơ đã cấp và nghiệm thu thao tác. Còn mở và sử dụng Win32 tổng quát. |
 | B · Packaged app | Chủ dự án xác nhận mở Windows Settings ở `3afcacd`. Chưa kiểm sử dụng chức năng bên trong hoặc mở mọi gói. |
-| C · Ứng dụng chưa có workflow | Tìm control trong tiến trình Win32 tổng hợp bằng cấu trúc cây UIA. Còn thiếu quan sát ứng dụng ngoài phạm vi adapter đã duyệt. |
+| C · Ứng dụng chưa có workflow | `24d901d` quan sát các nhóm control theo mục tiêu và cửa sổ do người dùng chọn. Thử từ Auto qua hai tiến trình WinForms tổng hợp với nhãn thay đổi theo lượt. Còn nghiệm thu tương tác và hoàn tất công việc trong ứng dụng thật. |
 | D · UIA | Fixture chạy control lồng nhau, kiểm trùng selector, trường bảo mật, PID và Stop. Vượt giới hạn độ sâu trả yêu cầu dừng khi chưa xác định được đích duy nhất. |
 | E · OCR và ảnh | Tauri Windows OCR PNG tiếng Anh và khoanh đúng dòng được chọn ở 390 và 1.366 px. Chưa nghiệm thu nhận dạng chức năng từ ảnh cửa sổ sống hoặc dùng vị trí để thao tác. |
 | F · Văn bản | EXE `a652d1b` mở Scratchpad trong tiến trình riêng, ghi và Invoke rồi đọc độc lập vùng nhập và kết quả qua Win32. Từ chối hoặc dùng lại preview đã từ chối không tạo cửa sổ. Còn trình soạn thảo ngoài Milan và tác vụ sửa tài liệu thật. |
@@ -15,9 +15,9 @@
 | K · Bảng tính | EXE `495f4e6` xuất XLSX từ Trợ lý qua picker. Trình kiểm độc lập đọc 372 dòng, đối chiếu 346 giá trị với kiểm kê thực, thứ tự giảm dần và tổng SUM. Còn Excel UI. |
 | L · Tệp | Tauri chọn phạm vi fixture, phân loại 3 tệp và mở lại bản tóm tắt. Worktree `f9c165b` ghép tìm có bộ lọc với phân nhóm, xác minh và phục hồi hai tệp thật trong fixture. File Agent điều phối trong sản phẩm còn mở. |
 | M · Hệ thống | Mở Settings đã nghiệm thu. Chưa có bằng chứng thay đổi cài đặt host và hậu kiểm trong lượt này. |
-| N · Đa ứng dụng | Harness đã chuyển dữ liệu Edge sang tệp đính kèm Milan và kiểm trích dẫn. Còn thiếu nhiệm vụ do Milan điều phối qua nhiều ứng dụng. |
+| N · Đa ứng dụng | `24d901d` có một nhiệm vụ Auto đi qua hai cửa sổ thử trong hai process, gom bằng chứng UIA và tạo Markdown qua hộp thoại lưu. Tệp được đọc lại. Còn nghiệm thu nhiệm vụ qua các ứng dụng sản phẩm bên thứ ba và input trong các ứng dụng đã cấp quyền. |
 | O · Thay thế ứng dụng | EXE `a652d1b` kiểm đích dự phòng do người dùng nêu khi Calculator vắng trên host, hiện thẻ File Explorer cần xác nhận. Khi File Explorer là đích ưu tiên khả dụng, chỉ hiện thẻ đích ưu tiên. Cả hai thẻ đã được bỏ qua trong phép thử. Còn tự tìm ứng dụng thay thế và xác minh tác vụ trong ứng dụng đã mở. |
-| P · Quan sát lại | Scratchpad tìm mới control kết quả sau Invoke. Còn thiếu nghiệm thu thích nghi khi giao diện app ngoài thay đổi. |
+| P · Quan sát lại | Scratchpad tìm mới control kết quả sau Invoke. `24d901d` phát hiện trạng thái nút đổi trong app thử riêng, bỏ bằng chứng cũ, lập lại bước kiểm và hậu kiểm nhãn mới từ Auto. Còn nghiệm thu trên ứng dụng thật. |
 | Q · Phục hồi | Fixture Qwen đọc lại nguồn lưu trữ bị quá hạn. Tauri tiếp tục việc RFC sau restart. Giữ kiểm retry riêng cho hiệu ứng native. |
 | R · Teach/Replay | EXE `495f4e6` lưu hai bước CPU/RAM đã có bằng chứng rồi lấy mẫu mới qua Tauri sau restart, kiểm loại ngoài danh mục và xóa quy trình. Còn ghi nhận và chạy lại thao tác trong ứng dụng ngoài Milan. |
 | S · Lịch | EXE `495f4e6` bật lịch RAM một phút, đọc sau khi khởi động lại Tauri và giữ hiệu lực thu hồi qua lần mở tiếp theo. Đã quan sát ở 390 và 1.366 px. Scope chỉ đọc khi cửa sổ hiển thị. Còn lịch nền khi đóng app và công việc nhiều bước. |

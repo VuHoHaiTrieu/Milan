@@ -10,6 +10,14 @@ Probe Win32 ở session 1 thấy foreground hiện hữu, không ở chế độ
 
 Các cổng tương tác ứng dụng thật chưa có workflow, thao tác đa ứng dụng, pointer, keyboard và fallback hình ảnh còn mở. Tiêu chí T1–T15 và benchmark 150 nhiệm vụ vẫn áp dụng. Android hiện kiểm theo CI static. Emulator và thiết bị vật lý cần runtime riêng.
 
+Checkpoint `24d901d`. Qwen 4B nhận mục tiêu so sánh nút qua Auto, xin scope, đọc và hậu kiểm hai cửa sổ WinForms thuộc hai process thử riêng. Agent chuẩn bị Markdown trong 21,3 giây từ khi gửi mục tiêu đã có scope. Hộp thoại lưu chọn tệp mới, tệp đọc lại đủ bốn nhãn, 225 byte, SHA-256 `7ED4317A20FA0E8D6825B7C6C3204199D5C0E51B9F1955B173128A7A552D259A`. Ca đổi trạng thái mất 17,7 giây, có bước `windowChanged`, bỏ bằng chứng cũ và đọc lại. Stop thành công ở cả hai ca. Biên nhận nằm ở `D:/MilanTools/artifacts/milan-agent-architecture/24d901d`. [CI #250](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52079141398)
+
+Phép thử đầu của luồng hai cửa sổ từng bị từ chối khi nạp lại model đang giữ nhiều RAM. Runtime giải phóng tiến trình model cũ rồi kiểm lại ngưỡng nạp mới. Cùng ngưỡng khởi động và giới hạn commit vẫn áp dụng. Fixture WinForms được biên dịch thành chương trình riêng, đo khoảng 33 MiB mỗi process. Bài đổi trạng thái của Qwen 4B sử dụng tóm tắt số loại control từ quan sát ban đầu trước khi chọn công cụ.
+
+Tập giữ riêng 10 mục tiêu vẫn đạt 6/10 ở cả chế độ tắt và bật Qwen 1.5B trên `24d901d`. Ba yêu cầu về dung lượng, đọc rồi mở ứng dụng, và đăng ký ứng dụng vẫn đi vào Chat. Ca mở Cài đặt còn yêu cầu làm rõ. Benchmark 150 nhiệm vụ và ngưỡng 95% chưa đạt.
+
+Hai lượt tra cứu trên `24d901d` giữ hai nguồn Wikipedia sau lỗi Crossref. Probe WinHTTP độc lập với cùng đích tái hiện `0x80072EE2` ở cấu hình chờ nhận 3 giây và nhận HTTP 200 trong 5,8 giây khi tăng thời gian chờ. EXE release trước đó `c99b960` cũng qua một lượt đối chứng cùng mạng, cho thấy đường truyền có biến động. Crossref được cấp tối đa 6,5 giây chờ header trong ngân sách request 10 giây. Đọc body giữ giới hạn ngắn hơn và công cụ vẫn trả kết quả một phần khi nguồn lỗi.
+
 ## Agent nghiên cứu công khai theo lượt — 2026-12-26
 
 Tra cứu công khai trong Trợ lý có chế độ chọn bước bằng model cục bộ. `assistant/agent/public_research.rs` tạo menu từ kết quả truy vấn và giữ sáu lượt truy cập trong 75 giây. `assistant/research/public_task.rs` đối chiếu page ID và revision của Wikipedia hoặc DOI của Crossref. Giao diện hiển thị tiến trình, lý do chưa hoàn tất và các bản ghi đã xác minh. Người dùng chọn riêng đích xuất Markdown. Profile ghi trạng thái lượt để báo gián đoạn khi mở lại.
