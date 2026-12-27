@@ -44,7 +44,7 @@ Continuation bổ sung `milan.scratchpad.write` vào action registry và dùng c
 
 ## Drive D
 
-Windows có tuỳ chọn `MILAN_PROFILE_ROOT` theo tiến trình hoặc một dòng đường dẫn tuyệt đối trong `%LOCALAPPDATA%\Milan\profile-root.txt`. Thư mục đó phải có hai thư mục cục bộ sẵn có `webview` và `storage`. EXE trực tiếp và shortcut bộ cài dùng cùng cơ chế đọc. `Start-Milan.ps1` đặt root trên D cho môi trường hiện tại. Nếu root đã khai báo mà thiếu thư mục, có đường dẫn không an toàn hoặc xung đột WebView override, startup dừng và hiển thị lỗi. Windows không khai báo root dùng profile Tauri chuẩn. Runtime ghim thư mục bằng handle và dùng đường dẫn tuyệt đối qua `WebviewWindowBuilder::data_directory` trước khi tạo cửa sổ. Dữ liệu cũ vẫn thuộc profile cũ. [Tauri WebviewWindowBuilder](https://docs.rs/tauri/2.13.0/tauri/webview/struct.WebviewWindowBuilder.html#method.data_directory)
+Windows có tuỳ chọn `MILAN_PROFILE_ROOT` theo tiến trình hoặc một dòng đường dẫn tuyệt đối trong `%LOCALAPPDATA%\Milan\profile-root.txt`. Thư mục đó phải có hai thư mục cục bộ sẵn có `webview` và `storage`. `Start-Milan.ps1` đặt root trên D. Host có tệp `D:\MilanTools\milan-data\require-drive-d` hoặc biến `MILAN_REQUIRE_DRIVE_D=1` dùng cùng quy tắc cho EXE trực tiếp. Khi bật, Milan yêu cầu EXE và hồ sơ trên D, ưu tiên hồ sơ D trước cấu hình AppData và đặt TEMP/TMP thành `D:\MilanTools\temp`. Đường dẫn không an toàn hoặc override WebView xung đột làm startup dừng. Cài đặt Windows thông thường có thể dùng profile Tauri mặc định. Runtime ghim thư mục và truyền UDF tuyệt đối vào WebView trước khi tạo cửa sổ. Dữ liệu cũ vẫn thuộc profile cũ. [Tauri WebviewWindowBuilder](https://docs.rs/tauri/2.13.0/tauri/webview/struct.WebviewWindowBuilder.html#method.data_directory)
 
 ## Workstreams
 

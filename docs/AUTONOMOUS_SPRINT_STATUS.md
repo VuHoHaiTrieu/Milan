@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Checkpoint tích hợp foreground và UIA — 2026-12-27
+
+Baseline `db585f7`, code đã push `c6265e67598a3fa35b3e79b0c62f04540129350d`. Cổng đang kiểm G0 và G2. Working tree chứa cập nhật biên nhận. Fixture Windows đã xác minh control theo role và đọc lại độc lập. Tauri trên host đã mở composer đúng scope. Bước nghiệm thu tiếp theo dùng cửa sổ thử cùng desktop, gửi `Write a scratchpad note: Milan G2 synthetic desk test`, duyệt một lần rồi đối chiếu hai ô bằng UIA và Win32. Giữ riêng kết quả yêu cầu từ nền và kết quả thực thi sau cử chỉ người dùng. [Checkpoint G0–G9](PROJECT_STATUS.md) · [CI #252](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52091748072)
+
 ## Nghiệm thu ứng dụng ngoài Milan trên VM — 2026-12-23
 
 Editor #14 build EXE rồi dừng tại WebView2. Editor #16 xác minh được chữ ký Notepad nhưng digest của Windows 26100 khác hồ sơ. VM dừng trước hiệu ứng. A–T và chỉ tiêu tổng thể còn mở. [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

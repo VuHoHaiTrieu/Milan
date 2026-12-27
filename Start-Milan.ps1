@@ -5,40 +5,59 @@ param(
     [string]$PackagedExe
 )
 $ErrorActionPreference = 'Stop'
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '.')).Path
+
+function Resolve-MilanDriveDPath {
+    param([string]$Path)
+    $item = Get-Item -LiteralPath $Path -Force
+    if ([IO.Path]::GetPathRoot($item.FullName) -ne 'D:\') {
+        throw 'Milan requires a path on drive D.'
+    }
+    $resolved = $item.FullName
+    while ($item) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Milan cannot use a redirected path: $($item.FullName)"
+        }
+        $item = if ($item -is [IO.FileInfo]) { $item.Directory } else { $item.Parent }
+    }
+    return $resolved
+}
+
+$repoRoot = Resolve-MilanDriveDPath $PSScriptRoot
 Set-Location -LiteralPath $repoRoot
 
 $packagedPath = $null
 if (-not [string]::IsNullOrWhiteSpace($PackagedExe)) {
-    $packagedPath = (Resolve-Path -LiteralPath $PackagedExe).Path
-    if (-not $packagedPath.StartsWith('D:\', [StringComparison]::OrdinalIgnoreCase) -or
-        [IO.Path]::GetFileName($packagedPath) -ne 'milan.exe' -or
+    $packagedPath = Resolve-MilanDriveDPath $PackagedExe
+    if ([IO.Path]::GetFileName($packagedPath) -ne 'milan.exe' -or
         -not (Test-Path -LiteralPath $packagedPath -PathType Leaf)) {
         throw 'Choose a Milan executable on drive D.'
     }
 }
 
-$portable = 'D:\MilanTools\milan-data'
-if (Test-Path -LiteralPath 'D:\MilanTools' -PathType Container) {
-    foreach ($relative in @('.', 'webview', 'storage')) {
-        $path = Join-Path $portable $relative
-        $item = New-Item -Path $path -ItemType Directory -Force
-        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "Portable data directory is a reparse point: $path"
-        }
+$toolsRoot = Resolve-MilanDriveDPath 'D:\MilanTools'
+$portable = Join-Path $toolsRoot 'milan-data'
+foreach ($path in @($portable, (Join-Path $portable 'webview'), (Join-Path $portable 'storage'), (Join-Path $toolsRoot 'temp'))) {
+    if (-not (Test-Path -LiteralPath $path)) {
+        New-Item -Path $path -ItemType Directory | Out-Null
     }
-    $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $portable 'webview'
-    $env:MILAN_PROFILE_ROOT = $portable
-    $env:MILAN_DRIVE_D_PROFILE = '1'
-    $env:TEMP = 'D:\MilanTools\temp'
-    $env:TMP = $env:TEMP
-    Write-Host "Milan drive D profile: $portable"
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) { throw "Milan requires a folder: $path" }
+    $null = Resolve-MilanDriveDPath $path
+}
+$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $portable 'webview'
+$env:MILAN_PROFILE_ROOT = $portable
+$env:MILAN_DRIVE_D_PROFILE = '1'
+$env:MILAN_REQUIRE_DRIVE_D = '1'
+$env:TEMP = Join-Path $toolsRoot 'temp'
+$env:TMP = $env:TEMP
+Write-Host "Milan drive D profile: $portable"
+
+if (-not $packagedPath) {
+    $helper = Join-Path $repoRoot 'scripts\Use-MilanDevEnvironment.ps1'
+    if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { throw "Missing development environment helper: $helper" }
+    . $helper -MilanToolsRoot $toolsRoot
 }
 
 if (-not $SkipChecks -and -not $packagedPath) {
-    $helper = Join-Path $repoRoot 'scripts\Use-MilanDevEnvironment.ps1'
-    if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { throw "Missing development environment helper: $helper" }
-    . $helper
     foreach ($item in @(@{ Name = 'Node.js'; Command = 'node' }, @{ Name = 'npm'; Command = 'npm' }, @{ Name = 'Cargo'; Command = 'cargo' })) {
         if (-not (Get-Command $item.Command -ErrorAction SilentlyContinue)) { throw "Milan native launcher cannot find $($item.Name) in the current PATH." }
     }

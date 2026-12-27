@@ -1,5 +1,34 @@
 # Trạng thái dự án
 
+## Ổ C và runtime Milan trên D — 2026-12-27
+
+Máy phát triển báo 0 byte trống trên C. Khôi phục dung lượng bằng cách chuyển cache VSIX và cache trình duyệt có phạm vi hẹp tới thư mục riêng dưới `D:/MilanTools`, đối chiếu SHA-256 và bỏ qua mục đang khóa. Lịch sử chat, tài liệu, đăng nhập, phần mở rộng đã cài và thư mục dự án được giữ. Các bản sao có manifest ngoài Git.
+
+`Start-Milan.ps1` xác minh checkout, EXE, profile, WebView và temp trên D trước khi chạy. Chế độ Windows tại host bật bằng `D:/MilanTools/milan-data/require-drive-d` hoặc `MILAN_REQUIRE_DRIVE_D=1`. Chế độ này dùng hồ sơ D mặc định cho EXE trực tiếp, chặn đường dẫn C hoặc reparse và đặt UDF, TEMP/TMP trước khi khởi tạo WebView. Tệp cũ ở AppData được giữ riêng. Windows và WebView2 dùng runtime hệ thống hiện có. [Phạm vi lưu trữ](V11_UNIVERSAL_DEVICE_AGENT.md)
+
+## G0–G9 · Nghiệm thu thực thi Windows — 2026-12-27
+
+Checkpoint trước vòng sửa là `db585f7`. `0a69494` kiểm foreground trước khi dùng thẻ duyệt native. Yêu cầu từ nền giữ thẻ trong thời hạn gốc. Người dùng có thể bỏ qua thẻ từ nền. `c6265e6` giới hạn tìm control theo role vào nội dung Win32 thuộc cửa sổ đích. Rust phân biệt ô nhập, ô chỉ đọc và InvokePattern, kiểm lại định danh rồi đọc kết quả. Receipt ghi riêng lúc đã gọi thao tác nhưng chưa xác minh hiệu lực.
+
+Probe trên host Windows build 26200 xác nhận harness và EXE cùng session 1, integrity `S-1-16-8192`, desktop đầu vào `Default`. Khi đo, cửa sổ khác giữ foreground và không có menu active. Giá trị `SPI_GETFOREGROUNDLOCKTIMEOUT` là 2.147.483.647 ms. Windows có nhiều điều kiện cấp foreground. Phép thử trên host chuyển sang thao tác trực tiếp của người dùng, với composer chỉ được chuẩn bị trước và hạn duyệt chỉ bắt đầu khi gửi mục tiêu. [Quy tắc foreground](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
+
+Host có 16.069 MiB RAM, Intel Core i5-1340P và Intel Iris Xe. Khi bắt đầu đo còn khoảng 5.480 MiB RAM khả dụng và 49,95 GiB trên D. C gần đầy. `llama-server --list-devices` trên gói CPU đang dùng không liệt kê thiết bị tăng tốc. WebView2 `158.0.4370.61` trên host mở được cửa sổ Milan, có WebView cùng session và listener loopback thuộc process con. Chẩn đoán runner bộ cài bổ sung phiên bản runtime và kiểm sự tồn tại của policy tham số. Nguyên nhân runner #19 chưa xác minh. [WebView2 environment options](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/webview2-idl)
+
+Debug `0a69494` SHA-256 `B71F1E35773982F0FF697DB47B1A544B74EF00CA3C20F4A8949B2C6E8B4C5298`. Probe DOM xác nhận chế độ Thiết bị, đúng yêu cầu tổng hợp và nút Gửi khả dụng. Lần `e56e093` hết hạn ở thẻ duyệt. Lần `0a69494` hết cửa sổ tám phút ở trạng thái chờ gửi. Cả hai lần chưa nhận receipt thực thi. Log và EXE riêng nằm dưới `D:/MilanTools/artifacts/milan-g0-g2`.
+
+| Cổng | Trạng thái checkpoint |
+| --- | --- |
+| G0 | Đã đo host và ấn định hai phép thử riêng cho foreground và WebView2. Chờ cử chỉ trực tiếp trên cửa sổ thử, chưa có root cause runner #19. |
+| G1 | Qwen3 4B chạy quan sát hai cửa sổ và nghiên cứu công khai trên host. 1.5B dừng sớm trong đối chứng quan sát. Chưa đo visual grounding hoặc model thay thế ở cùng workload. |
+| G2 | Fixture Windows ngoài process qua tìm control theo role, từ chối ô nhập trùng và hậu kiểm UIA/Win32. Còn lượt xác nhận thật trên EXE mới và tương tác ứng dụng ngoài Milan. |
+| G3 | Trợ lý Auto có vòng lựa chọn theo scope quan sát. Nghiên cứu dùng chung biên chọn action. Chưa có runtime điều phối và xác minh xuyên toàn bộ công cụ theo một goal. |
+| G4 | Có bằng chứng kiểm lại UI khi đổi trạng thái, xuất báo cáo từ hai cửa sổ thử và Stop. Các nhóm ứng dụng chưa biết, input nhiều ứng dụng và fallback UIA sang visual còn mở. |
+| G5 | Quản lý thiết bị, tra cứu và xuất tài liệu có bằng chứng theo phạm vi. Hành động liên ứng dụng và các ca còn lại theo [ma trận](COMPLETION_MATRIX.md). |
+| G6 | Đã kiểm expiry, foreground, Stop và replay trong test. Cần nghiệm thu luồng thu hồi với hiệu ứng native thật và review độc lập. |
+| G7 | Windows Tauri có runtime host. Android hiện có static và các lượt emulator đã cài/mở nhưng chưa xác minh Overview. ADB host không liệt kê thiết bị. Android vật lý tạm hoãn theo chỉ thị chủ dự án. |
+| G8 | 6/10 ở bộ rộng đã biết. Chưa đạt toàn bộ T1–T15. Chưa chạy benchmark 150 nhiệm vụ hoặc đo holdout độc lập theo ngưỡng 95%. |
+| G9 | Feature branch đã push `c6265e6`. Windows và Android static qua CI cùng SHA. Đã tạo release EXE/MSI/NSIS chưa ký, manifest tại `D:/MilanTools/artifacts/milan-g0-g2/c6265e6/release/windows-packages.json`. Vòng đời cài đặt trên SHA này và checkpoint phát hành còn mở. [CI #252](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52091748072) |
+
 ## Kiến trúc Agent theo mục tiêu và phạm vi Windows — 2026-12-27
 
 Checkpoint trước thay đổi là `9ee05c6`. Auto cho phép chọn cửa sổ từ composer và cho model cục bộ yêu cầu quyền quan sát khi gặp mục tiêu chưa được quy tắc xử lý. `goal_runtime` dùng cùng kiểm tra menu, deadline và Stop cho quan sát UIA và tra cứu công khai. Adapter UIA chọn đích theo phiên, loại process elevated và đọc nhãn điều khiển trong cây giới hạn. Bằng chứng được đọc lại trên đúng cửa sổ. Biến động giao diện làm mất hiệu lực quan sát trước. [Đối chiếu công nghệ](UNIVERSAL_AGENT_ARCHITECTURE.md) · [Phạm vi](../SECURITY.md)

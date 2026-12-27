@@ -32,7 +32,9 @@ Windows Research lưu Markdown hoặc Word qua hộp thoại chọn tệp mới 
 
 ## Tìm control và tra cứu đăng ký Win32
 
-Adapter hiện có tìm control trong cửa sổ đã xác minh PID, dùng kiểu UIA cùng Automation ID hoặc class name và giới hạn số node. Selector trùng, cây duyệt dở, thiếu quyền, đổi foreground và trường mật khẩu đều chặn thao tác. Trước và sau hiệu ứng, adapter tìm lại control và so định danh UIA. Receipt ghi kết quả đã quan sát. Scratchpad và pilot Notepad tái dùng các grant đã có.
+Adapter kiểm PID và giới hạn cây UIA. Scratchpad tìm theo role, chỉ xét control con Win32 thuộc HWND đã xác minh, loại điều khiển thanh tiêu đề, ngoài màn hình và ô mật khẩu. Pilot Notepad giữ tìm theo class trong editor cố định của thử nghiệm. Cây duyệt dở hoặc nhiều control cùng role dừng lượt. Trước hiệu ứng, adapter tìm lại control và so định danh UIA. Scratchpad theo dõi đầu vào của người dùng kể từ khi cửa sổ đích ở foreground. Receipt ghi riêng thao tác đã gọi mà hậu kiểm chưa thành công để người dùng kiểm tra.
+
+Xác nhận thao tác native cần đúng cửa sổ Milan ở foreground trước khi sổ phê duyệt dùng thẻ. Khi nó còn hạn, thẻ có thể xác nhận lại từ đúng cửa sổ và có thể bị từ chối trong nền. Worker kiểm foreground tiếp trước khi thực thi. Scope quan sát Auto và quyền thao tác native vẫn là hai loại cấp quyền riêng.
 
 App Paths chỉ đọc giá trị tên executable đã đối chiếu, đối chiếu file cục bộ qua handle, bỏ đường dẫn chứa đối số, đường dẫn mạng và reparse point. Khi có nhiều file ID, kết quả yêu cầu xác định lại ứng dụng. Nguồn này không cấp quyền khởi chạy hay xác nhận nhà phát hành.
 

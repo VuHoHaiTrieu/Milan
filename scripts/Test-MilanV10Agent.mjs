@@ -21,6 +21,7 @@ const results = { source: path.basename(artifactDir), provider, suite, cases: []
 const runId = randomUUID();
 const output = path.join(root, "benchmarks", `v10-${suite}-${provider}-${results.source}-${runId.slice(0, 8)}.json`);
 const profile = await mkdtemp("D:/MilanTools/milan-data/v10-webview-");
+await Promise.all(["webview", "storage"].map(directory => mkdir(path.join(profile, directory))));
 const save = () => writeFile(output, JSON.stringify(results, null, 2) + "\n");
 const ps = command => execFileSync("powershell.exe", ["-NoProfile", "-Command", command], {
   encoding: "utf8", timeout: 10_000, windowsHide: true, env: { ...process.env, TEMP: root + "/temp", TMP: root + "/temp" },
@@ -41,8 +42,8 @@ assert.deepEqual(listener(), []);
 const parent = spawn(path.join(artifactDir, "milan.exe"), [], {
   windowsHide: true, stdio: "ignore",
   env: {
-    ...process.env, MILAN_DRIVE_D_PROFILE: "1", TEMP: root + "/temp", TMP: root + "/temp",
-    WEBVIEW2_USER_DATA_FOLDER: profile,
+    ...process.env, MILAN_PROFILE_ROOT: profile, TEMP: root + "/temp", TMP: root + "/temp",
+    WEBVIEW2_USER_DATA_FOLDER: path.join(profile, "webview"),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`,
   },
 });

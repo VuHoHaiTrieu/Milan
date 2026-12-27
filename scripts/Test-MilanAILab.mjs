@@ -168,9 +168,9 @@ async function until(check, timeout, description) {
   throw Error(description);
 }
 
-const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile,
+const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile, MILAN_PROFILE_ROOT: profile,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
-for (const name of ["MILAN_PROFILE_ROOT", "MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
+for (const name of ["MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
 if (suite === "--v16-documents" || docxReport || reopening || rfcTask || scheduled || inspection) delete env.MILAN_BRAVE_SEARCH_TOKEN;
 const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: !manualNative });
 let childError;
