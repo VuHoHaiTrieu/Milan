@@ -456,6 +456,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setApproving(preview.id);
     let decision: Decision = "approvalUnavailable";
     let fact = "";
+    let canConfirmAgain = false;
     const kind = "operation" in preview ? preview.operation.kind : null;
     const hostTrial = kind === "notepadTrial" || kind === "volumeTrial";
     const launch = kind === "launchNavigation";
@@ -478,9 +479,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           }
           else if (receipt.status === "scratchpad") {
             const { stage, error } = receipt.outcome;
-            decision = stage === "applied" ? "nativeVerified" : error === "stopped" ? "nativeStopped"
+            const uncertain = stage === "textDispatched" || stage === "applyDispatched";
+            decision = stage === "applied" ? "nativeVerified" : uncertain ? "nativePartial" : error === "stopped" ? "nativeStopped"
               : error === "scratchpad_open" ? "scratchpadOpen" : stage === "ready" ? "nativeUnavailable" : "nativePartial";
-            fact = [nativeModelError(error, vi), nativePlannerFact(receipt.planner, vi)].filter(Boolean).join(" ");
+            if (uncertain) fact = vi ? "Milan đã gọi thao tác trên cửa sổ và chưa xác minh được hiệu lực. Hãy kiểm tra nội dung trước khi thử lại."
+              : "Milan called the window action and could not verify its effect. Check the contents before retrying.";
+            else if (error === "user_interrupted") fact = vi ? "Phát hiện thao tác của người dùng. Milan đã dừng." : "Milan stopped when it detected user input.";
+            fact = [fact, nativeModelError(error, vi), nativePlannerFact(receipt.planner, vi)].filter(Boolean).join(" ");
           } else if (receipt.status === "notepadTrial") {
             const { stage, error } = receipt.outcome;
             if (stage === "textVerified") {
@@ -488,7 +493,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               fact = vi ? "Đã đọc lại đúng nội dung trong tài liệu thử." : "Read back the exact text in the trial document.";
             } else {
               decision = stage === "ready" ? "hostUnavailable" : "hostReview";
-              if (error === "document_not_empty") fact = vi ? "Tài liệu có nội dung. Milan dừng thao tác nhập." : "The document has content. Milan stopped before entering text.";
+              if (stage === "textDispatched") fact = vi ? "Milan đã gọi thao tác nhập. Hãy kiểm tra tài liệu vì chưa đọc lại được nội dung." : "Milan called the text-entry action. Check the document because read-back was incomplete.";
+              else if (error === "document_not_empty") fact = vi ? "Tài liệu có nội dung. Milan dừng thao tác nhập." : "The document has content. Milan stopped before entering text.";
               else if (error === "user_interrupted") fact = vi ? "Phát hiện thao tác của người dùng. Milan đã dừng." : "Milan stopped when it detected user input.";
               else if (error === "stopped") fact = vi ? "Milan đã dừng các bước còn lại." : "Milan stopped the remaining steps.";
               else if (stage === "windowOpened") fact = vi ? "Kiểm tra cửa sổ Notepad vừa mở." : "Check the Notepad window that opened.";
@@ -527,8 +533,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           if (accept && change === preview.change && onApply(change)) decision = "applied";
         }
       }
-    } catch {
+    } catch (reason) {
       decision = "approvalUnavailable";
+      if (reason === "foreground_required") {
+        canConfirmAgain = true;
+        fact = vi ? "Hãy đưa cửa sổ Milan lên trước rồi bấm xác nhận lại trong thời hạn của thẻ."
+          : "Bring Milan to the foreground and confirm again before the approval expires.";
+      }
     } finally {
       approvalInFlight.current = false;
       if (alive.current) {
@@ -540,7 +551,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" || decision === "hostUnavailable" || decision === "launchUnavailable" ? "unavailable" : decision;
         onActivity(action, outcome);
         setHistory(current => current.map(entry => entry.id === exchangeId ? {
-          ...entry, decisions: { ...entry.decisions, [preview.id]: decision },
+          ...entry, decisions: canConfirmAgain ? entry.decisions : { ...entry.decisions, [preview.id]: decision },
           taskFacts: { ...entry.taskFacts, [preview.id]: fact },
         } : entry));
         setApproving(null);

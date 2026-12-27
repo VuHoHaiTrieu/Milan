@@ -174,6 +174,7 @@ pub(crate) fn execute(
                 return Err("user_interrupted");
             }
             // One write to the empty document, with no implicit retries or file operations.
+            stage = Stage::TextDispatched;
             value
                 .SetValue(&BSTR::from(TEXT))
                 .map_err(|_| "effect_unverified")?;

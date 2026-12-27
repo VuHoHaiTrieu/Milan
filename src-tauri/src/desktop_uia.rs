@@ -74,6 +74,7 @@ pub(crate) fn last_input_tick() -> Option<u32> {
 
 #[derive(Clone, Copy)]
 pub(crate) enum ControlIdentity<'a> {
+    #[cfg(test)]
     AutomationId(&'a str),
     ClassName(&'a str),
     #[cfg(test)]
@@ -84,6 +85,15 @@ pub(crate) enum ControlIdentity<'a> {
 pub(crate) struct ControlSelector<'a> {
     pub kind: UIA_CONTROLTYPE_ID,
     pub identity: ControlIdentity<'a>,
+}
+
+/// Semantic roles in a window the caller has already authorized for effects.
+/// Discovery itself never returns an operation or a new permission.
+#[derive(Clone, Copy)]
+pub(crate) enum ControlRole {
+    EditableValue,
+    ReadOnlyValue,
+    InvokeButton,
 }
 
 pub(crate) struct ControlTree<'a> {
@@ -248,6 +258,77 @@ impl<'a> ControlTree<'a> {
         max_nodes: usize,
         check: impl Fn() -> Result<(), &'static str>,
     ) -> Result<IUIAutomationElement, &'static str> {
+        self.find_matching(selector.kind, max_depth, max_nodes, check, |element| {
+            match selector.identity {
+                #[cfg(test)]
+                ControlIdentity::AutomationId(id) => {
+                    unsafe { element.CurrentAutomationId() }.map(|value| value == id)
+                }
+                ControlIdentity::ClassName(name) => {
+                    unsafe { element.CurrentClassName() }.map(|value| value == name)
+                }
+                #[cfg(test)]
+                ControlIdentity::Name(name) => {
+                    unsafe { element.CurrentName() }.map(|value| value == name)
+                }
+            }
+            .map_err(|_| "control_changed")
+        })
+    }
+
+    pub(crate) fn find_role(
+        &self,
+        role: ControlRole,
+        max_depth: u8,
+        max_nodes: usize,
+        check: impl Fn() -> Result<(), &'static str>,
+    ) -> Result<IUIAutomationElement, &'static str> {
+        let kind = match role {
+            ControlRole::EditableValue | ControlRole::ReadOnlyValue => UIA_EditControlTypeId,
+            ControlRole::InvokeButton => UIA_ButtonControlTypeId,
+        };
+        self.find_matching(kind, max_depth, max_nodes, check, |element| unsafe {
+            if element
+                .CurrentIsPassword()
+                .map_err(|_| "control_changed")?
+                .as_bool()
+                || element
+                    .CurrentIsOffscreen()
+                    .map_err(|_| "control_changed")?
+                    .as_bool()
+            {
+                return Ok(false);
+            }
+            match role {
+                ControlRole::InvokeButton => {
+                    let pattern: IUIAutomationInvokePattern = element
+                        .GetCurrentPatternAs(UIA_InvokePatternId)
+                        .map_err(|_| "control_unavailable")?;
+                    drop(pattern);
+                    Ok(true)
+                }
+                ControlRole::EditableValue | ControlRole::ReadOnlyValue => {
+                    let value: IUIAutomationValuePattern = element
+                        .GetCurrentPatternAs(UIA_ValuePatternId)
+                        .map_err(|_| "control_unavailable")?;
+                    let readonly = value
+                        .CurrentIsReadOnly()
+                        .map_err(|_| "control_changed")?
+                        .as_bool();
+                    Ok(readonly == matches!(role, ControlRole::ReadOnlyValue))
+                }
+            }
+        })
+    }
+
+    fn find_matching(
+        &self,
+        wanted_kind: UIA_CONTROLTYPE_ID,
+        max_depth: u8,
+        max_nodes: usize,
+        check: impl Fn() -> Result<(), &'static str>,
+        matches: impl Fn(&IUIAutomationElement) -> Result<bool, &'static str>,
+    ) -> Result<IUIAutomationElement, &'static str> {
         check()?;
         if unsafe { self.root.CurrentProcessId() }.ok() != Some(self.owner) {
             return Err("target_changed");
@@ -273,32 +354,16 @@ impl<'a> ControlTree<'a> {
                 continue;
             }
             let kind = unsafe { element.CurrentControlType() }.map_err(|_| "control_changed")?;
-            if kind == selector.kind {
-                let matches = match selector.identity {
-                    ControlIdentity::AutomationId(id) => {
-                        unsafe { element.CurrentAutomationId() }.map(|value| value == id)
-                    }
-                    ControlIdentity::ClassName(name) => {
-                        unsafe { element.CurrentClassName() }.map(|value| value == name)
-                    }
-                    #[cfg(test)]
-                    ControlIdentity::Name(name) => {
-                        unsafe { element.CurrentName() }.map(|value| value == name)
-                    }
+            if kind == wanted_kind && matches(&element)? {
+                if found.is_some() {
+                    return Err("control_ambiguous");
                 }
-                .map_err(|_| "control_changed")?;
-                if matches {
-                    if found.is_some() {
-                        return Err("control_ambiguous");
-                    }
-                    if !unsafe { element.CurrentIsEnabled() }.is_ok_and(|value| value.as_bool())
-                        || !unsafe { element.CurrentIsPassword() }
-                            .is_ok_and(|value| !value.as_bool())
-                    {
-                        return Err("control_changed");
-                    }
-                    found = Some(element.clone());
+                if !unsafe { element.CurrentIsEnabled() }.is_ok_and(|value| value.as_bool())
+                    || !unsafe { element.CurrentIsPassword() }.is_ok_and(|value| !value.as_bool())
+                {
+                    return Err("control_changed");
                 }
+                found = Some(element.clone());
             }
             if let Some(child) = optional_element(unsafe { walker.GetFirstChildElement(&element) })?
             {

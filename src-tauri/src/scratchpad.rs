@@ -24,8 +24,8 @@ use crate::{
     },
     desktop_com::Apartment,
     desktop_uia::{
-        ControlIdentity, ControlSelector, ControlTree, automation, editable_value, foreground_of,
-        guard, has_class,
+        ControlRole, ControlTree, automation, editable_value, foreground_of, guard, has_class,
+        last_input_tick,
     },
 };
 const FLAG: &str = "--milan-scratchpad";
@@ -52,7 +52,9 @@ pub fn run_if_requested() -> bool {
 pub enum Stage {
     Ready,
     WindowOpened,
+    TextDispatched,
     TextVerified,
+    ApplyDispatched,
     Applied,
 }
 
@@ -74,29 +76,34 @@ fn automate(
 ) -> Result<(), &'static str> {
     let _apartment = Apartment::enter().map_err(|_| "automation_unavailable")?;
     let automation = automation()?;
-    let check = || guard(target, pid, stopped, deadline);
+    let input_tick = last_input_tick().ok_or("input_unavailable")?;
+    let check = || {
+        guard(target, pid, stopped, deadline)?;
+        if last_input_tick() != Some(input_tick) {
+            return Err("user_interrupted");
+        }
+        Ok(())
+    };
     check()?;
     let tree = ControlTree::attach(&automation, target, pid)?;
-    let control = |id, kind| {
-        tree.find(
-            ControlSelector {
-                kind,
-                identity: ControlIdentity::AutomationId(id),
-            },
-            CONTROL_DEPTH_LIMIT,
-            CONTROL_COUNT_LIMIT,
-            check,
-        )
-    };
-    let entry = || control(window::INPUT_ID, UIA_EditControlTypeId);
-    let result = || control(window::OUTPUT_ID, UIA_EditControlTypeId);
-    let button = || control(window::APPLY_ID, UIA_ButtonControlTypeId);
+    let control = |role| tree.find_role(role, CONTROL_DEPTH_LIMIT, CONTROL_COUNT_LIMIT, check);
+    let entry = || control(ControlRole::EditableValue);
+    let result = || control(ControlRole::ReadOnlyValue);
+    let button = || control(ControlRole::InvokeButton);
     unsafe {
         let input = entry()?;
         let value = editable_value(&input, pid)?;
         if !value.CurrentValue().is_ok_and(|value| value.is_empty()) {
             return Err("control_changed");
         }
+        let output_control = result()?;
+        let output: IUIAutomationValuePattern = output_control
+            .GetCurrentPatternAs(UIA_ValuePatternId)
+            .map_err(|_| "control_unavailable")?;
+        if !output.CurrentValue().is_ok_and(|value| value.is_empty()) {
+            return Err("control_changed");
+        }
+        let apply_control = button()?;
         planner.choose(Observation::ScratchpadBlank, stopped, deadline)?;
         let current = entry()?;
         let value = editable_value(&current, pid)?;
@@ -104,13 +111,16 @@ fn automate(
         {
             return Err("control_changed");
         }
-        guard(target, pid, stopped, deadline)?;
+        if !tree.same(&apply_control, &button()?) || !tree.same(&output_control, &result()?) {
+            return Err("control_changed");
+        }
+        check()?;
         // Revalidation precedes a single semantic write. Uncertain results are never retried.
-        *stage = Stage::WindowOpened;
+        *stage = Stage::TextDispatched;
         value
             .SetValue(&BSTR::from(text))
             .map_err(|_| "effect_unverified")?;
-        guard(target, pid, stopped, deadline)?;
+        check()?;
         let written = entry().map_err(|_| "effect_unverified")?;
         if !tree.same(&input, &written)
             || !editable_value(&written, pid)
@@ -121,17 +131,6 @@ fn automate(
             return Err("effect_unverified");
         }
         *stage = Stage::TextVerified;
-        let output_control = result()?;
-        let output: IUIAutomationValuePattern = output_control
-            .GetCurrentPatternAs(UIA_ValuePatternId)
-            .map_err(|_| "control_unavailable")?;
-        if !output.CurrentValue().is_ok_and(|value| value.is_empty()) {
-            return Err("control_changed");
-        }
-        let apply_control = button()?;
-        let _: IUIAutomationInvokePattern = apply_control
-            .GetCurrentPatternAs(UIA_InvokePatternId)
-            .map_err(|_| "control_unavailable")?;
         planner.choose(
             Observation::ScratchpadTextVerifiedWithApply,
             stopped,
@@ -156,11 +155,12 @@ fn automate(
         let apply: IUIAutomationInvokePattern = current_button
             .GetCurrentPatternAs(UIA_InvokePatternId)
             .map_err(|_| "control_unavailable")?;
-        guard(target, pid, stopped, deadline)?;
+        check()?;
+        *stage = Stage::ApplyDispatched;
         apply.Invoke().map_err(|_| "effect_unverified")?;
         // Invoke is asynchronous for some providers. Observe only, within the same task budget.
         loop {
-            guard(target, pid, stopped, deadline)?;
+            check()?;
             let current = result().map_err(|_| "effect_unverified")?;
             if !tree.same(&output_control, &current) {
                 return Err("effect_unverified");

@@ -14,10 +14,6 @@ const APPLY: usize = 1002;
 const OUTPUT: usize = 1003;
 const EM_SETLIMITTEXT: u32 = 0x00C5;
 
-pub(super) const INPUT_ID: &str = "1001";
-pub(super) const APPLY_ID: &str = "1002";
-pub(super) const OUTPUT_ID: &str = "1003";
-
 unsafe extern "system" fn window_proc(
     hwnd: HWND,
     message: u32,

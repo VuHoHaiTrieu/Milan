@@ -103,7 +103,7 @@ export interface TaskPreview {
     | { kind: "launchNavigation"; plan: { appId: string; package: string; page: string | null } | { executable: string } };
   expiresInSeconds: number;
 }
-type NativeTextOutcome = { stage: "ready" | "windowOpened" | "textVerified" | "applied"; error: string | null };
+type NativeTextOutcome = { stage: "ready" | "windowOpened" | "textDispatched" | "textVerified" | "applyDispatched" | "applied"; error: string | null };
 export type NativePlanner = {
   provider: "qwen" | "rules" | "fallback";
   model: string | null;

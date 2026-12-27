@@ -85,6 +85,27 @@ struct TaskBook {
 }
 
 impl TaskBook {
+    #[cfg(windows)]
+    fn check_native_foreground(
+        &self,
+        id: &str,
+        accepted: bool,
+        now: Instant,
+        has_foreground: impl FnOnce() -> bool,
+    ) -> Result<(), &'static str> {
+        if accepted
+            && self.pending.as_ref().is_some_and(|pending| {
+                pending.preview.id == id
+                    && now < pending.expires
+                    && pending.preview.operation.is_native()
+            })
+            && !has_foreground()
+        {
+            return Err("foreground_required");
+        }
+        Ok(())
+    }
+
     fn check_launch_scope(
         &self,
         id: &str,
@@ -318,6 +339,13 @@ pub async fn confirm_milan_task(
         let mut book = tasks()?;
         book.check_launch_scope(&preview_id, accepted, launch_consent)?;
         let now = Instant::now();
+        #[cfg(windows)]
+        book.check_native_foreground(&preview_id, accepted, now, || {
+            window.hwnd().is_ok_and(|owner| {
+                crate::desktop_uia::foreground_of(std::process::id())
+                    .is_some_and(|foreground| foreground.0 == owner.0)
+            })
+        })?;
         let operation = book.consume(&preview_id, accepted, now)?;
         if !operation.as_ref().is_some_and(Operation::is_native) {
             return book.apply(operation, now);
@@ -1193,6 +1221,46 @@ mod tests {
             assert!(response.steps.is_empty());
         }
         assert!(propose_scratchpad("Open Notepad: test", Language::En, None).is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn background_confirmation_preserves_the_native_preview_until_expiry() {
+        let now = Instant::now();
+        let mut book = TaskBook::default();
+        let operation = Operation::Scratchpad {
+            text: "Synthetic fixture note".into(),
+            model_mode: None,
+        };
+        let preview = book.issue(operation.clone(), now).unwrap();
+        assert_eq!(
+            book.check_native_foreground(&preview.id, true, now, || false),
+            Err("foreground_required")
+        );
+        assert_eq!(
+            book.check_native_foreground(&preview.id, true, now, || true),
+            Ok(())
+        );
+        assert_eq!(
+            book.consume(&preview.id, true, now),
+            Ok(Some(operation.clone()))
+        );
+        assert!(book.consume(&preview.id, true, now).is_err());
+
+        let preview = book.issue(operation, now).unwrap();
+        assert_eq!(
+            book.check_native_foreground(&preview.id, false, now, || panic!(
+                "decline must work in background"
+            )),
+            Ok(())
+        );
+        assert_eq!(
+            book.check_native_foreground(&preview.id, true, now + APPROVAL_TTL, || panic!(
+                "expired preview must not inspect foreground"
+            )),
+            Ok(())
+        );
+        assert!(book.consume(&preview.id, true, now + APPROVAL_TTL).is_err());
     }
 
     #[test]
