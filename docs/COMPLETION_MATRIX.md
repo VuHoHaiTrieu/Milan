@@ -5,7 +5,7 @@
 | A · Win32 | Tauri tạo thẻ mở File Explorer gắn snapshot. App Paths đối chiếu bản cài Win32 và có thể bổ sung phiên bản/chữ ký. Kiểm riêng trên Windows đọc chữ ký và phiên bản của Notepad thật. Pilot trên VM vẫn cần đúng hồ sơ đã cấp và nghiệm thu thao tác. Còn mở và sử dụng Win32 tổng quát. |
 | B · Packaged app | Chủ dự án xác nhận mở Windows Settings ở `3afcacd`. Chưa kiểm sử dụng chức năng bên trong hoặc mở mọi gói. |
 | C · Ứng dụng chưa có workflow | `24d901d` quan sát các nhóm control theo mục tiêu và cửa sổ do người dùng chọn. Thử từ Auto qua hai tiến trình WinForms tổng hợp với nhãn thay đổi theo lượt. Còn nghiệm thu tương tác và hoàn tất công việc trong ứng dụng thật. |
-| D · UIA | Fixture chạy control lồng nhau, kiểm trùng selector, trường bảo mật, PID và Stop. Vượt giới hạn độ sâu trả yêu cầu dừng khi chưa xác định được đích duy nhất. |
+| D · UIA | Fixture chạy control lồng nhau, kiểm trùng selector, trường bảo mật, PID và Stop. `c6265e6` xác định ô nhập, ô chỉ đọc và nút Invoke theo role Win32, loại control thanh tiêu đề. Tìm trùng hoặc tìm chưa đủ giữ trạng thái dừng. |
 | E · OCR và ảnh | Tauri Windows OCR PNG tiếng Anh và khoanh đúng dòng được chọn ở 390 và 1.366 px. Chưa nghiệm thu nhận dạng chức năng từ ảnh cửa sổ sống hoặc dùng vị trí để thao tác. |
 | F · Văn bản | EXE `a652d1b` mở Scratchpad trong tiến trình riêng, ghi và Invoke rồi đọc độc lập vùng nhập và kết quả qua Win32. Từ chối hoặc dùng lại preview đã từ chối không tạo cửa sổ. Còn trình soạn thảo ngoài Milan và tác vụ sửa tài liệu thật. |
 | G · Control | Có button trong luồng Scratchpad, hộp thoại ghi tệp và checkbox trong fixture khác tiến trình. Fixture Win32 cũng tìm lựa chọn theo tên trong đúng list, kiểm SelectionItemPattern và đọc lại chỉ số từ Win32. Còn menu và select trong ứng dụng bên thứ ba. |
@@ -21,7 +21,7 @@
 | Q · Phục hồi | Fixture Qwen đọc lại nguồn lưu trữ bị quá hạn. Tauri tiếp tục việc RFC sau restart. Giữ kiểm retry riêng cho hiệu ứng native. |
 | R · Teach/Replay | EXE `495f4e6` lưu hai bước CPU/RAM đã có bằng chứng rồi lấy mẫu mới qua Tauri sau restart, kiểm loại ngoài danh mục và xóa quy trình. Còn ghi nhận và chạy lại thao tác trong ứng dụng ngoài Milan. |
 | S · Lịch | EXE `495f4e6` bật lịch RAM một phút, đọc sau khi khởi động lại Tauri và giữ hiệu lực thu hồi qua lần mở tiếp theo. Đã quan sát ở 390 và 1.366 px. Scope chỉ đọc khi cửa sổ hiển thị. Còn lịch nền khi đóng app và công việc nhiều bước. |
-| T · Stop và quyền | Fixture UIA kiểm Stop. Tauri kiểm từ chối và dùng lại grant, OCR giữ văn bản chèn ở dạng trích dẫn, Stop và làm mới dữ liệu trong picker XLSX chặn ghi tệp. `c99b960` dừng một lượt nghiên cứu và ghi phase `interrupted`, không hiển thị kết quả của lượt đã dừng. |
+| T · Stop và quyền | Fixture UIA kiểm Stop. Tauri kiểm từ chối và dùng lại grant, OCR giữ văn bản chèn ở dạng trích dẫn, Stop và làm mới dữ liệu trong picker XLSX chặn ghi tệp. `c99b960` dừng một lượt nghiên cứu và ghi phase `interrupted`. `0a69494` giữ grant khi nhận xác nhận từ nền và chỉ dùng trong thời hạn gốc. Lượt host dùng cử chỉ thật hết hạn ở composer chờ gửi. |
 
 Tập 10 câu từng giữ riêng đạt 2/10 khi tắt hoặc bật Qwen 1.5B trên `97e544f`. Chạy lại trên debug `a8746e7` khi tắt model đạt 5/10. Tập mới hẹp gồm bốn mục tiêu chẩn đoán và bốn giới hạn đạt 8/8 trên cùng debug, so với 6/8 ở `88e94b3`. `18d8e22` đã nghiệm thu thứ tự đọc rồi xin quyền qua Tauri, còn kết quả ngoài ứng dụng cần lần cấp quyền riêng. [Hồ sơ phép thử](RUNTIME_ACCEPTANCE.md)
 

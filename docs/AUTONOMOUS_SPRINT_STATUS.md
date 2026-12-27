@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Khôi phục ổ C và chuyển runtime Milan sang D — 2026-12-27
+
+`14155ab` được đẩy lên feature branch. Debug EXE cùng SHA chạy Tauri trên host và qua probe nhận diện ứng dụng. Chế độ D được bật cục bộ. Nhánh lưu biên nhận dọn 1.071 tệp cache và đo C còn 2.193.313.792 byte. 15 tệp không chuyển được giữ lại. Cổng G2 vẫn cần xác nhận trực tiếp trong một lượt Scratchpad có dữ liệu tổng hợp. [Trạng thái và tiếp tục nghiệm thu](PROJECT_STATUS.md) · [CI #253](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52122660994)
+
 ## Checkpoint tích hợp foreground và UIA — 2026-12-27
 
 Baseline `db585f7`, code đã push `c6265e67598a3fa35b3e79b0c62f04540129350d`. Cổng đang kiểm G0 và G2. Working tree chứa cập nhật biên nhận. Fixture Windows đã xác minh control theo role và đọc lại độc lập. Tauri trên host đã mở composer đúng scope. Bước nghiệm thu tiếp theo dùng cửa sổ thử cùng desktop, gửi `Write a scratchpad note: Milan G2 synthetic desk test`, duyệt một lần rồi đối chiếu hai ô bằng UIA và Win32. Giữ riêng kết quả yêu cầu từ nền và kết quả thực thi sau cử chỉ người dùng. [Checkpoint G0–G9](PROJECT_STATUS.md) · [CI #252](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52091748072)

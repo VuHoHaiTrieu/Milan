@@ -2,9 +2,11 @@
 
 ## Ổ C và runtime Milan trên D — 2026-12-27
 
-Máy phát triển báo 0 byte trống trên C. Khôi phục dung lượng bằng cách chuyển cache VSIX và cache trình duyệt có phạm vi hẹp tới thư mục riêng dưới `D:/MilanTools`, đối chiếu SHA-256 và bỏ qua mục đang khóa. Lịch sử chat, tài liệu, đăng nhập, phần mở rộng đã cài và thư mục dự án được giữ. Các bản sao có manifest ngoài Git.
+Máy phát triển báo 0 byte trống trên C. Sau khi chuyển 1.071 tệp cache VSIX, cache trình duyệt, gói tải xuống CRX và JAR cache Firebase sang D, ổ C còn 2.193.313.792 byte. Tổng dung lượng tệp đã chuyển là 2.395.467.296 byte, kiểm SHA-256 sau khi chuyển. 15 tệp bị bỏ qua. Giữ lịch sử chat, tài liệu, đăng nhập, phần mở rộng đã cài và thư mục dự án. Manifest khôi phục ở `D:/MilanTools/milan-c-recovery-2026-12-27.json`. Một cửa sổ Chrome báo đang phản hồi và phép thử HTTPS riêng trả 200.
 
 `Start-Milan.ps1` xác minh checkout, EXE, profile, WebView và temp trên D trước khi chạy. Chế độ Windows tại host bật bằng `D:/MilanTools/milan-data/require-drive-d` hoặc `MILAN_REQUIRE_DRIVE_D=1`. Chế độ này dùng hồ sơ D mặc định cho EXE trực tiếp, chặn đường dẫn C hoặc reparse và đặt UDF, TEMP/TMP trước khi khởi tạo WebView. Tệp cũ ở AppData được giữ riêng. Windows và WebView2 dùng runtime hệ thống hiện có. [Phạm vi lưu trữ](V11_UNIVERSAL_DEVICE_AGENT.md)
+
+EXE debug `14155aba5e8d25c359c59d24f5eb82d4676e12b9` SHA-256 `584F92D0BC2F8EE12445E406122F99275076890E359C01AD2D50FD4B6D502D24` đã chạy Tauri trên Windows build 26200 với fixture D và đọc định danh ứng dụng thực. Biên nhận tại `D:/MilanTools/artifacts/milan-drive-d/14155ab/runtime/ai-lab-runtime.json`. Lối tắt cục bộ `D:/MilanTools/Milan - Drive D.lnk` trỏ đến chính EXE này. Launcher validate, frontend lint, 90 test frontend, Rust fmt, Clippy và 188 test Rust thư viện đã qua. [CI #253 theo SHA](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52122660994)
 
 ## G0–G9 · Nghiệm thu thực thi Windows — 2026-12-27
 
