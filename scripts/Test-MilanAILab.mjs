@@ -321,6 +321,12 @@ public static class MilanObservationFixture {
         select.dispatchEvent(new Event('change',{bubbles:true}));
         return true;
       })()`);
+      await until(() => evaluate(`(() => {
+        const form=document.querySelector('form.assistant-composer');
+        return form.querySelector('textarea').value===${JSON.stringify(request.query)}
+          && form.querySelector('select').value==='device'
+          && form.querySelector('button[type=submit]').disabled===false;
+      })()`), 4000, "The prepared Scratchpad request is not ready to send");
     }
     const goal = multi ? "Compare which buttons are enabled in both selected windows and prepare a report." : "Look at the open application and tell me which buttons are enabled.";
     const setGoal = () => evaluate(`(() => {
@@ -786,7 +792,7 @@ public static class MilanObservationFixture {
           record.nativeUi.status = "awaitingHumanApproval";
           await save();
         }
-        return /^(native|approvalUnavailable$|declined$)/.test(current) ? current : null;
+        return current && (/^native/.test(current) || ["approvalUnavailable", "declined", "scratchpadOpen"].includes(current)) ? current : null;
       }, 480_000, "Human approval result was not observed");
       record.nativeUi.status = status;
       record.nativeUi.approvalAndExecutionMs = Math.round(performance.now() - start);
@@ -2222,9 +2228,17 @@ public static class MilanSaveFixture {
       record.webviewStartup = JSON.parse(ps(`
         $process=Get-Process -Id ${child.pid} -ErrorAction SilentlyContinue
         $webview=@(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${child.pid}' | Where-Object Name -eq 'msedgewebview2.exe')
+        $runtimeVersions=@($webview | ForEach-Object {
+          if ($_.ExecutablePath) { (Get-Item -LiteralPath $_.ExecutablePath -ErrorAction SilentlyContinue).VersionInfo.ProductVersion }
+        } | Sort-Object -Unique)
+        $argumentPolicies=@(foreach ($root in 'HKLM:','HKCU:') {
+          $key=Get-Item -LiteralPath "$root\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments" -ErrorAction SilentlyContinue
+          if ($key) { $key.GetValueNames() | Where-Object { $_ -in '*','milan.exe','milan','com.vuhohaitrieu.milan' } }
+        })
         @{appRunning=($null -ne $process); appSession=$process.SessionId;
           harnessSession=(Get-Process -Id $PID).SessionId; hasWindow=($null -ne $process -and $process.MainWindowHandle -ne 0);
-          webviewChildren=$webview.Count;
+          webviewChildren=$webview.Count; runtimeVersions=$runtimeVersions;
+          additionalArgumentsPolicyPresent=($argumentPolicies.Count -gt 0);
           debugPortArgumentObserved=(@($webview | Where-Object CommandLine -match '(?:^|[ "])--remote-debugging-port=${port}(?:[ "]|$)').Count -gt 0);
           webviewInAppSession=(@($webview | Where-Object SessionId -eq $process.SessionId).Count -gt 0)} | ConvertTo-Json -Compress
       `));

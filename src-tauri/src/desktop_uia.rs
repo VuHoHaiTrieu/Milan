@@ -10,7 +10,9 @@ use windows::{
         UI::{
             Accessibility::*,
             Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
-            WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId},
+            WindowsAndMessaging::{
+                GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsChild,
+            },
         },
     },
     core::Interface,
@@ -99,6 +101,7 @@ pub(crate) enum ControlRole {
 pub(crate) struct ControlTree<'a> {
     client: &'a IUIAutomation,
     root: IUIAutomationElement,
+    window: HWND,
     owner: i32,
 }
 
@@ -152,6 +155,7 @@ impl<'a> ControlTree<'a> {
         Ok(Self {
             client,
             root,
+            window,
             owner,
         })
     }
@@ -276,7 +280,7 @@ impl<'a> ControlTree<'a> {
         })
     }
 
-    pub(crate) fn find_role(
+    pub(crate) fn find_native_role(
         &self,
         role: ControlRole,
         max_depth: u8,
@@ -288,6 +292,14 @@ impl<'a> ControlTree<'a> {
             ControlRole::InvokeButton => UIA_ButtonControlTypeId,
         };
         self.find_matching(kind, max_depth, max_nodes, check, |element| unsafe {
+            // The authorized surface is the app's native child content. The
+            // title bar can expose actions such as Close using the same role.
+            let child = element
+                .CurrentNativeWindowHandle()
+                .map_err(|_| "control_changed")?;
+            if !IsChild(self.window, child).as_bool() {
+                return Ok(false);
+            }
             if element
                 .CurrentIsPassword()
                 .map_err(|_| "control_changed")?
@@ -455,7 +467,7 @@ mod tests {
                 0,
                 0,
                 320,
-                310,
+                380,
                 None,
                 None,
                 None,
@@ -543,6 +555,22 @@ mod tests {
             assert_eq!(
                 SendMessageW(options, LB_SETCURSEL, Some(WPARAM(0)), Some(LPARAM(0))).0,
                 0
+            );
+            widget(
+                w!("EDIT"),
+                w!(""),
+                WS_BORDER | WINDOW_STYLE(ES_READONLY as u32),
+                root,
+                2011usize,
+                250,
+            );
+            widget(
+                w!("BUTTON"),
+                w!("Apply synthetic form"),
+                WS_TABSTOP,
+                root,
+                2012usize,
+                280,
             );
             let _ = ShowWindow(root, SW_SHOWNOACTIVATE);
             println!("MILAN_FIXTURE_HWND={},{}", root.0 as usize, edit.0 as usize);
@@ -634,6 +662,18 @@ mod tests {
             }
             Ok(())
         };
+        assert!(matches!(
+            tree.find_native_role(ControlRole::EditableValue, 5, 40, check),
+            Err("control_ambiguous")
+        ));
+        let readonly = tree
+            .find_native_role(ControlRole::ReadOnlyValue, 5, 40, check)
+            .unwrap();
+        assert!(unsafe { readonly.CurrentAutomationId() }.is_ok_and(|id| id == "2011"));
+        let apply = tree
+            .find_native_role(ControlRole::InvokeButton, 5, 40, check)
+            .unwrap();
+        assert!(unsafe { apply.CurrentAutomationId() }.is_ok_and(|id| id == "2012"));
         assert!(matches!(
             tree.find(selector("2001"), 1, 20, check),
             Err("control_search_limit")

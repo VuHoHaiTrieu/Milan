@@ -86,7 +86,8 @@ fn automate(
     };
     check()?;
     let tree = ControlTree::attach(&automation, target, pid)?;
-    let control = |role| tree.find_role(role, CONTROL_DEPTH_LIMIT, CONTROL_COUNT_LIMIT, check);
+    let control =
+        |role| tree.find_native_role(role, CONTROL_DEPTH_LIMIT, CONTROL_COUNT_LIMIT, check);
     let entry = || control(ControlRole::EditableValue);
     let result = || control(ControlRole::ReadOnlyValue);
     let button = || control(ControlRole::InvokeButton);
