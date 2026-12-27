@@ -41,6 +41,10 @@ pub(super) struct Model {
 }
 
 impl Model {
+    pub(super) fn model_mode(&self) -> ModelMode {
+        self.runtime.child().model_mode()
+    }
+
     pub(super) fn select_index(
         &self,
         system: &'static str,

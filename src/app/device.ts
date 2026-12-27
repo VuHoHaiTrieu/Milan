@@ -239,15 +239,17 @@ export interface AssistantProgress {
 }
 export interface AssistantChatDelta { requestId: string; text: string; }
 export interface DesktopChoices { id: number; windows: string[]; }
-export interface DesktopSelection { pickerId: number; index: number; }
+export interface DesktopSelection { pickerId: number; index: number; secondIndex?: number; }
 export interface DesktopObservation {
   model: string | null;
   status: "verified" | "partial" | "invalid_choice" | "timed_out" | "no_available_action";
   observations: number;
   changed: boolean;
   truncated: boolean;
-  controls: { kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean }[];
+  controls: { window: number; kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean }[];
   steps: ("observeWindow" | "inspectControls" | "finishWithEvidence" | "windowChanged" | "stop")[];
+  windows: number;
+  reportId: string | null;
 }
 export function listAssistantWindows(): Promise<DesktopChoices> { return invoke("list_assistant_windows"); }
 export type EvidenceVerification = "verified" | "partial" | "missing" | "rejected" | "cancelled";

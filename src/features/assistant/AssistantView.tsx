@@ -5,7 +5,7 @@ import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import { confirmMilanTask, getMilanTimer, replayDeviceInspection, stopMilanExecution, type NativePlanner, type RfcDraft, type TaskPreview, type TimerSnapshot } from "../../app/device";
-import { listAssistantWindows, type DesktopChoices } from "../../app/device";
+import { listAssistantWindows, saveRfcComparison, type DesktopChoices } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
 import StorageReview from "./StorageReview";
@@ -219,7 +219,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [interactionMode, setInteractionMode] = useState<AssistantMode>("auto");
   const [windowChoices, setWindowChoices] = useState<DesktopChoices | null>(null);
   const [chosenWindow, setChosenWindow] = useState("");
+  const [secondWindow, setSecondWindow] = useState("");
   const [windowStatus, setWindowStatus] = useState<"loading" | "unavailable" | "expired" | "changed" | "memory" | "stopped" | null>(null);
+  const [desktopExport, setDesktopExport] = useState<{ id: string; status: "saving" | "saved" | "error"; name?: string } | null>(null);
   const [modelControls, setModelControls] = useState(false);
   const [replyStyle, setReplyStyle] = useState(() => {
     try { return readReplyPreference(window.localStorage); } catch { return null; }
@@ -255,12 +257,24 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const selectedModel = models.find(item => item.mode === modelMode);
   const selectedStatus = selectedModel?.status ?? modelStatus;
   const canUseModel = selectedStatus === "available" || selectedStatus === "running";
-  const blocked = clearing || waiting || approving !== null || !query.trim() || !fits || windowStatus === "loading";
+  const blocked = clearing || waiting || approving !== null || !query.trim() || !fits || windowStatus === "loading" || desktopExport?.status === "saving";
+
+  async function saveDesktopReport(reportId: string) {
+    if (desktopExport?.status === "saving" || waiting || clearing || approving !== null) return;
+    setDesktopExport({ id: reportId, status: "saving" });
+    try {
+      const receipt = await saveRfcComparison(reportId, language, crypto.randomUUID(), "markdown");
+      if (alive.current) setDesktopExport(receipt ? { id: reportId, status: "saved", name: receipt.name } : null);
+    } catch {
+      if (alive.current) setDesktopExport({ id: reportId, status: "error" });
+    }
+  }
 
   async function chooseWindow(goal?: string) {
     setWindowStatus("loading");
     setWindowChoices(null);
     setChosenWindow("");
+    setSecondWindow("");
     if (goal !== undefined) setQuery(goal);
     try {
       const choices = await withTimeout(listAssistantWindows(), 5000);
@@ -349,11 +363,13 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     const submitted = query.trim();
     if (!submitted || blocked) return;
     const desktopSelection = isAuto && windowChoices && chosenWindow !== ""
-      ? { pickerId: windowChoices.id, index: Number(chosenWindow) } : undefined;
+      ? { pickerId: windowChoices.id, index: Number(chosenWindow),
+        secondIndex: secondWindow === "" ? undefined : Number(secondWindow) } : undefined;
     const useInference = canChat || useModel || desktopSelection !== undefined;
     if (desktopSelection) {
       setWindowChoices(null);
       setChosenWindow("");
+      setSecondWindow("");
       setWindowStatus(null);
     }
     const handled = await runRequest(submitted, useInference ? 55_000 : 15_000, id =>
@@ -638,10 +654,20 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong> · {response.desktopObservation.model}</p>
             {response.desktopObservation.changed && <p>{vi ? "Giao diện thay đổi khi đang kiểm tra." : "The interface changed during inspection."}</p>}
             {response.desktopObservation.truncated && <p>{vi ? "Chỉ đọc được một phần giao diện trong giới hạn quan sát." : "Only part of the interface could be read within the observation limit."}</p>}
-            <ul>{response.desktopObservation.controls.map((control, index) => <li key={index} dir="auto">
+            <ul>{response.desktopObservation.controls.map((control, index) => <li key={index} dir="auto" data-window={control.window}>
+              {response.desktopObservation && response.desktopObservation.windows > 1 && <strong>{vi ? "Cửa sổ" : "Window"} {control.window} · </strong>}
               {control.label || (vi ? { button: "Nút", toggle: "Ô chọn", menu: "Menu", tab: "Thẻ", input: "Ô nhập" } : { button: "Button", toggle: "Toggle", menu: "Menu", tab: "Tab", input: "Input" })[control.kind]}
               {control.enabled ? "" : (vi ? " · Không khả dụng" : " · Unavailable")}
             </li>)}</ul>
+            {response.desktopObservation.reportId && (() => {
+              const reportId = response.desktopObservation.reportId;
+              const exportState = desktopExport?.id === reportId ? desktopExport : null;
+              if (exportState?.status === "saved") return <p role="status">{vi ? "Đã đọc lại tệp" : "File verified"} · {exportState.name}</p>;
+              return <>
+                <Button type="button" disabled={waiting || clearing || approving !== null || desktopExport?.status === "saving"} onClick={() => void saveDesktopReport(reportId)}>{vi ? "Lưu báo cáo quan sát" : "Save observation report"}</Button>
+                {exportState?.status === "error" && <p role="status">{vi ? "Chưa lưu được báo cáo. Nếu đã hết hạn, hãy chạy lại mục tiêu." : "Could not save the report. Run the goal again if the report expired."}</p>}
+              </>;
+            })()}
           </div>}
           {response.rfcDraft && <Button disabled={waiting || clearing || approving !== null} onClick={() => {
             if (response.rfcDraft) setResearchDraft({ ...response.rfcDraft });
@@ -799,11 +825,21 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           <Button type="button" disabled={waiting || clearing || approving !== null || windowStatus === "loading"} onClick={() => void chooseWindow()}>{vi ? "Chọn cửa sổ để quan sát" : "Choose a window to observe"}</Button>
           {windowChoices && (windowChoices.windows.length ? <>
             <label htmlFor="assistant-window">{vi ? "Cửa sổ cho lượt này" : "Window for this goal"}</label>
-            <select id="assistant-window" value={chosenWindow} onChange={event => setChosenWindow(event.target.value)}>
+            <select id="assistant-window" value={chosenWindow} onChange={event => {
+              setChosenWindow(event.target.value);
+              if (event.target.value === "" || event.target.value === secondWindow) setSecondWindow("");
+            }}>
               <option value="">{vi ? "Chọn cửa sổ" : "Choose a window"}</option>
               {windowChoices.windows.map((title, index) => <option key={index} value={index}>{title}</option>)}
             </select>
-            {chosenWindow !== "" && <p className="muted">{vi ? "Khi gửi, Milan cho model cục bộ đọc nhãn điều khiển của cửa sổ này trong một lượt." : "Sending lets the local model read the control labels of this window for this goal."}</p>}
+            {chosenWindow !== "" && windowChoices.windows.length > 1 && <>
+              <label htmlFor="assistant-second-window">{vi ? "Cửa sổ thứ hai (tùy chọn)" : "Second window (optional)"}</label>
+              <select id="assistant-second-window" value={secondWindow} onChange={event => setSecondWindow(event.target.value)}>
+                <option value="">{vi ? "Một cửa sổ" : "One window"}</option>
+                {windowChoices.windows.map((title, index) => String(index) !== chosenWindow && <option key={index} value={index}>{title}</option>)}
+              </select>
+            </>}
+            {chosenWindow !== "" && <p className="muted">{vi ? "Khi gửi, Milan cho model cục bộ đọc nhãn điều khiển trong cửa sổ đã chọn cho lượt này." : "Sending lets the local model read control labels from the selected windows for this goal."}</p>}
           </> : <p role="status">{vi ? "Chưa có cửa sổ phù hợp." : "No eligible windows found."}</p>)}
           {windowStatus && windowStatus !== "loading" && <p role="status">{(vi ? {
             unavailable: "Chưa thể quan sát cửa sổ.", expired: "Lựa chọn đã hết hạn. Hãy chọn lại cửa sổ.", changed: "Cửa sổ đã thay đổi. Hãy chọn lại.", memory: "Chưa đủ RAM cho model cục bộ.", stopped: "Đã dừng quan sát cửa sổ.",
@@ -826,6 +862,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               setInteractionMode(value);
               setWindowChoices(null);
               setChosenWindow("");
+              setSecondWindow("");
               setWindowStatus(null);
             }
           }}>

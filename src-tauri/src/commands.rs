@@ -71,14 +71,31 @@ pub async fn ask_device_assistant(
                 return Err("invalid_goal".into());
             }
             #[cfg(windows)]
-            return crate::assistant::agent::desktop_goal::respond(
-                &request,
-                selection,
-                selected_model,
-                || guard.cancelled(),
-                progress,
-            )
-            .map_err(str::to_owned);
+            {
+                let mut response = crate::assistant::agent::desktop_goal::respond(
+                    &request,
+                    selection,
+                    selected_model,
+                    || guard.cancelled(),
+                    progress,
+                )
+                .map_err(str::to_owned)?;
+                let mut pending = PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")?;
+                if guard.cancelled() {
+                    return Err("stopped".into());
+                }
+                if let Some(markdown) =
+                    response.prepare_desktop_report(&request_id, request.language())
+                {
+                    *pending = Some(PreparedReport {
+                        id: request_id.clone(),
+                        markdown,
+                        created: std::time::Instant::now(),
+                        kind: ReportKind::Desktop,
+                    });
+                }
+                return Ok(response);
+            }
             #[cfg(not(windows))]
             {
                 let _ = selection;
@@ -264,16 +281,16 @@ pub async fn research_public_topic(
         )
         .map_err(str::to_owned)?;
         let markdown = report.markdown(query.trim());
-        let mut pending = RFC_REPORT.lock().map_err(|_| "worker_unavailable")?;
+        let mut pending = PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")?;
         if worker.cancelled() {
             return Err("search_stopped".into());
         }
         if let Some(markdown) = markdown {
-            *pending = Some(PreparedRfcReport {
+            *pending = Some(PreparedReport {
                 id: request_id.clone(),
                 markdown,
                 created: std::time::Instant::now(),
-                public_topic: true,
+                kind: ReportKind::PublicTopic,
             });
             report.report_id = Some(request_id);
         }
@@ -290,15 +307,23 @@ pub fn research_public_topic() -> Result<(), &'static str> {
 }
 
 #[cfg(windows)]
-struct PreparedRfcReport {
+struct PreparedReport {
     id: String,
     markdown: String,
     created: std::time::Instant,
-    public_topic: bool,
+    kind: ReportKind,
 }
 
 #[cfg(windows)]
-static RFC_REPORT: Mutex<Option<PreparedRfcReport>> = Mutex::new(None);
+#[derive(Clone, Copy)]
+enum ReportKind {
+    Rfc,
+    PublicTopic,
+    Desktop,
+}
+
+#[cfg(windows)]
+static PREPARED_REPORT: Mutex<Option<PreparedReport>> = Mutex::new(None);
 
 #[tauri::command]
 pub async fn compare_rfc_documents(
@@ -314,7 +339,7 @@ pub async fn compare_rfc_documents(
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
         {
-            *RFC_REPORT.lock().map_err(|_| "worker_unavailable")? = None;
+            *PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")? = None;
         }
         let result =
             crate::assistant::research::compare_documents([&urls[0], &urls[1]], &question, || {
@@ -328,11 +353,11 @@ pub async fn compare_rfc_documents(
                 return Err("search_stopped".into());
             }
             if result.has_evidence() {
-                *RFC_REPORT.lock().map_err(|_| "worker_unavailable")? = Some(PreparedRfcReport {
+                *PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")? = Some(PreparedReport {
                     id: request_id.clone(),
                     markdown: result.markdown(&question),
                     created: std::time::Instant::now(),
-                    public_topic: false,
+                    kind: ReportKind::Rfc,
                 });
                 result.report_id = Some(request_id);
             }
@@ -361,23 +386,38 @@ pub async fn save_rfc_comparison(
         let format = format.unwrap_or_default();
         let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
         tauri::async_runtime::spawn_blocking(move || {
-            let is_current = |report: &PreparedRfcReport| {
+            let is_current = |report: &PreparedReport| {
                 report.id == report_id && report.created.elapsed().as_secs() < 600
             };
-            let public_topic = RFC_REPORT
+            let kind = PREPARED_REPORT
                 .lock()
                 .map_err(|_| "worker_unavailable")?
                 .as_ref()
                 .filter(|report| is_current(report))
                 .ok_or("report_expired")?
-                .public_topic;
-            let title = match (language.as_str(), public_topic) {
-                ("vi", true) => "Lưu báo cáo nguồn thành tệp mới",
-                (_, true) => "Save the research report as a new file",
-                ("vi", false) => "Lưu báo cáo RFC thành tệp mới",
-                (_, false) => "Save the RFC report as a new file",
+                .kind;
+            if matches!(kind, ReportKind::Desktop)
+                && !matches!(
+                    format,
+                    crate::assistant::report_file::ReportFormat::Markdown
+                )
+            {
+                return Err("report_invalid_path".into());
+            }
+            let title = match (language.as_str(), kind) {
+                ("vi", ReportKind::Desktop) => "Lưu quan sát cửa sổ thành tệp mới",
+                (_, ReportKind::Desktop) => "Save window observations as a new file",
+                ("vi", ReportKind::PublicTopic) => "Lưu báo cáo nguồn thành tệp mới",
+                (_, ReportKind::PublicTopic) => "Save the research report as a new file",
+                ("vi", ReportKind::Rfc) => "Lưu báo cáo RFC thành tệp mới",
+                (_, ReportKind::Rfc) => "Save the RFC report as a new file",
             };
-            let filename = format!("milan-research.{}", format.extension());
+            let stem = if matches!(kind, ReportKind::Desktop) {
+                "milan-window-observations"
+            } else {
+                "milan-research"
+            };
+            let filename = format!("{stem}.{}", format.extension());
             let Some(path) = select_new_report_path(
                 &window,
                 title,
@@ -389,7 +429,7 @@ pub async fn save_rfc_comparison(
                 return Ok(None);
             };
             let markdown = {
-                let mut prepared = RFC_REPORT.lock().map_err(|_| "worker_unavailable")?;
+                let mut prepared = PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")?;
                 if worker.cancelled() {
                     return Err("search_stopped".into());
                 }
@@ -648,7 +688,7 @@ pub fn clear_assistant_context(
     crate::assistant::tasks::revoke()?;
     #[cfg(windows)]
     {
-        *RFC_REPORT.lock().map_err(|_| "worker_unavailable")? = None;
+        *PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")? = None;
         STORAGE_REVIEW
             .lock()
             .map_err(|_| "worker_unavailable")?
@@ -727,7 +767,7 @@ pub fn cancel_assistant_request(window: tauri::WebviewWindow, request_id: String
     };
     run.cancelled.store(true, Ordering::Release);
     #[cfg(windows)]
-    if let Ok(mut pending) = RFC_REPORT.lock() {
+    if let Ok(mut pending) = PREPARED_REPORT.lock() {
         let _ = pending.take_if(|report| report.id == request_id);
     }
     crate::assistant::agent::stop_active_model();

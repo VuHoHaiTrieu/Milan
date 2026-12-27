@@ -176,7 +176,7 @@ child.on("error", error => { childError = error; });
 let socket;
 let invoke;
 let webviewConnected = false;
-let desktopFixture;
+const desktopFixtures = [];
 const scratchpadChildren = () => JSON.parse(ps(`ConvertTo-Json -InputObject @(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${child.pid}' | Where-Object Name -eq 'milan.exe' | Where-Object CommandLine -Match ' --milan-scratchpad$' | Select-Object ProcessId,ExecutablePath,CreationDate) -Compress`))
   .filter(process => process.ExecutablePath && path.normalize(process.ExecutablePath).toLowerCase() === path.normalize(executable).toLowerCase());
 try {
@@ -225,15 +225,21 @@ try {
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
 
-  if (suite === desktopGoal) {
+  const testDesktopGoal = async () => {
     const fixture = `Milan observation fixture ${randomUUID()}`;
     const first = `Review ${randomUUID().slice(0, 8)}`;
     const second = `Print ${randomUUID().slice(0, 8)}`;
     const secret = `Synthetic credential ${randomUUID()}`;
     const change = process.env.MILAN_DESKTOP_TEST_CHANGE === "1";
     const autoRoute = process.env.MILAN_DESKTOP_TEST_AUTOROUTE === "1";
+    const multi = process.env.MILAN_DESKTOP_TEST_MULTIPLE === "1";
+    assert(!multi || !change);
+    const otherFixture = `Milan secondary observation ${randomUUID()}`;
+    const otherFirst = `Refresh ${randomUUID().slice(0, 8)}`;
+    const otherSecond = `Archive ${randomUUID().slice(0, 8)}`;
     const signal = path.join(profile, "change-window-state.flag");
-    const script = `
+    const startFixture = async (title, primary, secondary, file) => {
+      const script = `
       $ErrorActionPreference='Stop'
       Add-Type -AssemblyName System.Windows.Forms,System.Drawing
       Add-Type -TypeDefinition @'
@@ -245,15 +251,15 @@ public static class MilanObservationWindow {
 }
 '@
       $form=New-Object Windows.Forms.Form
-      $form.Text='${fixture}'
+      $form.Text='${title}'
       $form.ClientSize=New-Object Drawing.Size(475,140)
       $form.StartPosition='CenterScreen'
       $review=New-Object Windows.Forms.Button
-      $review.Text='${first}'
+      $review.Text='${primary}'
       $review.SetBounds(16,16,160,35)
       $form.Controls.Add($review)
       $print=New-Object Windows.Forms.Button
-      $print.Text='${second}'
+      $print.Text='${secondary}'
       $print.Enabled=$false
       $print.SetBounds(194,16,160,35)
       $form.Controls.Add($print)
@@ -280,18 +286,23 @@ public static class MilanObservationWindow {
       })
       [Windows.Forms.Application]::Run($form)
     `;
-    const scriptFile = path.join(profile, "desktop-fixture.ps1");
-    await writeFile(scriptFile, script);
-    desktopFixture = spawn("powershell.exe", ["-NoProfile", "-Sta", "-WindowStyle", "Hidden", "-File", scriptFile],
-      {env, cwd: profile, stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
-    let fixtureOutput = "";
-    let fixtureError = "";
-    desktopFixture.stdout.on("data", chunk => { fixtureOutput = (fixtureOutput + chunk).slice(-1000); });
-    desktopFixture.stderr.on("data", chunk => { fixtureError = (fixtureError + chunk).slice(-1000); });
-    await until(() => {
-      assert.equal(desktopFixture.exitCode, null, `Desktop fixture exited: ${fixtureError}`);
-      return fixtureOutput.trim() === "visible=True";
-    }, 12000, "Desktop fixture did not show its form");
+      const scriptFile = path.join(profile, file);
+      await writeFile(scriptFile, script);
+      const desktopFixture = spawn("powershell.exe", ["-NoProfile", "-Sta", "-WindowStyle", "Hidden", "-File", scriptFile],
+        {env, cwd: profile, stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
+      desktopFixtures.push(desktopFixture);
+      let fixtureOutput = "";
+      let fixtureError = "";
+      desktopFixture.stdout.on("data", chunk => { fixtureOutput = (fixtureOutput + chunk).slice(-1000); });
+      desktopFixture.stderr.on("data", chunk => { fixtureError = (fixtureError + chunk).slice(-1000); });
+      await until(() => {
+        assert.equal(desktopFixture.exitCode, null, `Desktop fixture exited: ${fixtureError}`);
+        return fixtureOutput.trim() === "visible=True";
+      }, 12000, "Desktop fixture did not show its form");
+      return () => fixtureOutput;
+    };
+    const primaryOutput = await startFixture(fixture, first, second, "desktop-fixture.ps1");
+    if (multi) await startFixture(otherFixture, otherFirst, otherSecond, "other-desktop-fixture.ps1");
     await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
     await until(() => evaluate("Boolean(document.querySelector('.assistant-window-scope button'))"), 10000, "Window scope picker is unavailable");
     const mode = process.env.MILAN_DESKTOP_TEST_MODEL ?? "auto";
@@ -307,9 +318,10 @@ public static class MilanObservationWindow {
         return true;
       })()`);
     }
+    const goal = multi ? "Compare which buttons are enabled in both selected windows and prepare a report." : "Look at the open application and tell me which buttons are enabled.";
     const setGoal = () => evaluate(`(() => {
       const field=document.querySelector('#assistant-query');
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Look at the open application and tell me which buttons are enabled.');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,${JSON.stringify(goal)});
       field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
       return true;
     })()`);
@@ -338,6 +350,15 @@ public static class MilanObservationWindow {
         picker.dispatchEvent(new Event('change',{bubbles:true}));
         return true;
       })()`);
+      if (multi) {
+        await until(() => evaluate(`Boolean([...document.querySelectorAll('#assistant-second-window option')].find(item=>item.textContent===${JSON.stringify(otherFixture)}))`), 5000, "Second approved window missing from picker");
+        await evaluate(`(() => {
+          const picker=document.querySelector('#assistant-second-window');
+          picker.value=[...picker.options].find(item=>item.textContent===${JSON.stringify(otherFixture)}).value;
+          picker.dispatchEvent(new Event('change',{bubbles:true}));
+          return true;
+        })()`);
+      }
       await setGoal();
       assert(await evaluate("Boolean(document.querySelector('.assistant-window-scope .muted'))"));
     };
@@ -355,20 +376,40 @@ public static class MilanObservationWindow {
     if (change) {
       await until(() => evaluate("window.milanFixtureObserved"), 25000, "No first live observation");
       await writeFile(signal, "", {flag:"wx"});
-      await until(() => fixtureOutput.includes("stateChanged=True"), 4000, "Fixture did not change state");
+      await until(() => primaryOutput().includes("stateChanged=True"), 4000, "Fixture did not change state");
     }
     await until(() => evaluate("document.querySelector('.assistant-composer').getAttribute('aria-busy')==='false'"), 60000, "Desktop goal did not settle");
     const outcome = await evaluate(`(() => ({
       evidence: document.querySelector('.assistant-answer .assistant-workflow')?.textContent,
       steps: document.querySelector('.assistant-answer .assistant-workflow')?.dataset.goalSteps,
       labels: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>item.textContent),
+      windows: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>Number(item.dataset.window)),
       scopeStatus: document.querySelector('.assistant-window-scope [role=status]')?.textContent,
     }))()`);
-    record.desktopGoal = { ...outcome, mode, change, autoRoute, elapsedMs: Math.round(performance.now() - started) };
+    record.desktopGoal = { ...outcome, mode, change, autoRoute, multi, elapsedMs: Math.round(performance.now() - started) };
     await save();
     assert.match(outcome.evidence, /Control labels verified|Đã đối chiếu nhãn điều khiển/);
-    assert(outcome.labels.includes(change ? second : first));
-    assert(outcome.labels.some(label => label.startsWith(change ? first : second) && /Unavailable|Không khả dụng/.test(label)));
+    const enabled = change ? second : first;
+    const disabled = change ? first : second;
+    assert(outcome.labels.some((label, index) => outcome.windows[index] === 1 && label.endsWith(enabled)));
+    assert(outcome.labels.some((label, index) => outcome.windows[index] === 1 && label.includes(disabled) && /Unavailable|Không khả dụng/.test(label)));
+    if (multi) {
+      assert(outcome.labels.some((label, index) => outcome.windows[index] === 2 && label.endsWith(otherFirst)));
+      assert(outcome.labels.some((label, index) => outcome.windows[index] === 2 && label.includes(otherSecond) && /Unavailable|Không khả dụng/.test(label)));
+      const filename = "milan-window-observations.md";
+      const destination = path.join(profile, "storage", filename);
+      await assert.rejects(readFile(destination), {code:"ENOENT"});
+      const saveButton = "document.querySelector('.assistant-answer [data-goal-steps] button')";
+      assert(await evaluate(`Boolean(${saveButton})`), "The model did not prepare an observation report");
+      await evaluate(`(${saveButton}.click(),true)`);
+      const isEnglish = outcome.evidence.startsWith("Control labels verified");
+      await chooseReportDestination(destination, isEnglish ? "Save window observations as a new file" : "Lưu quan sát cửa sổ thành tệp mới");
+      await until(() => evaluate(`document.querySelector('.assistant-answer [data-goal-steps] [role=status]')?.textContent.includes(${JSON.stringify(filename)})`), 10000, "Milan did not verify the exported file");
+      const report = await readFile(destination);
+      for (const label of [first, second, otherFirst, otherSecond]) assert(report.toString("utf8").includes(label));
+      assert(!report.toString("utf8").includes(secret));
+      record.desktopGoal.export = {bytes: report.length, sha256: createHash("sha256").update(report).digest("hex")};
+    }
     assert(!outcome.evidence.includes(secret));
     assert(outcome.steps.startsWith("observeWindow,"));
     assert(outcome.steps.includes("inspectControls"));
@@ -383,7 +424,7 @@ public static class MilanObservationWindow {
     assert.equal(await evaluate("document.querySelectorAll('.assistant-answer [data-goal-steps]').length"), 1);
     record.desktopGoal.stopped = true;
     await save();
-  }
+  };
   const registration = async query => {
     const reply = await invoke("ask_device_assistant", {
       request: {query, language: "en"},
@@ -1327,6 +1368,7 @@ public static class MilanSaveFixture {
       if ([MilanSaveFixture]::ChooseFixtureFile($hwnd,[uint32]${child.pid},$path)) { Write-Output accepted }
     `) === "accepted", 18_000, "Could not identify the native save controls in the launched Milan process");
   };
+  if (suite === desktopGoal) await testDesktopGoal();
 
   const readFixtureWord = destination => {
     const encoded = Buffer.from(destination, "utf8").toString("base64");
@@ -2151,7 +2193,7 @@ public static class MilanSaveFixture {
       }
     }
   } finally {
-    desktopFixture?.kill();
+    for (const fixture of desktopFixtures) fixture.kill();
     child.kill();
     await save();
   }

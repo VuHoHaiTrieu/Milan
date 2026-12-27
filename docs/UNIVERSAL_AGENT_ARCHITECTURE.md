@@ -6,6 +6,8 @@ Checkpoint trước thay đổi là `9ee05c6`. Đối chứng trên mã đó đ�
 
 `goal_runtime` kiểm danh mục bước được backend tạo cho lần quan sát hiện tại, deadline và Stop trước và sau khi model chọn. Quan sát cửa sổ và nghiên cứu công khai cùng dùng biên lựa chọn này. Khi người dùng chọn cửa sổ, adapter UIA kiểm HWND, PID, thread, thời điểm tạo process và root UIA. Model chọn nhóm điều khiển theo mục tiêu. Backend đọc lại trước khi chấp nhận bằng chứng. Khi nhãn thay đổi, backend bỏ kết quả cũ và đưa quan sát mới vào vòng chọn bước. Đây là lát cắt đọc UIA. Các adapter hiện có cần được nối vào runtime theo quyền của từng tác vụ để thực hiện công việc nhiều ứng dụng.
 
+Auto có thể nhận hai cửa sổ trong một scope. Menu chọn bước có số thứ tự cửa sổ và nhóm điều khiển. Hai snapshot được làm mới độc lập. Bước hoàn tất hậu kiểm cả hai và model có thể đề nghị chuẩn bị bản Markdown từ bằng chứng đã đối chiếu. Chọn tệp mới qua Windows cấp quyền ghi riêng. Qwen 1.5B tự chọn dừng ở ca được cấp scope và đề xuất scope sai cho mục tiêu tra cứu thiết bị trong đối chứng. Luồng tự đề xuất scope hiện dùng Qwen 4B, còn lựa chọn scope trực tiếp vẫn cho phép chạy đối chứng các model đã cài.
+
 | Công nghệ | Vai trò và giới hạn ở checkpoint này |
 | --- | --- |
 | UI-TARS Desktop và UI-TARS 1.5 | Mã desktop và model 7B có Apache-2.0. Model phù hợp để đo nhận diện hình ảnh và chọn tọa độ. Cần đo chi phí bộ nhớ theo lượng tử và projector trước khi dùng trên host. [Desktop](https://github.com/bytedance/UI-TARS-desktop) · [Model](https://huggingface.co/ByteDance-Seed/UI-TARS-1.5-7B) |

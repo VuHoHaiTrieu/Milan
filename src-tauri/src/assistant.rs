@@ -33,12 +33,20 @@ pub struct AssistantRequest {
     reply_style: Option<chat::ReplyStyle>,
 }
 
+#[cfg(windows)]
+impl AssistantRequest {
+    pub(crate) fn language(&self) -> &str {
+        &self.language
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) struct DesktopSelection {
     picker_id: u32,
     index: usize,
+    second_index: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -410,6 +418,21 @@ pub struct AssistantResponse {
 
 #[cfg(windows)]
 impl AssistantResponse {
+    pub(crate) fn prepare_desktop_report(
+        &mut self,
+        request_id: &str,
+        language: &str,
+    ) -> Option<String> {
+        let language = match language {
+            "vi" => Language::Vi,
+            "en" => Language::En,
+            _ => return None,
+        };
+        self.desktop_observation
+            .as_mut()?
+            .prepare_markdown(request_id, language)
+    }
+
     pub(crate) fn supports_storage_review(&self) -> bool {
         matches!(self.disposition, Disposition::Planned)
             && self.steps.last().is_some_and(|step| {

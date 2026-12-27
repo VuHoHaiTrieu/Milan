@@ -183,6 +183,10 @@ impl Child {
         spec(self.mode).name
     }
 
+    pub(super) fn model_mode(&self) -> ModelMode {
+        self.mode
+    }
+
     pub(super) fn owns_listener(&self) -> bool {
         self.alive() && listener_owner(self.port) == Some(self.pid)
     }
