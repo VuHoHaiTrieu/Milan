@@ -1,4 +1,6 @@
 # Kế hoạch phát triển
+
+Máy Windows của dự án chạy các tác vụ phát triển qua [chính sách ổ D và Drive C Protection Guard](DRIVE_D_DEVELOPMENT.md).
 Mỗi phase cần chủ dự án duyệt, test thực tế và cập nhật PROJECT_STATUS.md. Không ước lượng thời gian khi chưa biết môi trường.
 | Phase | Công việc | Gate |
 |---|---|---|

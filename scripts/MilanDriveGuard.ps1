@@ -1,0 +1,90 @@
+# Dot-source on a Windows workstation. Changes are scoped to this process.
+
+function Resolve-MilanDriveDPath {
+    param([Parameter(Mandatory)][string]$Path, [switch]$CreateDirectory)
+    if ($Path -notmatch '^D:\\' -or $Path.Substring(2).Contains(':')) {
+        throw 'Milan requires an absolute path on drive D.'
+    }
+    $full = [IO.Path]::GetFullPath($Path)
+    $volume = [IO.DriveInfo]::new('D')
+    if (!$volume.IsReady -or $volume.DriveType -ne 'Fixed' -or $volume.DriveFormat -ne 'NTFS') {
+        throw 'Milan requires a fixed, mounted NTFS drive D.'
+    }
+    $parent = 'D:\'
+    foreach ($part in $full.Substring(3).Split('\', [StringSplitOptions]::RemoveEmptyEntries)) {
+        $parent = Join-Path $parent $part
+        # Get-Item reports dangling junctions as reparse points. Check every parent before using a child.
+        $item = Get-Item -LiteralPath $parent -Force -ErrorAction SilentlyContinue
+        if (!$item -and $CreateDirectory) {
+            $item = New-Item -ItemType Directory -Path $parent -ErrorAction Stop
+        }
+        if (!$item) { throw "Missing Milan path: $parent" }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Redirected Milan path: $parent" }
+        if (($parent -ne $full -or $CreateDirectory) -and !$item.PSIsContainer) { throw "Expected a Milan directory: $parent" }
+    }
+    if ($full.Length -eq 3) { return $full }
+    return $full.TrimEnd('\')
+}
+
+function Get-MilanDriveSpace {
+    $c = [IO.DriveInfo]::new('C')
+    $d = [IO.DriveInfo]::new('D')
+    [pscustomobject]@{ At = [DateTimeOffset]::Now.ToString('o'); FreeC = $c.AvailableFreeSpace; FreeD = $d.AvailableFreeSpace }
+}
+
+function Get-MilanWritablePaths {
+    param([Parameter(Mandatory)][string]$ToolsRoot, [Parameter(Mandatory)][string]$RepoRoot)
+    $paths = [ordered]@{
+        TEMP = 'temp'; TMP = 'temp'; CARGO_HOME = 'cargo-home'; RUSTUP_HOME = 'rustup'; CARGO_TARGET_DIR = 'cargo-target'
+        NPM_CONFIG_CACHE = 'npm-cache'; NPM_CONFIG_PREFIX = 'npm-global'; NODE_COMPILE_CACHE = 'node-compile-cache'
+        COREPACK_HOME = 'corepack'; PNPM_HOME = 'pnpm'; npm_config_store_dir = 'pnpm-store'; npm_config_cache_dir = 'pnpm-cache'
+        YARN_CACHE_FOLDER = 'yarn-cache'; YARN_GLOBAL_FOLDER = 'yarn-global'
+        PIP_CACHE_DIR = 'pip-cache'; UV_CACHE_DIR = 'uv-cache'; UV_TOOL_DIR = 'uv-tools'; UV_TOOL_BIN_DIR = 'uv-bin'
+        UV_PYTHON_INSTALL_DIR = 'uv-python'; PYTHONPYCACHEPREFIX = 'python-bytecode'; PYTHONUSERBASE = 'python-user'
+        GRADLE_USER_HOME = 'gradle-home'; ANDROID_HOME = 'android\sdk'; ANDROID_SDK_ROOT = 'android\sdk'
+        ANDROID_USER_HOME = 'android\user-home'; ANDROID_AVD_HOME = 'android-avd'
+        HF_HOME = 'ai\huggingface'; HF_HUB_CACHE = 'ai\huggingface\hub'; HF_ASSETS_CACHE = 'ai\huggingface\assets'
+        TORCH_HOME = 'ai\torch-cache'; PLAYWRIGHT_BROWSERS_PATH = 'playwright-browsers'
+        MILAN_PROFILE_ROOT = 'milan-data'; WEBVIEW2_USER_DATA_FOLDER = 'milan-data\webview'
+    }
+    $full = [ordered]@{}
+    foreach ($name in $paths.Keys) { $full[$name] = Join-Path $ToolsRoot $paths[$name] }
+    $full['UV_PROJECT_ENVIRONMENT'] = Join-Path $RepoRoot '.venv'
+    return $full
+}
+
+function Assert-MilanDevGuard {
+    param([long]$ReserveD = 5GB, [long]$ReserveC = 0)
+    $roots = Get-MilanWritablePaths -ToolsRoot $env:MILAN_TOOLS_ROOT -RepoRoot $env:MILAN_REPO_ROOT
+    foreach ($name in $roots.Keys) {
+        $value = [Environment]::GetEnvironmentVariable($name, 'Process')
+        if ($value -ne $roots[$name]) { throw "Milan guard rejected $name. Load Use-MilanDevEnvironment.ps1 before running the task." }
+        # A venv can legitimately be absent until its first use.
+        if ($name -eq 'UV_PROJECT_ENVIRONMENT' -and !(Test-Path -LiteralPath $value)) { continue }
+        $null = Resolve-MilanDriveDPath $value
+    }
+    foreach ($name in 'RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER','CARGO_BUILD_RUSTC_WRAPPER','CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER') {
+        if ([Environment]::GetEnvironmentVariable($name,'Process')) { throw "Milan guard cannot verify the inherited $name." }
+    }
+    foreach ($path in @($env:MILAN_REPO_ROOT, "$env:MILAN_TOOLS_ROOT\artifacts", "$env:MILAN_TOOLS_ROOT\ai", "$env:MILAN_PROFILE_ROOT\storage", $env:JAVA_HOME, $env:NDK_HOME)) {
+        $null = Resolve-MilanDriveDPath $path
+    }
+    foreach ($relative in 'dist','node_modules','src-tauri\gen\android\.gradle','src-tauri\gen\android\app\build','src-tauri\target') {
+        $path = Join-Path $env:MILAN_REPO_ROOT $relative
+        if (Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue) { $null = Resolve-MilanDriveDPath $path }
+    }
+    $mavenRepository = Join-Path $env:MILAN_TOOLS_ROOT 'maven-repository'
+    if ($env:JAVA_TOOL_OPTIONS -ne "-Djava.io.tmpdir=$env:TEMP" -or $env:MAVEN_OPTS -ne "-Dmaven.repo.local=$mavenRepository") {
+        throw 'Milan guard rejected the Java temporary or Maven repository configuration.'
+    }
+    foreach ($name in 'JAVA_OPTS','_JAVA_OPTIONS','JDK_JAVA_OPTIONS','GRADLE_OPTS') {
+        $extra = [Environment]::GetEnvironmentVariable($name, 'Process')
+        if ($extra -match '-D(?:java\.io\.tmpdir|user\.home|org\.gradle\.projectcachedir|gradle\.user\.home|maven\.repo\.local)\b') {
+            throw "Milan guard cannot verify the directory override in $name. Prepare a scoped environment first."
+        }
+    }
+    $space = Get-MilanDriveSpace
+    if ($space.FreeD -lt $ReserveD) { throw "Milan guard needs $ReserveD bytes available on D. Found $($space.FreeD)." }
+    if ($space.FreeC -lt $ReserveC) { throw "Milan guard needs $ReserveC bytes available on C for Windows. Found $($space.FreeC)." }
+    return $space
+}

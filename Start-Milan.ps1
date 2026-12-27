@@ -5,22 +5,7 @@ param(
     [string]$PackagedExe
 )
 $ErrorActionPreference = 'Stop'
-
-function Resolve-MilanDriveDPath {
-    param([string]$Path)
-    $item = Get-Item -LiteralPath $Path -Force
-    if ([IO.Path]::GetPathRoot($item.FullName) -ne 'D:\') {
-        throw 'Milan requires a path on drive D.'
-    }
-    $resolved = $item.FullName
-    while ($item) {
-        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "Milan cannot use a redirected path: $($item.FullName)"
-        }
-        $item = if ($item -is [IO.FileInfo]) { $item.Directory } else { $item.Parent }
-    }
-    return $resolved
-}
+. "$PSScriptRoot\scripts\MilanDriveGuard.ps1"
 
 $repoRoot = Resolve-MilanDriveDPath $PSScriptRoot
 Set-Location -LiteralPath $repoRoot
@@ -37,11 +22,7 @@ if (-not [string]::IsNullOrWhiteSpace($PackagedExe)) {
 $toolsRoot = Resolve-MilanDriveDPath 'D:\MilanTools'
 $portable = Join-Path $toolsRoot 'milan-data'
 foreach ($path in @($portable, (Join-Path $portable 'webview'), (Join-Path $portable 'storage'), (Join-Path $toolsRoot 'temp'))) {
-    if (-not (Test-Path -LiteralPath $path)) {
-        New-Item -Path $path -ItemType Directory | Out-Null
-    }
-    if (-not (Test-Path -LiteralPath $path -PathType Container)) { throw "Milan requires a folder: $path" }
-    $null = Resolve-MilanDriveDPath $path
+    $null = Resolve-MilanDriveDPath $path -CreateDirectory
 }
 $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $portable 'webview'
 $env:MILAN_PROFILE_ROOT = $portable
@@ -61,7 +42,9 @@ if (-not $SkipChecks -and -not $packagedPath) {
     foreach ($item in @(@{ Name = 'Node.js'; Command = 'node' }, @{ Name = 'npm'; Command = 'npm' }, @{ Name = 'Cargo'; Command = 'cargo' })) {
         if (-not (Get-Command $item.Command -ErrorAction SilentlyContinue)) { throw "Milan native launcher cannot find $($item.Name) in the current PATH." }
     }
-    npm exec -- tauri --version | Out-Host
+    $tauri = Resolve-MilanDriveDPath (Join-Path $repoRoot 'node_modules\.bin\tauri.cmd')
+    & $tauri --version | Out-Host
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $port = 1420
     $listener = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
     if ($listener) { throw "Port $port is already in use. No process was stopped automatically." }
@@ -79,5 +62,5 @@ if ($packagedPath) {
     Start-Process -FilePath $packagedPath -WindowStyle Normal
     exit 0
 }
-& npm.cmd run tauri dev
+& "$repoRoot\scripts\Invoke-MilanDevTask.ps1" -Task WindowsDev
 exit $LASTEXITCODE
