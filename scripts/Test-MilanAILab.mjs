@@ -234,12 +234,14 @@ try {
     const secret = `Synthetic credential ${randomUUID()}`;
     const change = process.env.MILAN_DESKTOP_TEST_CHANGE === "1";
     const autoRoute = process.env.MILAN_DESKTOP_TEST_AUTOROUTE === "1";
-    const multi = process.env.MILAN_DESKTOP_TEST_MULTIPLE === "1";
+    const loseWindow = process.env.MILAN_DESKTOP_TEST_LOSE_WINDOW === "1";
+    const multi = loseWindow || process.env.MILAN_DESKTOP_TEST_MULTIPLE === "1";
     assert(!multi || !change);
     const otherFixture = `Milan secondary observation ${randomUUID()}`;
     const otherFirst = `Refresh ${randomUUID().slice(0, 8)}`;
     const otherSecond = `Archive ${randomUUID().slice(0, 8)}`;
     const signal = path.join(profile, "change-window-state.flag");
+    const closeSignal = path.join(profile, "close-test-window.flag");
     const fixtureSource = path.join(profile, "MilanObservationFixture.cs");
     const fixtureExe = path.join(profile, "MilanObservationFixture.exe");
     await writeFile(fixtureSource, `
@@ -255,7 +257,7 @@ public static class MilanObservationFixture {
 
   [STAThread]
   public static void Main(string[] args) {
-    if (args.Length != 5) return;
+    if (args.Length != 6) return;
     using (var form = new Form())
     using (var timer = new Timer()) {
       form.Text = args[0];
@@ -274,6 +276,10 @@ public static class MilanObservationFixture {
       timer.Tick += (sender, eventArgs) => {
         if (!File.Exists(args[4])) return;
         timer.Stop();
+        if (args[5] == "close") {
+          form.Close();
+          return;
+        }
         review.Enabled = false;
         print.Enabled = true;
         Console.WriteLine("stateChanged=True");
@@ -291,8 +297,8 @@ public static class MilanObservationFixture {
     const quote = value => "'" + value.replaceAll("'", "''") + "'";
     ps(`$ErrorActionPreference='Stop'
       Add-Type -Path ${quote(fixtureSource)} -OutputAssembly ${quote(fixtureExe)} -OutputType ConsoleApplication -ReferencedAssemblies System.dll,System.Windows.Forms.dll,System.Drawing.dll`);
-    const startFixture = async (title, primary, secondary) => {
-      const desktopFixture = spawn(fixtureExe, [title, primary, secondary, secret, signal],
+    const startFixture = async (title, primary, secondary, close = false) => {
+      const desktopFixture = spawn(fixtureExe, [title, primary, secondary, secret, close ? closeSignal : signal, close ? "close" : "change"],
         {env, cwd: profile, stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
       desktopFixtures.push(desktopFixture);
       let fixtureOutput = "";
@@ -306,7 +312,7 @@ public static class MilanObservationFixture {
       return () => fixtureOutput;
     };
     const primaryOutput = await startFixture(fixture, first, second);
-    if (multi) await startFixture(otherFixture, otherFirst, otherSecond);
+    if (multi) await startFixture(otherFixture, otherFirst, otherSecond, loseWindow);
     await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
     await until(() => evaluate("Boolean(document.querySelector('.assistant-window-scope button'))"), 10000, "Window scope picker is unavailable");
     const mode = process.env.MILAN_DESKTOP_TEST_MODEL ?? "auto";
@@ -321,12 +327,6 @@ public static class MilanObservationFixture {
         select.dispatchEvent(new Event('change',{bubbles:true}));
         return true;
       })()`);
-      await until(() => evaluate(`(() => {
-        const form=document.querySelector('form.assistant-composer');
-        return form.querySelector('textarea').value===${JSON.stringify(request.query)}
-          && form.querySelector('select').value==='device'
-          && form.querySelector('button[type=submit]').disabled===false;
-      })()`), 4000, "The prepared Scratchpad request is not ready to send");
     }
     const goal = multi ? "Compare which buttons are enabled in both selected windows and prepare a report." : "Look at the open application and tell me which buttons are enabled.";
     const setGoal = () => evaluate(`(() => {
@@ -373,11 +373,11 @@ public static class MilanObservationFixture {
       assert(await evaluate("Boolean(document.querySelector('.assistant-window-scope .muted'))"));
     };
     await approveWindow(autoRoute);
-    if (change) {
+    if (change || loseWindow) {
       await evaluate(`(() => {
         const api=window.__TAURI_INTERNALS__;
         return api.invoke('plugin:event|listen', {event:'milan-assistant-progress',target:{kind:'Any'},handler:api.transformCallback(({payload})=>{
-          if (payload.progress.stage==='collecting' && payload.progress.completed===1) window.milanFixtureObserved=true;
+          if (payload.progress.stage==='collecting' && payload.progress.completed===${multi ? 2 : 1}) window.milanFixtureObserved=true;
         })});
       })()`);
     }
@@ -388,22 +388,29 @@ public static class MilanObservationFixture {
       await writeFile(signal, "", {flag:"wx"});
       await until(() => primaryOutput().includes("stateChanged=True"), 4000, "Fixture did not change state");
     }
+    if (loseWindow) {
+      await until(() => evaluate("window.milanFixtureObserved"), 25000, "Both selected fixtures were not observed");
+      await writeFile(closeSignal, "", {flag:"wx"});
+      await until(() => desktopFixtures[1].exitCode === 0, 4000, "Second fixture did not close normally");
+    }
     await until(() => evaluate("document.querySelector('.assistant-composer').getAttribute('aria-busy')==='false'"), 60000, "Desktop goal did not settle");
     const outcome = await evaluate(`(() => ({
       evidence: document.querySelector('.assistant-answer .assistant-workflow')?.textContent,
       steps: document.querySelector('.assistant-answer .assistant-workflow')?.dataset.goalSteps,
       labels: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>item.textContent),
       windows: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>Number(item.dataset.window)),
+      unavailable: document.querySelector('.assistant-answer [data-unavailable-windows]')?.dataset.unavailableWindows,
+      reportAvailable: Boolean(document.querySelector('.assistant-answer [data-goal-steps] button')),
       scopeStatus: document.querySelector('.assistant-window-scope [role=status]')?.textContent,
     }))()`);
-    record.desktopGoal = { ...outcome, mode, change, autoRoute, multi, elapsedMs: Math.round(performance.now() - started) };
+    record.desktopGoal = { ...outcome, mode, change, autoRoute, multi, loseWindow, elapsedMs: Math.round(performance.now() - started) };
     await save();
-    assert.match(outcome.evidence, /Control labels verified|Đã đối chiếu nhãn điều khiển/);
+    assert.match(outcome.evidence, loseWindow ? /Observation incomplete|Quan sát chưa hoàn tất/ : /Control labels verified|Đã đối chiếu nhãn điều khiển/);
     const enabled = change ? second : first;
     const disabled = change ? first : second;
     assert(outcome.labels.some((label, index) => outcome.windows[index] === 1 && label.endsWith(enabled)));
     assert(outcome.labels.some((label, index) => outcome.windows[index] === 1 && label.includes(disabled) && /Unavailable|Không khả dụng/.test(label)));
-    if (multi) {
+    if (multi && !loseWindow) {
       assert(outcome.labels.some((label, index) => outcome.windows[index] === 2 && label.endsWith(otherFirst)));
       assert(outcome.labels.some((label, index) => outcome.windows[index] === 2 && label.includes(otherSecond) && /Unavailable|Không khả dụng/.test(label)));
       const filename = "milan-window-observations.md";
@@ -425,6 +432,13 @@ public static class MilanObservationFixture {
     assert(outcome.steps.includes("inspectControls"));
     assert(outcome.steps.endsWith(",finishWithEvidence"));
     if (change) assert(outcome.steps.includes(",windowChanged,"));
+    if (loseWindow) {
+      assert.equal(outcome.unavailable, "2");
+      assert(outcome.steps.includes(",windowUnavailable,"));
+      assert(outcome.windows.every(window => window === 1));
+      assert(!outcome.reportAvailable, "A partial scope must not offer a verified report");
+      return;
+    }
     await approveWindow();
     await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
     await until(() => evaluate("Boolean(document.querySelector('.assistant-composer[aria-busy=true] .assistant-composer-bar button[type=button]'))"), 5000, "Desktop goal cannot be stopped from the composer");
@@ -781,6 +795,12 @@ public static class MilanObservationFixture {
         field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
         return true;
       })()`);
+      await until(() => evaluate(`(() => {
+        const form=document.querySelector('form.assistant-composer');
+        return form.querySelector('textarea').value===${JSON.stringify(request.query)}
+          && form.querySelector('select').value==='device'
+          && form.querySelector('button[type=submit]').disabled===false;
+      })()`), 4000, "The prepared Scratchpad request is not ready to send");
       const start = performance.now();
       record.nativeUi = { status: "awaitingHumanSubmission", scope: "owned scratchpad", syntheticText: text };
       await save();

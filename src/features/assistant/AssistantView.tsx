@@ -664,6 +664,10 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.desktopObservation && <div className="assistant-workflow atlas-card" data-goal-steps={response.desktopObservation.steps.join(",")}>
             <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong> · {response.desktopObservation.model}</p>
             {response.desktopObservation.changed && <p>{vi ? "Giao diện thay đổi khi đang kiểm tra." : "The interface changed during inspection."}</p>}
+            {!!response.desktopObservation.unavailableWindows?.length && <p data-unavailable-windows={response.desktopObservation.unavailableWindows.join(",")}>
+              {vi ? `Cửa sổ ${response.desktopObservation.unavailableWindows.join(", ")} không còn quan sát được.`
+                : `The selected windows are no longer observable (${response.desktopObservation.unavailableWindows.join(", ")}).`}
+            </p>}
             {response.desktopObservation.truncated && <p>{vi ? "Chỉ đọc được một phần giao diện trong giới hạn quan sát." : "Only part of the interface could be read within the observation limit."}</p>}
             <ul>{response.desktopObservation.controls.map((control, index) => <li key={index} dir="auto" data-window={control.window}>
               {response.desktopObservation && response.desktopObservation.windows > 1 && <strong>{vi ? "Cửa sổ" : "Window"} {control.window} · </strong>}
