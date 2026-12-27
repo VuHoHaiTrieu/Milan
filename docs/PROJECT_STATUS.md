@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Drive C Protection Guard và phục hồi scope UIA — 2026-12-28
+
+Đầu lượt đo được C `105.308.160 / 159.894.204.416` byte trống và D `48.556.580.864 / 325.057.507.328` byte trống. Biên nhận 27/12 ghi C còn `2.193.313.792` byte. Trong cửa sổ ghi gần đây, kiểm tra thấy khoảng 1,99 GB tệp dưới EdgeUpdate, 545 MB dưới GoogleUpdater, 231 MB dưới Windows Update Download và dữ liệu cache trình duyệt tạo lại. Đây là thời điểm ghi và kích thước logic của tệp quan sát được. Số liệu chưa phân bổ được toàn bộ chênh lệch free space cho từng tiến trình. Các cây hệ thống và dữ liệu người dùng được giữ. Báo cáo cục bộ `D:/MilanTools/milan-drive-audit-2026-12-28.json` và `D:/MilanTools/milan-c-recent-install-2026-12-28.json`.
+
+Đã chuyển 74 mục cache ứng dụng, tổng `72.316.534` byte, sau khi đọc lại và so SHA-256 tại đích. Lượt đó đo C từ `162.725.888` lên `234.213.376` byte. Cả 15 mục từng bị bỏ qua đã được kiểm lại và trả lỗi chia sẻ 32. Ba gói VS Code chiếm khoảng 1,33 GiB. Nhật ký đích tại `D:/MilanTools/recovered-c-2026-12-28-034249/recovery-manifest.json`. Dung lượng giữ lại/khôi phục nằm trên D. Trình cập nhật và Windows Installer Cache vẫn trong phạm vi hệ thống.
+
+`0e0a55b` đưa cấu hình môi trường về checkout và nối launcher, bootstrap dưới D cùng runner ghi biên nhận. Test kiểm chặn TEMP, npm, Cargo, Android, model và WebView trên C, chặn junction và hai ca dung lượng thấp. Đã đọc lại cache/prefix thực từ npm, target từ Cargo và tệp do Node child ghi nằm trong `D:/MilanTools/temp`. Frontend test và lint qua runner với exit code 0. Biên nhận từng tác vụ dưới `D:/MilanTools/artifacts/drive-guard`. [Chính sách và lệnh chạy](DRIVE_D_DEVELOPMENT.md)
+
+`aa81ace` thay đổi vòng quan sát desktop. Khi một đích UIA đã cấp quyền biến mất, vòng lặp thu hồi bằng chứng của riêng đích đó và giữ menu cho các cửa sổ thuộc scope còn khả dụng. UI hiển thị cửa sổ mất quan sát. Tệp báo cáo xác minh cần scope đầy đủ. Đang kiểm luồng Tauri và model thật với tình huống mất một trong hai cửa sổ thử. Lượt trực tiếp G2 vẫn cần chủ dự án gửi và duyệt ghi chú thử trên desktop. [CI #253 của baseline `14155ab` đã qua](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52122660994)
+
 ## Ổ C và runtime Milan trên D — 2026-12-27
 
 Máy phát triển báo 0 byte trống trên C. Sau khi chuyển 1.071 tệp cache VSIX, cache trình duyệt, gói tải xuống CRX và JAR cache Firebase sang D, ổ C còn 2.193.313.792 byte. Tổng dung lượng tệp đã chuyển là 2.395.467.296 byte, kiểm SHA-256 sau khi chuyển. 15 tệp bị bỏ qua. Giữ lịch sử chat, tài liệu, đăng nhập, phần mở rộng đã cài và thư mục dự án. Manifest khôi phục ở `D:/MilanTools/milan-c-recovery-2026-12-27.json`. Một cửa sổ Chrome báo đang phản hồi và phép thử HTTPS riêng trả 200.

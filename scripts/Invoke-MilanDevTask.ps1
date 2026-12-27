@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('FrontendBuild','FrontendTest','FrontendLint','RustCheck','RustTest','RustClippy','WindowsDev','WindowsDebug','WindowsPackage','AndroidBuild','Lab')]
+    [ValidateSet('FrontendBuild','FrontendTest','FrontendLint','RustCheck','RustTest','RustClippy','WindowsDev','WindowsDebug','WindowsPackage','AndroidBuild','BrowserFixture','Lab')]
     [string]$Task,
     [string]$Executable,
     [string]$Artifact,
@@ -48,6 +48,10 @@ $argsForTask = switch ($Task) {
             }
         }
         $npm, 'run', 'tauri', 'android', 'build', '--target', 'aarch64', '--split-per-abi', '--apk', '--ci'
+    }
+    'BrowserFixture' {
+        $destination = Resolve-MilanDriveDPath $Artifact -CreateDirectory
+        (Join-Path $PSScriptRoot 'Test-MilanBrowserFixture.mjs'), $destination
     }
     'Lab' {
         if ($Source -notmatch '^[0-9a-f]{40}$' -or $Sha256 -notmatch '^[0-9a-f]{64}$' -or !$Suite) {
@@ -127,8 +131,8 @@ try {
             Write-Warning 'Drive pressure observed. Current child is allowed to finish. Check the receipt before the next task.'
         }
     }
-    $exportOut.GetAwaiter().GetResult()
-    $exportErr.GetAwaiter().GetResult()
+    $null = $exportOut.GetAwaiter().GetResult()
+    $null = $exportErr.GetAwaiter().GetResult()
     $exitCode = $child.ExitCode
 } finally {
     $child.Dispose()

@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Windows · Guard dung lượng phát triển và vòng quan sát khi đích biến mất
+
+Môi trường phát triển dưới D được xác minh trước khi gọi package manager hoặc compiler. Runner giữ cấu hình theo tiến trình, thu số đo trước, giữa và sau tác vụ, và giữ biên nhận trên D. Loại cảnh báo dung lượng ảnh hưởng bước kế tiếp trong chuỗi kiểm. Trong Agent desktop, mất một HWND trong scope làm hủy bằng chứng của đúng số thứ tự cửa sổ. Model tiếp tục với menu cửa sổ khả dụng. Luồng hậu kiểm chỉ phát hành báo cáo đã xác minh khi scope đầy đủ. [Drive D](DRIVE_D_DEVELOPMENT.md) · [Trạng thái G0–G9](PROJECT_STATUS.md)
+
 ### Auto · Menu công cụ theo phạm vi do người dùng cấp
 
 Giữ `9ee05c6` làm checkpoint. Tái sử dụng llama.cpp và native UIA. Runtime kiểm deadline, Stop và chỉ số tool, còn adapter kiểm quyền đích và hậu điều kiện. Auto có thể đề xuất scope cửa sổ ngay trong hội thoại. Việc gửi mục tiêu cùng lựa chọn cửa sổ mở scope UIA chỉ đọc một lần. [Kiến trúc và đối chiếu công nghệ](UNIVERSAL_AGENT_ARCHITECTURE.md)
