@@ -18,6 +18,10 @@ Tập giữ riêng 10 mục tiêu vẫn đạt 6/10 ở cả chế độ tắt v
 
 Hai lượt tra cứu trên `24d901d` giữ hai nguồn Wikipedia sau lỗi Crossref. Probe WinHTTP độc lập với cùng đích tái hiện `0x80072EE2` ở cấu hình chờ nhận 3 giây và nhận HTTP 200 trong 5,8 giây khi tăng thời gian chờ. EXE release trước đó `c99b960` cũng qua một lượt đối chứng cùng mạng, cho thấy đường truyền có biến động. Crossref được cấp tối đa 6,5 giây chờ header trong ngân sách request 10 giây. Đọc body giữ giới hạn ngắn hơn và công cụ vẫn trả kết quả một phần khi nguồn lỗi.
 
+EXE `e56e093` kiểm lại hai cửa sổ và đọc lại báo cáo 225 byte trong phép thử lấy quan sát mất 19,6 giây. Ca Marie Curie qua ba nguồn trong 67,3 giây, báo cáo 2.187 byte và Stop qua. Cả hai phép thử dùng đúng EXE SHA-256 `F3EDF768BD81D0A178270B0063A4F7DD35933B6E0FF6362DDF7FFCE722865C0E`. Biên nhận ở `D:/MilanTools/artifacts/milan-agent-architecture/e56e093`. [CI #251](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52080217178)
+
+Kiểm tích hợp cục bộ tại `e56e093` qua 90 ca frontend, 186 ca Rust thư viện và 8 ca tích hợp Rust. 11 ca chạy theo điều kiện riêng được bỏ qua mặc định. Clippy, build debug và npm audit 0 cảnh báo đã qua. Giữ kết quả runtime riêng cho các phép thử UIA và web đã quan sát.
+
 ## Agent nghiên cứu công khai theo lượt — 2026-12-26
 
 Tra cứu công khai trong Trợ lý có chế độ chọn bước bằng model cục bộ. `assistant/agent/public_research.rs` tạo menu từ kết quả truy vấn và giữ sáu lượt truy cập trong 75 giây. `assistant/research/public_task.rs` đối chiếu page ID và revision của Wikipedia hoặc DOI của Crossref. Giao diện hiển thị tiến trình, lý do chưa hoàn tất và các bản ghi đã xác minh. Người dùng chọn riêng đích xuất Markdown. Profile ghi trạng thái lượt để báo gián đoạn khi mở lại.
