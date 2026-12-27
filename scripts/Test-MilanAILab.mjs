@@ -238,57 +238,59 @@ try {
     const otherFirst = `Refresh ${randomUUID().slice(0, 8)}`;
     const otherSecond = `Archive ${randomUUID().slice(0, 8)}`;
     const signal = path.join(profile, "change-window-state.flag");
-    const startFixture = async (title, primary, secondary, file) => {
-      const script = `
-      $ErrorActionPreference='Stop'
-      Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-      Add-Type -TypeDefinition @'
+    const fixtureSource = path.join(profile, "MilanObservationFixture.cs");
+    const fixtureExe = path.join(profile, "MilanObservationFixture.exe");
+    await writeFile(fixtureSource, `
 using System;
+using System.Drawing;
+using System.IO;
 using System.Runtime.InteropServices;
-public static class MilanObservationWindow {
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+using System.Windows.Forms;
+
+public static class MilanObservationFixture {
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+
+  [STAThread]
+  public static void Main(string[] args) {
+    if (args.Length != 5) return;
+    using (var form = new Form())
+    using (var timer = new Timer()) {
+      form.Text = args[0];
+      form.ClientSize = new Size(475,140);
+      form.StartPosition = FormStartPosition.CenterScreen;
+      var review = new Button { Text = args[1] };
+      review.SetBounds(16,16,160,35);
+      form.Controls.Add(review);
+      var print = new Button { Text = args[2], Enabled = false };
+      print.SetBounds(194,16,160,35);
+      form.Controls.Add(print);
+      var password = new TextBox { UseSystemPasswordChar = true, AccessibleName = args[3], Text = args[3] };
+      password.SetBounds(16,65,260,25);
+      form.Controls.Add(password);
+      timer.Interval = 25;
+      timer.Tick += (sender, eventArgs) => {
+        if (!File.Exists(args[4])) return;
+        timer.Stop();
+        review.Enabled = false;
+        print.Enabled = true;
+        Console.WriteLine("stateChanged=True");
+      };
+      timer.Start();
+      form.Shown += (sender, eventArgs) => {
+        ShowWindow(form.Handle, 4);
+        Console.WriteLine("visible=" + IsWindowVisible(form.Handle));
+      };
+      Application.Run(form);
+    }
+  }
 }
-'@
-      $form=New-Object Windows.Forms.Form
-      $form.Text='${title}'
-      $form.ClientSize=New-Object Drawing.Size(475,140)
-      $form.StartPosition='CenterScreen'
-      $review=New-Object Windows.Forms.Button
-      $review.Text='${primary}'
-      $review.SetBounds(16,16,160,35)
-      $form.Controls.Add($review)
-      $print=New-Object Windows.Forms.Button
-      $print.Text='${secondary}'
-      $print.Enabled=$false
-      $print.SetBounds(194,16,160,35)
-      $form.Controls.Add($print)
-      $password=New-Object Windows.Forms.TextBox
-      $password.UseSystemPasswordChar=$true
-      $password.AccessibleName='${secret}'
-      $password.Text='${secret}'
-      $password.SetBounds(16,65,260,25)
-      $form.Controls.Add($password)
-      $changeTimer=New-Object Windows.Forms.Timer
-      $changeTimer.Interval=25
-      $changeTimer.Add_Tick({
-        if ([IO.File]::Exists('${signal.replaceAll("'", "''")}')) {
-          $changeTimer.Stop()
-          $review.Enabled=$false
-          $print.Enabled=$true
-          [Console]::WriteLine('stateChanged=True')
-        }
-      })
-      $changeTimer.Start()
-      $form.Add_Shown({
-        [void][MilanObservationWindow]::ShowWindow($form.Handle, 4)
-        [Console]::WriteLine('visible=' + [MilanObservationWindow]::IsWindowVisible($form.Handle))
-      })
-      [Windows.Forms.Application]::Run($form)
-    `;
-      const scriptFile = path.join(profile, file);
-      await writeFile(scriptFile, script);
-      const desktopFixture = spawn("powershell.exe", ["-NoProfile", "-Sta", "-WindowStyle", "Hidden", "-File", scriptFile],
+`);
+    const quote = value => "'" + value.replaceAll("'", "''") + "'";
+    ps(`$ErrorActionPreference='Stop'
+      Add-Type -Path ${quote(fixtureSource)} -OutputAssembly ${quote(fixtureExe)} -OutputType ConsoleApplication -ReferencedAssemblies System.dll,System.Windows.Forms.dll,System.Drawing.dll`);
+    const startFixture = async (title, primary, secondary) => {
+      const desktopFixture = spawn(fixtureExe, [title, primary, secondary, secret, signal],
         {env, cwd: profile, stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
       desktopFixtures.push(desktopFixture);
       let fixtureOutput = "";
@@ -301,8 +303,8 @@ public static class MilanObservationWindow {
       }, 12000, "Desktop fixture did not show its form");
       return () => fixtureOutput;
     };
-    const primaryOutput = await startFixture(fixture, first, second, "desktop-fixture.ps1");
-    if (multi) await startFixture(otherFixture, otherFirst, otherSecond, "other-desktop-fixture.ps1");
+    const primaryOutput = await startFixture(fixture, first, second);
+    if (multi) await startFixture(otherFixture, otherFirst, otherSecond);
     await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
     await until(() => evaluate("Boolean(document.querySelector('.assistant-window-scope button'))"), 10000, "Window scope picker is unavailable");
     const mode = process.env.MILAN_DESKTOP_TEST_MODEL ?? "auto";

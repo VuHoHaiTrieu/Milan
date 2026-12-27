@@ -373,7 +373,9 @@ pub(super) fn checkout(
             }
             state.child = None;
             state.idle_at = None;
-            if reusable {
+            // The previous process has exited. Recheck against the unchanged
+            // cold-start threshold now that its memory has been released.
+            if reusable && !enough_memory(spec(mode).startup_memory) {
                 if mode == ModelMode::Balanced {
                     state.balanced_retry_at = Some(Instant::now() + MEMORY_RETRY);
                 }
