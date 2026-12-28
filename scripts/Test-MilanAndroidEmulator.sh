@@ -39,10 +39,32 @@ mkdir "$ANDROID_AVD_HOME"
 unset ADB_SERVER_SOCKET ANDROID_SERIAL ANDROID_ADB_SERVER_PORT
 sdk="${ANDROID_HOME:?Android SDK required}"
 app=com.vuhohaitrieu.milan
-unsigned=src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk
-bash scripts/Sign-MilanAndroidTestApk.sh "$unsigned" "$scratch/android-package" 36.0.0
-signed="$scratch/android-package/milan-arm64-test-signed.apk"
-cp "$scratch/android-package/android-package.json" "$evidence/"
+tools="$sdk/build-tools/35.0.1"
+package="${MILAN_ANDROID_TEST_PACKAGE:?Exact-source package required}"
+signed="$package/milan-arm64-test-signed.apk"
+python3 - "$signed" "$package/android-package.json" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+apk = Path(sys.argv[1])
+manifest = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+assert manifest["sourceSha"] == os.environ["GITHUB_SHA"]
+assert manifest["file"] == apk.name and manifest["bytes"] == apk.stat().st_size
+assert manifest["sha256"] == hashlib.sha256(apk.read_bytes()).hexdigest()
+with ZipFile(apk) as archive:
+    native = {name.split("/")[1] for name in archive.namelist() if name.startswith("lib/") and name.endswith(".so")}
+    assert native == {"arm64-v8a"}
+    assert "lib/arm64-v8a/libmilan_lib.so" in archive.namelist()
+PY
+"$tools/apksigner" verify --verbose "$signed" > "$evidence/signature.txt"
+grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$evidence/signature.txt"
+grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$evidence/signature.txt"
+"$tools/zipalign" -c -P 16 4 "$signed"
+cp "$package/android-package.json" "$evidence/"
 
 image="system-images;android-$api;google_apis;$guest_abi"
 sdkmanager emulator "$image"

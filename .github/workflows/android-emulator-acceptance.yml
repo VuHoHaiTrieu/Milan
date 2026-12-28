@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   arm64-apk:
@@ -28,17 +29,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
       - uses: android-actions/setup-android@v4
         with:
           packages: ''
@@ -59,15 +53,33 @@ jobs:
           } | tee "$RUNNER_TEMP/milan-emulator-evidence/host-preflight.txt"
           sdkmanager emulator
           "$ANDROID_HOME/emulator/emulator" -accel-check 2>&1 | tee -a "$RUNNER_TEMP/milan-emulator-evidence/host-preflight.txt"
-      - name: Build the ARM64 test APK from this commit
+      - name: Fetch the verified ARM64 test APK from the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.1.13356709"
-          npm ci
-          npm run tauri android build -- --target aarch64 --split-per-abi --apk --ci
+          set -euo pipefail
+          deadline=$((SECONDS + 900))
+          ci_run=''
+          until [[ "$ci_run" =~ ^[0-9]+$ ]]; do
+            ci_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" \
+              --event push --limit 5 --json databaseId,conclusion \
+              --jq 'map(select(.conclusion == "success"))[0].databaseId // empty')
+            if [[ "$ci_run" =~ ^[0-9]+$ ]]; then break; fi
+            if (( SECONDS >= deadline )); then
+              echo 'The exact-source static CI did not pass within the package wait window.' >&2
+              exit 1
+            fi
+            sleep 12
+          done
+          gh run download "$ci_run" --repo "$GITHUB_REPOSITORY" --name "android-test-package-$GITHUB_SHA" \
+            --dir "$RUNNER_TEMP/milan-signed-apk"
+          echo "Downloaded the exact-source package from CI run $ci_run."
+          sdkmanager "platform-tools" "build-tools;35.0.1"
       - name: Install and verify the Overview on an isolated Android emulator
         env:
           MILAN_ANDROID_RUNNER: ${{ runner.environment }}
           MILAN_ANDROID_API: ${{ inputs.system_image || '35' }}
+          MILAN_ANDROID_TEST_PACKAGE: ${{ runner.temp }}/milan-signed-apk
         run: bash scripts/Test-MilanAndroidEmulator.sh
       - name: Retain the isolated emulator evidence
         if: always()
