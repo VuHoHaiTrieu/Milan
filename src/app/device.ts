@@ -247,7 +247,7 @@ export interface DesktopObservation {
   changed: boolean;
   truncated: boolean;
   controls: { window: number; kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean }[];
-  steps: ("observeWindow" | "inspectControls" | "finishWithEvidence" | "windowChanged" | "windowUnavailable" | "stop")[];
+  steps: ("observeWindow" | "inspectControls" | "finishWithEvidence" | "windowChanged" | "windowUnavailable" | "retryObservation" | "stop")[];
   windows: number;
   unavailableWindows?: number[];
   reportId: string | null;

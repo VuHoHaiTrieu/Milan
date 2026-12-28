@@ -317,6 +317,28 @@ impl Report {
         self.steps.push("windowUnavailable");
     }
 
+    fn check_targets(
+        &mut self,
+        windows: &mut [SelectedWindow<'_>],
+        runtime: &Runtime<'_>,
+    ) -> Result<(), &'static str> {
+        for (index, window) in windows
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, window)| window.available)
+        {
+            match window.target.check(runtime) {
+                Ok(_) => {}
+                Err("target_changed") => {
+                    self.lose_window(window, index);
+                    self.status = "partial";
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn prepare_markdown(
         &mut self,
         request_id: &str,
@@ -520,7 +542,10 @@ fn run(
         report_id: None,
     };
     observed(result.observations);
+    let mut retrying = false;
+    let mut used_read_retry = false;
     for _ in 0..7 {
+        result.check_targets(&mut windows, &runtime)?;
         if !windows.iter().any(|window| window.available) {
             break;
         }
@@ -558,7 +583,9 @@ fn run(
                     }),
             );
         }
-        actions.push(Action::Stop);
+        if !retrying || actions.is_empty() {
+            actions.push(Action::Stop);
+        }
         let summary = windows
             .iter()
             .enumerate()
@@ -590,14 +617,28 @@ fn run(
             &actions,
             json!({"goal":goal, "menu":menu, "liveWindowSummary":summary,
                 "verifiedUntrustedControls":result.controls.iter().take(16).collect::<Vec<_>>(), "interfaceChanged":result.changed,
-                "observationWasPartial":result.truncated || !result.unavailable_windows.is_empty()}),
+                "observationWasPartial":result.truncated || !result.unavailable_windows.is_empty(),
+                "retryAfterNoEvidence":retrying}),
             |observation, count, deadline| {
                 model
                     .select_index(SYSTEM, observation, count, deadline)
                     .map_err(|_| "invalid_choice")
             },
         );
+        retrying = false;
         match action {
+            Ok(Action::Stop)
+                if !used_read_retry
+                    && result.controls.is_empty()
+                    && actions
+                        .iter()
+                        .any(|action| matches!(action, Action::Inspect { .. })) =>
+            {
+                // Model Stop means it gave up. User cancellation still takes priority at every step.
+                used_read_retry = true;
+                retrying = true;
+                result.steps.push("retryObservation");
+            }
             Ok(Action::Stop) => {
                 result.steps.push("stop");
                 break;
@@ -635,20 +676,16 @@ fn run(
             }
         }
     }
-    for (index, window) in windows
-        .iter_mut()
-        .enumerate()
-        .filter(|(_, window)| window.available)
-    {
-        match window.target.check(&runtime) {
-            Ok(_) => {}
-            Err("target_changed") => {
-                result.lose_window(window, index);
-                result.status = "partial";
-            }
-            Err(error) => return Err(error),
+    if result.status != "verified" {
+        for (index, window) in windows
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, window)| window.available && !window.inspected.is_empty())
+        {
+            result.refresh_window(window, index, &client, &runtime)?;
         }
     }
+    result.check_targets(&mut windows, &runtime)?;
     result.controls = evidence(&windows);
     result.truncated = windows.iter().any(|window| window.snapshot.truncated);
     Ok(result)

@@ -6,6 +6,8 @@ Danh sách cửa sổ chỉ xuất hiện sau thao tác mở picker ở WebView 
 
 Model cục bộ nhận mục tiêu, menu trạng thái hiện tại và nhãn control đã chọn. Cây giới hạn độ sâu, số node và số nhãn. Trường mật khẩu, giá trị ô nhập, nội dung tài liệu, ảnh màn hình và nội dung clipboard nằm ngoài scope của adapter. Nhãn là dữ liệu không tin cậy. Quyền này chỉ đọc UIA. Stop và deadline chặn bước mới, lựa chọn ngoài menu bị từ chối. Adapter đọc lại trước khi trả bằng chứng và bỏ nhãn cũ nếu quan sát thay đổi.
 
+Khi định danh cửa sổ mất hoặc provider trả lỗi control, vòng lặp loại cửa sổ đó khỏi các bước còn lại và bỏ bằng chứng của nó. Các cửa sổ khác giữ nguyên phạm vi người dùng đã chọn. Kết quả ghi rõ số thứ tự cửa sổ bị mất. Báo cáo xác minh cần scope hoàn chỉnh và cây quan sát trong giới hạn.
+
 Sau hậu kiểm mọi cửa sổ đã chọn, model có thể yêu cầu chuẩn bị Markdown trong RAM. Nhãn điều khiển đi vào khối văn bản nguyên dạng, căn theo số thứ tự cửa sổ. Backend cấp một ID báo cáo hết hạn sau 10 phút. Lưu tệp yêu cầu người dùng chọn riêng đích qua hộp thoại Windows và backend dùng create-new rồi đọc lại. Quyền quan sát không cấp quyền ghi vào ứng dụng đã chọn.
 
 ## Agent nghiên cứu công khai trên Windows

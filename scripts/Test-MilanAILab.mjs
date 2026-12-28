@@ -317,6 +317,8 @@ public static class MilanObservationFixture {
     await until(() => evaluate("Boolean(document.querySelector('.assistant-window-scope button'))"), 10000, "Window scope picker is unavailable");
     const mode = process.env.MILAN_DESKTOP_TEST_MODEL ?? "auto";
     assert(["auto", "lightweight", "balanced"].includes(mode));
+    record.desktopModelAdmission = await invoke("assistant_model_catalog");
+    await save();
     if (mode !== "auto") {
       await evaluate("(document.querySelector('.assistant-model-toggle').click(),true)");
       const option = `document.querySelector('#assistant-mode select option[value=${JSON.stringify(mode)}]')`;
@@ -430,7 +432,6 @@ public static class MilanObservationFixture {
     assert(!outcome.evidence.includes(secret));
     assert(outcome.steps.startsWith("observeWindow,"));
     assert(outcome.steps.includes("inspectControls"));
-    assert(outcome.steps.endsWith(",finishWithEvidence"));
     if (change) assert(outcome.steps.includes(",windowChanged,"));
     if (loseWindow) {
       assert.equal(outcome.unavailable, "2");
@@ -439,6 +440,7 @@ public static class MilanObservationFixture {
       assert(!outcome.reportAvailable, "A partial scope must not offer a verified report");
       return;
     }
+    assert(outcome.steps.endsWith(",finishWithEvidence"));
     await approveWindow();
     await evaluate("(document.querySelector('.assistant-composer button[type=submit]').click(),true)");
     await until(() => evaluate("Boolean(document.querySelector('.assistant-composer[aria-busy=true] .assistant-composer-bar button[type=button]'))"), 5000, "Desktop goal cannot be stopped from the composer");
