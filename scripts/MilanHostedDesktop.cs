@@ -9,13 +9,20 @@ public static class MilanHostedDesktop
 {
     public static uint RunStandardUserWorker(string image, string arguments, string directory)
     {
-        return RunRestricted(image, arguments, directory, false, false, 180000);
+        return RunRestricted(image, arguments, directory, false, false, 180000, 7);
     }
 
     public static uint ProbeStandardUserProcess(string image, string arguments, string directory,
         bool inheritDesktop, bool tokenEnvironment)
     {
-        return RunRestricted(image, arguments, directory, inheritDesktop, tokenEnvironment, 15000);
+        return RunRestricted(image, arguments, directory, inheritDesktop, tokenEnvironment, 15000, 7);
+    }
+
+    public static uint ProbeTokenRestriction(string image, string directory, int restrictions)
+    {
+        if (restrictions < -1 || restrictions > 7)
+            throw new ArgumentOutOfRangeException("restrictions");
+        return RunRestricted(image, "/user", directory, false, false, 15000, restrictions);
     }
 
     public static string WindowStationName()
@@ -39,7 +46,7 @@ public static class MilanHostedDesktop
     }
 
     private static uint RunRestricted(string image, string arguments, string directory,
-        bool inheritDesktop, bool tokenEnvironment, uint waitMilliseconds)
+        bool inheritDesktop, bool tokenEnvironment, uint waitMilliseconds, int restrictions)
     {
         // The restricted duplicate inherits this handle's access rights.
         const uint tokenAccess = 0x0001 | 0x0002 | 0x0008 | 0x0080;
@@ -51,61 +58,71 @@ public static class MilanHostedDesktop
             throw new Win32Exception();
         using (parent)
         {
+            if (restrictions == -1)
+                return RunChild(parent, image, arguments, directory, inheritDesktop, tokenEnvironment, waitMilliseconds);
+
             using (var administrators = new LocalSid("S-1-5-32-544"))
             using (var medium = new LocalSid("S-1-16-8192"))
             {
                 var disabled = new SidAndAttributes { Sid = administrators.Address };
                 SafeFileHandle token;
-                if (!CreateRestrictedToken(parent, disableMaximumPrivileges, 1, ref disabled,
+                uint flags = (restrictions & 2) != 0 ? disableMaximumPrivileges : 0;
+                uint disabledCount = (restrictions & 1) != 0 ? 1U : 0U;
+                if (!CreateRestrictedToken(parent, flags, disabledCount, ref disabled,
                     0, IntPtr.Zero, 0, IntPtr.Zero, out token))
                     throw new Win32Exception();
                 using (token)
                 {
                     var integrity = new SidAndAttributes { Sid = medium.Address, Attributes = 0x20 };
                     int labelSize = Marshal.SizeOf(typeof(SidAndAttributes));
-                    if (!SetTokenInformation(token, tokenIntegrityLevel, ref integrity, labelSize + GetLengthSid(medium.Address)))
+                    if ((restrictions & 4) != 0 && !SetTokenInformation(token, tokenIntegrityLevel, ref integrity, labelSize + GetLengthSid(medium.Address)))
                         throw new Win32Exception();
-
-                    var startup = new StartupInfo {
-                        Size = Marshal.SizeOf(typeof(StartupInfo)),
-                        Desktop = inheritDesktop ? null : @"winsta0\default"
-                    };
-                    var commandLine = new StringBuilder("\"" + image + "\" " + arguments);
-                    ProcessInformation child;
-                    IntPtr environment = tokenEnvironment ? CreateProbeEnvironment(token, directory) : IntPtr.Zero;
-                    try
-                    {
-                        const uint createNoWindow = 0x08000000;
-                        const uint createUnicodeEnvironment = 0x00000400;
-                        uint flags = createNoWindow | (tokenEnvironment ? createUnicodeEnvironment : 0);
-                        if (!CreateProcessAsUser(token, image, commandLine, IntPtr.Zero, IntPtr.Zero, false,
-                            flags, environment, directory, ref startup, out child))
-                            throw new Win32Exception();
-                    }
-                    finally
-                    {
-                        if (environment != IntPtr.Zero)
-                            Marshal.FreeHGlobal(environment);
-                    }
-                    using (var processHandle = new SafeFileHandle(child.Process, true))
-                    using (var threadHandle = new SafeFileHandle(child.Thread, true))
-                    {
-                        uint wait = WaitForSingleObject(processHandle, waitMilliseconds);
-                        if (wait == 0x102)
-                        {
-                            if (!TerminateProcess(processHandle, 1))
-                                throw new Win32Exception();
-                            throw new TimeoutException("The hosted standard-user worker timed out.");
-                        }
-                        if (wait != 0)
-                            throw new Win32Exception();
-                        uint exitCode;
-                        if (!GetExitCodeProcess(processHandle, out exitCode))
-                            throw new Win32Exception();
-                        return exitCode;
-                    }
+                    return RunChild(token, image, arguments, directory, inheritDesktop, tokenEnvironment, waitMilliseconds);
                 }
             }
+        }
+    }
+
+    private static uint RunChild(SafeFileHandle token, string image, string arguments, string directory,
+        bool inheritDesktop, bool tokenEnvironment, uint waitMilliseconds)
+    {
+        var startup = new StartupInfo {
+            Size = Marshal.SizeOf(typeof(StartupInfo)),
+            Desktop = inheritDesktop ? null : @"winsta0\default"
+        };
+        var commandLine = new StringBuilder("\"" + image + "\" " + arguments);
+        ProcessInformation child;
+        IntPtr environment = tokenEnvironment ? CreateProbeEnvironment(token, directory) : IntPtr.Zero;
+        try
+        {
+            const uint createNoWindow = 0x08000000;
+            const uint createUnicodeEnvironment = 0x00000400;
+            uint flags = createNoWindow | (tokenEnvironment ? createUnicodeEnvironment : 0);
+            if (!CreateProcessAsUser(token, image, commandLine, IntPtr.Zero, IntPtr.Zero, false,
+                flags, environment, directory, ref startup, out child))
+                throw new Win32Exception();
+        }
+        finally
+        {
+            if (environment != IntPtr.Zero)
+                Marshal.FreeHGlobal(environment);
+        }
+        using (var processHandle = new SafeFileHandle(child.Process, true))
+        using (var threadHandle = new SafeFileHandle(child.Thread, true))
+        {
+            uint wait = WaitForSingleObject(processHandle, waitMilliseconds);
+            if (wait == 0x102)
+            {
+                if (!TerminateProcess(processHandle, 1))
+                    throw new Win32Exception();
+                throw new TimeoutException("The hosted desktop probe process timed out.");
+            }
+            if (wait != 0)
+                throw new Win32Exception();
+            uint exitCode;
+            if (!GetExitCodeProcess(processHandle, out exitCode))
+                throw new Win32Exception();
+            return exitCode;
         }
     }
 

@@ -40,6 +40,7 @@ $shell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powe
 $whoami = Join-Path ([Environment]::SystemDirectory) 'whoami.exe'
 $caller = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 $results = [Collections.Generic.List[object]]::new()
+$tokenResults = [Collections.Generic.List[object]]::new()
 $report = [ordered]@{
     Source = $env:GITHUB_SHA
     Build = (Get-CimInstance Win32_OperatingSystem).BuildNumber
@@ -51,6 +52,7 @@ $report = [ordered]@{
     ParentInteractive = [Environment]::UserInteractive
     ParentAdministrator = $caller.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     DesktopProbes = $results
+    TokenProbes = $tokenResults
 }
 
 try {
@@ -80,7 +82,27 @@ try {
             $results.Add($row)
         }
     }
+    $variants = [ordered]@{
+        OriginalPrimaryToken = -1
+        DuplicateWithoutChanges = 0
+        DisableAdministrators = 1
+        StripPrivileges = 2
+        MediumIntegrity = 4
+        DisableAdministratorsAndStripPrivileges = 3
+        DisableAdministratorsAndMediumIntegrity = 5
+        StripPrivilegesAndMediumIntegrity = 6
+        AllRestrictions = 7
+    }
+    foreach ($variant in $variants.Keys) {
+        $row = [ordered]@{ Variant = $variant }
+        try {
+            $row.NativeExit = '0x{0:X8}' -f [MilanHostedDesktop]::ProbeTokenRestriction($whoami, $out, $variants[$variant])
+        } catch { $row.NativeError = $_.Exception.GetBaseException().Message }
+        $tokenResults.Add($row)
+    }
 } finally {
     $report | ConvertTo-Json -Depth 6 | Tee-Object -Variable json
     $json | Set-Content -LiteralPath (Join-Path $out 'desktop-probe.json') -Encoding UTF8
 }
+# The probe succeeded at collecting results. Individual worker exits remain in the receipt.
+exit 0
