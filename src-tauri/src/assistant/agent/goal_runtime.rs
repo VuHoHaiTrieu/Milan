@@ -11,6 +11,13 @@ pub(super) struct Runtime<'a> {
 }
 
 impl Runtime<'_> {
+    pub fn reserve_for_verification(&self, verification: Duration) -> Runtime<'_> {
+        Runtime {
+            deadline: self.deadline - verification,
+            cancelled: self.cancelled,
+        }
+    }
+
     pub fn check(&self) -> Result<(), &'static str> {
         if (self.cancelled)() {
             Err("stopped")
@@ -70,5 +77,24 @@ mod tests {
             }),
             Err("stopped")
         );
+    }
+
+    #[test]
+    fn planner_timeout_leaves_time_for_readback_and_still_honors_stop() {
+        let stopped = Cell::new(false);
+        let runtime = Runtime {
+            deadline: Instant::now() + Duration::from_secs(2),
+            cancelled: &|| stopped.get(),
+        };
+        let planner = runtime.reserve_for_verification(Duration::from_secs(4));
+
+        assert_eq!(
+            planner.select(&[1], json!({}), |_, _, _| panic!("planner already expired")),
+            Err("timed_out")
+        );
+        assert_eq!(runtime.check(), Ok(()));
+        stopped.set(true);
+        assert_eq!(planner.check(), Err("stopped"));
+        assert_eq!(runtime.check(), Err("stopped"));
     }
 }

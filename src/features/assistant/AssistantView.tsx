@@ -665,6 +665,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.desktopScopeRequested && isAuto && <Button disabled={waiting || clearing || approving !== null || windowStatus === "loading"} onClick={() => void chooseWindow(asked)}>{vi ? "Chọn cửa sổ" : "Choose a window"}</Button>}
           {response.desktopObservation && <div className="assistant-workflow atlas-card" data-goal-steps={response.desktopObservation.steps.join(",")}>
             <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong>{response.desktopObservation.model && <> · {response.desktopObservation.model}</>}</p>
+            {response.desktopObservation.status === "timed_out" && <p>{vi ? "Đã hết thời gian để chọn bước tiếp theo." : "The time limit for choosing the next step was reached."}</p>}
             {response.desktopObservation.changed && <p>{vi ? "Giao diện thay đổi khi đang kiểm tra." : "The interface changed during inspection."}</p>}
             {!!response.desktopObservation.unavailableWindows?.length && <p data-unavailable-windows={response.desktopObservation.unavailableWindows.join(",")}>
               {vi ? `Cửa sổ ${response.desktopObservation.unavailableWindows.join(", ")} không còn quan sát được.`
