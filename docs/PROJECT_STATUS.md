@@ -32,6 +32,8 @@ CI `03a53e7` cũng qua Windows và Android static. APK ARM64 ký thử và manif
 
 Workflow emulator dùng APK ký thử từ static CI của chính SHA đang nghiệm thu. Runner kiểm lại hash, ABI, chữ ký và alignment trước khi cài. Cấu hình này bỏ lượt biên dịch lặp trên macOS, nơi #14 đang dành phần lớn thời gian cho build. Kiểm cú pháp Bash qua trên host. [Tải artifact từ một run cụ thể](https://cli.github.com/manual/gh_run_download)
 
+macOS Intel API 35 ở #14 có tăng tốc CPU nhưng hết 900 giây mà chưa ghi `sys.boot_completed`, nên chưa cài APK. Lượt tiếp theo để API 34 trên macOS Intel tiêu chuẩn làm mặc định, dựa trên biên nhận cũ đã boot và cài ARM64 qua native bridge trên cấu hình đó. Harness giữ trạng thái boot, ảnh lúc ứng dụng có foreground và các điều kiện xác minh CPU/RAM trên Overview. [Emulator #14](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52247621756)
+
 ## Drive C Protection Guard và phục hồi scope UIA — 2026-12-28
 
 Đầu lượt đo được C `105.308.160 / 159.894.204.416` byte trống và D `48.556.580.864 / 325.057.507.328` byte trống. Biên nhận 27/12 ghi C còn `2.193.313.792` byte. Trong cửa sổ ghi gần đây, kiểm tra thấy khoảng 1,99 GB tệp dưới EdgeUpdate, 545 MB dưới GoogleUpdater, 231 MB dưới Windows Update Download và dữ liệu cache trình duyệt tạo lại. Đây là thời điểm ghi và kích thước logic của tệp quan sát được. Số liệu chưa phân bổ được toàn bộ chênh lệch free space cho từng tiến trình. Các cây hệ thống và dữ liệu người dùng được giữ. Báo cáo cục bộ `D:/MilanTools/milan-drive-audit-2026-12-28.json` và `D:/MilanTools/milan-c-recent-install-2026-12-28.json`.

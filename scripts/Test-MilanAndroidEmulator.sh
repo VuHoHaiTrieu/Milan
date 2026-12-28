@@ -12,7 +12,7 @@ case "${RUNNER_OS:-}:${RUNNER_ARCH:-}" in
   macOS:ARM64) guest_abi=arm64-v8a ;;
   *) echo 'Unsupported emulator host and architecture.' >&2; exit 1 ;;
 esac
-api="${MILAN_ANDROID_API:-35}"
+api="${MILAN_ANDROID_API:-34}"
 case "$api" in
   34|35) ;;
   *) echo 'Unsupported Android fixture API.' >&2; exit 1 ;;
@@ -80,7 +80,7 @@ emulator="$sdk/emulator/emulator"
 printf 'Android CI processor acceleration: on (%s)\n' "$RUNNER_OS"
 emulator_args=(
   -avd milan-ci -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim
-  -camera-back none -camera-front none -memory 4096 -cores 2 -gpu swiftshader -accel on
+  -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel on
 )
 "$emulator" "${emulator_args[@]}" > "$scratch/emulator.txt" 2>&1 &
 emulator_pid=$!
@@ -89,7 +89,14 @@ device=("$adb_bin" -s emulator-5554)
 deadline=$((SECONDS+900))
 until [[ "$(timeout 20s "${device[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
   if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
-    tail -n 45 "$scratch/emulator.txt" >&2
+    {
+      echo "Android API $api, guest ABI $guest_abi did not finish booting."
+      "$adb_bin" devices -l
+      for property in sys.boot_completed dev.bootcomplete init.svc.bootanim; do
+        echo "$property=$(timeout 8s "${device[@]}" shell getprop "$property" 2>/dev/null | tr -d '\r' || true)"
+      done
+      grep -Ei 'warning|error|full startup' "$scratch/emulator.txt" | tail -n 30 || true
+    } | tee "$evidence/guest-boot.txt" >&2
     exit 1
   fi
   sleep 8
@@ -254,6 +261,9 @@ print(json.dumps({
 }))
 PY
     exit 0
+  fi
+  if [[ ! -s "$evidence/guest-while-milan-is-foreground.png" ]]; then
+    capture_screen guest-while-milan-is-foreground
   fi
   sleep 4
 done

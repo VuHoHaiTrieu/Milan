@@ -11,13 +11,13 @@ on:
       runtime:
         description: Emulator runner
         type: choice
-        default: linux
-        options: [linux, macos-intel, macos-arm]
+        default: macos-intel
+        options: [macos-intel, linux, macos-arm]
       system_image:
         description: Android system image API
         type: choice
-        default: '35'
-        options: ['35', '34']
+        default: '34'
+        options: ['34', '35']
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   arm64-apk:
-    runs-on: ${{ inputs.runtime == 'macos-arm' && 'macos-15' || inputs.runtime == 'macos-intel' && 'macos-15-intel' || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runtime == 'macos-arm' && 'macos-15' || inputs.runtime == 'linux' && 'ubuntu-latest' || 'macos-15-intel' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -78,7 +78,7 @@ jobs:
       - name: Install and verify the Overview on an isolated Android emulator
         env:
           MILAN_ANDROID_RUNNER: ${{ runner.environment }}
-          MILAN_ANDROID_API: ${{ inputs.system_image || '35' }}
+          MILAN_ANDROID_API: ${{ inputs.system_image || '34' }}
           MILAN_ANDROID_TEST_PACKAGE: ${{ runner.temp }}/milan-signed-apk
         run: bash scripts/Test-MilanAndroidEmulator.sh
       - name: Retain the isolated emulator evidence
