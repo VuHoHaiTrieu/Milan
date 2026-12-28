@@ -213,6 +213,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [activeConversation, setActiveConversation] = useState<string | null>(null);
   const [documentSession, setDocumentSession] = useState(0);
   const [researchDraft, setResearchDraft] = useState<RfcDraft | null>(null);
+  const [imageRequest, setImageRequest] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const [chatText, setChatText] = useState("");
@@ -578,6 +579,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         setActiveConversation(restore?.id ?? null);
         setDocumentSession(previous => previous + 1);
         setResearchDraft(null);
+        setImageRequest(0);
         setQuery("");
         if (restore) setInteractionMode("auto");
         input.current?.focus();
@@ -645,7 +647,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       setAwayFromEnd(!near);
     }}>
       <PublicSearch language={language} modelMode={modelMode} disabled={waiting || clearing || approving !== null} />
-      <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null} draft={researchDraft} />
+      <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null} draft={researchDraft} imageRequest={imageRequest} />
       <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing || approving !== null}
         activeId={activeConversation} onSaved={setActiveConversation} onResume={chat => void clearConversation(chat)} onNew={() => void clearConversation()} />
       {!history.length && !waiting && <EmptyState icon="assistant" title={isChat ? (vi ? "Bạn muốn trò chuyện về điều gì?" : "What would you like to talk about?") : vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
@@ -662,13 +664,17 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.explanation && (response.workflow || !response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.desktopScopeRequested && isAuto && <Button disabled={waiting || clearing || approving !== null || windowStatus === "loading"} onClick={() => void chooseWindow(asked)}>{vi ? "Chọn cửa sổ" : "Choose a window"}</Button>}
           {response.desktopObservation && <div className="assistant-workflow atlas-card" data-goal-steps={response.desktopObservation.steps.join(",")}>
-            <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong> · {response.desktopObservation.model}</p>
+            <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong>{response.desktopObservation.model && <> · {response.desktopObservation.model}</>}</p>
             {response.desktopObservation.changed && <p>{vi ? "Giao diện thay đổi khi đang kiểm tra." : "The interface changed during inspection."}</p>}
             {!!response.desktopObservation.unavailableWindows?.length && <p data-unavailable-windows={response.desktopObservation.unavailableWindows.join(",")}>
               {vi ? `Cửa sổ ${response.desktopObservation.unavailableWindows.join(", ")} không còn quan sát được.`
                 : `The selected windows are no longer observable (${response.desktopObservation.unavailableWindows.join(", ")}).`}
             </p>}
             {response.desktopObservation.truncated && <p>{vi ? "Chỉ đọc được một phần giao diện trong giới hạn quan sát." : "Only part of the interface could be read within the observation limit."}</p>}
+            {response.desktopObservation.status !== "verified" && <Button type="button" disabled={waiting || clearing || approving !== null}
+              data-desktop-image-fallback onClick={() => setImageRequest(previous => previous + 1)}>
+              {vi ? "Đọc chữ từ ảnh chụp đã lưu" : "Read text from a saved screenshot"}
+            </Button>}
             <ul>{response.desktopObservation.controls.map((control, index) => <li key={index} dir="auto" data-window={control.window}>
               {response.desktopObservation && response.desktopObservation.windows > 1 && <strong>{vi ? "Cửa sổ" : "Window"} {control.window} · </strong>}
               {control.label || (vi ? { button: "Nút", toggle: "Ô chọn", menu: "Menu", tab: "Thẻ", input: "Ô nhập" } : { button: "Button", toggle: "Toggle", menu: "Menu", tab: "Tab", input: "Input" })[control.kind]}
@@ -679,7 +685,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               const exportState = desktopExport?.id === reportId ? desktopExport : null;
               if (exportState?.status === "saved") return <p role="status">{vi ? "Đã đọc lại tệp" : "File verified"} · {exportState.name}</p>;
               return <>
-                <Button type="button" disabled={waiting || clearing || approving !== null || desktopExport?.status === "saving"} onClick={() => void saveDesktopReport(reportId)}>{vi ? "Lưu báo cáo quan sát" : "Save observation report"}</Button>
+                <Button type="button" data-desktop-report disabled={waiting || clearing || approving !== null || desktopExport?.status === "saving"} onClick={() => void saveDesktopReport(reportId)}>{vi ? "Lưu báo cáo quan sát" : "Save observation report"}</Button>
                 {exportState?.status === "error" && <p role="status">{vi ? "Chưa lưu được báo cáo. Nếu đã hết hạn, hãy chạy lại mục tiêu." : "Could not save the report. Run the goal again if the report expired."}</p>}
               </>;
             })()}

@@ -33,41 +33,16 @@ fi
 
 scratch=$(mktemp -d "$RUNNER_TEMP/milan-android.XXXXXXXX")
 evidence="$RUNNER_TEMP/milan-emulator-evidence"
-mkdir "$evidence"
+mkdir -p "$evidence"
 export ANDROID_AVD_HOME="$scratch/avd"
 mkdir "$ANDROID_AVD_HOME"
 unset ADB_SERVER_SOCKET ANDROID_SERIAL ANDROID_ADB_SERVER_PORT
 sdk="${ANDROID_HOME:?Android SDK required}"
-tools="$sdk/build-tools/36.0.0"
 app=com.vuhohaitrieu.milan
 unsigned=src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk
-signed="$scratch/milan-arm64-test.apk"
-
-python3 - "$unsigned" <<'PY'
-import sys
-from zipfile import ZipFile
-
-with ZipFile(sys.argv[1]) as apk:
-    native = {name.split("/")[1] for name in apk.namelist() if name.startswith("lib/") and name.endswith(".so")}
-    assert native == {"arm64-v8a"}
-    assert "lib/arm64-v8a/libmilan_lib.so" in apk.namelist()
-PY
-key_args=(
-  -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 2
-  -dname "CN=Milan CI Test" -alias milan-fixture -keystore "$scratch/ci.p12"
-  -storetype PKCS12 -storepass milan-ci-test
-)
-keytool "${key_args[@]}"
-"$tools/zipalign" -f -P 16 4 "$unsigned" "$scratch/aligned.apk"
-sign_args=(
-  sign --ks "$scratch/ci.p12" --ks-key-alias milan-fixture
-  --ks-pass pass:milan-ci-test --out "$signed" "$scratch/aligned.apk"
-)
-"$tools/apksigner" "${sign_args[@]}"
-"$tools/apksigner" verify --verbose "$signed" > "$scratch/signature.txt"
-grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$scratch/signature.txt"
-grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$scratch/signature.txt"
-"$tools/zipalign" -c -P 16 4 "$signed"
+bash scripts/Sign-MilanAndroidTestApk.sh "$unsigned" "$scratch/android-package" 36.0.0
+signed="$scratch/android-package/milan-arm64-test-signed.apk"
+cp "$scratch/android-package/android-package.json" "$evidence/"
 
 image="system-images;android-$api;google_apis;$guest_abi"
 sdkmanager emulator "$image"
@@ -79,24 +54,13 @@ if [[ -n "$("$adb_bin" devices | awk 'NR>1 && NF>0 {print $1}')" ]]; then
   exit 1
 fi
 emulator="$sdk/emulator/emulator"
-accel=off
-if [[ "$RUNNER_OS" == macOS ]]; then
-  "$emulator" -accel-check
-  accel=on
-elif [[ -r /dev/kvm && -w /dev/kvm ]] && "$emulator" -accel-check; then
-  accel=on
-fi
-printf 'Android CI processor acceleration: %s (%s)\n' "$accel" "$RUNNER_OS"
+"$emulator" -accel-check
+printf 'Android CI processor acceleration: on (%s)\n' "$RUNNER_OS"
 emulator_args=(
   -avd milan-ci -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim
-  -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel "$accel"
+  -camera-back none -camera-front none -memory 4096 -cores 2 -gpu swiftshader -accel on
 )
-(
-  if [[ "$accel" == off ]]; then
-    export ANDROID_I_WANT_MY_TCG=yes
-  fi
-  exec "$emulator" "${emulator_args[@]}"
-) > "$scratch/emulator.txt" 2>&1 &
+"$emulator" "${emulator_args[@]}" > "$scratch/emulator.txt" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
 device=("$adb_bin" -s emulator-5554)
@@ -141,12 +105,35 @@ wait_for_package_service() {
   echo 'The isolated guest package service did not answer two consecutive checks.' >&2
   return 1
 }
+wait_for_webview_service() {
+  local limit=$((SECONDS+150))
+  local stable=0
+  while (( SECONDS < limit )); do
+    if timeout 20s "${device[@]}" shell dumpsys webviewupdate > "$scratch/webview.txt" &&
+       grep -Eiq 'Current WebView package \(name, version\): \([[:alnum:].]+,' "$scratch/webview.txt" &&
+       grep -Eiq 'Any WebView package installed: true' "$scratch/webview.txt"; then
+      stable=$((stable+1))
+      if (( stable == 2 )); then return 0; fi
+    else
+      stable=0
+    fi
+    sleep 6
+  done
+  echo 'The isolated guest WebView provider did not answer two consecutive checks.' >&2
+  return 1
+}
 install_milan() {
   timeout 240s "${device[@]}" install --no-incremental --no-streaming "$signed" 2>&1 |
     tee "$scratch/install.txt" &&
     grep -Fxq 'Success' <(tr -d '\r' < "$scratch/install.txt")
 }
 if ! wait_for_package_service; then capture_screen guest-package-service; exit 1; fi
+if ! wait_for_webview_service; then
+  cp "$scratch/webview.txt" "$evidence/guest-webview.txt"
+  capture_screen guest-webview
+  exit 1
+fi
+cp "$scratch/webview.txt" "$evidence/guest-webview.txt"
 if ! install_milan; then
   if ! grep -Fq 'Failure calling service package: Broken pipe' "$scratch/install.txt" ||
      ! wait_for_package_service; then
@@ -171,11 +158,10 @@ launch_milan() {
 }
 launch_milan
 
-view_timeout=180
-if [[ "$accel" == off ]]; then view_timeout=420; fi
-deadline=$((SECONDS+view_timeout))
+deadline=$((SECONDS+180))
 retried=0
 last_activity=''
+captured_foreground=0
 while (( SECONDS < deadline )); do
   activity=$(timeout 25s "${device[@]}" shell dumpsys activity activities |
     grep 'topResumedActivity=' | tail -n 1 | tr -d '\r' || true)
@@ -193,6 +179,10 @@ while (( SECONDS < deadline )); do
   if [[ "$activity" != *"$app/.MainActivity"* ]]; then
     sleep 4
     continue
+  fi
+  if [[ "$captured_foreground" == 0 ]]; then
+    capture_screen guest-first-milan-foreground
+    captured_foreground=1
   fi
   if timeout 45s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
      timeout 15s "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml" &&
@@ -216,7 +206,7 @@ PY
     capture_screen overview
     test -s "$evidence/overview.png"
     cp "$scratch/window.xml" "$evidence/overview.xml"
-    python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$accel" "$api" "$primary_abi" <<'PY' | tee "$evidence/runtime.json"
+    python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$api" "$primary_abi" <<'PY' | tee "$evidence/runtime.json"
 import hashlib
 import json
 import os
@@ -230,13 +220,13 @@ print(json.dumps({
     "sourceSha": os.environ["GITHUB_SHA"],
     "apkSha256": sha(sys.argv[1]),
     "screenshotSha256": sha(sys.argv[2]),
-    "api": int(sys.argv[6]),
+    "api": int(sys.argv[5]),
     "appAbi": "arm64-v8a",
-    "primaryAbi": sys.argv[7],
+    "primaryAbi": sys.argv[6],
     "emulatorAbis": sys.argv[3],
     "nativeBridge": sys.argv[4],
     "hostOs": os.environ["RUNNER_OS"],
-    "hardwareAcceleration": sys.argv[5] == "on",
+    "hardwareAcceleration": True,
     "apkInstalled": True,
     "overviewReportedMetrics": True,
 }))

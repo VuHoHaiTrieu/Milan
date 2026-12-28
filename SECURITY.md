@@ -10,6 +10,8 @@ Khi định danh cửa sổ mất hoặc provider trả lỗi control, vòng l�
 
 Luồng này áp dụng ngay từ lần đọc UIA đầu tiên. Một đích đóng trước khi bắt đầu được ghi nhận ở vị trí đã chọn ban đầu. Lượt chỉ tiếp tục với những đích đã được cấp quyền còn khả dụng. Lệnh dừng và deadline vẫn kết thúc cả lượt.
 
+Kết quả một phần có thể dẫn người dùng đến chức năng OCR PNG. Chọn nguồn bằng picker riêng và bấm đọc vẫn là hai thao tác rõ ràng. Ảnh và văn bản OCR thuộc phiên đọc ảnh, không được ghi như bằng chứng đã xác minh đối với cửa sổ UIA.
+
 Sau hậu kiểm mọi cửa sổ đã chọn, model có thể yêu cầu chuẩn bị Markdown trong RAM. Nhãn điều khiển đi vào khối văn bản nguyên dạng, căn theo số thứ tự cửa sổ. Backend cấp một ID báo cáo hết hạn sau 10 phút. Lưu tệp yêu cầu người dùng chọn riêng đích qua hộp thoại Windows và backend dùng create-new rồi đọc lại. Quyền quan sát không cấp quyền ghi vào ứng dụng đã chọn.
 
 ## Agent nghiên cứu công khai trên Windows

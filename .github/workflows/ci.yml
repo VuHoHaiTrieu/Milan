@@ -135,3 +135,17 @@ jobs:
             echo "Retrying the same bounded build once for transient runner/toolchain failures..." >&2
             sleep 10
           done
+
+      - name: Sign the ARM64 test APK and verify its ABI and alignment
+        run: >-
+          bash scripts/Sign-MilanAndroidTestApk.sh
+          src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk
+          "$RUNNER_TEMP/milan-android-package" 35.0.1
+
+      - name: Retain the exact-source Android test package
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: android-test-package-${{ github.sha }}
+          path: ${{ runner.temp }}/milan-android-package
+          if-no-files-found: error
+          retention-days: 7

@@ -42,11 +42,23 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: ''
-      - name: Probe the ARM64 host before building the APK
-        if: runner.arch == 'ARM64'
+      - name: Probe hardware acceleration before building the APK
         run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/milan-emulator-evidence"
+          {
+            echo "Hosted runner: $RUNNER_OS / $RUNNER_ARCH"
+            if [[ "$RUNNER_OS" == Linux && ! -c /dev/kvm ]]; then
+              echo 'The standard Ubuntu runner did not expose /dev/kvm.'
+              exit 1
+            fi
+            if [[ "$RUNNER_OS" == Linux && ( ! -r /dev/kvm || ! -w /dev/kvm ) ]]; then
+              echo 'The standard Ubuntu runner user could not open /dev/kvm.'
+              exit 1
+            fi
+          } | tee "$RUNNER_TEMP/milan-emulator-evidence/host-preflight.txt"
           sdkmanager emulator
-          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -accel-check 2>&1 | tee -a "$RUNNER_TEMP/milan-emulator-evidence/host-preflight.txt"
       - name: Build the ARM64 test APK from this commit
         run: |
           sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.1.13356709"

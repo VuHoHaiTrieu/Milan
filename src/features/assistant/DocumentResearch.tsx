@@ -57,8 +57,8 @@ function message(reason: string, vi: boolean) {
   }
 }
 
-export default function DocumentResearch({ language, disabled, draft }: {
-  language: "vi" | "en"; disabled: boolean; draft?: RfcDraft | null;
+export default function DocumentResearch({ language, disabled, draft, imageRequest = 0 }: {
+  language: "vi" | "en"; disabled: boolean; draft?: RfcDraft | null; imageRequest?: number;
 }) {
   const vi = language === "vi";
   const id = useId();
@@ -85,6 +85,7 @@ export default function DocumentResearch({ language, disabled, draft }: {
   const active = useRef<{ id: string; cancelled: boolean } | null>(null);
   const disclosure = useRef<HTMLDetailsElement>(null);
   const reviewedDraft = useRef<RfcDraft | null>(null);
+  const reviewedImageRequest = useRef(0);
   const filePicker = useRef<HTMLInputElement>(null);
   const optical = mode === "ocr" || mode === "pdf";
   const validPdfPage = /^\d{1,5}$/.test(pdfPage) && Number(pdfPage) >= 1 && Number(pdfPage) <= maxPdfPage;
@@ -98,6 +99,13 @@ export default function DocumentResearch({ language, disabled, draft }: {
     && (mode !== "pdf" || validPdfPage);
   const busy = status !== null;
 
+  function openDocumentPanel() {
+    if (!disclosure.current) return;
+    disclosure.current.open = true;
+    disclosure.current.querySelector("summary")?.focus();
+    disclosure.current.scrollIntoView({ block: "nearest" });
+  }
+
   useEffect(() => {
     if (!draft || draft === reviewedDraft.current || busy || disabled) return;
     reviewedDraft.current = draft;
@@ -106,12 +114,20 @@ export default function DocumentResearch({ language, disabled, draft }: {
     setQuestion(draft.question);
     setFiles([]);
     clearResults();
-    if (disclosure.current) {
-      disclosure.current.open = true;
-      disclosure.current.querySelector("summary")?.focus();
-      disclosure.current.scrollIntoView({ block: "nearest" });
-    }
+    openDocumentPanel();
   }, [draft, busy, disabled]);
+
+  useEffect(() => {
+    if (!imageRequest || imageRequest === reviewedImageRequest.current || disabled || busy) return;
+    reviewedImageRequest.current = imageRequest;
+    if (mode !== "ocr") {
+      setMode("ocr");
+      setQuestion("");
+      setFiles([]);
+      clearResults();
+    }
+    openDocumentPanel();
+  }, [imageRequest, disabled, busy, mode]);
 
   useEffect(() => {
     if (!optical) return;

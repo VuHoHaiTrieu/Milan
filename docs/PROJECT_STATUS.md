@@ -10,6 +10,10 @@ Runner áp dụng ngưỡng 2 GiB cho lint và 5 GiB cho các tác vụ còn l�
 
 Agent giữ scope khi một UIA đích biến mất trước lần quan sát đầu tiên, giữ số thứ tự cửa sổ còn lại và trạng thái một phần. Đã thêm hồi quy Rust và tình huống Tauri fixture đóng cửa sổ ngay trước khi gửi mục tiêu. `cargo fmt --check`, cú pháp harness, xác thực tập AI Lab 126 ca và `git diff --check` qua trên host. Kết quả fixture Tauri cho thay đổi này chờ chạy trên môi trường đủ dung lượng. Các gate G0–G9, T1–T15, 150 nhiệm vụ và holdout 95% chưa đạt đầy đủ. [Ma trận](COMPLETION_MATRIX.md)
 
+Kết quả UIA một phần có nút mở chế độ đọc chữ từ ảnh chụp PNG đã lưu. Người dùng tự chọn ảnh trong picker riêng. Bước chuyển giao không chụp màn hình và tách biên nhận OCR với khả năng xác minh cửa sổ live. Harness kiểm picker PNG mở với lựa chọn trống và thẻ xuất báo cáo xác minh không xuất hiện. [Phạm vi dữ liệu](../SECURITY.md)
+
+Android static CI dùng bộ ký thử riêng trong runner, xác minh ABI ARM64, chữ ký v2/v3, căn chỉnh 16 KiB và lưu APK cùng manifest SHA theo commit. Lượt emulator mới kiểm tăng tốc trước khi build, kiểm WebView hoạt động qua hai lần đo và lưu ảnh khi Milan lần đầu vào foreground. Các điều kiện nghiệm thu Overview vẫn cần dữ liệu CPU/RAM qua UI thực. Phép thử này dùng runner tiêu chuẩn và hồ sơ Android cô lập.
+
 ## Drive C Protection Guard và phục hồi scope UIA — 2026-12-28
 
 Đầu lượt đo được C `105.308.160 / 159.894.204.416` byte trống và D `48.556.580.864 / 325.057.507.328` byte trống. Biên nhận 27/12 ghi C còn `2.193.313.792` byte. Trong cửa sổ ghi gần đây, kiểm tra thấy khoảng 1,99 GB tệp dưới EdgeUpdate, 545 MB dưới GoogleUpdater, 231 MB dưới Windows Update Download và dữ liệu cache trình duyệt tạo lại. Đây là thời điểm ghi và kích thước logic của tệp quan sát được. Số liệu chưa phân bổ được toàn bộ chênh lệch free space cho từng tiến trình. Các cây hệ thống và dữ liệu người dùng được giữ. Báo cáo cục bộ `D:/MilanTools/milan-drive-audit-2026-12-28.json` và `D:/MilanTools/milan-c-recent-install-2026-12-28.json`.

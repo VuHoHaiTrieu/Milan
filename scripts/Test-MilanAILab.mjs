@@ -408,7 +408,7 @@ public static class MilanObservationFixture {
       labels: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>item.textContent),
       windows: [...document.querySelectorAll('.assistant-answer .assistant-workflow li')].map(item=>Number(item.dataset.window)),
       unavailable: document.querySelector('.assistant-answer [data-unavailable-windows]')?.dataset.unavailableWindows,
-      reportAvailable: Boolean(document.querySelector('.assistant-answer [data-goal-steps] button')),
+      reportAvailable: Boolean(document.querySelector('.assistant-answer [data-desktop-report]')),
       scopeStatus: document.querySelector('.assistant-window-scope [role=status]')?.textContent,
     }))()`);
     record.desktopGoal = { ...outcome, mode, change, autoRoute, multi, loseWindow, loseBeforeSend, elapsedMs: Math.round(performance.now() - started) };
@@ -424,7 +424,7 @@ public static class MilanObservationFixture {
       const filename = "milan-window-observations.md";
       const destination = path.join(profile, "storage", filename);
       await assert.rejects(readFile(destination), {code:"ENOENT"});
-      const saveButton = "document.querySelector('.assistant-answer [data-goal-steps] button')";
+      const saveButton = "document.querySelector('.assistant-answer [data-desktop-report]')";
       assert(await evaluate(`Boolean(${saveButton})`), "The model did not prepare an observation report");
       await evaluate(`(${saveButton}.click(),true)`);
       const isEnglish = outcome.evidence.startsWith("Control labels verified");
@@ -445,6 +445,14 @@ public static class MilanObservationFixture {
       if (loseBeforeSend) assert(outcome.steps.startsWith("observeWindow,windowUnavailable,"));
       assert(outcome.windows.every(window => window === 1));
       assert(!outcome.reportAvailable, "A partial scope must not offer a verified report");
+      await evaluate("(document.querySelector('.assistant-answer [data-desktop-image-fallback]').click(),true)");
+      await until(() => evaluate(`(() => {
+        const panel = document.querySelector('details.assistant-documents');
+        const file = panel.querySelector('input[type=file]');
+        return panel.open && file?.accept === '.png' && file.files.length === 0;
+      })()`), 5000, "The image fallback did not open the empty, consent-based PNG picker");
+      record.desktopGoal.offeredUserImageFallback = true;
+      await save();
       return;
     }
     assert(outcome.steps.endsWith(",finishWithEvidence"));
