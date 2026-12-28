@@ -1,11 +1,13 @@
 use std::{
-    fmt, thread,
+    fmt,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[cfg(not(target_os = "android"))]
-use sysinfo::ProcessesToUpdate;
-use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, Networks, RefreshKind, System};
+use std::thread;
+#[cfg(not(target_os = "android"))]
+use sysinfo::{CpuRefreshKind, Disks, ProcessesToUpdate};
+use sysinfo::{MemoryRefreshKind, Networks, RefreshKind, System};
 
 #[cfg(not(target_os = "android"))]
 use crate::domain::ProcessInfo;
@@ -164,6 +166,13 @@ pub fn collect_network_report() -> Result<NetworkReport, PlatformError> {
     })
 }
 
+#[cfg(target_os = "android")]
+pub fn collect_disk_io_counters() -> Vec<(String, u64, u64)> {
+    // Android does not expose system-wide block I/O counters to ordinary apps.
+    Vec::new()
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn collect_disk_io_counters() -> Vec<(String, u64, u64)> {
     Disks::new_with_refreshed_list()
         .iter()
@@ -203,23 +212,55 @@ pub fn collect_system_snapshot_with_app(
 ) -> Result<DeviceSnapshot, PlatformError> {
     let started = Instant::now();
     snapshot_trace("start", started);
-    let mut system = System::new_with_specifics(
-        RefreshKind::nothing()
-            .with_cpu(CpuRefreshKind::everything())
-            .with_memory(MemoryRefreshKind::everything()),
+    let cpu = collect_cpu_info();
+    let system = System::new_with_specifics(
+        RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()),
     );
-    system.refresh_cpu_all();
-    thread::sleep(Duration::from_millis(120));
-    system.refresh_cpu_all();
-    system.refresh_memory();
     snapshot_trace("cpu-memory", started);
 
     let operating_system = OperatingSystemInfo {
-        name: metric_string(System::name()),
+        name: if cfg!(target_os = "android") {
+            Metric::available("Android".into())
+        } else {
+            metric_string(System::name())
+        },
         version: metric_string(System::long_os_version().or_else(System::os_version)),
         architecture: Metric::available(std::env::consts::ARCH.to_string()),
     };
-    let cpu = CpuInfo {
+    let memory = MemoryInfo {
+        total_bytes: Metric::available(system.total_memory()),
+        used_bytes: Metric::available(system.used_memory()),
+        available_bytes: Metric::available(system.available_memory()),
+    };
+    let (device, storage) = collect_device_and_storage(app);
+    snapshot_trace("device-storage", started);
+
+    let gpu = collect_gpu_info();
+    snapshot_trace("gpu", started);
+    let battery = collect_battery_info(app);
+    snapshot_trace("battery", started);
+
+    Ok(DeviceSnapshot {
+        schema_version: 1,
+        collected_at_ms: now_ms()?,
+        operating_system,
+        cpu,
+        memory,
+        gpu,
+        storage,
+        device,
+        battery,
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn collect_cpu_info() -> CpuInfo {
+    let mut system =
+        System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::everything()));
+    system.refresh_cpu_all();
+    thread::sleep(Duration::from_millis(120));
+    system.refresh_cpu_all();
+    CpuInfo {
         brand: system
             .cpus()
             .first()
@@ -237,45 +278,22 @@ pub fn collect_system_snapshot_with_app(
             .map(|_| system.global_cpu_usage())
             .map(Metric::available)
             .unwrap_or_else(|| Metric::unavailable("CPU usage is unavailable")),
-    };
-    let memory = MemoryInfo {
-        total_bytes: Metric::available(system.total_memory()),
-        used_bytes: Metric::available(system.used_memory()),
-        available_bytes: Metric::available(system.available_memory()),
-    };
-    let disks = Disks::new_with_refreshed_list();
-    let storage = disks
-        .iter()
-        .map(|disk| StorageVolume {
-            name: metric_string(disk.name().to_str().map(str::to_owned)),
-            mount_point: Metric::available(disk.mount_point().display().to_string()),
-            total_bytes: Metric::available(disk.total_space()),
-            available_bytes: Metric::available(disk.available_space()),
-        })
-        .collect();
-    snapshot_trace("storage", started);
+    }
+}
 
-    let gpu = collect_gpu_info();
-    snapshot_trace("gpu", started);
-    let device = collect_device_info(app);
-    snapshot_trace("device", started);
-    let battery = collect_battery_info(app);
-    snapshot_trace("battery", started);
-
-    Ok(DeviceSnapshot {
-        schema_version: 1,
-        collected_at_ms: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| PlatformError::ClockUnavailable)?
-            .as_millis(),
-        operating_system,
-        cpu,
-        memory,
-        gpu,
-        storage,
-        device,
-        battery,
-    })
+#[cfg(target_os = "android")]
+fn collect_cpu_info() -> CpuInfo {
+    let reason = "Android does not expose system-wide CPU counters to this app";
+    CpuInfo {
+        brand: Metric::unavailable(reason),
+        physical_cores: Metric::unavailable(reason),
+        logical_threads: Metric::unavailable(reason),
+        usage_percent: Metric {
+            value: None,
+            status: MetricStatus::Unsupported,
+            reason: Some(reason.into()),
+        },
+    }
 }
 
 fn snapshot_trace(stage: &str, started: Instant) {
@@ -288,11 +306,18 @@ fn snapshot_trace(stage: &str, started: Instant) {
 }
 
 #[cfg(target_os = "android")]
-fn collect_device_info(app: Option<&tauri::AppHandle>) -> DeviceInfo {
-    let result = app
+fn collect_device_and_storage(app: Option<&tauri::AppHandle>) -> (DeviceInfo, Vec<StorageVolume>) {
+    let (device, storage) = app
         .ok_or_else(|| "Android app context is unavailable".to_string())
-        .and_then(|app| run_android_bridge(app, read_android_device_info));
-    result.unwrap_or_else(|error| DeviceInfo {
+        .and_then(|app| {
+            run_android_bridge(app, |env, _| {
+                let device = android_jni_call(env, read_android_device_info);
+                let storage = android_jni_call(env, read_android_storage);
+                Ok((device, storage.ok().into_iter().collect()))
+            })
+        })
+        .unwrap_or_else(|error| (Err(error), Vec::new()));
+    let device = device.unwrap_or_else(|error| DeviceInfo {
         manufacturer: Metric::unavailable(error.clone()),
         brand: Metric::unavailable(error.clone()),
         model: Metric::unavailable(error.clone()),
@@ -300,13 +325,14 @@ fn collect_device_info(app: Option<&tauri::AppHandle>) -> DeviceInfo {
         android_api_level: Metric::unavailable(error.clone()),
         supported_abis: Metric::unavailable(error.clone()),
         cpu_architecture: Metric::unavailable(error),
-    })
+    });
+    (device, storage)
 }
 
 #[cfg(not(target_os = "android"))]
-fn collect_device_info(_app: Option<&tauri::AppHandle>) -> DeviceInfo {
+fn collect_device_and_storage(_app: Option<&tauri::AppHandle>) -> (DeviceInfo, Vec<StorageVolume>) {
     let reason = "Android device information is unsupported on this platform";
-    DeviceInfo {
+    let device = DeviceInfo {
         manufacturer: Metric::unavailable(reason),
         brand: Metric::unavailable(reason),
         model: Metric::unavailable(reason),
@@ -314,7 +340,17 @@ fn collect_device_info(_app: Option<&tauri::AppHandle>) -> DeviceInfo {
         android_api_level: Metric::unavailable(reason),
         supported_abis: Metric::unavailable(reason),
         cpu_architecture: Metric::unavailable(reason),
-    }
+    };
+    let storage = Disks::new_with_refreshed_list()
+        .iter()
+        .map(|disk| StorageVolume {
+            name: metric_string(disk.name().to_str().map(str::to_owned)),
+            mount_point: Metric::available(disk.mount_point().display().to_string()),
+            total_bytes: Metric::available(disk.total_space()),
+            available_bytes: Metric::available(disk.available_space()),
+        })
+        .collect();
+    (device, storage)
 }
 
 #[cfg(target_os = "android")]
@@ -758,10 +794,7 @@ fn with_android_activity<T>(
 }
 
 #[cfg(target_os = "android")]
-fn read_android_device_info(
-    env: &mut jni::JNIEnv<'_>,
-    _activity: &jni::objects::JObject<'_>,
-) -> Result<DeviceInfo, String> {
+fn read_android_device_info(env: &mut jni::JNIEnv<'_>) -> Result<DeviceInfo, String> {
     use jni::JNIEnv;
 
     fn static_string(env: &mut JNIEnv<'_>, class: &str, field: &str) -> Result<String, String> {
@@ -821,6 +854,50 @@ fn read_android_device_info(
             Metric::available(supported_abis)
         },
         cpu_architecture: Metric::available(architecture),
+    })
+}
+
+#[cfg(target_os = "android")]
+fn read_android_storage(env: &mut jni::JNIEnv<'_>) -> Result<StorageVolume, String> {
+    use jni::objects::JValue;
+
+    let data_dir = env
+        .call_static_method(
+            "android/os/Environment",
+            "getDataDirectory",
+            "()Ljava/io/File;",
+            &[],
+        )
+        .and_then(|value| value.l())
+        .map_err(|_| "storage_unavailable")?;
+    let path = env
+        .call_method(data_dir, "getPath", "()Ljava/lang/String;", &[])
+        .and_then(|value| value.l())
+        .map_err(|_| "storage_unavailable")?;
+    let stats = env
+        .new_object(
+            "android/os/StatFs",
+            "(Ljava/lang/String;)V",
+            &[JValue::Object(&path)],
+        )
+        .map_err(|_| "storage_unavailable")?;
+    let total = env
+        .call_method(&stats, "getTotalBytes", "()J", &[])
+        .and_then(|value| value.j())
+        .map_err(|_| "storage_unavailable")?;
+    let available = env
+        .call_method(&stats, "getAvailableBytes", "()J", &[])
+        .and_then(|value| value.j())
+        .map_err(|_| "storage_unavailable")?;
+    if total <= 0 || !(0..=total).contains(&available) {
+        return Err("storage_unavailable".into());
+    }
+
+    Ok(StorageVolume {
+        name: Metric::available("Internal storage".into()),
+        mount_point: Metric::unavailable("Android data directory is not a mount identifier"),
+        total_bytes: Metric::available(total as u64),
+        available_bytes: Metric::available(available as u64),
     })
 }
 

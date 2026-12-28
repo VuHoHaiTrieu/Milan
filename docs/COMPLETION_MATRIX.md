@@ -1,5 +1,22 @@
 # Milan completion matrix
 
+## G0–G9 · Checkpoint 2026-12-28
+
+| Gate | Bằng chứng hiện có | Nghiệm thu còn mở |
+| --- | --- | --- |
+| G0 | Guard D qua kiểm thử trên Windows, chặn tác vụ nặng khi C thấp và dừng hai tiến trình con thử. | Dung lượng C dưới 2 GiB. Chưa xác định được mọi nguồn ghi và chưa có trace quy trách nhiệm theo tiến trình. |
+| G1 | Qwen 1.5B và 4B đã chạy thao tác đọc theo scope ở các mốc trước. | Cần so sánh model trên nhiệm vụ thật và đánh giá nhận dạng điều khiển từ hình ảnh. |
+| G2 | Có kiểm định danh Notepad, fixture UIA và hậu kiểm Win32. | Thiếu biên nhận Scratchpad do chủ dự án trực tiếp xác nhận trên EXE mới. Worker GitHub-hosted thoát `0xC0000142` trước khi mở Milan. |
+| G3 | Vòng desktop chọn lại bước đọc trong scope, giữ thời gian hậu kiểm khi planner hết giờ. | Điều phối đầu cuối bằng mục tiêu mới giữa các nhóm công cụ. |
+| G4 | Có đọc hai cửa sổ thử và đường mở picker PNG khi UIA đọc thiếu. | Thao tác và hậu kiểm trong ứng dụng chưa biết, tự quan sát cửa sổ và điều phối qua ứng dụng thật. |
+| G5 | Tra cứu, chẩn đoán, xuất tài liệu và bảng tính có evidence riêng. | Hoàn tất công việc xuyên ứng dụng bằng cả quan sát và hành động. |
+| G6 | Có ca thử Stop, từ chối, hết hạn, chống dùng lại quyền và lọc phạm vi. | Review độc lập và nghiệm thu hiệu ứng native theo từng quyền. |
+| G7 | Emulator #19 cài và mở APK ARM64. Ảnh có Overview, RAM 42,1% và hộp thoại ANR hệ thống. Windows hosted qua vòng đời MSI/NSIS fixture. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
+| G8 | Bộ rộng trước đó đạt 6/10. AI Lab có 126 ca tổng hợp. | T1–T15 đầu cuối, 150 nhiệm vụ thật và holdout độc lập đạt ít nhất 95%. |
+| G9 | CI #265 qua tại `d3a9dda`; có manifest gói Windows từ `10f9d3e` và APK từ `d3a9dda`. | Nghiệm thu sản phẩm cuối cùng. |
+
+[Kết quả và biên nhận theo SHA](PROJECT_STATUS.md)
+
 | Computer Intelligence A–T | Mức nghiệm thu hiện tại |
 | --- | --- |
 | A · Win32 | Tauri tạo thẻ mở File Explorer gắn snapshot. App Paths đối chiếu bản cài Win32 và có thể bổ sung phiên bản/chữ ký. Kiểm riêng trên Windows đọc chữ ký và phiên bản của Notepad thật. Pilot trên VM vẫn cần đúng hồ sơ đã cấp và nghiệm thu thao tác. Còn mở và sử dụng Win32 tổng quát. |

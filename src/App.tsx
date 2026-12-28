@@ -235,7 +235,7 @@ function App() {
           {snapshot && <>
             <DeviceIdentity snapshot={snapshot} t={t} android={android} />
             <div className="snapshot-meta"><Badge state={stale ? "warning" : "good"}>{stale ? t.stale : t.live}</Badge><span>{formatTimestamp(snapshot.collectedAtMs, language)}</span><Button onClick={() => void refresh()} disabled={loading}>{t.refresh}</Button></div>
-            <OverviewDashboard snapshot={snapshot} t={t} language={language} paused={monitoringPaused} onNavigate={navigate} />
+            <OverviewDashboard snapshot={snapshot} t={t} language={language} android={android} paused={monitoringPaused} onNavigate={navigate} />
             <OverviewHealthPanel language={language} labels={t} onNavigate={navigate} showReport={showReport} suppliedReport={showReport ? startupReport : null} />
           </>}
         </>}
@@ -361,7 +361,7 @@ function DeviceIdentity({ snapshot, t, android }: { snapshot: DeviceSnapshot; t:
       {android && ` · ${t.api} ${metricText(snapshot.device.androidApiLevel, t)}`}</p></details></div>;
 }
 
-function OverviewDashboard({ snapshot, t, language, paused, onNavigate }: { snapshot: DeviceSnapshot; t: Texts; language: Language; paused: boolean; onNavigate: (view: View) => void }) {
+function OverviewDashboard({ snapshot, t, language, android, paused, onNavigate }: { snapshot: DeviceSnapshot; t: Texts; language: Language; android: boolean; paused: boolean; onNavigate: (view: View) => void }) {
   const [resources, setResources] = useState<ResourceReport | null>(null);
   const trendInFlight = useRef(false);
   useEffect(() => {
@@ -384,20 +384,21 @@ function OverviewDashboard({ snapshot, t, language, paused, onNavigate }: { snap
   const memory = calculateUsagePercent(snapshot.memory.usedBytes.value, snapshot.memory.totalBytes.value);
   const percent = (value: number | null | undefined) => value == null ? "—" : `${value.toLocaleString(language, { maximumFractionDigits: 1 })}%`;
   const storagePercent = fullest?.percent != null && fullest.percent > 99.9 && fullest.percent < 100 ? `>${percent(99.9)}` : percent(fullest?.percent);
+  const volumeLabel = fullest && (android ? (vi ? "Bộ nhớ trong" : "Internal storage") : fullest.drive.mountPoint.value);
   const history: TimedSample[] = (resources?.history ?? []).map(sample => ({ at: Number(sample.collectedAtMs), values: [sample.cpuUsagePercent.value, sample.memoryUsagePercent.value] }));
   const network = resources?.sample.networkReceiveBytesPerSecond.value;
   const graphics = snapshot.gpu.adapters.find(adapter => !adapter.software);
   return <div className="overview-dashboard">
-    {warning && <div className="overview-warning" role="status"><AtlasIcon name="warning"/><div><strong>{t.warning}</strong><small>{fullest?.drive.mountPoint.value} · {t.warningHint}</small></div><Button onClick={() => onNavigate("storage")}>{vi ? "Xem dung lượng" : "View drives"}</Button></div>}
+    {warning && <div className="overview-warning" role="status"><AtlasIcon name="warning"/><div><strong>{t.warning}</strong><small>{volumeLabel && `${volumeLabel} · `}{t.warningHint}</small></div><Button onClick={() => onNavigate("storage")}>{vi ? "Xem dung lượng" : "View drives"}</Button></div>}
     <div className="overview-metrics">
-      <MetricCard label={t.cpu} value={percent(snapshot.cpu.usagePercent.value)} percent={snapshot.cpu.usagePercent.value} />
+      <MetricCard label={t.cpu} value={snapshot.cpu.usagePercent.status === "unsupported" ? t.unavailable : percent(snapshot.cpu.usagePercent.value)} percent={snapshot.cpu.usagePercent.value} />
       <MetricCard label={t.memory} value={percent(memory)} percent={memory} />
       <MetricCard label={t.battery} value={percent(snapshot.battery.levelPercent.value)} percent={snapshot.battery.levelPercent.value} detail={snapshot.battery.chargingStatus.value ? presentBatteryValue(snapshot.battery.chargingStatus.value, language) : t.unavailable} />
-      <MetricCard label={t.storage} value={storagePercent} percent={fullest?.percent} warning={warning} detail={fullest?.drive.mountPoint.value} />
+      <MetricCard label={t.storage} value={storagePercent} percent={fullest?.percent} warning={warning} detail={volumeLabel} />
     </div>
     <div className="overview-trends">
       <TimedChart title={vi ? "Hoạt động tài nguyên" : "Resource activity"} samples={history} series={[t.cpu, t.memory]} empty={vi ? "Chưa đủ mẫu để hiển thị xu hướng." : "Waiting for enough samples to show a trend."} language={language} maximum={100} />
-      <section className="atlas-card overview-drives"><h2>{vi ? "Dung lượng ổ đĩa" : "Drive capacity"}</h2><VolumeList volumes={snapshot.storage} language={language} /></section>
+      <section className="atlas-card overview-drives"><h2>{vi ? "Dung lượng ổ đĩa" : "Drive capacity"}</h2><VolumeList volumes={snapshot.storage} language={language} android={android} /></section>
     </div>
     <div className="overview-shortcuts">
       <Button onClick={() => onNavigate("assistant")}><span className="atlas-tile"><AtlasIcon name="assistant"/></span><span><strong>{vi ? "Hỏi Trợ lý Milan" : "Ask Milan Assistant"}</strong><small>{vi ? "Kiểm tra thiết bị hoặc giải thích kết quả" : "Inspect your device or explain a result"}</small></span><AtlasIcon name="arrow"/></Button>

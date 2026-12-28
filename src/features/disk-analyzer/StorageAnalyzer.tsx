@@ -358,7 +358,7 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
   const disabled = busy || picking || !terminal || saving;
   return <div className="storage-page">
     <div className="storage-layout">
-    <section className="atlas-card"><h2>{vi ? "Các ổ đĩa" : "Drives"}</h2><VolumeList volumes={needsVolumes ? observedVolumes : volumes} language={language} /></section>
+    <section className="atlas-card"><h2>{vi ? "Các ổ đĩa" : "Drives"}</h2><VolumeList volumes={needsVolumes ? observedVolumes : volumes} language={language} android={android} /></section>
     <section className="atlas-card analyzer" aria-labelledby="analyzer-title" aria-busy={busy || picking}>
     <div className="panel-heading"><h2 id="analyzer-title">{t.title}</h2><Badge>{vi ? "Chỉ đọc" : "Read-only"}</Badge></div>
     <p className="muted">{t.hint}</p>

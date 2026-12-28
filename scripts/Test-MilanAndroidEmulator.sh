@@ -269,10 +269,19 @@ try:
 except (OSError, ElementTree.ParseError):
     sys.exit(1)
 nodes = [node for node in root.iter("node") if node.get("package") == sys.argv[2]]
-words = " ".join(node.get("text", "") + " " + node.get("content-desc", "") for node in nodes)
+words = " ".join(
+    value for node in nodes
+    for value in dict.fromkeys((node.get("text", "").strip(), node.get("content-desc", "").strip()))
+    if value
+)
 loaded = ("Tổng quan thiết bị" in words or "Device overview" in words) and (
     "Dữ liệu hiện tại" in words or "Current data" in words
-) and "CPU" in words and "RAM" in words and re.search(r"\d+[.,]?\d*\s*%", words)
+) and (
+    re.search(r"\bCPU\s+(?:Không khả dụng|Unavailable)\b", words)
+    and re.search(r"\bRAM\s+\d+(?:[.,]\d+)?\s*%", words)
+    and re.search(r"(?:Lưu trữ|Storage)\s+>?\d+(?:[.,]\d+)?\s*%\s+(?:(?:Lưu trữ|Storage)\s+)?(?:Bộ nhớ trong|Internal storage)", words)
+    and "/vendor" not in words
+)
 sys.exit(0 if loaded else 1)
 PY
   then
@@ -329,6 +338,8 @@ print(json.dumps({
     "hardwareAcceleration": True,
     "apkInstalled": True,
     "overviewReportedMetrics": True,
+    "systemCpuUnavailableObserved": True,
+    "memoryAndInternalStorageObserved": True,
     "activityDiagnosticReportObserved": True,
 }))
 PY
@@ -339,7 +350,7 @@ PY
   fi
   sleep 4
 done
-echo "The native Android WebView did not expose a loaded Overview snapshot." >&2
+echo "The native Android WebView did not expose all required Overview metric states." >&2
 capture_screen guest-final
 save_app_log
 timeout 20s "${device[@]}" shell dumpsys activity activities |
