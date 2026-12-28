@@ -8,12 +8,13 @@ public static class MilanHostedDesktop
 {
     public static void RunStandardUserWorker(string image, string arguments, string directory)
     {
-        const uint queryAndDuplicate = 0x000A;
+        // The restricted duplicate inherits this handle's access rights.
+        const uint tokenAccess = 0x0001 | 0x0002 | 0x0008 | 0x0080;
         const uint disableMaximumPrivileges = 1;
         const int tokenIntegrityLevel = 25;
 
         SafeFileHandle parent;
-        if (!OpenProcessToken(GetCurrentProcess(), queryAndDuplicate, out parent))
+        if (!OpenProcessToken(GetCurrentProcess(), tokenAccess, out parent))
             throw new Win32Exception();
         using (parent)
         {
