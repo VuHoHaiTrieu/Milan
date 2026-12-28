@@ -11,9 +11,9 @@
 | G4 | Có đọc hai cửa sổ thử và đường mở picker PNG khi UIA đọc thiếu. | Thao tác và hậu kiểm trong ứng dụng chưa biết, tự quan sát cửa sổ và điều phối qua ứng dụng thật. |
 | G5 | Tra cứu, chẩn đoán, xuất tài liệu và bảng tính có evidence riêng. | Hoàn tất công việc xuyên ứng dụng bằng cả quan sát và hành động. |
 | G6 | Có ca thử Stop, từ chối, hết hạn, chống dùng lại quyền và lọc phạm vi. | Review độc lập và nghiệm thu hiệu ứng native theo từng quyền. |
-| G7 | Emulator #19 cài và mở APK ARM64. Ảnh có Overview, RAM 42,1% và hộp thoại ANR hệ thống. Windows hosted qua vòng đời MSI/NSIS fixture. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
+| G7 | Emulator #20 cài và mở APK ARM64. Ảnh có Overview, Bộ nhớ trong, đồ thị RAM và hộp thoại ANR hệ thống. Windows #28 qua vòng đời MSI/NSIS fixture. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
 | G8 | Bộ rộng trước đó đạt 6/10. AI Lab có 126 ca tổng hợp. | T1–T15 đầu cuối, 150 nhiệm vụ thật và holdout độc lập đạt ít nhất 95%. |
-| G9 | CI #265 qua tại `d3a9dda`; có manifest gói Windows từ `10f9d3e` và APK từ `d3a9dda`. | Nghiệm thu sản phẩm cuối cùng. |
+| G9 | CI #266 và manifest EXE/MSI/NSIS cùng APK ARM64 ký thử ở `4345ea3`. Vòng đời bộ cài qua fixture, cả bốn SHA-256 đã được đọc lại trên D. | Nghiệm thu sản phẩm cuối cùng. |
 
 [Kết quả và biên nhận theo SHA](PROJECT_STATUS.md)
 
