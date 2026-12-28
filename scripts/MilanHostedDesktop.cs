@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 
 public static class MilanHostedDesktop
 {
-    public static void RunStandardUserWorker(string image, string arguments, string directory)
+    public static uint RunStandardUserWorker(string image, string arguments, string directory)
     {
         // The restricted duplicate inherits this handle's access rights.
         const uint tokenAccess = 0x0001 | 0x0002 | 0x0008 | 0x0080;
@@ -52,6 +52,10 @@ public static class MilanHostedDesktop
                         }
                         if (wait != 0)
                             throw new Win32Exception();
+                        uint exitCode;
+                        if (!GetExitCodeProcess(processHandle, out exitCode))
+                            throw new Win32Exception();
+                        return exitCode;
                     }
                 }
             }
@@ -109,6 +113,9 @@ public static class MilanHostedDesktop
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool TerminateProcess(SafeFileHandle process, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetExitCodeProcess(SafeFileHandle process, out uint exitCode);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool OpenProcessToken(IntPtr process, uint access, out SafeFileHandle token);

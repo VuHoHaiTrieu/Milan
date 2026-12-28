@@ -71,6 +71,7 @@ jobs:
           path: |
             D:/MilanTools/windows-identity/ai-lab-runtime.json
             D:/MilanTools/windows-identity/runtime-launch.json
+            D:/MilanTools/windows-identity/native-worker.json
             D:/MilanTools/windows-identity/runtime-*.log
           if-no-files-found: warn
           retention-days: 7

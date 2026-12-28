@@ -9,18 +9,22 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\MilanDriveGuard.ps1"
 
 if ($Worker) {
-    $Request = Resolve-MilanDriveDPath $Request
-    $out = Split-Path -Parent $Request
-    $settings = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json
-    $env:TEMP = Resolve-MilanDriveDPath 'D:\MilanTools\temp' -CreateDirectory
-    $env:TMP = $env:TEMP
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-    $admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    $integrity = [regex]::Match((& whoami.exe /groups /fo csv /nh | Out-String), 'S-1-16-(\d+)').Groups[1].Value
-    $launch = [ordered]@{ Source = $settings.Source; RunnerAdministrator = $settings.RunnerAdministrator; Integrity = $integrity; Administrator = $admin; Session = (Get-Process -Id $PID).SessionId; Status = 'checking' }
+    $out = Resolve-MilanDriveDPath (Split-Path -Parent $Request)
     $proof = Join-Path $out 'runtime-launch.json'
+    $launch = [ordered]@{ Session = (Get-Process -Id $PID).SessionId; Status = 'checking' }
     try {
+        $Request = Resolve-MilanDriveDPath $Request
+        $settings = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json
+        $env:TEMP = Resolve-MilanDriveDPath 'D:\MilanTools\temp'
+        $env:TMP = $env:TEMP
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+        $admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        $integrity = [regex]::Match((& whoami.exe /groups /fo csv /nh | Out-String), 'S-1-16-(\d+)').Groups[1].Value
+        $launch.Source = $settings.Source
+        $launch.RunnerAdministrator = $settings.RunnerAdministrator
+        $launch.Integrity = $integrity
+        $launch.Administrator = $admin
         if (!$integrity -or $admin -or [int]$integrity -ge 12288 -or $launch.Session -eq 0) {
             throw 'Hosted runtime requires a standard-user desktop session.'
         }
@@ -51,9 +55,11 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_RUNTIME_VM -ne 'github-hosted'
     throw 'The runtime check requires the dedicated GitHub-hosted job and exact source.'
 }
 $package = Resolve-MilanDriveDPath $Artifact
-$out = Resolve-MilanDriveDPath 'D:\MilanTools\windows-identity' -CreateDirectory
+$outPath = 'D:\MilanTools\windows-identity'
+if (Get-Item -LiteralPath $outPath -Force -ErrorAction SilentlyContinue) { throw 'Expected a fresh runtime evidence directory.' }
+$out = Resolve-MilanDriveDPath $outPath -CreateDirectory
 $proof = Join-Path $out 'runtime-launch.json'
-if (Test-Path -LiteralPath $proof) { throw 'Expected a fresh runtime evidence directory.' }
+$temp = Resolve-MilanDriveDPath 'D:\MilanTools\temp' -CreateDirectory
 $manifest = Get-Content -LiteralPath (Join-Path $package 'windows-packages.json') -Raw | ConvertFrom-Json
 if ($manifest.sourceSha -ne $env:GITHUB_SHA) { throw 'Artifact revision mismatch.' }
 $entry = $manifest.files | Where-Object name -eq 'milan.exe'
@@ -64,22 +70,48 @@ $nodeHash = (Get-FileHash -LiteralPath $node).Hash
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $who = [Security.Principal.WindowsPrincipal]::new($identity)
 $runnerAdmin = $who.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$labData = Resolve-MilanDriveDPath (Join-Path $out 'ai-lab') -CreateDirectory
+foreach ($name in 'MilanDriveGuard.ps1','Test-MilanAILab.mjs','Test-MilanHostedRuntime.ps1') {
+    [IO.File]::Copy((Resolve-MilanDriveDPath (Join-Path $PSScriptRoot $name)), (Join-Path $out $name))
+}
+foreach ($name in 'cases.json','calculation-validation.json','workflow-validation.json','document-validation.json') {
+    [IO.File]::Copy((Resolve-MilanDriveDPath (Join-Path $PSScriptRoot "ai-lab\$name")), (Join-Path $labData $name))
+}
+$stagedImage = Join-Path $out 'milan.exe'
+[IO.File]::Copy((Resolve-MilanDriveDPath (Join-Path $package 'milan.exe')), $stagedImage)
+
+# The disposable profile belongs to the same runner account used by the restricted token.
+foreach ($directory in $out, $temp) {
+    $access = Get-Acl -LiteralPath $directory
+    $rule = [Security.AccessControl.FileSystemAccessRule]::new($identity.User, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+    $access.AddAccessRule($rule)
+    Set-Acl -LiteralPath $directory -AclObject $access
+}
 $requestFile = Join-Path $out 'request.json'
-[ordered]@{ Source = $manifest.sourceSha; Sha256 = $entry.sha256; Executable = Join-Path $package 'milan.exe'; NodeSha256 = $nodeHash; RunnerAdministrator = $runnerAdmin } |
+[ordered]@{ Source = $manifest.sourceSha; Sha256 = $entry.sha256; Executable = $stagedImage; NodeSha256 = $nodeHash; RunnerAdministrator = $runnerAdmin } |
     ConvertTo-Json | Set-Content -LiteralPath $requestFile -Encoding UTF8
 
+$workerScript = Join-Path $out 'Test-MilanHostedRuntime.ps1'
 if (!$runnerAdmin) {
-    & $PSCommandPath -Worker -Request $requestFile
+    & $workerScript -Worker -Request $requestFile
 } else {
-    $env:TEMP = Resolve-MilanDriveDPath 'D:\MilanTools\temp' -CreateDirectory
+    $env:TEMP = $temp
     $env:TMP = $env:TEMP
     $source = Resolve-MilanDriveDPath (Join-Path $PSScriptRoot 'MilanHostedDesktop.cs')
     Add-Type -Path $source
     $powerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-    $argsForWorker = '-NoProfile -NonInteractive -File "{0}" -Worker -Request "{1}"' -f $PSCommandPath,$requestFile
-    [MilanHostedDesktop]::RunStandardUserWorker($powerShell, $argsForWorker, $out)
+    $argsForWorker = '-NoProfile -NonInteractive -File "{0}" -Worker -Request "{1}"' -f $workerScript,$requestFile
+    $native = [ordered]@{ Source = $manifest.sourceSha; Launcher = 'restrictedToken' }
+    try {
+        $native.ExitCode = '0x{0:X8}' -f [MilanHostedDesktop]::RunStandardUserWorker($powerShell, $argsForWorker, $out)
+    } catch {
+        $native.Error = $_.Exception.GetBaseException().Message
+        throw
+    } finally {
+        $native | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $out 'native-worker.json') -Encoding UTF8
+    }
 }
-if (!(Test-Path -LiteralPath $proof -PathType Leaf)) { throw 'The hosted worker did not record its token and result.' }
+if (!(Test-Path -LiteralPath $proof -PathType Leaf)) { throw "The hosted worker did not record its token and result. Exit $($native.ExitCode)." }
 
 $launch = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
 $launch | ConvertTo-Json -Depth 3
