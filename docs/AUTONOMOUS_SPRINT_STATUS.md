@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Drive Guard và quan sát đích thay đổi — 2026-12-28
+
+`2efaa32` và CI #255 qua Windows và Android static. Guard đã phát hiện một lượt npm làm mất cờ debug, sinh cache WiX/NSIS trên C, rồi dừng chuỗi với mã 73. Đã chuyển cache có hash sang D, đặt cache Tauri trong target, build debug và đóng gói lại MSI/NSIS debug qua CLI trực tiếp. Qwen 1.5B đã đọc và hậu kiểm cửa sổ còn lại khi cửa sổ thử thứ hai biến mất. Android host đã build và ký thử APK ARM64. G2 còn chờ biên nhận thao tác trực tiếp từ lối tắt nghiệm thu. 15 cache cũ vẫn cần xác minh khóa khi ứng dụng đã thoát. [Checkpoint](PROJECT_STATUS.md) · [CI #255](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52209445224)
+
 ## Khôi phục ổ C và chuyển runtime Milan sang D — 2026-12-27
 
 `14155ab` được đẩy lên feature branch. Debug EXE cùng SHA chạy Tauri trên host và qua probe nhận diện ứng dụng. Chế độ D được bật cục bộ. Nhánh lưu biên nhận dọn 1.071 tệp cache và đo C còn 2.193.313.792 byte. 15 tệp không chuyển được giữ lại. Cổng G2 vẫn cần xác nhận trực tiếp trong một lượt Scratchpad có dữ liệu tổng hợp. [Trạng thái và tiếp tục nghiệm thu](PROJECT_STATUS.md) · [CI #253](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52122660994)
