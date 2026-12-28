@@ -32,11 +32,46 @@ function Get-MilanDriveSpace {
     [pscustomobject]@{ At = [DateTimeOffset]::Now.ToString('o'); FreeC = $c.AvailableFreeSpace; FreeD = $d.AvailableFreeSpace }
 }
 
+function Get-MilanDevTaskReserve {
+    param([Parameter(Mandatory)][string]$Task)
+    $minimumC = if ($Task -eq 'FrontendLint') { 2GB } else { 5GB }
+    $minimumD = if ($Task -in 'WindowsPackage','AndroidBuild') { 10GB } else { 5GB }
+    [pscustomobject]@{ MinimumC = $minimumC; MinimumD = $minimumD }
+}
+
+function Get-MilanDrivePressure {
+    param($Space, $Reserve)
+    if ($Space.FreeC -lt $Reserve.MinimumC) { return 'CReserve' }
+    if ($Space.FreeD -lt $Reserve.MinimumD) { return 'DReserve' }
+}
+
+function Assert-MilanDriveReserve {
+    param($Space, $Reserve)
+    switch (Get-MilanDrivePressure $Space $Reserve) {
+        'CReserve' { throw "Milan guard needs $($Reserve.MinimumC) bytes available on C for Windows. Found $($Space.FreeC)." }
+        'DReserve' { throw "Milan guard needs $($Reserve.MinimumD) bytes available on D. Found $($Space.FreeD)." }
+    }
+}
+
+function New-MilanDevWorkerStartInfo {
+    $worker = Resolve-MilanDriveDPath (Join-Path $PSScriptRoot 'Start-MilanDevWorker.ps1')
+    # Use the Windows PowerShell installed with Windows. All task output goes to D.
+    $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+    $info = [Diagnostics.ProcessStartInfo]::new($powershell, ('-NoProfile -NonInteractive -File "{0}"' -f $worker))
+    $info.WorkingDirectory = Resolve-MilanDriveDPath $env:MILAN_REPO_ROOT
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    return $info
+}
+
 function Get-MilanWritablePaths {
     param([Parameter(Mandatory)][string]$ToolsRoot, [Parameter(Mandatory)][string]$RepoRoot)
     $paths = [ordered]@{
         TEMP = 'temp'; TMP = 'temp'; CARGO_HOME = 'cargo-home'; RUSTUP_HOME = 'rustup'; CARGO_TARGET_DIR = 'cargo-target'
-        NPM_CONFIG_CACHE = 'npm-cache'; NPM_CONFIG_PREFIX = 'npm-global'; NODE_COMPILE_CACHE = 'node-compile-cache'
+        NPM_CONFIG_CACHE = 'npm-cache'; NPM_CONFIG_PREFIX = 'npm-global'; NPM_CONFIG_LOGS_DIR = 'npm-cache\_logs'; NODE_COMPILE_CACHE = 'node-compile-cache'
         COREPACK_HOME = 'corepack'; PNPM_HOME = 'pnpm'; npm_config_store_dir = 'pnpm-store'; npm_config_cache_dir = 'pnpm-cache'
         YARN_CACHE_FOLDER = 'yarn-cache'; YARN_GLOBAL_FOLDER = 'yarn-global'
         PIP_CACHE_DIR = 'pip-cache'; UV_CACHE_DIR = 'uv-cache'; UV_TOOL_DIR = 'uv-tools'; UV_TOOL_BIN_DIR = 'uv-bin'
@@ -64,6 +99,9 @@ function Assert-MilanDevGuard {
         $null = Resolve-MilanDriveDPath $value
     }
     foreach ($name in 'RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER','CARGO_BUILD_RUSTC_WRAPPER','CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER') {
+        if ([Environment]::GetEnvironmentVariable($name,'Process')) { throw "Milan guard cannot verify the inherited $name." }
+    }
+    foreach ($name in 'NODE_OPTIONS','WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS','WEBVIEW2_BROWSER_EXECUTABLE_FOLDER') {
         if ([Environment]::GetEnvironmentVariable($name,'Process')) { throw "Milan guard cannot verify the inherited $name." }
     }
     foreach ($path in @($env:MILAN_REPO_ROOT, "$env:MILAN_TOOLS_ROOT\artifacts", "$env:MILAN_TOOLS_ROOT\ai", "$env:MILAN_PROFILE_ROOT\storage", $env:JAVA_HOME, $env:NDK_HOME)) {
@@ -105,7 +143,6 @@ function Assert-MilanDevGuard {
         }
     }
     $space = Get-MilanDriveSpace
-    if ($space.FreeD -lt $ReserveD) { throw "Milan guard needs $ReserveD bytes available on D. Found $($space.FreeD)." }
-    if ($space.FreeC -lt $ReserveC) { throw "Milan guard needs $ReserveC bytes available on C for Windows. Found $($space.FreeC)." }
+    Assert-MilanDriveReserve $space ([pscustomobject]@{ MinimumC = $ReserveC; MinimumD = $ReserveD })
     return $space
 }

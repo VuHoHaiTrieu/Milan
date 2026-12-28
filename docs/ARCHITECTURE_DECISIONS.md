@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Windows · Dự trữ dung lượng và hủy cây tiến trình phát triển
+
+Runner kiểm ngưỡng C/D theo loại tác vụ, đưa worker chờ vào Windows Job Object riêng rồi mới chuyển lệnh, và để worker xác minh môi trường thừa kế. Khi phát hiện dưới mức dự trữ, runner đóng job của chính tác vụ. Cơ chế này chỉ áp dụng cho runner phát triển trên D. Việc kiểm cấu hình D và lấy mẫu volume cung cấp bảo vệ trước và trong tác vụ. Nguồn ghi Windows ở ngoài job cần bằng chứng hệ thống riêng. [Quy trình trên D](DRIVE_D_DEVELOPMENT.md)
+
 ### Windows · Guard dung lượng phát triển và vòng quan sát khi đích biến mất
 
 Môi trường phát triển dưới D được xác minh trước khi gọi package manager hoặc compiler. Runner giữ cấu hình theo tiến trình, thu số đo trước, giữa và sau tác vụ, và giữ biên nhận trên D. Loại cảnh báo dung lượng ảnh hưởng bước kế tiếp trong chuỗi kiểm. Trong Agent desktop, mất một HWND trong scope làm hủy bằng chứng của đúng số thứ tự cửa sổ. Model tiếp tục với menu cửa sổ khả dụng. Luồng hậu kiểm chỉ phát hành báo cáo đã xác minh khi scope đầy đủ. [Drive D](DRIVE_D_DEVELOPMENT.md) · [Trạng thái G0–G9](PROJECT_STATUS.md)

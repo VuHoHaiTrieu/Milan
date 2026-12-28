@@ -235,6 +235,8 @@ try {
     const change = process.env.MILAN_DESKTOP_TEST_CHANGE === "1";
     const autoRoute = process.env.MILAN_DESKTOP_TEST_AUTOROUTE === "1";
     const loseWindow = process.env.MILAN_DESKTOP_TEST_LOSE_WINDOW === "1";
+    const loseBeforeSend = process.env.MILAN_DESKTOP_TEST_LOSS_BEFORE_SEND === "1";
+    assert(!loseBeforeSend || loseWindow);
     const multi = loseWindow || process.env.MILAN_DESKTOP_TEST_MULTIPLE === "1";
     assert(!multi || !change);
     const otherFixture = `Milan secondary observation ${randomUUID()}`;
@@ -375,7 +377,12 @@ public static class MilanObservationFixture {
       assert(await evaluate("Boolean(document.querySelector('.assistant-window-scope .muted'))"));
     };
     await approveWindow(autoRoute);
-    if (change || loseWindow) {
+    const closeSecond = async () => {
+      await writeFile(closeSignal, "", {flag:"wx"});
+      await until(() => desktopFixtures[1].exitCode === 0, 4000, "Second fixture did not close normally");
+    };
+    if (loseBeforeSend) await closeSecond();
+    if (change || (loseWindow && !loseBeforeSend)) {
       await evaluate(`(() => {
         const api=window.__TAURI_INTERNALS__;
         return api.invoke('plugin:event|listen', {event:'milan-assistant-progress',target:{kind:'Any'},handler:api.transformCallback(({payload})=>{
@@ -390,10 +397,9 @@ public static class MilanObservationFixture {
       await writeFile(signal, "", {flag:"wx"});
       await until(() => primaryOutput().includes("stateChanged=True"), 4000, "Fixture did not change state");
     }
-    if (loseWindow) {
+    if (loseWindow && !loseBeforeSend) {
       await until(() => evaluate("window.milanFixtureObserved"), 25000, "Both selected fixtures were not observed");
-      await writeFile(closeSignal, "", {flag:"wx"});
-      await until(() => desktopFixtures[1].exitCode === 0, 4000, "Second fixture did not close normally");
+      await closeSecond();
     }
     await until(() => evaluate("document.querySelector('.assistant-composer').getAttribute('aria-busy')==='false'"), 60000, "Desktop goal did not settle");
     const outcome = await evaluate(`(() => ({
@@ -405,7 +411,7 @@ public static class MilanObservationFixture {
       reportAvailable: Boolean(document.querySelector('.assistant-answer [data-goal-steps] button')),
       scopeStatus: document.querySelector('.assistant-window-scope [role=status]')?.textContent,
     }))()`);
-    record.desktopGoal = { ...outcome, mode, change, autoRoute, multi, loseWindow, elapsedMs: Math.round(performance.now() - started) };
+    record.desktopGoal = { ...outcome, mode, change, autoRoute, multi, loseWindow, loseBeforeSend, elapsedMs: Math.round(performance.now() - started) };
     await save();
     assert.match(outcome.evidence, loseWindow ? /Observation incomplete|Quan sát chưa hoàn tất/ : /Control labels verified|Đã đối chiếu nhãn điều khiển/);
     const enabled = change ? second : first;
@@ -436,6 +442,7 @@ public static class MilanObservationFixture {
     if (loseWindow) {
       assert.equal(outcome.unavailable, "2");
       assert(outcome.steps.includes(",windowUnavailable,"));
+      if (loseBeforeSend) assert(outcome.steps.startsWith("observeWindow,windowUnavailable,"));
       assert(outcome.windows.every(window => window === 1));
       assert(!outcome.reportAvailable, "A partial scope must not offer a verified report");
       return;

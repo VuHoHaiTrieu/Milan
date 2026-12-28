@@ -67,7 +67,6 @@ struct SelectedWindow<'a> {
     root: ControlTree<'a>,
     snapshot: ControlObservation,
     inspected: Vec<ControlKind>,
-    available: bool,
 }
 
 impl<'a> SelectedWindow<'a> {
@@ -76,11 +75,12 @@ impl<'a> SelectedWindow<'a> {
         client: &'a IUIAutomation,
         runtime: &Runtime<'_>,
     ) -> Result<Self, &'static str> {
+        let hwnd = target.check(runtime)?;
         let (process, created) = process(target.pid).ok_or("target_changed")?;
         if created != target.created {
             return Err("target_changed");
         }
-        let root = ControlTree::attach(client, target.check(runtime)?, target.pid)?;
+        let root = ControlTree::attach(client, hwnd, target.pid)?;
         let snapshot = root.labels(|| target.check(runtime).map(|_| ()))?;
         Ok(Self {
             target,
@@ -88,7 +88,6 @@ impl<'a> SelectedWindow<'a> {
             root,
             snapshot,
             inspected: Vec::new(),
-            available: true,
         })
     }
 
@@ -110,12 +109,13 @@ impl<'a> SelectedWindow<'a> {
         }
         Ok(changed)
     }
+}
 
-    fn invalidate(&mut self) {
-        self.available = false;
-        self.inspected.clear();
-        self.snapshot.controls.clear();
-    }
+fn window_unavailable(error: &str) -> bool {
+    matches!(
+        error,
+        "target_changed" | "control_changed" | "control_unavailable"
+    )
 }
 
 struct Picker {
@@ -286,13 +286,49 @@ pub(crate) struct Report {
 }
 
 impl Report {
+    fn new(windows: usize) -> Self {
+        Self {
+            model: None,
+            status: "partial",
+            observations: 0,
+            changed: false,
+            truncated: false,
+            controls: Vec::new(),
+            steps: Vec::new(),
+            windows,
+            unavailable_windows: Vec::new(),
+            prepare_report: false,
+            report_id: None,
+        }
+    }
+
+    fn initial_window<T>(
+        &mut self,
+        index: usize,
+        observation: Result<T, &'static str>,
+    ) -> Result<Option<T>, &'static str> {
+        match observation {
+            Ok(window) => {
+                self.observations += 1;
+                self.steps.push("observeWindow");
+                Ok(Some(window))
+            }
+            Err(error) if window_unavailable(error) => {
+                self.lose_window(index);
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     fn refresh_window(
         &mut self,
-        window: &mut SelectedWindow<'_>,
+        slot: &mut Option<SelectedWindow<'_>>,
         index: usize,
         client: &IUIAutomation,
         runtime: &Runtime<'_>,
     ) -> Result<bool, &'static str> {
+        let window = slot.as_mut().ok_or("target_changed")?;
         match window.refresh(client, runtime) {
             Ok(changed) => {
                 self.observations += 1;
@@ -302,16 +338,17 @@ impl Report {
                 }
                 Ok(changed)
             }
-            Err("target_changed" | "control_changed" | "control_unavailable") => {
-                self.lose_window(window, index);
+            Err(error) if window_unavailable(error) => {
+                *slot = None;
+                self.lose_window(index);
                 Ok(true)
             }
             Err(error) => Err(error),
         }
     }
 
-    fn lose_window(&mut self, window: &mut SelectedWindow<'_>, index: usize) {
-        window.invalidate();
+    fn lose_window(&mut self, index: usize) {
+        self.status = "partial";
         self.unavailable_windows.push(index + 1);
         self.unavailable_windows.sort_unstable();
         self.steps.push("windowUnavailable");
@@ -319,19 +356,17 @@ impl Report {
 
     fn check_targets(
         &mut self,
-        windows: &mut [SelectedWindow<'_>],
+        windows: &mut [Option<SelectedWindow<'_>>],
         runtime: &Runtime<'_>,
     ) -> Result<(), &'static str> {
-        for (index, window) in windows
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, window)| window.available)
-        {
+        runtime.check()?;
+        for (index, slot) in windows.iter_mut().enumerate() {
+            let Some(window) = slot else { continue };
             match window.target.check(runtime) {
                 Ok(_) => {}
                 Err("target_changed") => {
-                    self.lose_window(window, index);
-                    self.status = "partial";
+                    *slot = None;
+                    self.lose_window(index);
                 }
                 Err(error) => return Err(error),
             }
@@ -391,10 +426,11 @@ struct ScopedLabel {
     control: ControlLabel,
 }
 
-fn evidence(windows: &[SelectedWindow<'_>]) -> Vec<ScopedLabel> {
+fn evidence(windows: &[Option<SelectedWindow<'_>>]) -> Vec<ScopedLabel> {
     windows
         .iter()
         .enumerate()
+        .filter_map(|(index, window)| window.as_ref().map(|window| (index, window)))
         .flat_map(|(index, window)| {
             window
                 .snapshot
@@ -518,54 +554,52 @@ fn run(
     };
     let _apartment = Apartment::enter().map_err(|_| "automation_unavailable")?;
     let client = desktop_uia::automation()?;
+    let mut result = Report::new(targets.len());
+    let mut windows = targets
+        .into_iter()
+        .enumerate()
+        .map(|(index, target)| {
+            let observation = SelectedWindow::attach(target, &client, &runtime);
+            result.initial_window(index, observation)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    result.check_targets(&mut windows, &runtime)?;
+    if windows.iter().all(Option::is_none) {
+        return Ok(result);
+    }
     let model =
         local_model::start(mode, &cancelled, runtime.deadline).map_err(|cause| match cause {
             Notice::LowMemory => "low_memory",
             Notice::Stopped => "stopped",
             _ => "model_unavailable",
         })?;
-    let mut windows = targets
-        .into_iter()
-        .map(|target| SelectedWindow::attach(target, &client, &runtime))
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut result = Report {
-        model: Some(model.name()),
-        status: "partial",
-        observations: windows.len(),
-        changed: false,
-        truncated: windows.iter().any(|window| window.snapshot.truncated),
-        controls: Vec::new(),
-        steps: vec!["observeWindow"; windows.len()],
-        windows: windows.len(),
-        unavailable_windows: Vec::new(),
-        prepare_report: false,
-        report_id: None,
-    };
+    result.model = Some(model.name());
     observed(result.observations);
     let mut retrying = false;
     let mut used_read_retry = false;
     for _ in 0..7 {
         result.check_targets(&mut windows, &runtime)?;
-        if !windows.iter().any(|window| window.available) {
+        if windows.iter().all(Option::is_none) {
             break;
         }
         result.controls = evidence(&windows);
-        result.truncated = windows.iter().any(|window| window.snapshot.truncated);
+        result.truncated = windows
+            .iter()
+            .flatten()
+            .any(|window| window.snapshot.truncated);
         let mut actions = Vec::new();
         if windows
             .iter()
-            .all(|window| !window.available || !window.inspected.is_empty())
+            .flatten()
+            .all(|window| !window.inspected.is_empty())
         {
             actions.push(Action::Finish);
             if result.unavailable_windows.is_empty() && !result.truncated {
                 actions.push(Action::PrepareReport);
             }
         }
-        for (index, window) in windows
-            .iter()
-            .enumerate()
-            .filter(|(_, window)| window.available)
-        {
+        for (index, slot) in windows.iter().enumerate() {
+            let Some(window) = slot else { continue };
             actions.extend(
                 CONTROL_KINDS
                     .into_iter()
@@ -589,7 +623,10 @@ fn run(
         let summary = windows
             .iter()
             .enumerate()
-            .map(|(index, window)| {
+            .map(|(index, slot)| {
+                let Some(window) = slot else {
+                    return json!({"window":index+1,"available":false,"visibleKinds":[]});
+                };
                 let kinds = CONTROL_KINDS
                     .into_iter()
                     .filter_map(|kind| {
@@ -602,7 +639,7 @@ fn run(
                         (visible > 0).then_some(json!({"kind":kind,"visible":visible}))
                     })
                     .collect::<Vec<_>>();
-                json!({"window":index+1,"available":window.available,"visibleKinds":kinds})
+                json!({"window":index+1,"available":true,"visibleKinds":kinds})
             })
             .collect::<Vec<_>>();
         let menu = goal_runtime::menu(&actions, |action| match action {
@@ -650,8 +687,11 @@ fn run(
             }
             Ok(Action::Inspect { window, kind }) => {
                 result.steps.push("inspectControls");
-                if !result.refresh_window(&mut windows[window], window, &client, &runtime)? {
-                    windows[window].inspected.push(kind);
+                let slot = &mut windows[window];
+                if !result.refresh_window(slot, window, &client, &runtime)?
+                    && let Some(window) = slot
+                {
+                    window.inspected.push(kind);
                 }
                 observed(result.observations);
             }
@@ -660,7 +700,7 @@ fn run(
                 for (index, window) in windows
                     .iter_mut()
                     .enumerate()
-                    .filter(|(_, window)| window.available)
+                    .filter(|(_, window)| window.is_some())
                 {
                     stale |= result.refresh_window(window, index, &client, &runtime)?;
                     observed(result.observations);
@@ -677,16 +717,53 @@ fn run(
         }
     }
     if result.status != "verified" {
-        for (index, window) in windows
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, window)| window.available && !window.inspected.is_empty())
-        {
+        for (index, window) in windows.iter_mut().enumerate().filter(|(_, slot)| {
+            slot.as_ref()
+                .is_some_and(|window| !window.inspected.is_empty())
+        }) {
             result.refresh_window(window, index, &client, &runtime)?;
         }
     }
     result.check_targets(&mut windows, &runtime)?;
     result.controls = evidence(&windows);
-    result.truncated = windows.iter().any(|window| window.snapshot.truncated);
+    result.truncated = windows
+        .iter()
+        .flatten()
+        .any(|window| window.snapshot.truncated);
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn initial_loss_preserves_original_scope_and_recovers_the_other_window() {
+        let mut report = Report::new(2);
+        let first = report.initial_window::<usize>(0, Err("target_changed"));
+        let second = report.initial_window(1, Ok(8));
+
+        assert_eq!(first, Ok(None));
+        assert_eq!(second, Ok(Some(8)));
+        assert_eq!(report.windows, 2);
+        assert_eq!(report.observations, 1);
+        assert_eq!(report.steps, ["windowUnavailable", "observeWindow"]);
+        assert_eq!(report.unavailable_windows, [1]);
+        assert_eq!(report.status, "partial");
+        assert!(
+            report
+                .prepare_markdown("report", crate::assistant::Language::En)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn initial_cancellation_and_deadline_abort_the_entire_run() {
+        let mut report = Report::new(2);
+        for error in ["stopped", "timed_out"] {
+            assert_eq!(report.initial_window::<()>(1, Err(error)), Err(error));
+        }
+        assert!(report.unavailable_windows.is_empty());
+        assert!(report.steps.is_empty());
+    }
 }

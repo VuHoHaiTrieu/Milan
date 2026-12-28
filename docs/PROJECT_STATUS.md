@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Phục hồi dung lượng và chặn tải nặng trên host — 2026-12-28
+
+Lượt hiện tại bắt đầu với C `468.312.064` byte và D `44.987.187.200` byte trống. Đã chuyển 324 tệp cache trình duyệt tái tạo sang D, tổng `107.767.794` byte với SHA-256 và journal. Ổ C trong ca chuyển tăng từ `468.938.752` lên `579.526.656` byte. 15 mục trả lỗi chia sẻ, gồm ba VSIX `1.430.045.034` byte. Bản kiểm sau xác nhận Code còn chạy. [Biên nhận cục bộ](D:/MilanTools/recovered-c-2026-12-28-125827/recovery-manifest.json)
+
+So với lượt Edge cũ, System log ghi Windows Update bắt đầu tải lúc 09:29:04 và bước cài định nghĩa Defender KB2267602 thất bại lúc 09:29:07 với `0x80070070`. Sau lúc guard ghi nhận áp lực 09:29:20, Volsnap event 95 ghi Windows xóa shadow copy cũ của C lúc 09:29:22. Đây là bằng chứng có hoạt động hệ thống đồng thời và lỗi hết dung lượng. Chưa có trace ghi theo tiến trình để phân bổ mức tụt xuống `11.964.416` byte. Kiểm kê sau ghi kích thước logic của EdgeUpdate, GoogleUpdater, Windows Update, WebView2, Codex cache và TEMP. Kích thước các mục đó chưa chứng minh phần có thể giải phóng. Biên nhận kiểm kê và event log trong `D:/MilanTools/artifacts/critical-recovery`.
+
+Runner áp dụng ngưỡng 2 GiB cho lint và 5 GiB cho các tác vụ còn lại, với ngân sách D 5–10 GiB. Tiến trình giám sát lấy mẫu mỗi 500 ms, kiểm lại các đường dẫn định kỳ và hủy job riêng khi xuống dưới dự trữ. `Test-MilanDriveGuard.ps1` qua trên Windows, gồm ngưỡng theo loại tác vụ, junction D→C, bằng chứng đường ghi Node trên D và dừng worker cùng hai tiến trình thử. Ca BrowserFixture với C dưới ngưỡng bị chặn trước khi tạo hồ sơ thử hay mở Edge. G2 chưa có biên nhận Scratchpad do người dùng tự khởi động. Các lượt Windows runtime nặng chờ ngưỡng mới.
+
+Agent giữ scope khi một UIA đích biến mất trước lần quan sát đầu tiên, giữ số thứ tự cửa sổ còn lại và trạng thái một phần. Đã thêm hồi quy Rust và tình huống Tauri fixture đóng cửa sổ ngay trước khi gửi mục tiêu. `cargo fmt --check`, cú pháp harness, xác thực tập AI Lab 126 ca và `git diff --check` qua trên host. Kết quả fixture Tauri cho thay đổi này chờ chạy trên môi trường đủ dung lượng. Các gate G0–G9, T1–T15, 150 nhiệm vụ và holdout 95% chưa đạt đầy đủ. [Ma trận](COMPLETION_MATRIX.md)
+
 ## Drive C Protection Guard và phục hồi scope UIA — 2026-12-28
 
 Đầu lượt đo được C `105.308.160 / 159.894.204.416` byte trống và D `48.556.580.864 / 325.057.507.328` byte trống. Biên nhận 27/12 ghi C còn `2.193.313.792` byte. Trong cửa sổ ghi gần đây, kiểm tra thấy khoảng 1,99 GB tệp dưới EdgeUpdate, 545 MB dưới GoogleUpdater, 231 MB dưới Windows Update Download và dữ liệu cache trình duyệt tạo lại. Đây là thời điểm ghi và kích thước logic của tệp quan sát được. Số liệu chưa phân bổ được toàn bộ chênh lệch free space cho từng tiến trình. Các cây hệ thống và dữ liệu người dùng được giữ. Báo cáo cục bộ `D:/MilanTools/milan-drive-audit-2026-12-28.json` và `D:/MilanTools/milan-c-recent-install-2026-12-28.json`.
