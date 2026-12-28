@@ -27,7 +27,7 @@ pub(super) fn resolve(
         );
         let value = env
             .call_method(
-                &activity,
+                activity,
                 "resolveMilanNativeTarget",
                 "(Ljava/lang/String;)Ljava/lang/String;",
                 &[JValue::Object(&arg)],
@@ -65,7 +65,7 @@ pub(super) fn dispatch(
                 .map_err(|_| "dispatch_rejected")?,
         );
         env.call_method(
-            &activity,
+            activity,
             "dispatchMilanNativeTarget",
             "(Ljava/lang/String;Ljava/lang/String;)Z",
             &[JValue::Object(&arg), JValue::Object(&identity)],

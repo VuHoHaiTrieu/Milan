@@ -1840,7 +1840,6 @@ version = "0.2.0"
 dependencies = [
  "csv",
  "jni",
- "ndk-context",
  "serde",
  "serde_json",
  "sha2",

@@ -1356,13 +1356,18 @@ pub async fn request_android_scan_scope(app: tauri::AppHandle) -> Result<(), Str
 }
 
 #[tauri::command]
-pub fn poll_android_scan_scope(app: tauri::AppHandle) -> Result<PickerOutcome, String> {
+pub async fn poll_android_scan_scope(app: tauri::AppHandle) -> Result<PickerOutcome, String> {
     #[derive(serde::Deserialize)]
     struct NativePicker {
         status: String,
         uri: Option<String>,
     }
-    let json = platform::take_android_storage_picker_result(&app)?.ok_or("picker_error")?;
+    let json = tauri::async_runtime::spawn_blocking(move || {
+        platform::take_android_storage_picker_result(&app)
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_string())??
+    .ok_or("picker_error")?;
     let native: NativePicker = serde_json::from_str(&json).map_err(|_| "picker_error")?;
     if !["idle", "pending", "selected", "cancelled", "error"].contains(&native.status.as_str()) {
         return Err("picker_error".into());
@@ -1397,8 +1402,10 @@ pub async fn start_storage_scan(
 }
 
 #[tauri::command]
-pub fn get_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob, String> {
-    storage::get_job(&job_id, Some(&app))
+pub async fn get_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob, String> {
+    tauri::async_runtime::spawn_blocking(move || storage::get_job(&job_id, Some(&app)))
+        .await
+        .map_err(|_| "worker_unavailable".to_string())?
 }
 
 #[tauri::command]
@@ -1454,8 +1461,10 @@ pub struct ClearStorageSnapshotHistoryRequest {
 }
 
 #[tauri::command]
-pub fn cancel_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob, String> {
-    storage::cancel_job(&job_id, Some(&app))
+pub async fn cancel_storage_scan(app: tauri::AppHandle, job_id: String) -> Result<ScanJob, String> {
+    tauri::async_runtime::spawn_blocking(move || storage::cancel_job(&job_id, Some(&app)))
+        .await
+        .map_err(|_| "worker_unavailable".to_string())?
 }
 
 #[tauri::command]

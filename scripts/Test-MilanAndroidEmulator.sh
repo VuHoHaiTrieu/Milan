@@ -187,6 +187,29 @@ launch_milan() {
 }
 launch_milan
 
+dump_milan_window() {
+  timeout 35s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
+    timeout 15s "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml"
+}
+
+diagnostic_report_visible() {
+  python3 - "$scratch/window.xml" "$app" <<'PY'
+import sys
+from xml.etree import ElementTree
+
+try:
+    nodes = ElementTree.parse(sys.argv[1]).iter("node")
+except (OSError, ElementTree.ParseError):
+    sys.exit(1)
+words = " ".join(node.get("text", "") + " " + node.get("content-desc", "")
+                 for node in nodes if node.get("package") == sys.argv[2])
+sys.exit(0 if any(text in words for text in (
+    "Dữ liệu chẩn đoán hiện tại", "Dữ liệu chẩn đoán đã cũ",
+    "Current diagnostic data", "Diagnostic data is stale",
+)) else 1)
+PY
+}
+
 deadline=$((SECONDS+180))
 retried=0
 last_activity=''
@@ -213,8 +236,7 @@ while (( SECONDS < deadline )); do
     capture_screen guest-first-milan-foreground
     captured_foreground=1
   fi
-  if timeout 45s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
-     timeout 15s "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml" &&
+  if dump_milan_window &&
      python3 - "$scratch/window.xml" "$app" <<'PY'
 import re
 import sys
@@ -222,7 +244,7 @@ from xml.etree import ElementTree
 
 try:
     root = ElementTree.parse(sys.argv[1])
-except ElementTree.ParseError:
+except (OSError, ElementTree.ParseError):
     sys.exit(1)
 nodes = [node for node in root.iter("node") if node.get("package") == sys.argv[2]]
 words = " ".join(node.get("text", "") + " " + node.get("content-desc", "") for node in nodes)
@@ -235,6 +257,25 @@ PY
     capture_screen overview
     test -s "$evidence/overview.png"
     cp "$scratch/window.xml" "$evidence/overview.xml"
+    if ! diagnostic_report_visible; then
+      # The Pixel 5 fixture has a 1080 × 2340 display. Scroll only while Milan owns the foreground.
+      if [[ "$(timeout 12s "${device[@]}" shell wm size | tr -d '\r')" == 'Physical size: 1080x2340' ]]; then
+        for attempt in 1 2; do
+          if ! timeout 12s "${device[@]}" shell dumpsys activity activities |
+            grep -F 'topResumedActivity=' | grep -Fq "$app/.MainActivity"; then break; fi
+          timeout 15s "${device[@]}" shell input swipe 540 1770 540 680 450
+          sleep 2
+          if dump_milan_window && diagnostic_report_visible; then break; fi
+        done
+      fi
+    fi
+    if ! diagnostic_report_visible; then
+      echo 'Overview rendered metrics, but the Activity-backed diagnostic report did not become observable.' >&2
+      capture_screen guest-diagnostic-unverified
+      timeout 20s "${device[@]}" logcat -d -b crash -t 50 || true
+      exit 1
+    fi
+    cp "$scratch/window.xml" "$evidence/diagnostic.xml"
     python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$api" "$primary_abi" <<'PY' | tee "$evidence/runtime.json"
 import hashlib
 import json
@@ -258,6 +299,7 @@ print(json.dumps({
     "hardwareAcceleration": True,
     "apkInstalled": True,
     "overviewReportedMetrics": True,
+    "activityDiagnosticReportObserved": True,
 }))
 PY
     exit 0

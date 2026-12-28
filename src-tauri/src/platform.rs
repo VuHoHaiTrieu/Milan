@@ -419,7 +419,7 @@ fn collect_windows_battery_info() -> BatteryInfo {
 #[cfg(target_os = "android")]
 pub(crate) fn run_android_bridge<T>(
     app: &tauri::AppHandle,
-    reader: impl FnOnce(&mut jni::JNIEnv<'_>, jni::objects::JObject<'_>) -> Result<T, String>
+    reader: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> Result<T, String>
     + Send
     + 'static,
 ) -> Result<T, String>
@@ -427,24 +427,64 @@ where
     T: Send + 'static,
 {
     use std::sync::mpsc::channel;
+    use tauri::Manager;
 
     let (sender, receiver) = channel();
-    app.clone()
-        .run_on_main_thread(move || {
-            let result = (|| {
-                let context = ndk_context::android_context();
-                let vm = unsafe { jni::JavaVM::from_raw(context.vm().cast()) }
-                    .map_err(|error| error.to_string())?;
-                let mut env = vm
-                    .attach_current_thread()
-                    .map_err(|error| error.to_string())?;
-                let activity = unsafe { jni::objects::JObject::from_raw(context.context().cast()) };
-                reader(&mut env, activity)
-            })();
-            let _ = sender.send(result);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    app.get_webview_window("main")
+        .ok_or("bridge_unavailable")?
+        .with_webview(move |webview| {
+            // Wry supplies the Activity for this WebView. The NDK context is an Application.
+            webview.jni_handle().exec(move |env, activity, _| {
+                let result = if Instant::now() >= deadline {
+                    Err("bridge_timeout".into())
+                } else if activity.is_null() {
+                    Err("bridge_unavailable".into())
+                } else {
+                    android_jni_call(env, |env| {
+                        if !env
+                            .is_instance_of(activity, "android/app/Activity")
+                            .map_err(|_| "bridge_error")?
+                        {
+                            return Err("bridge_unavailable".into());
+                        }
+                        reader(env, activity)
+                    })
+                };
+                let _ = sender.send(result);
+            });
         })
-        .map_err(|error| error.to_string())?;
-    receiver.recv().map_err(|error| error.to_string())?
+        .map_err(|_| "bridge_unavailable")?;
+    receiver
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .map_err(|error| match error {
+            std::sync::mpsc::RecvTimeoutError::Timeout => "bridge_timeout",
+            std::sync::mpsc::RecvTimeoutError::Disconnected => "bridge_unavailable",
+        })?
+}
+
+#[cfg(target_os = "android")]
+fn android_jni_call<T>(
+    env: &mut jni::JNIEnv<'_>,
+    reader: impl FnOnce(&mut jni::JNIEnv<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    if env.exception_check().map_err(|_| "bridge_error")? {
+        env.exception_clear().map_err(|_| "bridge_error")?;
+        return Err("bridge_error".into());
+    }
+    let result = env.with_local_frame::<_, _, jni::errors::Error>(32, |env| {
+        let result = reader(env);
+        if env.exception_check()? {
+            env.exception_clear()?;
+            return Ok(Err("bridge_error".into()));
+        }
+        Ok(result)
+    });
+    if env.exception_check().map_err(|_| "bridge_error")? {
+        env.exception_clear().map_err(|_| "bridge_error")?;
+        return Err("bridge_error".into());
+    }
+    result.map_err(|_| "bridge_error")?
 }
 
 #[cfg(target_os = "android")]
@@ -452,7 +492,7 @@ pub fn collect_android_application_report(
     app: Option<&tauri::AppHandle>,
 ) -> Result<ApplicationReport, String> {
     let app = app.ok_or_else(|| "Android app context is unavailable".to_string())?;
-    let json = run_android_bridge(app, read_android_application_report)?;
+    let json = with_android_activity(app, read_android_application_report)?;
     let raw: AndroidApplicationReport =
         serde_json::from_str(&json).map_err(|_| "invalid_application_report")?;
     let status = match raw.status.as_str() {
@@ -518,12 +558,12 @@ struct AndroidApplication {
 #[cfg(target_os = "android")]
 fn read_android_application_report(
     env: &mut jni::JNIEnv<'_>,
-    activity: jni::objects::JObject<'_>,
+    activity: &jni::objects::JObject<'_>,
 ) -> Result<String, String> {
     use jni::objects::JString;
     let value = env
         .call_method(
-            &activity,
+            activity,
             "getMilanApplicationReport",
             "()Ljava/lang/String;",
             &[],
@@ -541,20 +581,15 @@ fn read_android_application_report(
 
 #[cfg(target_os = "android")]
 pub fn request_android_storage_picker(app: &tauri::AppHandle) -> Result<(), String> {
-    let handle = app.clone();
-    let (sender, receiver) = std::sync::mpsc::channel();
-    app.run_on_main_thread(move || {
-        let result = with_android_activity(&handle, |env, activity| {
-            env.call_method(&activity, "requestMilanTreePicker", "()V", &[])
-                .map_err(|_| "picker_error".to_string())?;
-            Ok(())
-        });
-        let _ = sender.send(result);
+    run_android_bridge(app, |env, activity| {
+        env.call_method(activity, "requestMilanTreePicker", "()V", &[])
+            .map_err(|_| "picker_error")?;
+        Ok(())
     })
-    .map_err(|_| "picker_error".to_string())?;
-    receiver
-        .recv_timeout(std::time::Duration::from_secs(5))
-        .map_err(|_| "picker_timeout".to_string())?
+    .map_err(|error| match error.as_str() {
+        "bridge_timeout" => "picker_timeout".into(),
+        _ => "picker_error".into(),
+    })
 }
 #[cfg(not(target_os = "android"))]
 pub fn request_android_storage_picker(_app: &tauri::AppHandle) -> Result<(), String> {
@@ -572,13 +607,13 @@ fn android_string_call(
         let value = if let Some(id) = id {
             let arg = JObject::from(env.new_string(id).map_err(|_| "bridge_error")?);
             env.call_method(
-                &activity,
+                activity,
                 method,
                 "(Ljava/lang/String;)Ljava/lang/String;",
                 &[JValue::Object(&arg)],
             )
         } else {
-            env.call_method(&activity, method, "()Ljava/lang/String;", &[])
+            env.call_method(activity, method, "()Ljava/lang/String;", &[])
         }
         .map_err(|_| "bridge_error")?
         .l()
@@ -624,7 +659,7 @@ fn android_job_call(app: &tauri::AppHandle, id: &str, method: &str) -> Result<()
     with_android_activity(app, |env, activity| {
         let arg = jni::objects::JObject::from(env.new_string(id).map_err(|_| "bridge_error")?);
         env.call_method(
-            &activity,
+            activity,
             method,
             "(Ljava/lang/String;)V",
             &[jni::objects::JValue::Object(&arg)],
@@ -676,7 +711,7 @@ pub fn scan_android_storage(
         let search = JObject::from(env.new_string(&search).map_err(|_| "bridge_error")?);
         let value = env
             .call_method(
-                &activity,
+                activity,
                 "scanMilanTree",
                 "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)Ljava/lang/String;",
                 &[
@@ -710,29 +745,22 @@ pub fn scan_android_storage(
 
 #[cfg(target_os = "android")]
 fn with_android_activity<T>(
-    _app: &tauri::AppHandle,
-    callback: impl FnOnce(&mut jni::JNIEnv<'_>, jni::objects::JObject<'_>) -> Result<T, String>,
+    app: &tauri::AppHandle,
+    callback: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
-    let context = ndk_context::android_context();
-    let vm =
-        unsafe { jni::JavaVM::from_raw(context.vm().cast()) }.map_err(|error| error.to_string())?;
-    let mut env = vm
-        .attach_current_thread()
-        .map_err(|error| error.to_string())?;
-    let activity = unsafe { jni::objects::JObject::from_raw(context.context().cast()) };
-    let result = callback(&mut env, activity);
-    if env.exception_check().unwrap_or(true) {
-        env.exception_clear()
-            .map_err(|_| "bridge_error".to_string())?;
-        return Err("bridge_error".into());
-    }
-    result
+    let (vm, activity) = run_android_bridge(app, |env, activity| {
+        let vm = env.get_java_vm().map_err(|_| "bridge_error")?;
+        let activity = env.new_global_ref(activity).map_err(|_| "bridge_error")?;
+        Ok((vm, activity))
+    })?;
+    let mut env = vm.attach_current_thread().map_err(|_| "bridge_error")?;
+    android_jni_call(&mut env, |env| callback(env, activity.as_obj()))
 }
 
 #[cfg(target_os = "android")]
 fn read_android_device_info(
     env: &mut jni::JNIEnv<'_>,
-    _activity: jni::objects::JObject<'_>,
+    _activity: &jni::objects::JObject<'_>,
 ) -> Result<DeviceInfo, String> {
     use jni::JNIEnv;
 
@@ -799,7 +827,7 @@ fn read_android_device_info(
 #[cfg(target_os = "android")]
 fn read_android_battery_info(
     env: &mut jni::JNIEnv<'_>,
-    activity: jni::objects::JObject<'_>,
+    activity: &jni::objects::JObject<'_>,
 ) -> Result<BatteryInfo, String> {
     use jni::{
         JNIEnv,
@@ -858,7 +886,7 @@ fn read_android_battery_info(
     let null_receiver = JObject::null();
     let intent = env
         .call_method(
-            &activity,
+            activity,
             "registerReceiver",
             "(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;",
             &[JValue::Object(&null_receiver), JValue::Object(&filter)],
@@ -905,7 +933,9 @@ fn read_android_battery_info(
         7 => Metric::available("cold".to_string()),
         _ => Metric::unavailable("Android did not report battery health"),
     };
-    let charge_counter_uah = read_android_charge_counter(env, &activity);
+    let charge_counter_uah =
+        android_jni_call(env, |env| Ok(read_android_charge_counter(env, activity)))
+            .unwrap_or_else(|_| Metric::unavailable("Android BatteryManager is unavailable"));
     Ok(BatteryInfo {
         present: Metric::available(present),
         level_percent,

@@ -32,7 +32,6 @@ windows = { version = "0.61", features = ["ApplicationModel", "Data_Pdf", "Globa
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
-ndk-context = "0.1"
 
 # Keep verification of the pinned GGUF files inside the inference deadline in
 # desktop dev builds. The hashes and admission limits are identical to release.
