@@ -69,6 +69,17 @@ cp "$package/android-package.json" "$evidence/"
 image="system-images;android-$api;google_apis;$guest_abi"
 sdkmanager emulator "$image"
 printf 'no\n' | avdmanager create avd -n milan-ci -k "$image" -d pixel_5
+python3 - "$ANDROID_AVD_HOME/milan-ci.avd/config.ini" <<'PY'
+from pathlib import Path
+import sys
+
+# Keep software rendering load bounded while testing a 360 dp mobile viewport.
+config = Path(sys.argv[1])
+props = {"hw.lcd.width": "720", "hw.lcd.height": "1560", "hw.lcd.density": "320"}
+original = config.read_text(encoding="utf-8").splitlines()
+kept = [line for line in original if line.partition("=")[0].strip() not in props]
+config.write_text("\n".join([*kept, *(f"{k}={v}" for k, v in props.items())]) + "\n", encoding="utf-8")
+PY
 adb_bin="$sdk/platform-tools/adb"
 "$adb_bin" start-server
 if [[ -n "$("$adb_bin" devices | awk 'NR>1 && NF>0 {print $1}')" ]]; then
@@ -104,6 +115,8 @@ done
 [[ "$(timeout 20s "${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 [[ "$(timeout 20s "${device[@]}" shell id -u | tr -d '\r')" == 2000 ]]
 [[ "$(timeout 20s "${device[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
+timeout 20s "${device[@]}" shell wm size > "$evidence/guest-display.txt"
+timeout 20s "${device[@]}" shell wm density >> "$evidence/guest-display.txt"
 primary_abi=$(timeout 20s "${device[@]}" shell getprop ro.product.cpu.abi | tr -d '\r')
 abis=$(timeout 20s "${device[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')
 bridge=$(timeout 20s "${device[@]}" shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')
@@ -187,6 +200,14 @@ launch_milan() {
 }
 launch_milan
 
+app_pid=''
+save_app_log() {
+  if [[ "$app_pid" =~ ^[0-9]+$ ]]; then
+    timeout 20s "${device[@]}" logcat --pid="$app_pid" -d -b main -b crash -t 500 \
+      > "$evidence/milan-process-log.txt" 2>&1 || true
+  fi
+}
+
 dump_milan_window() {
   timeout 35s "${device[@]}" shell uiautomator dump /sdcard/milan-ci-window.xml > /dev/null 2>&1 &&
     timeout 15s "${device[@]}" exec-out cat /sdcard/milan-ci-window.xml > "$scratch/window.xml"
@@ -233,6 +254,7 @@ while (( SECONDS < deadline )); do
     continue
   fi
   if [[ "$captured_foreground" == 0 ]]; then
+    app_pid=$(timeout 12s "${device[@]}" shell pidof -s "$app" | tr -d '\r' || true)
     capture_screen guest-first-milan-foreground
     captured_foreground=1
   fi
@@ -258,12 +280,18 @@ PY
     test -s "$evidence/overview.png"
     cp "$scratch/window.xml" "$evidence/overview.xml"
     if ! diagnostic_report_visible; then
-      # The Pixel 5 fixture has a 1080 × 2340 display. Scroll only while Milan owns the foreground.
-      if [[ "$(timeout 12s "${device[@]}" shell wm size | tr -d '\r')" == 'Physical size: 1080x2340' ]]; then
+      # Swipe only at fixture coordinates, while Milan owns the foreground.
+      display=$(timeout 12s "${device[@]}" shell wm size | tr -d '\r' || true)
+      case "$display" in
+        'Physical size: 720x1560') swipe=(360 1170 360 450) ;;
+        'Physical size: 1080x2340') swipe=(540 1770 540 680) ;;
+        *) swipe=() ;;
+      esac
+      if [[ -n "${swipe[0]:-}" ]]; then
         for attempt in 1 2; do
           if ! timeout 12s "${device[@]}" shell dumpsys activity activities |
             grep -F 'topResumedActivity=' | grep -Fq "$app/.MainActivity"; then break; fi
-          timeout 15s "${device[@]}" shell input swipe 540 1770 540 680 450
+          timeout 15s "${device[@]}" shell input swipe "${swipe[@]}" 450
           sleep 2
           if dump_milan_window && diagnostic_report_visible; then break; fi
         done
@@ -272,10 +300,12 @@ PY
     if ! diagnostic_report_visible; then
       echo 'Overview rendered metrics, but the Activity-backed diagnostic report did not become observable.' >&2
       capture_screen guest-diagnostic-unverified
+      save_app_log
       timeout 20s "${device[@]}" logcat -d -b crash -t 50 || true
       exit 1
     fi
     cp "$scratch/window.xml" "$evidence/diagnostic.xml"
+    save_app_log
     python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$api" "$primary_abi" <<'PY' | tee "$evidence/runtime.json"
 import hashlib
 import json
@@ -311,6 +341,7 @@ PY
 done
 echo "The native Android WebView did not expose a loaded Overview snapshot." >&2
 capture_screen guest-final
+save_app_log
 timeout 20s "${device[@]}" shell dumpsys activity activities |
   grep -E 'topResumedActivity|mResumedActivity|com\.vuhohaitrieu\.milan' | tail -n 14 || true
 timeout 20s "${device[@]}" logcat -d -b crash -t 50 || true
