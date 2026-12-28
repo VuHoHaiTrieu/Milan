@@ -168,6 +168,40 @@ impl<'a> ControlTree<'a> {
         unsafe { self.client.CompareElements(previous, current) }.is_ok_and(|same| same.as_bool())
     }
 
+    pub(crate) fn check_visual_privacy(
+        &self,
+        check: impl Fn() -> Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
+        let walker =
+            unsafe { self.client.RawViewWalker() }.map_err(|_| "visual_privacy_unknown")?;
+        let mut pending = vec![(self.root.clone(), 0)];
+        let mut visited = 0;
+        while let Some((element, depth)) = pending.pop() {
+            check()?;
+            if visited == 128
+                || unsafe { element.CurrentProcessId() }.ok() != Some(self.owner)
+                || !unsafe { element.CurrentIsPassword() }.is_ok_and(|value| !value.as_bool())
+            {
+                return Err("visual_privacy_unknown");
+            }
+            visited += 1;
+            if depth > 0
+                && let Some(sibling) =
+                    optional_element(unsafe { walker.GetNextSiblingElement(&element) })?
+            {
+                pending.push((sibling, depth));
+            }
+            if let Some(child) = optional_element(unsafe { walker.GetFirstChildElement(&element) })?
+            {
+                if depth == 12 {
+                    return Err("visual_privacy_unknown");
+                }
+                pending.push((child, depth + 1));
+            }
+        }
+        check()
+    }
+
     pub(crate) fn labels(
         &self,
         check: impl Fn() -> Result<(), &'static str>,

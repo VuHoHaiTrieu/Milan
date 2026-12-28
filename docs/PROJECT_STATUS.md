@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Nguyên nhân Windows acceptance và quan sát cửa sổ — 2026-12-28
+
+Log Windows #28 cho thấy MSI/NSIS đã đóng gói và qua vòng đời fixture. PowerShell worker thoát `0xC0000142` trước khi mở Milan. Probe #29 tái hiện trên cả PowerShell và `whoami.exe` với hai chế độ desktop và hai environment block. Parent chạy ở session 2, `WinSta0\Default`, High Integrity. Probe #30 dùng cùng `CreateProcessAsUser`, `whoami.exe` và desktop. Token gốc, bản sao, bỏ privilege đơn lẻ và Medium Integrity đơn lẻ đều trả `0`. Bốn tổ hợp có Administrators SID bị chuyển sang deny-only đều trả `0xC0000142`. Bằng chứng khoanh nguyên nhân ở trường hợp loại quyền Administrator khỏi token của runner, trước ứng dụng và WebView2. DLL hoặc đối tượng truy cập cụ thể chưa được xác định. Desktop host đọc được Windows build 26200 ở session 1. [Windows #28](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52301118517) · [Probe #29](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52308087023) · [Probe #30](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52308619199)
+
+Workflow báo vòng đời cài đặt và packaged runtime thành hai job. Chế độ `all` giữ phép thử runtime trên artifact cùng SHA và báo lỗi độc lập nếu probe non-admin không khởi tạo. Xác nhận thực trên host dùng shortcut Scratchpad đã cấp từ trước khi C đạt ngưỡng guard.
+
+C và D nằm trên cùng NVMe GPT Disk 0. D nằm ngay sau C với 0 byte chưa phân bổ nằm giữa. Ba phân vùng Recovery nằm sau D, lần lượt khoảng 1,06 GiB, 22,44 GiB và 1,48 GiB. Provider từ chối `Get-PartitionSupportedSize` với tài khoản hiện tại. Hình học hiện tại không có khoảng trống liền kề bên phải C. D có khoảng 46,7 GiB trống. Ba VSIX khoảng 1,33 GiB vẫn chờ VS Code thoát. Kiểm tra ứng dụng có thể chuyển qua Windows Settings hoặc tùy chọn bộ cài của nhà cung cấp. Cần số đo theo từng ứng dụng hoặc loại file trước khi ước tính thu hồi. Biên nhận `D:/MilanTools/artifacts/critical-recovery/physical-disk-layout.json`. [Microsoft Disk Management](https://learn.microsoft.com/en-ie/windows-server/storage/disk-management/extend-a-basic-volume)
+
+Agent Windows có thêm lựa chọn opt-in cho mỗi scope cửa sổ. Model có thể chọn đọc chữ đang hiển thị bằng Windows Graphics Capture và OCR cục bộ trong cùng vòng quan sát UIA. Bằng chứng chữ nhận dạng được trả riêng khỏi nhãn UIA và không được dùng để sinh báo cáo xác minh. Kiểm RTL, giới hạn kích thước, password qua UIA, thời gian, Stop và cửa sổ đổi được giữ trong adapter sở hữu đích. Các đường thực thi chuột, bàn phím và phối hợp ứng dụng thật chưa được nghiệm thu trong lượt này. [Biên dữ liệu](../SECURITY.md)
+
 ## Phục hồi dung lượng và chặn tải nặng trên host — 2026-12-28
 
 Lượt hiện tại bắt đầu với C `468.312.064` byte và D `44.987.187.200` byte trống. Đã chuyển 324 tệp cache trình duyệt tái tạo sang D, tổng `107.767.794` byte với SHA-256 và journal. Ổ C trong ca chuyển tăng từ `468.938.752` lên `579.526.656` byte. 15 mục trả lỗi chia sẻ, gồm ba VSIX `1.430.045.034` byte. Bản kiểm sau xác nhận Code còn chạy. [Biên nhận cục bộ](D:/MilanTools/recovered-c-2026-12-28-125827/recovery-manifest.json)

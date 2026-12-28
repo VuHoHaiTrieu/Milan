@@ -10,7 +10,9 @@ Khi định danh cửa sổ mất hoặc provider trả lỗi control, vòng l�
 
 Luồng này áp dụng ngay từ lần đọc UIA đầu tiên. Một đích đóng trước khi bắt đầu được ghi nhận ở vị trí đã chọn ban đầu. Lượt chỉ tiếp tục với những đích đã được cấp quyền còn khả dụng. Lệnh dừng và deadline vẫn kết thúc cả lượt.
 
-Kết quả một phần có thể dẫn người dùng đến chức năng OCR PNG. Chọn nguồn bằng picker riêng và bấm đọc vẫn là hai thao tác rõ ràng. Ảnh và văn bản OCR thuộc phiên đọc ảnh, không được ghi như bằng chứng đã xác minh đối với cửa sổ UIA.
+Kết quả một phần có thể dẫn người dùng đến chức năng OCR PNG. Chọn nguồn bằng picker riêng và bấm đọc vẫn là hai thao tác rõ ràng. Ảnh và văn bản OCR thuộc phiên đọc ảnh.
+
+Auto trên Windows có nút chọn cửa sổ và lựa chọn đọc chữ từ ảnh tắt mặc định. Lượt gửi tiêu thụ scope một lần. Tool chỉ nhận chỉ số cửa sổ từ menu do Rust giữ, kiểm lại HWND, PID, thread, thời điểm tạo tiến trình, title và root UIA. Windows Graphics Capture chỉ nhắm một cửa sổ mỗi lần. Bỏ lượt khi gặp trường password được UIA đánh dấu, tiến trình con ngoài phạm vi, cây kiểm tra quá lớn, cửa sổ bị thay hoặc nguồn có bảo vệ hiển thị. Kiểm UIA không thể nhận diện mọi dữ liệu nhạy cảm được vẽ riêng, nên người dùng chỉ cấp quyền cho nội dung an toàn. Ảnh ở RAM, tối đa 2 triệu pixel một khung, tối đa một lượt cho mỗi cửa sổ đã chọn. Chữ OCR giới hạn tám dòng, được coi là dữ liệu chưa kiểm chứng trong lượt model cục bộ, loại bỏ khi mất đích và không cấp quyền điều khiển hoặc xuất báo cáo. Nghiệm thu trên desktop thường còn mở. [Windows Graphics Capture](https://learn.microsoft.com/en-us/windows/apps/develop/media-authoring-processing/screen-capture)
 
 Sau hậu kiểm mọi cửa sổ đã chọn, model có thể yêu cầu chuẩn bị Markdown trong RAM. Nhãn điều khiển đi vào khối văn bản nguyên dạng, căn theo số thứ tự cửa sổ. Backend cấp một ID báo cáo hết hạn sau 10 phút. Lưu tệp yêu cầu người dùng chọn riêng đích qua hộp thoại Windows và backend dùng create-new rồi đọc lại. Quyền quan sát không cấp quyền ghi vào ứng dụng đã chọn.
 

@@ -220,6 +220,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [interactionMode, setInteractionMode] = useState<AssistantMode>("auto");
   const [windowChoices, setWindowChoices] = useState<DesktopChoices | null>(null);
   const [chosenWindow, setChosenWindow] = useState("");
+  const [allowVisualOcr, setAllowVisualOcr] = useState(false);
   const [secondWindow, setSecondWindow] = useState("");
   const [windowStatus, setWindowStatus] = useState<"loading" | "unavailable" | "expired" | "changed" | "memory" | "stopped" | null>(null);
   const [desktopExport, setDesktopExport] = useState<{ id: string; status: "saving" | "saved" | "error"; name?: string } | null>(null);
@@ -273,6 +274,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
 
   async function chooseWindow(goal?: string) {
     setWindowStatus("loading");
+    setAllowVisualOcr(false);
     setWindowChoices(null);
     setChosenWindow("");
     setSecondWindow("");
@@ -365,9 +367,10 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     if (!submitted || blocked) return;
     const desktopSelection = isAuto && windowChoices && chosenWindow !== ""
       ? { pickerId: windowChoices.id, index: Number(chosenWindow),
-        secondIndex: secondWindow === "" ? undefined : Number(secondWindow) } : undefined;
+        secondIndex: secondWindow === "" ? undefined : Number(secondWindow), allowVisualOcr } : undefined;
     const useInference = canChat || useModel || desktopSelection !== undefined;
     if (desktopSelection) {
+      setAllowVisualOcr(false);
       setWindowChoices(null);
       setChosenWindow("");
       setSecondWindow("");
@@ -672,6 +675,12 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 : `The selected windows are no longer observable (${response.desktopObservation.unavailableWindows.join(", ")}).`}
             </p>}
             {response.desktopObservation.truncated && <p>{vi ? "Chỉ đọc được một phần giao diện trong giới hạn quan sát." : "Only part of the interface could be read within the observation limit."}</p>}
+            {response.desktopObservation.visualObservations?.map(observation => <section key={observation.window}>
+              <h3>{vi ? `Chữ nhận dạng từ cửa sổ ${observation.window}` : `Text recognized from window ${observation.window}`}</h3>
+              {observation.lines.length ? <ul>{observation.lines.map((line, index) => <li key={index} dir="auto">{line}</li>)}</ul> :
+                <p>{vi ? "Không nhận dạng được chữ trong ảnh cửa sổ." : "No text could be recognized in the window image."}</p>}
+            </section>)}
+            {response.desktopObservation.steps.includes("visualUnavailable") && <p>{vi ? "Không thể đọc chữ an toàn từ ảnh cửa sổ đã chọn." : "Milan could not safely read the selected window image."}</p>}
             {response.desktopObservation.status !== "verified" && <Button type="button" disabled={waiting || clearing || approving !== null}
               data-desktop-image-fallback onClick={() => setImageRequest(previous => previous + 1)}>
               {vi ? "Đọc chữ từ ảnh chụp đã lưu" : "Read text from a saved screenshot"}
@@ -849,6 +858,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             <label htmlFor="assistant-window">{vi ? "Cửa sổ cho lượt này" : "Window for this goal"}</label>
             <select id="assistant-window" value={chosenWindow} onChange={event => {
               setChosenWindow(event.target.value);
+              setAllowVisualOcr(false);
               if (event.target.value === "" || event.target.value === secondWindow) setSecondWindow("");
             }}>
               <option value="">{vi ? "Chọn cửa sổ" : "Choose a window"}</option>
@@ -856,12 +866,15 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             </select>
             {chosenWindow !== "" && windowChoices.windows.length > 1 && <>
               <label htmlFor="assistant-second-window">{vi ? "Cửa sổ thứ hai (tùy chọn)" : "Second window (optional)"}</label>
-              <select id="assistant-second-window" value={secondWindow} onChange={event => setSecondWindow(event.target.value)}>
+              <select id="assistant-second-window" value={secondWindow} onChange={event => { setSecondWindow(event.target.value); setAllowVisualOcr(false); }}>
                 <option value="">{vi ? "Một cửa sổ" : "One window"}</option>
                 {windowChoices.windows.map((title, index) => String(index) !== chosenWindow && <option key={index} value={index}>{title}</option>)}
               </select>
             </>}
             {chosenWindow !== "" && <p className="muted">{vi ? "Khi gửi, Milan cho model cục bộ đọc nhãn điều khiển trong cửa sổ đã chọn cho lượt này." : "Sending lets the local model read control labels from the selected windows for this goal."}</p>}
+            {chosenWindow !== "" && <label><input type="checkbox" checked={allowVisualOcr} onChange={event => setAllowVisualOcr(event.target.checked)} /> {vi
+              ? "Cho phép Milan chụp và đọc chữ trong cửa sổ đã chọn cho lượt này. Chỉ bật khi nội dung hiển thị không có dữ liệu nhạy cảm."
+              : "Allow Milan to capture and read text from the selected windows for this goal. Enable only when the visible content contains no sensitive data."}</label>}
           </> : <p role="status">{vi ? "Chưa có cửa sổ phù hợp." : "No eligible windows found."}</p>)}
           {windowStatus && windowStatus !== "loading" && <p role="status">{(vi ? {
             unavailable: "Chưa thể quan sát cửa sổ.", expired: "Lựa chọn đã hết hạn. Hãy chọn lại cửa sổ.", changed: "Cửa sổ đã thay đổi. Hãy chọn lại.", memory: "Chưa đủ RAM cho model cục bộ.", stopped: "Đã dừng quan sát cửa sổ.",
@@ -882,6 +895,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             const value = event.target.value;
             if (value === "auto" || value === "chat" || value === "device") {
               setInteractionMode(value);
+              setAllowVisualOcr(false);
               setWindowChoices(null);
               setChosenWindow("");
               setSecondWindow("");

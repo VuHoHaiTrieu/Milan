@@ -239,7 +239,7 @@ export interface AssistantProgress {
 }
 export interface AssistantChatDelta { requestId: string; text: string; }
 export interface DesktopChoices { id: number; windows: string[]; }
-export interface DesktopSelection { pickerId: number; index: number; secondIndex?: number; }
+export interface DesktopSelection { pickerId: number; index: number; secondIndex?: number; allowVisualOcr?: boolean; }
 export interface DesktopObservation {
   model: string | null;
   status: "verified" | "partial" | "invalid_choice" | "timed_out" | "no_available_action";
@@ -247,9 +247,10 @@ export interface DesktopObservation {
   changed: boolean;
   truncated: boolean;
   controls: { window: number; kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean }[];
-  steps: ("observeWindow" | "inspectControls" | "finishWithEvidence" | "windowChanged" | "windowUnavailable" | "retryObservation" | "stop")[];
+  steps: ("observeWindow" | "inspectControls" | "readVisibleText" | "visualUnavailable" | "finishWithEvidence" | "windowChanged" | "windowUnavailable" | "retryObservation" | "stop")[];
   windows: number;
   unavailableWindows?: number[];
+  visualObservations?: { window: number; lines: string[] }[];
   reportId: string | null;
 }
 export function listAssistantWindows(): Promise<DesktopChoices> { return invoke("list_assistant_windows"); }

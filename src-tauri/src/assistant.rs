@@ -47,6 +47,8 @@ pub(crate) struct DesktopSelection {
     picker_id: u32,
     index: usize,
     second_index: Option<usize>,
+    #[serde(default)]
+    allow_visual_ocr: bool,
 }
 
 #[derive(Deserialize)]
