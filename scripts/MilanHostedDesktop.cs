@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -7,6 +8,38 @@ using Microsoft.Win32.SafeHandles;
 public static class MilanHostedDesktop
 {
     public static uint RunStandardUserWorker(string image, string arguments, string directory)
+    {
+        return RunRestricted(image, arguments, directory, false, false, 180000);
+    }
+
+    public static uint ProbeStandardUserProcess(string image, string arguments, string directory,
+        bool inheritDesktop, bool tokenEnvironment)
+    {
+        return RunRestricted(image, arguments, directory, inheritDesktop, tokenEnvironment, 15000);
+    }
+
+    public static string WindowStationName()
+    {
+        return UserObjectName(GetProcessWindowStation());
+    }
+
+    public static string ThreadDesktopName()
+    {
+        return UserObjectName(GetThreadDesktop(GetCurrentThreadId()));
+    }
+
+    private static string UserObjectName(IntPtr handle)
+    {
+        const int nameInformation = 2;
+        var result = new StringBuilder(256);
+        int needed;
+        if (handle == IntPtr.Zero || !GetUserObjectInformation(handle, nameInformation, result, result.Capacity * 2, out needed))
+            throw new Win32Exception();
+        return result.ToString();
+    }
+
+    private static uint RunRestricted(string image, string arguments, string directory,
+        bool inheritDesktop, bool tokenEnvironment, uint waitMilliseconds)
     {
         // The restricted duplicate inherits this handle's access rights.
         const uint tokenAccess = 0x0001 | 0x0002 | 0x0008 | 0x0080;
@@ -33,17 +66,31 @@ public static class MilanHostedDesktop
                     if (!SetTokenInformation(token, tokenIntegrityLevel, ref integrity, labelSize + GetLengthSid(medium.Address)))
                         throw new Win32Exception();
 
-                    // The worker keeps the current account and desktop, with the lower integrity label.
-                    var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)), Desktop = @"winsta0\default" };
+                    var startup = new StartupInfo {
+                        Size = Marshal.SizeOf(typeof(StartupInfo)),
+                        Desktop = inheritDesktop ? null : @"winsta0\default"
+                    };
                     var commandLine = new StringBuilder("\"" + image + "\" " + arguments);
                     ProcessInformation child;
-                    if (!CreateProcessAsUser(token, image, commandLine, IntPtr.Zero, IntPtr.Zero, false,
-                        0x08000000, IntPtr.Zero, directory, ref startup, out child))
-                        throw new Win32Exception();
+                    IntPtr environment = tokenEnvironment ? CreateProbeEnvironment(token, directory) : IntPtr.Zero;
+                    try
+                    {
+                        const uint createNoWindow = 0x08000000;
+                        const uint createUnicodeEnvironment = 0x00000400;
+                        uint flags = createNoWindow | (tokenEnvironment ? createUnicodeEnvironment : 0);
+                        if (!CreateProcessAsUser(token, image, commandLine, IntPtr.Zero, IntPtr.Zero, false,
+                            flags, environment, directory, ref startup, out child))
+                            throw new Win32Exception();
+                    }
+                    finally
+                    {
+                        if (environment != IntPtr.Zero)
+                            Marshal.FreeHGlobal(environment);
+                    }
                     using (var processHandle = new SafeFileHandle(child.Process, true))
                     using (var threadHandle = new SafeFileHandle(child.Thread, true))
                     {
-                        uint wait = WaitForSingleObject(processHandle, 180000);
+                        uint wait = WaitForSingleObject(processHandle, waitMilliseconds);
                         if (wait == 0x102)
                         {
                             if (!TerminateProcess(processHandle, 1))
@@ -59,6 +106,33 @@ public static class MilanHostedDesktop
                     }
                 }
             }
+        }
+    }
+
+    private static IntPtr CreateProbeEnvironment(SafeFileHandle token, string tempDirectory)
+    {
+        IntPtr block;
+        if (!CreateEnvironmentBlock(out block, token, false))
+            throw new Win32Exception();
+        try
+        {
+            var values = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            IntPtr cursor = block;
+            while (Marshal.ReadInt16(cursor) != 0)
+            {
+                string entry = Marshal.PtrToStringUni(cursor);
+                int separator = entry.IndexOf('=', 1);
+                if (separator > 0)
+                    values[entry.Substring(0, separator)] = entry;
+                cursor = IntPtr.Add(cursor, (entry.Length + 1) * 2);
+            }
+            values["TEMP"] = "TEMP=" + tempDirectory;
+            values["TMP"] = "TMP=" + tempDirectory;
+            return Marshal.StringToHGlobalUni(string.Join("\0", values.Values) + "\0");
+        }
+        finally
+        {
+            DestroyEnvironmentBlock(block);
         }
     }
 
@@ -104,6 +178,24 @@ public static class MilanHostedDesktop
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetProcessWindowStation();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetThreadDesktop(uint thread);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool GetUserObjectInformation(IntPtr handle, int index, StringBuilder name, int size, out int needed);
+
+    [DllImport("userenv.dll", SetLastError = true)]
+    private static extern bool CreateEnvironmentBlock(out IntPtr environment, SafeFileHandle token, bool inherit);
+
+    [DllImport("userenv.dll")]
+    private static extern bool DestroyEnvironmentBlock(IntPtr environment);
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr LocalFree(IntPtr memory);

@@ -14,14 +14,14 @@ on:
         description: Windows acceptance scenario
         type: choice
         default: lifecycle
-        options: [lifecycle, editor]
+        options: [lifecycle, editor, desktop-probe]
 
 permissions:
   contents: read
 
 jobs:
   lifecycle:
-    if: inputs.mode != 'editor'
+    if: github.event_name == 'push' || inputs.mode == 'lifecycle'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -74,6 +74,28 @@ jobs:
             D:/MilanTools/windows-identity/native-worker.json
             D:/MilanTools/windows-identity/runtime-*.log
           if-no-files-found: warn
+          retention-days: 7
+
+  hosted-desktop-probe:
+    if: inputs.mode == 'desktop-probe'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compare desktop and environment at worker startup
+        env:
+          MILAN_RUNTIME_VM: ${{ runner.environment }}
+        shell: powershell
+        run: .\scripts\Test-MilanHostedDesktopProbe.ps1
+      - name: Retain the desktop probe receipt
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: hosted-desktop-probe
+          path: D:/MilanTools/desktop-probe/*.json
+          if-no-files-found: error
           retention-days: 7
 
   native-editor:
