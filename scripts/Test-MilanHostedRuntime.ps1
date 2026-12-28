@@ -103,6 +103,11 @@ if (!$runnerAdmin) {
     $argsForWorker = '-NoProfile -NonInteractive -File "{0}" -Worker -Request "{1}"' -f $workerScript,$requestFile
     $native = [ordered]@{ Source = $manifest.sourceSha; Launcher = 'restrictedToken' }
     try {
+        $identityProbe = Join-Path ([Environment]::SystemDirectory) 'whoami.exe'
+        $native.PreflightExit = '0x{0:X8}' -f [MilanHostedDesktop]::ProbeStandardUserProcess($identityProbe, '/user', $out, $false, $false)
+        if ($native.PreflightExit -ne '0x00000000') {
+            throw "The hosted desktop could not initialize a standard-user identity probe. Exit $($native.PreflightExit)."
+        }
         $native.ExitCode = '0x{0:X8}' -f [MilanHostedDesktop]::RunStandardUserWorker($powerShell, $argsForWorker, $out)
     } catch {
         $native.Error = $_.Exception.GetBaseException().Message

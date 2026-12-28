@@ -14,14 +14,14 @@ on:
         description: Windows acceptance scenario
         type: choice
         default: lifecycle
-        options: [lifecycle, editor, desktop-probe]
+        options: [lifecycle, all, editor, desktop-probe]
 
 permissions:
   contents: read
 
 jobs:
   lifecycle:
-    if: github.event_name == 'push' || inputs.mode == 'lifecycle'
+    if: github.event_name == 'push' || inputs.mode == 'lifecycle' || inputs.mode == 'all'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -56,12 +56,38 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  packaged-runtime:
+    name: Packaged runtime on the hosted desktop
+    if: inputs.mode == 'all'
+    needs: lifecycle
+    runs-on: windows-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Fetch the packages from this exact run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . .\scripts\MilanDriveGuard.ps1
+          $packages = Resolve-MilanDriveDPath 'D:\MilanTools\packaged-runtime-input' -CreateDirectory
+          gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY --name "windows-packages-$env:GITHUB_SHA" --dir $packages
+          exit $LASTEXITCODE
       - name: Verify read-only registration in the packaged product
         id: identity
         shell: powershell
         env:
           MILAN_RUNTIME_VM: ${{ runner.environment }}
-        run: .\scripts\Test-MilanHostedRuntime.ps1 -Artifact (Join-Path $env:RUNNER_TEMP 'milan-windows-acceptance')
+        run: .\scripts\Test-MilanHostedRuntime.ps1 -Artifact 'D:\MilanTools\packaged-runtime-input'
 
       - name: Retain the runtime result
         if: always() && steps.identity.outcome != 'skipped'
