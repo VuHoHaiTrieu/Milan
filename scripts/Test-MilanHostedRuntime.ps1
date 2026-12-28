@@ -71,28 +71,15 @@ $requestFile = Join-Path $out 'request.json'
 if (!$runnerAdmin) {
     & $PSCommandPath -Worker -Request $requestFile
 } else {
-    $name = 'MilanFixture-' + [guid]::NewGuid().ToString('N')
+    $env:TEMP = Resolve-MilanDriveDPath 'D:\MilanTools\temp' -CreateDirectory
+    $env:TMP = $env:TEMP
+    $source = Resolve-MilanDriveDPath (Join-Path $PSScriptRoot 'MilanHostedDesktop.cs')
+    Add-Type -Path $source
     $powerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
     $argsForWorker = '-NoProfile -NonInteractive -File "{0}" -Worker -Request "{1}"' -f $PSCommandPath,$requestFile
-    $action = New-ScheduledTaskAction -Execute $powerShell -Argument $argsForWorker -WorkingDirectory $out
-    $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::FromMinutes(4))
-    $null = Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Settings $settings
-    try {
-        Start-ScheduledTask -TaskName $name
-        $deadline = [DateTime]::UtcNow.AddMinutes(3)
-        while (!(Test-Path -LiteralPath $proof) -and [DateTime]::UtcNow -lt $deadline) {
-            Start-Sleep -Seconds 2
-        }
-        if (!(Test-Path -LiteralPath $proof)) {
-            $details = Get-ScheduledTaskInfo -TaskName $name
-            throw "The standard-user worker did not finish. Task Scheduler result $($details.LastTaskResult)."
-        }
-    } finally {
-        Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName $name -Confirm:$false
-    }
+    [MilanHostedDesktop]::RunStandardUserWorker($powerShell, $argsForWorker, $out)
 }
+if (!(Test-Path -LiteralPath $proof -PathType Leaf)) { throw 'The hosted worker did not record its token and result.' }
 
 $launch = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
 $launch | ConvertTo-Json -Depth 3

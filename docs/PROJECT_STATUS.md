@@ -20,9 +20,13 @@ Kiểm kê bổ sung xác nhận hai tệp thuộc danh mục plugin từ xa c�
 
 Microsoft ghi rõ WebView2 bỏ override từ môi trường đối với host chạy elevated. Hàm kiểm mới xác minh integrity cho runtime. Nếu runner có token admin, dùng task tương tác `Limited` có tên riêng trong GitHub-hosted VM, ghi kết quả rồi hủy đăng ký. Worker kiểm integrity và hash EXE trước khi chạy. Kiểm cú pháp, từ chối launcher nghiệm thu ngoài CI và từ chối fixture thiếu executable qua trên host. [WebView2 security](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security) · [Task principal](https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/new-scheduledtaskprincipal)
 
+Windows #22 xác nhận runner admin và tác vụ `Limited` vẫn chạy integrity `12288`, nên worker chặn trước khi khởi chạy Milan. Thay tác vụ đó bằng token hạn chế của cùng tài khoản trên desktop fixture. Worker yêu cầu integrity dưới High và nhóm Administrators không hoạt động trước khi mở EXE. Đã kiểm biên dịch helper C# và cú pháp PowerShell trên host. [Windows #22](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52249085461) · [CreateRestrictedToken](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-createrestrictedtoken)
+
 Android emulator Linux #13 trên `3264788` dừng đúng ở preflight vì tài khoản runner không mở được `/dev/kvm`. Lượt macOS Intel API 35 dùng cấu hình thử khác đã được gửi. Android vật lý giữ trạng thái tạm hoãn. [Emulator Linux #13](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52247582402) · [Emulator macOS Intel #14](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52247621756)
 
 CI `3264788` qua frontend, Windows Rust và Android static gồm ký thử, kiểm ABI và căn chỉnh APK. `npm audit --omit=dev` trả 0 cho các mức lỗ hổng. [CI #257](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52247582462)
+
+CI `03a53e7` cũng qua Windows và Android static. APK ARM64 ký thử và manifest đã được tải lại, đối chiếu SHA-256 trên D ở `D:/MilanTools/artifacts/critical-recovery/03a53e7-android-static/package/android-package.json`. [CI #258](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52249085468)
 
 ## Drive C Protection Guard và phục hồi scope UIA — 2026-12-28
 

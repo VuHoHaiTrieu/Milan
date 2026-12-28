@@ -7,6 +7,7 @@ on:
       - '.github/workflows/windows-installer-acceptance.yml'
       - 'scripts/Test-MilanWindowsInstaller.ps1'
       - 'scripts/Test-MilanHostedRuntime.ps1'
+      - 'scripts/MilanHostedDesktop.cs'
   workflow_dispatch:
     inputs:
       mode:
