@@ -73,6 +73,27 @@ function Assert-MilanDevGuard {
         $path = Join-Path $env:MILAN_REPO_ROOT $relative
         if (Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue) { $null = Resolve-MilanDriveDPath $path }
     }
+    $outputs = @(
+        "$env:CARGO_TARGET_DIR\.tauri", "$env:CARGO_TARGET_DIR\debug", "$env:CARGO_TARGET_DIR\release",
+        "$env:CARGO_TARGET_DIR\aarch64-linux-android", "$env:NPM_CONFIG_CACHE\_cacache", "$env:NPM_CONFIG_CACHE\_logs",
+        "$env:GRADLE_USER_HOME\caches", "$env:GRADLE_USER_HOME\wrapper", "$env:WEBVIEW2_USER_DATA_FOLDER\EBWebView",
+        "$env:MILAN_TOOLS_ROOT\ai\models", "$env:MILAN_TOOLS_ROOT\ai\runtime"
+    )
+    foreach ($path in $outputs) {
+        if (Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue) { $null = Resolve-MilanDriveDPath $path }
+    }
+    if ($env:TAURI_CONFIG) { throw 'Milan guard rejected the inherited TAURI_CONFIG override.' }
+    $bundleConfig = Resolve-MilanDriveDPath (Join-Path $env:MILAN_REPO_ROOT 'src-tauri\tauri.conf.json')
+    if ((Get-Content -LiteralPath $bundleConfig -Raw | ConvertFrom-Json).bundle.useLocalToolsDir -ne $true) {
+        throw 'Milan guard needs bundle.useLocalToolsDir in the Tauri configuration.'
+    }
+    $windowsConfig = Join-Path $env:MILAN_REPO_ROOT 'src-tauri\tauri.windows.conf.json'
+    if (Get-Item -LiteralPath $windowsConfig -Force -ErrorAction SilentlyContinue) {
+        $windowsConfig = Resolve-MilanDriveDPath $windowsConfig
+        if ((Get-Content -LiteralPath $windowsConfig -Raw | ConvertFrom-Json).bundle.useLocalToolsDir -eq $false) {
+            throw 'Milan guard rejected the Windows bundler cache override.'
+        }
+    }
     $mavenRepository = Join-Path $env:MILAN_TOOLS_ROOT 'maven-repository'
     if ($env:JAVA_TOOL_OPTIONS -ne "-Djava.io.tmpdir=$env:TEMP" -or $env:MAVEN_OPTS -ne "-Dmaven.repo.local=$mavenRepository") {
         throw 'Milan guard rejected the Java temporary or Maven repository configuration.'

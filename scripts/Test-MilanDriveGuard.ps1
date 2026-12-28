@@ -19,6 +19,10 @@ foreach ($name in 'TEMP','NPM_CONFIG_CACHE','CARGO_TARGET_DIR','ANDROID_HOME','H
 Assert-Rejected { Assert-MilanDevGuard -ReserveD ([long]::MaxValue) } 'available on D'
 Assert-Rejected { Assert-MilanDevGuard -ReserveC ([long]::MaxValue) } 'available on C'
 Assert-Rejected { Resolve-MilanDriveDPath 'D:relative' } 'absolute path'
+try {
+    $env:TAURI_CONFIG = '{"bundle":{"useLocalToolsDir":false}}'
+    Assert-Rejected { Assert-MilanDevGuard } 'TAURI_CONFIG'
+} finally { $env:TAURI_CONFIG = $null }
 
 $testRoot = Resolve-MilanDriveDPath (Join-Path $env:TEMP ('milan-drive-guard-' + [guid]::NewGuid().ToString('N'))) -CreateDirectory
 $target = Resolve-MilanDriveDPath (Join-Path $testRoot 'target') -CreateDirectory
@@ -47,6 +51,6 @@ $file = & node.exe -e $childProbe
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Child temporary write did not complete.' }
 $file = Resolve-MilanDriveDPath $file
 [pscustomobject]@{
-    Rejected = @('C temp, npm, Cargo, Android, model, WebView paths','C and D reserve failures','drive-relative path','junction')
+    Rejected = @('C temp, npm, Cargo, Android, model, WebView paths','C and D reserve failures','drive-relative path','junction','Tauri config override')
     NpmCache = $cache; NpmPrefix = $prefix; CargoTarget = $metadata.target_directory; ChildFile = $file; Space = Get-MilanDriveSpace
 } | ConvertTo-Json -Depth 3

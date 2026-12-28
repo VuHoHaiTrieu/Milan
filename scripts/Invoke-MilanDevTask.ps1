@@ -15,6 +15,9 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Use-MilanDevEnvironment.ps1"
 $repo = $env:MILAN_REPO_ROOT
 $npm = Resolve-MilanDriveDPath 'D:\Node\node_modules\npm\bin\npm-cli.js'
+$tauri = if ($Task -in 'WindowsDev','WindowsDebug','WindowsPackage','AndroidBuild') {
+    Resolve-MilanDriveDPath (Join-Path $repo 'node_modules\@tauri-apps\cli\tauri.js')
+}
 $program = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
 $reserveC = 64MB
 $reserveD = 5GB
@@ -22,12 +25,12 @@ $argsForTask = switch ($Task) {
     'FrontendBuild' { $npm, 'run', 'build' }
     'FrontendTest' { $npm, 'test' }
     'FrontendLint' { $npm, 'run', 'lint' }
-    'WindowsDev' { $npm, 'run', 'tauri', 'dev' }
-    'WindowsDebug' { $npm, 'run', 'tauri', 'build', '--debug', '--no-bundle', '--ci' }
+    'WindowsDev' { $tauri, 'dev' }
+    'WindowsDebug' { $tauri, 'build', '--debug', '--no-bundle', '--ci' }
     'WindowsPackage' {
         $reserveC = 128MB
         $reserveD = 10GB
-        $npm, 'run', 'tauri', 'build', '--bundles', 'msi,nsis', '--ci', '--no-sign', '--config', '{"bundle":{"useLocalToolsDir":true}}'
+        $tauri, 'build', '--bundles', 'msi,nsis', '--ci', '--no-sign'
     }
     'AndroidBuild' {
         $reserveC = 128MB
@@ -47,7 +50,7 @@ $argsForTask = switch ($Task) {
                 }
             }
         }
-        $npm, 'run', 'tauri', 'android', 'build', '--target', 'aarch64', '--split-per-abi', '--apk', '--ci'
+        $tauri, 'android', 'build', '--target', 'aarch64', '--split-per-abi', '--apk', '--ci'
     }
     'BrowserFixture' {
         $destination = Resolve-MilanDriveDPath $Artifact -CreateDirectory
@@ -77,13 +80,7 @@ $runDir = Join-Path $runs ("{0}-{1}-{2}" -f (Get-Date -Format 'yyyyMMdd-HHmmss')
 New-Item -ItemType Directory -Path $runDir | Out-Null
 $runDir = Resolve-MilanDriveDPath $runDir
 
-# Windows arguments that are paths can contain spaces. The package override is written on D
-# so JSON quotes never pass through Windows process command-line parsing.
-if ($Task -eq 'WindowsPackage') {
-    $config = Join-Path $runDir 'tauri-bundle.json'
-    $argsForTask[-1] | Set-Content -LiteralPath $config -Encoding ASCII
-    $argsForTask[-1] = $config
-}
+# Paths can contain spaces. These arguments come from the task registry or validated inputs.
 $commandLine = ($argsForTask | ForEach-Object {
     if ($_ -match '"|[\r\n]') { throw 'Invalid command argument.' }
     if ($_ -match '\s') { '"' + ($_.TrimEnd('\')) + '"' } else { $_ }
@@ -96,7 +93,7 @@ $sourceSha = & git -C $repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Could not identify the tested source.' }
 $workspace = @(& git -C $repo status --porcelain)
 if ($LASTEXITCODE -ne 0) { throw 'Could not identify working tree changes.' }
-$receipt = [ordered]@{ Task = $Task; Source = $sourceSha; WorkingTree = $workspace; Before = $space; WritablePaths = $tracked; Guard = 'running' }
+$receipt = [ordered]@{ Task = $Task; Source = $sourceSha; WorkingTree = $workspace; Program = $program; Arguments = @($argsForTask); Before = $space; WritablePaths = $tracked; Guard = 'running' }
 $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $receiptFile -Encoding UTF8
 Write-Host "Drive guard receipt: $receiptFile"
 
@@ -145,8 +142,9 @@ $receipt.MinimumC = [math]::Min($minimumC, $after.FreeC)
 $receipt.MinimumD = [math]::Min($minimumD, $after.FreeD)
 $receipt.ExitCode = $exitCode
 $pressure = $firstPressure -or $space.FreeC - $receipt.MinimumC -ge 128MB -or $receipt.MinimumC -lt $reserveC -or $receipt.MinimumD -lt $reserveD
-$receipt.Guard = if ($pressure) { 'pressureNeedsReview' } else { 'withinReserve' }
+$unexpectedBundle = $Task -eq 'WindowsDebug' -and [bool](Select-String -LiteralPath $stderr -SimpleMatch 'Finished' | Where-Object Line -Match '\bbundles? at:')
+$receipt.Guard = if ($unexpectedBundle) { 'unexpectedBundle' } elseif ($pressure) { 'pressureNeedsReview' } else { 'withinReserve' }
 $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $receiptFile -Encoding UTF8
 if ($exitCode -ne 0) { Get-Content -LiteralPath $stderr -Tail 25; exit $exitCode }
-if ($pressure) { exit 73 }
+if ($pressure -or $unexpectedBundle) { exit 73 }
 Write-Host "Drive guard complete. Free bytes C=$($after.FreeC) D=$($after.FreeD)"
