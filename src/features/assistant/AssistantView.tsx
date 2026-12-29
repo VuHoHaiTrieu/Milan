@@ -221,6 +221,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [windowChoices, setWindowChoices] = useState<DesktopChoices | null>(null);
   const [chosenWindow, setChosenWindow] = useState("");
   const [allowVisualOcr, setAllowVisualOcr] = useState(false);
+  const [inferDesktop, setInferDesktop] = useState(true);
   const [secondWindow, setSecondWindow] = useState("");
   const [windowStatus, setWindowStatus] = useState<"loading" | "unavailable" | "expired" | "changed" | "memory" | "stopped" | null>(null);
   const [desktopExport, setDesktopExport] = useState<{ id: string; status: "saving" | "saved" | "error"; name?: string } | null>(null);
@@ -275,6 +276,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   async function chooseWindow(goal?: string) {
     setWindowStatus("loading");
     setAllowVisualOcr(false);
+    setInferDesktop(true);
     setWindowChoices(null);
     setChosenWindow("");
     setSecondWindow("");
@@ -368,7 +370,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     const desktopSelection = isAuto && windowChoices && chosenWindow !== ""
       ? { pickerId: windowChoices.id, index: Number(chosenWindow),
         secondIndex: secondWindow === "" ? undefined : Number(secondWindow), allowVisualOcr } : undefined;
-    const useInference = desktopSelection ? canUseModel : canChat || useModel;
+    const useInference = desktopSelection ? inferDesktop && canUseModel : canChat || useModel;
     if (desktopSelection) {
       setAllowVisualOcr(false);
       setWindowChoices(null);
@@ -376,7 +378,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       setSecondWindow("");
       setWindowStatus(null);
     }
-    const handled = await runRequest(submitted, useInference ? 55_000 : 15_000, id =>
+    const handled = await runRequest(submitted, useInference || desktopSelection ? 55_000 : 15_000, id =>
       askDeviceAssistant({ query: submitted, language, replyStyle: canChat ? replyStyle ?? undefined : undefined },
         id, useInference, modelMode, interactionMode, desktopSelection));
     if (handled && alive.current) setQuery(current => current.trim() === submitted ? "" : current);
@@ -881,7 +883,10 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 {windowChoices.windows.map((title, index) => String(index) !== chosenWindow && <option key={index} value={index}>{title}</option>)}
               </select>
             </>}
-            {chosenWindow !== "" && <p className="muted">{vi ? "Khi gửi, Milan đọc nhãn điều khiển trong cửa sổ đã chọn cho lượt này. Nếu model cục bộ có sẵn, Milan dùng model để chọn bước đọc." : "Sending lets Milan read control labels in the selected windows for this goal. If the local model is available, it chooses the reading steps."}</p>}
+            {chosenWindow !== "" && <p className="muted">{vi ? "Khi gửi, Milan đọc nhãn điều khiển trong cửa sổ đã chọn cho lượt này." : "Sending lets Milan read control labels in the selected windows for this goal."}</p>}
+            {chosenWindow !== "" && canUseModel && <label><input type="checkbox" checked={inferDesktop} onChange={event => setInferDesktop(event.target.checked)} /> {vi
+              ? "Dùng model cục bộ để chọn bước đọc cho lượt này"
+              : "Let the local model choose the reading steps for this goal"}</label>}
             {chosenWindow !== "" && <label><input type="checkbox" checked={allowVisualOcr} onChange={event => setAllowVisualOcr(event.target.checked)} /> {vi
               ? "Cho phép Milan chụp và đọc chữ trong cửa sổ đã chọn cho lượt này. Chỉ bật khi nội dung hiển thị không có dữ liệu nhạy cảm."
               : "Allow Milan to capture and read text from the selected windows for this goal. Enable only when the visible content contains no sensitive data."}</label>}

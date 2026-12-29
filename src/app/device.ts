@@ -248,7 +248,7 @@ export interface DesktopObservation {
   changed: boolean;
   truncated: boolean;
   controls: { window: number; kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean; state?: DesktopControlState }[];
-  steps: ("observeWindow" | "inspectControls" | "readVisibleText" | "visualUnavailable" | "finishWithEvidence" | "windowChanged" | "windowUnavailable" | "retryObservation" | "stop")[];
+  steps: ("observeWindow" | "inspectControls" | "readScopedControls" | "readVisibleText" | "visualUnavailable" | "finishWithEvidence" | "windowChanged" | "windowUnavailable" | "retryObservation" | "stop")[];
   windows: number;
   unavailableWindows?: number[];
   visualObservations?: { window: number; lines: string[] }[];
