@@ -125,11 +125,85 @@ pub(crate) enum ControlKind {
     Input,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ControlState {
+    Checked,
+    Unchecked,
+    Mixed,
+    Selected,
+    NotSelected,
+    Expanded,
+    Collapsed,
+    PartiallyExpanded,
+}
+
+impl ControlState {
+    pub(crate) fn text(self, language: crate::assistant::Language) -> &'static str {
+        match self {
+            Self::Checked => language.text("Đã đánh dấu", "Checked"),
+            Self::Unchecked => language.text("Chưa đánh dấu", "Unchecked"),
+            Self::Mixed => language.text("Chọn một phần", "Partially checked"),
+            Self::Selected => language.text("Đang chọn", "Selected"),
+            Self::NotSelected => language.text("Chưa chọn", "Not selected"),
+            Self::Expanded => language.text("Đang mở rộng", "Expanded"),
+            Self::Collapsed => language.text("Đang thu gọn", "Collapsed"),
+            Self::PartiallyExpanded => language.text("Mở rộng một phần", "Partially expanded"),
+        }
+    }
+}
+
+fn control_state(element: &IUIAutomationElement, kind: UIA_CONTROLTYPE_ID) -> Option<ControlState> {
+    // Pattern availability varies by provider. An unreadable property is absent,
+    // never substituted with an unchecked, unselected or collapsed value.
+    unsafe {
+        if kind == UIA_CheckBoxControlTypeId {
+            let toggle: IUIAutomationTogglePattern =
+                element.GetCurrentPatternAs(UIA_TogglePatternId).ok()?;
+            let state = toggle.CurrentToggleState().ok()?;
+            if state == ToggleState_On {
+                return Some(ControlState::Checked);
+            }
+            if state == ToggleState_Off {
+                return Some(ControlState::Unchecked);
+            }
+            return (state == ToggleState_Indeterminate).then_some(ControlState::Mixed);
+        }
+        if kind == UIA_RadioButtonControlTypeId || kind == UIA_TabItemControlTypeId {
+            let item: IUIAutomationSelectionItemPattern = element
+                .GetCurrentPatternAs(UIA_SelectionItemPatternId)
+                .ok()?;
+            return Some(if item.CurrentIsSelected().ok()?.as_bool() {
+                ControlState::Selected
+            } else {
+                ControlState::NotSelected
+            });
+        }
+        if kind == UIA_MenuItemControlTypeId {
+            let menu: IUIAutomationExpandCollapsePattern = element
+                .GetCurrentPatternAs(UIA_ExpandCollapsePatternId)
+                .ok()?;
+            let state = menu.CurrentExpandCollapseState().ok()?;
+            if state == ExpandCollapseState_Expanded {
+                return Some(ControlState::Expanded);
+            }
+            if state == ExpandCollapseState_Collapsed {
+                return Some(ControlState::Collapsed);
+            }
+            return (state == ExpandCollapseState_PartiallyExpanded)
+                .then_some(ControlState::PartiallyExpanded);
+        }
+    }
+    None
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ControlLabel {
     pub kind: ControlKind,
     pub label: String,
     pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<ControlState>,
 }
 
 pub(crate) struct ControlObservation {
@@ -230,12 +304,13 @@ impl<'a> ControlTree<'a> {
             {
                 continue;
             }
-            let kind = unsafe { element.CurrentControlType() }.map_err(|_| "control_changed")?;
+            let control_type =
+                unsafe { element.CurrentControlType() }.map_err(|_| "control_changed")?;
             // Document, list and tree contents can contain customer data. Observe
             // only the chrome and the existence of editable controls.
             // Windows names these imported constants with PascalCase segments.
             #[allow(non_upper_case_globals)]
-            let (kind, descend) = match kind {
+            let (kind, descend) = match control_type {
                 UIA_ButtonControlTypeId => (Some(ControlKind::Button), false),
                 UIA_CheckBoxControlTypeId | UIA_RadioButtonControlTypeId => {
                     (Some(ControlKind::Toggle), false)
@@ -265,10 +340,12 @@ impl<'a> ControlTree<'a> {
                 let enabled = unsafe { element.CurrentIsEnabled() }
                     .map_err(|_| "control_changed")?
                     .as_bool();
+                check()?;
                 controls.push(ControlLabel {
                     kind,
                     label,
                     enabled,
+                    state: control_state(&element, control_type),
                 });
             }
             if descend
@@ -750,6 +827,10 @@ mod tests {
         };
         let checkbox = tree.find(checkbox_selector, 3, 20, check).unwrap();
         let checkbox_handle = unsafe { GetDlgItem(Some(root), 2009) }.unwrap();
+        assert_eq!(
+            control_state(&checkbox, UIA_CheckBoxControlTypeId),
+            Some(ControlState::Unchecked)
+        );
         let checkbox_before: IUIAutomationTogglePattern =
             unsafe { checkbox.GetCurrentPatternAs(UIA_TogglePatternId) }.unwrap();
         assert_eq!(
@@ -760,6 +841,10 @@ mod tests {
         unsafe { checkbox_before.Toggle() }.unwrap();
         let refreshed = tree.find(checkbox_selector, 3, 20, check).unwrap();
         assert!(tree.same(&checkbox, &refreshed));
+        assert_eq!(
+            control_state(&refreshed, UIA_CheckBoxControlTypeId),
+            Some(ControlState::Checked)
+        );
         let checkbox_after: IUIAutomationTogglePattern =
             unsafe { refreshed.GetCurrentPatternAs(UIA_TogglePatternId) }.unwrap();
         assert_eq!(

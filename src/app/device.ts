@@ -240,13 +240,14 @@ export interface AssistantProgress {
 export interface AssistantChatDelta { requestId: string; text: string; }
 export interface DesktopChoices { id: number; windows: string[]; }
 export interface DesktopSelection { pickerId: number; index: number; secondIndex?: number; allowVisualOcr?: boolean; }
+export type DesktopControlState = "checked" | "unchecked" | "mixed" | "selected" | "notSelected" | "expanded" | "collapsed" | "partiallyExpanded";
 export interface DesktopObservation {
   model: string | null;
   status: "verified" | "partial" | "invalid_choice" | "timed_out" | "no_available_action";
   observations: number;
   changed: boolean;
   truncated: boolean;
-  controls: { window: number; kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean }[];
+  controls: { window: number; kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean; state?: DesktopControlState }[];
   steps: ("observeWindow" | "inspectControls" | "readVisibleText" | "visualUnavailable" | "finishWithEvidence" | "windowChanged" | "windowUnavailable" | "retryObservation" | "stop")[];
   windows: number;
   unavailableWindows?: number[];

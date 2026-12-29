@@ -62,6 +62,10 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
+      - name: Verify UI Automation state in an isolated child window
+        working-directory: src-tauri
+        run: cargo test --locked --lib desktop_uia::tests::native_edit_fixture_verifies_process_identity_and_text_readback -- --ignored --exact
+
       - name: Read the local identity of System32 Notepad
         working-directory: src-tauri
         run: cargo test --lib signed_system_application_is_discovered_without_the_host_pilot_digest -- --ignored

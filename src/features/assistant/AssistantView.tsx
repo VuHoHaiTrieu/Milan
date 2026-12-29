@@ -688,6 +688,15 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             <ul>{response.desktopObservation.controls.map((control, index) => <li key={index} dir="auto" data-window={control.window}>
               {response.desktopObservation && response.desktopObservation.windows > 1 && <strong>{vi ? "Cửa sổ" : "Window"} {control.window} · </strong>}
               {control.label || (vi ? { button: "Nút", toggle: "Ô chọn", menu: "Menu", tab: "Thẻ", input: "Ô nhập" } : { button: "Button", toggle: "Toggle", menu: "Menu", tab: "Tab", input: "Input" })[control.kind]}
+              {control.state && <> · {(vi ? {
+                checked: "Đã đánh dấu", unchecked: "Chưa đánh dấu", mixed: "Chọn một phần",
+                selected: "Đang chọn", notSelected: "Chưa chọn", expanded: "Đang mở rộng",
+                collapsed: "Đang thu gọn", partiallyExpanded: "Mở rộng một phần",
+              } : {
+                checked: "Checked", unchecked: "Unchecked", mixed: "Partially checked",
+                selected: "Selected", notSelected: "Not selected", expanded: "Expanded",
+                collapsed: "Collapsed", partiallyExpanded: "Partially expanded",
+              })[control.state]}</>}
               {control.enabled ? "" : (vi ? " · Không khả dụng" : " · Unavailable")}
             </li>)}</ul>
             {response.desktopObservation.reportId && (() => {

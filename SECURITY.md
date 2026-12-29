@@ -8,6 +8,8 @@ Model cục bộ nhận mục tiêu, menu trạng thái hiện tại và nhãn c
 
 Khi định danh cửa sổ mất hoặc provider trả lỗi control, vòng lặp loại cửa sổ đó khỏi các bước còn lại và bỏ bằng chứng của nó. Các cửa sổ khác giữ nguyên phạm vi người dùng đã chọn. Kết quả ghi rõ số thứ tự cửa sổ bị mất. Báo cáo xác minh cần scope hoàn chỉnh và cây quan sát trong giới hạn.
 
+Trạng thái checkbox, radio, tab và menu lấy từ các property đọc của UI Automation. Provider không trả được property thì không có trạng thái để báo. Trạng thái đổi giữa hai lần đọc làm hết hiệu lực bằng chứng của cửa sổ đó và vòng lặp phải quan sát lại trong scope cũ. Trợ lý không đọc giá trị ô nhập và lần quan sát không cấp quyền chọn, bấm hay thay đổi control.
+
 Luồng này áp dụng ngay từ lần đọc UIA đầu tiên. Một đích đóng trước khi bắt đầu được ghi nhận ở vị trí đã chọn ban đầu. Lượt chỉ tiếp tục với những đích đã được cấp quyền còn khả dụng. Lệnh dừng và deadline vẫn kết thúc cả lượt.
 
 Kết quả một phần có thể dẫn người dùng đến chức năng OCR PNG. Chọn nguồn bằng picker riêng và bấm đọc vẫn là hai thao tác rõ ràng. Ảnh và văn bản OCR thuộc phiên đọc ảnh.
