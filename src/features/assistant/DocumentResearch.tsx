@@ -30,6 +30,7 @@ function Passages({ items, source, vi, fromRecognition = false }: {
 function message(reason: string, vi: boolean) {
   switch (reason) {
     case "search_stopped":
+    case "stopped":
     case "ocr_stopped":
     case "knowledge_stopped": return vi ? "Đã dừng đọc tài liệu." : "Document reading stopped.";
     case "ocr_unsupported": return vi ? "Nhận dạng chữ trong ảnh và PDF hiện hỗ trợ Windows." : "Image and PDF text recognition currently requires Windows.";
@@ -46,7 +47,8 @@ function message(reason: string, vi: boolean) {
     case "knowledge_invalid_question": return vi ? "Nhập câu hỏi có từ khóa cụ thể." : "Enter a question with specific terms.";
     case "knowledge_invalid_document": return vi ? "Chọn tối đa ba tệp TXT, Markdown hoặc CSV UTF-8, mỗi tệp tối đa 96 KiB." : "Choose up to three UTF-8 TXT, Markdown or CSV files, each up to 96 KiB.";
     case "knowledge_invalid_csv": return vi ? "Chọn CSV phân cách bằng dấu phẩy, có dòng tiêu đề và cùng số cột ở mỗi bản ghi. Giới hạn 128 cột và 2.048 bản ghi." : "Choose a comma-separated CSV with headers and consistent columns. The limit is 128 columns and 2,048 records.";
-    case "report_expired": return vi ? "Báo cáo đã hết hạn hoặc đã dùng để lưu. Hãy đối chiếu lại." : "The report expired or was already used to save. Compare the documents again.";
+    case "approval_unavailable":
+    case "report_expired": return vi ? "Báo cáo đã hết hạn hoặc đã dùng để lưu. Hãy đọc lại tài liệu." : "The report expired or was already used to save. Read the documents again.";
     case "report_already_exists": return vi ? "Tên tệp đã tồn tại. Hãy đối chiếu lại và chọn tên mới." : "That file already exists. Compare again and choose a new name.";
     case "report_invalid_path": return vi ? "Chọn tên đúng định dạng báo cáo trong thư mục cục bộ có thể truy cập." : "Choose a matching file extension in an accessible local folder.";
     case "report_encode_failed": return vi ? "Không thể tạo tài liệu Word từ báo cáo này." : "Could not create a Word document from this report.";
@@ -247,7 +249,7 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
           throw new Error("knowledge_invalid_document");
         }
         if (request.cancelled) return;
-        const result = await withTimeout(inspectLocalDocuments(docs, question.trim(), request.id), 8_000, "document_timeout");
+        const result = await withTimeout(inspectLocalDocuments(docs, question.trim(), request.id, language), 8_000, "document_timeout");
         if (!request.cancelled) setReading(result);
       }
     } catch (reason) {
@@ -280,7 +282,7 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
   }
 
   async function save(format: ResearchReportFormat) {
-    const reportId = comparison?.reportId;
+    const reportId = comparison?.reportId ?? reading?.[0]?.reportId;
     if (!reportId || disabled || active.current) return;
     active.current = { id: crypto.randomUUID(), cancelled: false };
     setStatus("saving");
@@ -289,16 +291,21 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
       const receipt = await saveRfcComparison(reportId, language, active.current.id, format);
       if (receipt) {
         setSaved(receipt);
-        setComparison(current => current && { ...current, reportId: null });
+        clearReportPermission();
       }
     } catch (reason) {
       const code = reason instanceof Error ? reason.message : String(reason);
       setError(code);
-      if (code !== "assistant_busy") setComparison(current => current && { ...current, reportId: null });
+      if (code !== "assistant_busy") clearReportPermission();
     } finally {
       active.current = null;
       setStatus(null);
     }
+  }
+
+  function clearReportPermission() {
+    setComparison(current => current && { ...current, reportId: null });
+    setReading(current => current?.map(entry => ({ ...entry, reportId: undefined })) ?? null);
   }
 
   function pin() {
@@ -464,6 +471,14 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
       <strong dir="auto">{doc.name}{pdf && ` · ${vi ? "Trang" : "Page"} ${pdf.page}`}</strong>
       <Passages items={doc.passages} source={index + 1} vi={vi} fromRecognition={!!pdf || !!image} />
     </li>)}</ol>}
+    {reading?.[0]?.reportId && <div className="button-row">
+      <Button disabled={disabled || busy} onClick={() => void save("markdown")}>
+        {vi ? "Lưu kết quả Markdown…" : "Save Markdown findings…"}
+      </Button>
+      <Button disabled={disabled || busy} onClick={() => void save("docx")}>
+        {vi ? "Lưu kết quả Word…" : "Save Word findings…"}
+      </Button>
+    </div>}
     {comparison && <section aria-live="polite">
       {!!comparison.sharedTerms.length && <p>{vi ? "Từ khóa khớp trong cả hai nguồn" : "Matching terms in both sources"} · {comparison.sharedTerms.join(", ")}</p>}
       {!!comparison.sources.filter(source => source.error).length && <p>{vi ? "Một số nguồn chưa đọc được." : "Some sources could not be read."}</p>}
@@ -482,11 +497,11 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
           {vi ? "Lưu báo cáo Word…" : "Save Word report…"}
         </Button>
       </div>}
-      {status === "saving" && <p role="status">{vi ? "Đang lưu báo cáo…" : "Saving report…"}</p>}
       {!comparison.archived && comparison.sources.some(source => source.passages.length > 0) && <Button
         disabled={disabled || busy} onClick={pin}>{vi ? "Ghim đối chiếu trên thiết bị" : "Keep comparison on device"}</Button>}
-      {saved && <p role="status">{vi ? "Đã lưu và đọc lại" : "Saved and read back"} · {saved.name} · {saved.bytes.toLocaleString(language)} byte</p>}
     </section>}
+    {status === "saving" && <p role="status">{vi ? "Đang lưu báo cáo…" : "Saving report…"}</p>}
+    {saved && <p role="status">{vi ? "Đã lưu và đọc lại" : "Saved and read back"} · {saved.name} · {saved.bytes.toLocaleString(language)} byte</p>}
     {archiveStatus && <p role="status">{{
       saved: vi ? "Đã ghim đối chiếu trong tối đa 30 ngày." : "Comparison saved for up to 30 days.",
       deleted: vi ? "Đã xóa bản đối chiếu đã ghim." : "Saved comparison deleted.",

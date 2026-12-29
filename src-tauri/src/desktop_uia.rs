@@ -541,7 +541,7 @@ pub(crate) fn editable_value(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::desktop_com::Apartment;
     use std::{
@@ -564,7 +564,8 @@ mod tests {
     #[test]
     #[ignore = "child entry for the isolated native editor fixture"]
     fn native_edit_fixture_child() {
-        if std::env::var_os(FIXTURE).as_deref() != Some("editor".as_ref()) {
+        let mode = std::env::var(FIXTURE).unwrap_or_default();
+        if !matches!(mode.as_str(), "editor" | "input" | "source") {
             return;
         }
         // This process owns both windows. Creating them without activation prevents
@@ -573,7 +574,11 @@ mod tests {
             let root = CreateWindowExW(
                 WS_EX_NOACTIVATE,
                 w!("STATIC"),
-                w!("Milan isolated UIA fixture"),
+                match mode.as_str() {
+                    "source" => w!("Synthetic event ledger"),
+                    "input" => w!("Synthetic draft editor"),
+                    _ => w!("Milan isolated UIA fixture"),
+                },
                 WS_OVERLAPPEDWINDOW,
                 0,
                 0,
@@ -602,6 +607,27 @@ mod tests {
                 )
                 .unwrap()
             };
+            if mode != "editor" {
+                let (text, style) = if mode == "source" {
+                    widget(
+                        w!("STATIC"),
+                        w!("Event ledger"),
+                        WINDOW_STYLE::default(),
+                        root,
+                        3000usize,
+                        35,
+                    );
+                    (
+                        w!("North terminal recorded 47 units"),
+                        WINDOW_STYLE(ES_READONLY as u32),
+                    )
+                } else {
+                    (w!(""), WINDOW_STYLE::default())
+                };
+                let edit = widget(w!("EDIT"), text, WS_BORDER | style, root, 3001usize, 70);
+                publish_fixture(root, edit);
+                return;
+            }
             let group = CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 w!("BUTTON"),
@@ -683,6 +709,12 @@ mod tests {
                 2012usize,
                 280,
             );
+            publish_fixture(root, edit);
+        }
+    }
+
+    fn publish_fixture(root: HWND, edit: HWND) {
+        unsafe {
             let _ = ShowWindow(root, SW_SHOWNOACTIVATE);
             println!("MILAN_FIXTURE_HWND={},{}", root.0 as usize, edit.0 as usize);
             let mut message = MSG::default();
@@ -693,17 +725,16 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "run on Windows in a desktop session with a disposable child editor"]
-    fn native_edit_fixture_verifies_process_identity_and_text_readback() {
-        let started = Instant::now();
-        struct Fixture(Child);
-        impl Drop for Fixture {
-            fn drop(&mut self) {
-                let _ = self.0.kill();
-                let _ = self.0.wait();
-            }
+    pub(crate) struct Fixture(pub(crate) Child);
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
         }
+    }
+
+    pub(crate) fn spawn_fixture(mode: &str) -> (Fixture, HWND, HWND) {
         let mut fixture = Fixture(
             Command::new(std::env::current_exe().unwrap())
                 .args([
@@ -712,12 +743,11 @@ mod tests {
                     "desktop_uia::tests::native_edit_fixture_child",
                     "--nocapture",
                 ])
-                .env(FIXTURE, "editor")
+                .env(FIXTURE, mode)
                 .stdout(Stdio::piped())
                 .spawn()
                 .unwrap(),
         );
-        let pid = fixture.0.id();
         let stdout = fixture.0.stdout.take().unwrap();
         let (sender, receiver) = mpsc::sync_channel(1);
         let reader = std::thread::spawn(move || {
@@ -735,7 +765,15 @@ mod tests {
             .unwrap()
             .unwrap();
         reader.join().unwrap();
-        let edit = HWND(handle as *mut _);
+        (fixture, HWND(root as *mut _), HWND(handle as *mut _))
+    }
+
+    #[test]
+    #[ignore = "run on Windows in a desktop session with a disposable child editor"]
+    fn native_edit_fixture_verifies_process_identity_and_text_readback() {
+        let started = Instant::now();
+        let (fixture, root, edit) = spawn_fixture("editor");
+        let pid = fixture.0.id();
         let mut owner = 0;
         unsafe { GetWindowThreadProcessId(edit, Some(&mut owner)) };
         assert_eq!(owner, pid);
@@ -751,7 +789,6 @@ mod tests {
         );
         let _apartment = Apartment::enter().unwrap();
         let client = automation().unwrap();
-        let root = HWND(root as *mut _);
         assert!(matches!(
             ControlTree::attach(&client, root, std::process::id()),
             Err("target_changed")

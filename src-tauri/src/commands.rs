@@ -87,12 +87,11 @@ pub async fn ask_device_assistant(
                 if let Some(markdown) =
                     response.prepare_desktop_report(&request_id, request.language())
                 {
-                    *pending = Some(PreparedReport {
-                        id: request_id.clone(),
+                    *pending = Some(PreparedReport::new(
+                        request_id,
                         markdown,
-                        created: std::time::Instant::now(),
-                        kind: ReportKind::Desktop,
-                    });
+                        ReportKind::Desktop,
+                    ));
                 }
                 return Ok(response);
             }
@@ -286,12 +285,11 @@ pub async fn research_public_topic(
             return Err("search_stopped".into());
         }
         if let Some(markdown) = markdown {
-            *pending = Some(PreparedReport {
-                id: request_id.clone(),
+            *pending = Some(PreparedReport::new(
+                request_id.clone(),
                 markdown,
-                created: std::time::Instant::now(),
-                kind: ReportKind::PublicTopic,
-            });
+                ReportKind::PublicTopic,
+            ));
             report.report_id = Some(request_id);
         }
         Ok(report)
@@ -309,9 +307,22 @@ pub fn research_public_topic() -> Result<(), &'static str> {
 #[cfg(windows)]
 struct PreparedReport {
     id: String,
-    markdown: String,
-    created: std::time::Instant,
+    effect: crate::assistant::effects::Pending<String>,
     kind: ReportKind,
+}
+
+#[cfg(windows)]
+impl PreparedReport {
+    fn new(id: String, markdown: String, kind: ReportKind) -> Self {
+        Self {
+            id,
+            kind,
+            effect: crate::assistant::effects::Pending::new(
+                markdown,
+                std::time::Duration::from_secs(600),
+            ),
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -320,6 +331,7 @@ enum ReportKind {
     Rfc,
     PublicTopic,
     Desktop,
+    LocalDocuments,
 }
 
 #[cfg(windows)]
@@ -353,12 +365,12 @@ pub async fn compare_rfc_documents(
                 return Err("search_stopped".into());
             }
             if result.has_evidence() {
-                *PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")? = Some(PreparedReport {
-                    id: request_id.clone(),
-                    markdown: result.markdown(&question),
-                    created: std::time::Instant::now(),
-                    kind: ReportKind::Rfc,
-                });
+                *PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")? =
+                    Some(PreparedReport::new(
+                        request_id.clone(),
+                        result.markdown(&question),
+                        ReportKind::Rfc,
+                    ));
                 result.report_id = Some(request_id);
             }
             Ok(result)
@@ -386,9 +398,8 @@ pub async fn save_rfc_comparison(
         let format = format.unwrap_or_default();
         let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
         tauri::async_runtime::spawn_blocking(move || {
-            let is_current = |report: &PreparedReport| {
-                report.id == report_id && report.created.elapsed().as_secs() < 600
-            };
+            let is_current =
+                |report: &PreparedReport| report.id == report_id && report.effect.current();
             let kind = PREPARED_REPORT
                 .lock()
                 .map_err(|_| "worker_unavailable")?
@@ -411,11 +422,13 @@ pub async fn save_rfc_comparison(
                 (_, ReportKind::PublicTopic) => "Save the research report as a new file",
                 ("vi", ReportKind::Rfc) => "Lưu báo cáo RFC thành tệp mới",
                 (_, ReportKind::Rfc) => "Save the RFC report as a new file",
+                ("vi", ReportKind::LocalDocuments) => "Lưu kết quả đọc tài liệu thành tệp mới",
+                (_, ReportKind::LocalDocuments) => "Save the document findings as a new file",
             };
-            let stem = if matches!(kind, ReportKind::Desktop) {
-                "milan-window-observations"
-            } else {
-                "milan-research"
+            let stem = match kind {
+                ReportKind::Desktop => "milan-window-observations",
+                ReportKind::LocalDocuments => "milan-document-findings",
+                ReportKind::PublicTopic | ReportKind::Rfc => "milan-research",
             };
             let filename = format!("{stem}.{}", format.extension());
             let Some(path) = select_new_report_path(
@@ -428,7 +441,7 @@ pub async fn save_rfc_comparison(
             else {
                 return Ok(None);
             };
-            let markdown = {
+            let effect = {
                 let mut prepared = PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")?;
                 if worker.cancelled() {
                     return Err("search_stopped".into());
@@ -436,11 +449,31 @@ pub async fn save_rfc_comparison(
                 prepared
                     .take_if(|report| is_current(report))
                     .ok_or("report_expired")?
-                    .markdown
+                    .effect
             };
-            crate::assistant::report_file::write_new_report(&path, &markdown, format)
+            use crate::assistant::effects::Failure;
+            effect
+                .approve((path, format))
+                .execute(
+                    || worker.cancelled(),
+                    |markdown, (path, format), gate| {
+                        crate::assistant::report_file::write_new_report(
+                            &path,
+                            &markdown,
+                            format,
+                            || gate().map_err(Failure::code),
+                        )
+                        .map_err(|error| {
+                            if error == "report_incomplete_file" {
+                                Failure::Unverified(error)
+                            } else {
+                                Failure::NotApplied(error)
+                            }
+                        })
+                    },
+                )
                 .map(Some)
-                .map_err(str::to_owned)
+                .map_err(|error| error.code().to_owned())
         })
         .await
         .map_err(|_| "worker_unavailable".to_string())?
@@ -488,15 +521,45 @@ pub async fn inspect_local_documents(
     documents: Vec<crate::assistant::knowledge::LocalDocument>,
     question: String,
     request_id: String,
+    report_language: Option<String>,
 ) -> Result<Vec<crate::assistant::knowledge::LocalReading>, String> {
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
     }
-    let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
+    let worker = AssistantWorker::try_acquire(window.label(), request_id.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(not(windows))]
+        let _ = (request_id, report_language);
         let reading = crate::assistant::knowledge::inspect_local(documents, &question, || {
             worker.cancelled()
         })?;
+        #[cfg(windows)]
+        let reading = {
+            let mut reading = reading;
+            if let Some(language) = report_language {
+                let language = match language.as_str() {
+                    "vi" => crate::assistant::Language::Vi,
+                    "en" => crate::assistant::Language::En,
+                    _ => return Err("knowledge_invalid_document".into()),
+                };
+                let mut pending = PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")?;
+                if worker.cancelled() {
+                    return Err("knowledge_stopped".into());
+                }
+                *pending = crate::assistant::knowledge::prepare_report(
+                    &reading, &question, language,
+                )
+                .map(|markdown| {
+                    PreparedReport::new(request_id.clone(), markdown, ReportKind::LocalDocuments)
+                });
+                if pending.is_some()
+                    && let Some(first) = reading.first_mut()
+                {
+                    first.report_id = Some(request_id);
+                }
+            }
+            reading
+        };
         if worker.cancelled() {
             return Err("knowledge_stopped".into());
         }

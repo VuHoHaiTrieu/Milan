@@ -8,6 +8,8 @@ pub(crate) mod auto_route;
 mod benchmark;
 mod calculation;
 pub(crate) mod chat;
+#[cfg(any(windows, test))]
+pub(crate) mod effects;
 pub mod evidence;
 pub(crate) mod image_ocr;
 pub(crate) mod knowledge;

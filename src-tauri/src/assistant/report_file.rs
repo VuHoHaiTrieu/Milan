@@ -36,15 +36,18 @@ pub(crate) fn write_new_report(
     path: &std::path::Path,
     markdown: &str,
     format: ReportFormat,
+    before_write: impl FnOnce() -> Result<(), &'static str>,
 ) -> Result<SavedReport, &'static str> {
     if markdown.is_empty() || markdown.len() > 16 * 1024 {
         return Err("report_invalid_path");
     }
     match format {
-        ReportFormat::Markdown => write_new_file(path, format.extension(), markdown.as_bytes()),
+        ReportFormat::Markdown => {
+            write_checked_file(path, format.extension(), markdown.as_bytes(), before_write)
+        }
         ReportFormat::Docx => {
             let contents = word_document(markdown).map_err(|_| "report_encode_failed")?;
-            write_new_file(path, format.extension(), &contents)
+            write_checked_file(path, format.extension(), &contents, before_write)
         }
     }
 }
@@ -54,6 +57,16 @@ pub(crate) fn write_new_file(
     path: &std::path::Path,
     extension: &str,
     contents: &[u8],
+) -> Result<SavedReport, &'static str> {
+    write_checked_file(path, extension, contents, || Ok(()))
+}
+
+#[cfg(windows)]
+fn write_checked_file(
+    path: &std::path::Path,
+    extension: &str,
+    contents: &[u8],
+    before_write: impl FnOnce() -> Result<(), &'static str>,
 ) -> Result<SavedReport, &'static str> {
     use sha2::{Digest, Sha256};
     use std::{
@@ -97,6 +110,7 @@ pub(crate) fn write_new_file(
     }
     let parent = path.parent().ok_or("report_invalid_path")?;
     let pinned = crate::scan_windows::pin(parent).map_err(|_| "report_invalid_path")?;
+    before_write()?;
     let mut file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -203,6 +217,14 @@ pub(crate) fn office_archive(parts: &[(&str, &str)]) -> Result<Vec<u8>, zip::res
 #[cfg(all(windows, test))]
 mod tests {
     use super::*;
+
+    fn write_new_report(
+        path: &std::path::Path,
+        markdown: &str,
+        format: ReportFormat,
+    ) -> Result<SavedReport, &'static str> {
+        super::write_new_report(path, markdown, format, || Ok(()))
+    }
 
     #[test]
     fn research_report_is_created_and_verified_and_cannot_overwrite() {

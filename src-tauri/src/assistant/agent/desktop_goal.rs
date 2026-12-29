@@ -835,6 +835,166 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "uses only Win32 child processes and a disposable directory"]
+    fn scoped_goal_recovers_a_closed_target_and_verifies_two_apps_and_file() {
+        use crate::{
+            assistant::{
+                effects::{Failure, Pending},
+                report_file::{self, ReportFormat},
+            },
+            desktop_uia::{ControlRole, editable_value, tests::spawn_fixture},
+            fixture_verification::Fixture,
+        };
+        use std::cell::Cell;
+        use windows::{
+            Win32::{
+                Foundation::{LPARAM, WPARAM},
+                UI::{
+                    Accessibility::{IUIAutomationValuePattern, UIA_ValuePatternId},
+                    WindowsAndMessaging::{
+                        SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_GETTEXT,
+                    },
+                },
+            },
+            core::BSTR,
+        };
+
+        let (source, source_hwnd, _) = spawn_fixture("source");
+        let (mut closed, closed_hwnd, _) = spawn_fixture("input");
+        let (editor, editor_hwnd, edit_hwnd) = spawn_fixture("input");
+        let _apartment = Apartment::enter().unwrap();
+        let client = desktop_uia::automation().unwrap();
+        let stop = Cell::new(false);
+        let runtime = Runtime {
+            deadline: Instant::now() + Duration::from_secs(15),
+            cancelled: &|| stop.get(),
+        };
+        let source_tree = ControlTree::attach(&client, source_hwnd, source.0.id()).unwrap();
+        let field = source_tree
+            .find_native_role(ControlRole::ReadOnlyValue, 3, 20, || runtime.check())
+            .unwrap();
+        let value: IUIAutomationValuePattern =
+            unsafe { field.GetCurrentPatternAs(UIA_ValuePatternId) }.unwrap();
+        let observed = unsafe { value.CurrentValue() }.unwrap().to_string();
+        assert_eq!(observed, "North terminal recorded 47 units");
+
+        // The test evaluator has selected precisely these two permitted targets.
+        // Another process cannot become a fallback just by appearing on desktop.
+        let allowed = [(closed_hwnd, closed.0.id()), (editor_hwnd, editor.0.id())];
+        let initial = runtime
+            .select(
+                &allowed,
+                json!({"goal":"Chuyển kết quả vào bản nháp"}),
+                |_, _, _| Ok(0),
+            )
+            .unwrap();
+        let ttl = Duration::from_secs(10);
+        let preview = Pending::new((observed.clone(), String::new()), ttl);
+        closed.0.kill().unwrap();
+        closed.0.wait().unwrap();
+
+        let set_text = |(text, before): (String, String),
+                        (hwnd, pid),
+                        gate: &dyn Fn() -> Result<(), Failure>| {
+            let tree = ControlTree::attach(&client, hwnd, pid).map_err(Failure::NotApplied)?;
+            let selector = |role| tree.find_native_role(role, 3, 20, || runtime.check());
+            let field = selector(ControlRole::EditableValue).map_err(Failure::NotApplied)?;
+            let pattern = editable_value(&field, pid).map_err(Failure::NotApplied)?;
+            if unsafe { pattern.CurrentValue() }.ok().as_ref() != Some(&BSTR::from(before.as_str()))
+            {
+                return Err(Failure::NotApplied("control_changed"));
+            }
+            gate()?;
+            let requested = BSTR::from(text.as_str());
+            unsafe { pattern.SetValue(&requested) }
+                .map_err(|_| Failure::Unverified("write_unverified"))?;
+            let refreshed = selector(ControlRole::EditableValue)
+                .map_err(|_| Failure::Unverified("readback_failed"))?;
+            let after = editable_value(&refreshed, pid)
+                .ok()
+                .and_then(|value| unsafe { value.CurrentValue() }.ok());
+            if !tree.same(&field, &refreshed) || after.as_ref() != Some(&requested) {
+                return Err(Failure::Unverified("readback_failed"));
+            }
+            Ok(text)
+        };
+        assert_eq!(
+            preview.approve(initial).execute(|| stop.get(), set_text),
+            Err(Failure::NotApplied("target_changed"))
+        );
+        let available = allowed
+            .into_iter()
+            .filter(|(hwnd, pid)| owner(*hwnd).0 == *pid)
+            .collect::<Vec<_>>();
+        assert_eq!(available, [allowed[1]]);
+        let alternate = runtime
+            .select(
+                &available,
+                json!({"lastEffect":"target_changed"}),
+                |_, _, _| Ok(0),
+            )
+            .unwrap();
+
+        stop.set(true);
+        let pending = || Pending::new((observed.clone(), String::new()), ttl);
+        assert_eq!(
+            pending()
+                .approve(alternate)
+                .execute(|| stop.get(), set_text),
+            Err(Failure::NotApplied("stopped"))
+        );
+        stop.set(false);
+        assert_eq!(
+            pending()
+                .approve((editor_hwnd, source.0.id()))
+                .execute(|| stop.get(), set_text),
+            Err(Failure::NotApplied("target_changed"))
+        );
+        assert_eq!(
+            Pending::new((observed.clone(), "stale value".to_owned()), ttl)
+                .approve(alternate)
+                .execute(|| stop.get(), set_text),
+            Err(Failure::NotApplied("control_changed"))
+        );
+        let verified = pending()
+            .approve(alternate)
+            .execute(|| stop.get(), set_text)
+            .unwrap();
+
+        let mut text = [0u16; 96];
+        let mut length = 0;
+        assert_ne!(
+            unsafe {
+                SendMessageTimeoutW(
+                    edit_hwnd,
+                    WM_GETTEXT,
+                    WPARAM(text.len()),
+                    LPARAM(text.as_mut_ptr() as isize),
+                    SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+                    700,
+                    Some(&mut length),
+                )
+            }
+            .0,
+            0
+        );
+        assert_eq!(String::from_utf16(&text[..length]).unwrap(), observed);
+        let workspace = Fixture::new();
+        let path = workspace.slot("findings.md");
+        let result = Pending::new(verified, ttl).approve(path.clone()).execute(
+            || false,
+            |payload, target, gate| {
+                report_file::write_new_report(&target, &payload, ReportFormat::Markdown, || {
+                    gate().map_err(Failure::code)
+                })
+                .map_err(Failure::Unverified)
+            },
+        );
+        assert!(result.is_ok());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), observed);
+    }
+
+    #[test]
     fn visual_text_does_not_survive_loss_of_its_window() {
         let mut report = Report::new(2);
         report.visual_observations.extend([

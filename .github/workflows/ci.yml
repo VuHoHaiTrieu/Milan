@@ -66,6 +66,10 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked --lib desktop_uia::tests::native_edit_fixture_verifies_process_identity_and_text_readback -- --ignored --exact
 
+      - name: Verify scoped effects across two isolated applications and a file
+        working-directory: src-tauri
+        run: cargo test --locked --lib assistant::agent::desktop_goal::tests::scoped_goal_recovers_a_closed_target_and_verifies_two_apps_and_file -- --ignored --exact
+
       - name: Read the local identity of System32 Notepad
         working-directory: src-tauri
         run: cargo test --lib signed_system_application_is_discovered_without_the_host_pilot_digest -- --ignored

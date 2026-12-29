@@ -31,6 +31,8 @@ pub(crate) struct Passage {
 pub(crate) struct LocalReading {
     name: String,
     passages: Vec<Passage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) report_id: Option<String>,
 }
 
 fn terms(value: &str) -> BTreeSet<String> {
@@ -352,6 +354,7 @@ pub(crate) fn inspect_local(
             Ok(LocalReading {
                 name: doc.name,
                 passages,
+                report_id: None,
             })
         })
         .collect()
@@ -361,9 +364,104 @@ fn unsafe_text(ch: char) -> bool {
     ch.is_control() || matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
+#[cfg(windows)]
+pub(crate) fn prepare_report(
+    reading: &[LocalReading],
+    question: &str,
+    language: super::Language,
+) -> Option<String> {
+    use std::fmt::Write;
+    if !reading.iter().any(|source| !source.passages.is_empty()) {
+        return None;
+    }
+    let title = language.text("Kết quả đọc tài liệu", "Document findings");
+    let mut report = format!("# {title}\n\n");
+    super::research::literal(&mut report, question);
+    for (index, source) in reading.iter().enumerate() {
+        let heading = language.text("Nguồn", "Source");
+        writeln!(report, "\n## {heading} {}\n", index + 1).ok()?;
+        super::research::literal(&mut report, &source.name);
+        if source.passages.is_empty() {
+            let status = language.text("Không có đoạn khớp.", "No matching passages.");
+            writeln!(report, "\n{status}").ok()?;
+        }
+        for passage in &source.passages {
+            let lines = language.text("Dòng", "Lines");
+            writeln!(
+                report,
+                "\n{lines} {}–{}",
+                passage.first_line, passage.last_line
+            )
+            .ok()?;
+            super::research::literal(&mut report, &passage.text);
+        }
+    }
+    Some(report)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn selected_documents_produce_a_verified_new_report_with_line_evidence() {
+        use crate::{
+            assistant::report_file::{self, ReportFormat},
+            fixture_verification::Fixture,
+        };
+        use std::io::Read;
+
+        let workspace = Fixture::new();
+        let docs = [
+            (
+                "ledger.txt",
+                "Storage quota 47 units\nStorage used 12 units\n",
+            ),
+            ("events.csv", "Subject,Quantity\nStorage quota,39\n"),
+            ("misc.md", "# An unrelated venue\nApples and pears\n"),
+        ];
+        let chosen = docs
+            .into_iter()
+            .map(|(name, text)| {
+                let path = workspace.file(name, text.as_bytes());
+                LocalDocument {
+                    name: name.to_owned(),
+                    text: std::fs::read_to_string(path).unwrap(),
+                }
+            })
+            .collect();
+        let question = "Storage quota";
+        let reading = inspect_local(chosen, question, || false).unwrap();
+        let report = prepare_report(&reading, question, crate::assistant::Language::Vi).unwrap();
+        assert!(report.contains("47 units"));
+        assert!(report.contains("Storage quota,39"));
+        assert!(report.contains("Không có đoạn khớp."));
+        assert!(!report.contains("Apples and pears"));
+        let rejected = workspace.slot("cancelled.md");
+        assert!(matches!(
+            report_file::write_new_report(&rejected, &report, ReportFormat::Markdown, || Err(
+                "stopped"
+            )),
+            Err("stopped")
+        ));
+        assert!(!rejected.exists());
+        let path = workspace.slot("findings.docx");
+        report_file::write_new_report(&path, &report, ReportFormat::Docx, || Ok(())).unwrap();
+        assert!(matches!(
+            report_file::write_new_report(&path, &report, ReportFormat::Docx, || Ok(())),
+            Err("report_already_exists")
+        ));
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut xml = String::new();
+        archive
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(xml.contains("47 units") && xml.contains("Storage quota,39"));
+        assert!(xml.contains("Không có đoạn khớp."));
+    }
 
     #[test]
     fn csv_search_preserves_original_record_lines_and_treats_formula_text_as_data() {
