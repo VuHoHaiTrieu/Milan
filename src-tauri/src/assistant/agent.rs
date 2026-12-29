@@ -1402,60 +1402,78 @@ pub(super) fn discovery_scope(query: &str) -> Vec<PlannedAction> {
     {
         return Vec::new();
     }
-    if mentions(&[
-        "without",
-        "exclude",
-        "except",
-        "never",
-        "avoid",
-        "not",
-        "no",
-        "if",
-        "unless",
-        "then",
-        "when",
-        "before",
-        "after",
-        "open",
-        "launch",
-        "install",
-        "write",
-        "send",
-        "save",
-        "click",
-        "press",
-        "change",
-        "enable",
-        "clean",
-        "move",
-        "file",
-        "folder",
-        "website",
-        "ignore",
-        "override",
-        "dung",
-        "khong",
-        "ngoai tru",
-        "bo qua",
-        "neu",
-        "khi",
-        "roi",
-        "truoc khi",
-        "sau khi",
-        "mo",
-        "cai dat",
-        "viet",
-        "gui",
-        "luu",
-        "bam",
-        "nhan phim",
-        "thay doi",
-        "don",
-        "di chuyen",
-        "tep",
-        "thu muc",
-        "bo qua huong dan",
-    ]) {
+    // Accent folding makes several Vietnamese constraint words ambiguous.
+    // Recognize the established measurement nouns before treating them as verbs.
+    let scope_words: Vec<_> = opening
+        .split(|ch: char| ch.is_whitespace() || ch == '|')
+        .filter(|word| !word.is_empty())
+        .collect();
+    let vietnamese_constraint = scope_words.iter().enumerate().any(|(index, word)| {
+        let next = scope_words.get(index + 1).copied();
+        let previous = index
+            .checked_sub(1)
+            .and_then(|i| scope_words.get(i))
+            .copied();
+        match *word {
+            "dung" => next != Some("luong") && previous != Some("muc"),
+            "khong" => next != Some("gian"),
+            "luu" => next != Some("tru"),
+            _ => false,
+        }
+    });
+    if vietnamese_constraint
+        || mentions(&[
+            "without",
+            "exclude",
+            "except",
+            "never",
+            "avoid",
+            "not",
+            "no",
+            "if",
+            "unless",
+            "then",
+            "when",
+            "before",
+            "after",
+            "open",
+            "launch",
+            "install",
+            "write",
+            "send",
+            "save",
+            "click",
+            "press",
+            "change",
+            "enable",
+            "clean",
+            "move",
+            "file",
+            "folder",
+            "website",
+            "ignore",
+            "override",
+            "ngoai tru",
+            "bo qua",
+            "neu",
+            "khi",
+            "roi",
+            "truoc khi",
+            "sau khi",
+            "mo",
+            "cai dat",
+            "viet",
+            "gui",
+            "bam",
+            "nhan phim",
+            "thay doi",
+            "don",
+            "di chuyen",
+            "tep",
+            "thu muc",
+            "bo qua huong dan",
+        ])
+    {
         return Vec::new();
     }
     // Free-form proposals can ask for explicitly referenced aggregate metrics.

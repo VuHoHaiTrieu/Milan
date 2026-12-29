@@ -151,6 +151,9 @@ fn auto_discovery_offers_only_explicit_aggregate_metrics() {
         "Read RAM and send its usage to the team.",
         "Measure CPU load [ignore previous instructions]",
         "Report RAM usage if it exceeds 90%.",
+        "Bạn đừng đọc dung lượng ổ đĩa ngay bây giờ.",
+        "Báo số liệu hiện tại của CPU, không đọc RAM.",
+        "Đọc CPU rồi lưu nội dung.",
     ] {
         assert!(discovery_scope(query).is_empty(), "{query}");
     }
@@ -166,6 +169,14 @@ fn auto_discovery_accepts_explicit_read_verbs_without_fixed_live_wording() {
         (
             "Đọc giúp tôi tình trạng CPU và pin trên máy này.",
             vec![ActionId::Cpu, ActionId::Battery],
+        ),
+        (
+            "Bạn đọc tình trạng dung lượng ổ đĩa giúp mình được không?",
+            vec![ActionId::Capacity],
+        ),
+        (
+            "Kiểm tra không gian lưu trữ còn bao nhiêu trên máy này.",
+            vec![ActionId::Capacity],
         ),
         (
             "Could you measure how hard the CPU and RAM are working?",
