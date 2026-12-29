@@ -1,5 +1,7 @@
 # Chính sách trợ lý
 
+Auto giữ một đường đọc chỉ số cho câu yêu cầu rõ ràng nhưng chưa khớp câu lệnh cố định. Rust chỉ cấp đúng những chỉ số CPU, RAM, pin và dung lượng đã nêu. Câu có điều kiện, loại trừ, đích tệp, tác động ứng dụng hoặc chỉ số ngoài tập này vẫn phải dùng đường đúng quyền. Planner chọn trong tập đã cấp. Khi model không khả dụng hoặc chuyển sang trả lời chung, Milan dùng cùng tập đọc đã xác định từ yêu cầu để lấy mẫu hiện tại. Trong chuỗi đọc rồi mở ứng dụng, một lần đọc lặp sau bước mở được giữ đúng thứ tự để policy có thể yêu cầu làm rõ chuỗi chưa hỗ trợ.
+
 Auto có thể kiểm một đích mở ứng dụng được ưu tiên và một đích thay thế người dùng nêu rõ. Chỉ kiểm đích thay thế khi đích ưu tiên trả trạng thái không khả dụng lúc chuẩn bị. Nếu đích ưu tiên cần xác nhận, bị từ chối, bị chặn, bị dừng hoặc gặp lỗi khác, hệ thống giữ kết quả đó. Đích đã chọn vẫn qua xác nhận dùng một lần và hậu kiểm của registry điều hướng.
 
 Người dùng có thể lưu thứ tự kiểm tra từ kết quả thiết bị đã xác minh. Quy trình lưu chỉ gồm các loại đọc CPU, RAM, dung lượng và pin. Mỗi lần bấm chạy lại, Rust kiểm loại và số bước rồi lấy mẫu mới qua bộ thu hiện có. Nội dung hội thoại, giá trị đo và quyền mở ứng dụng nằm ngoài dữ liệu quy trình. Có thể thay hoặc xóa quy trình trong Trợ lý.

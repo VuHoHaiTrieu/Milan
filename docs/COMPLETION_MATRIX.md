@@ -7,13 +7,13 @@
 | G0 | Guard D qua kiểm thử trên Windows, chặn tác vụ nặng khi C thấp và dừng hai tiến trình con thử. | Dung lượng C dưới 2 GiB. Chưa xác định được mọi nguồn ghi và chưa có trace quy trách nhiệm theo tiến trình. |
 | G1 | Qwen 1.5B và 4B đã chạy thao tác đọc theo scope ở các mốc trước. | Cần so sánh model trên nhiệm vụ thật và đánh giá nhận dạng điều khiển từ hình ảnh. |
 | G2 | Có kiểm định danh Notepad, fixture UIA và hậu kiểm Win32. Probe #30 cô lập việc loại Administrators SID khỏi token được cấp trên runner dẫn đến `0xC0000142`. | Thiếu biên nhận Scratchpad do chủ dự án trực tiếp xác nhận trên EXE mới. Cần desktop với tài khoản thường và dung lượng đạt guard. |
-| G3 | Vòng desktop chọn lại bước đọc trong scope, giữ thời gian hậu kiểm khi planner hết giờ. | Điều phối đầu cuối bằng mục tiêu mới giữa các nhóm công cụ. |
+| G3 | Vòng desktop chọn lại bước đọc trong scope, giữ thời gian hậu kiểm khi planner hết giờ. Yêu cầu Auto nêu rõ chỉ số có đường đọc dự phòng trong đúng scope khi model thiếu. | Điều phối đầu cuối bằng mục tiêu mới giữa các nhóm công cụ. |
 | G4 | Có đọc hai cửa sổ thử. Đã triển khai tool OCR cho cửa sổ sống được cấp quyền, tắt mặc định, cùng vòng quan sát với UIA. | Nghiệm thu hình ảnh trên desktop, thao tác và hậu kiểm trong ứng dụng chưa biết, điều phối qua ứng dụng thật. |
 | G5 | Tra cứu, chẩn đoán, xuất tài liệu và bảng tính có evidence riêng. | Hoàn tất công việc xuyên ứng dụng bằng cả quan sát và hành động. |
 | G6 | Có ca thử Stop, từ chối, hết hạn, chống dùng lại quyền và lọc phạm vi. | Review độc lập và nghiệm thu hiệu ứng native theo từng quyền. |
 | G7 | Emulator #20 cài và mở APK ARM64. Ảnh có Overview, Bộ nhớ trong, đồ thị RAM và hộp thoại ANR hệ thống. Windows #28 qua vòng đời MSI/NSIS fixture. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
 | G8 | Bộ rộng trước đó đạt 6/10. AI Lab có 126 ca tổng hợp. | T1–T15 đầu cuối, 150 nhiệm vụ thật và holdout độc lập đạt ít nhất 95%. |
-| G9 | CI #267 và EXE/MSI/NSIS cùng APK ARM64 ký thử ở `a189776`. Vòng đời bộ cài #31 qua fixture, cả bốn SHA-256 đã được đọc lại trên D. | Nghiệm thu sản phẩm cuối cùng. |
+| G9 | CI #269 và EXE/MSI/NSIS cùng APK ARM64 ký thử ở `1a64072`. Vòng đời bộ cài #33 qua fixture, cả bốn SHA-256 đã được đọc lại trên D. | Nghiệm thu sản phẩm cuối cùng. |
 
 [Kết quả và biên nhận theo SHA](PROJECT_STATUS.md)
 
