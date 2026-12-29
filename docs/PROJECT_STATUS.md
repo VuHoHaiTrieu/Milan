@@ -1,5 +1,23 @@
 # Trạng thái dự án
 
+## Quan sát trạng thái UI và bộ nghiệm thu 150 nhiệm vụ — 2026-12-30
+
+`20ee3ac` bổ sung trạng thái UI Automation cho checkbox, radio, tab và menu trong cửa sổ đã cấp quyền. Planner đọc trạng thái trong cùng vòng quan sát, so sánh lại khi trạng thái thay đổi và trình bày kết quả VI/EN. `desktop_uia.rs` giữ điều kiện owner, elevation và password. `desktop_goal.rs` đưa giá trị đã đọc vào bước lập kế hoạch. Frontend chỉ hiển thị giá trị có dữ liệu. Không thêm quyền OS hay công cụ tác động.
+
+CI #270 kiểm đúng SHA nguồn với lint, typecheck, 93 test frontend, build, Rust fmt/Clippy, 194 test thư viện, 8 test tích hợp và hai ca Windows riêng. Ca UIA chạy trên tiến trình Win32 do kiểm thử sở hữu, đọc lại checkbox trước/sau và đối chiếu Win32. Android static tạo APK thử ARM64 đã đối chiếu SHA-256, v2/v3 và căn 16 KiB. [CI #270](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52585688963) · [APK](D:/MilanTools/artifacts/critical-recovery/20ee3ac-android-static/package/milan-arm64-test-signed.apk)
+
+Emulator #21 Intel API 35 cài APK đúng SHA và đưa `MainActivity` lên foreground. Ảnh cuối hiện Tổng quan, dữ liệu hiện tại và đồ thị RAM dưới hộp thoại `Process system isn't responding`. Guest ghi ANR ở `system` và nhiều dịch vụ, `UiAutomation` hết giờ bốn lần. Lượt báo `failure`, chưa kiểm được báo cáo chẩn đoán hay tương tác Agent. Android vật lý tiếp tục hoãn. [Emulator #21](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52588205727) · [Ảnh cuối](D:/MilanTools/artifacts/critical-recovery/android-emulator-21/evidence/guest-final.png) · [Log](D:/MilanTools/artifacts/critical-recovery/android21-emulator.log)
+
+Windows #34 cùng SHA qua vòng đời MSI/NSIS, dùng fixture bản `0.0.1` với cùng payload để kiểm nâng cấp lên `0.2.0`, giữ dữ liệu mẫu. Ba gói Windows đã kiểm SHA-256, dung lượng và trạng thái `NotSigned` trên D. Shortcut Scratchpad ghim EXE cùng SHA nguồn và vẫn kiểm dung lượng 5 GiB trước khi chạy. Đường dẫn cài đặt trên D chưa tồn tại và chưa có biên nhận từ desktop thật. [Windows #34](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52586720246) · [Manifest Windows](D:/MilanTools/artifacts/critical-recovery/20ee3ac-windows-hosted/packages/windows-packages.json)
+
+`npm audit --omit=dev --package-lock-only --ignore-scripts` báo 0 advisory. Test Rust bao phủ trường chèn từ model, ticket scope hết hạn, reparse point, đường dẫn thoát scope và kết quả cũ. Lockfile, Tauri capabilities và Android Manifest không đổi ở bản này. [npm audit](D:/MilanTools/artifacts/critical-recovery/npm-audit-20ee3ac.json)
+
+`scripts/Test-SafCore.ps1 -CompileActivity` trên D qua 13 test Kotlin SAF JVM và compile-only `MainActivity`. [Log JVM](D:/MilanTools/artifacts/critical-recovery/saf-jvm-20ee3ac.log)
+
+Đã chuyển 4.000 tệp tài liệu Rust từ thư mục staging cũ đã được duyệt sang D, tổng `14.665.979` byte logic. Phép đọc lại xác minh đủ 4.000 SHA-256 và dung lượng của bản sao. C còn dưới ngưỡng cho runtime. Cả ba VSIX khoảng 1,33 GiB vẫn chờ VS Code thoát hợp lệ. [Biên nhận khôi phục](D:/MilanTools/recovered-c-rustup-docs-2026-12-28-014613/recovery-manifest.json) · [Đối chiếu bản sao](D:/MilanTools/artifacts/critical-recovery/rust-cache-recovery-20ee3ac-check.json)
+
+Danh mục mới có 150 mục, 90 phát triển và 60 nghiệm thu. Bộ chấm kiểm SHA, bằng chứng native, mẫu số và từ chối PASS từ simulation. Tất cả 150 mục đang `NOT_RUN`. Hồi quy định tuyến cũ 6/10 ghi riêng. Người soạn danh mục cũng tham gia phát triển, còn thiếu một lượt chấm độc lập và kết quả 95% trên tập nghiệm thu. Tiếp theo là phiên Windows thường có đủ dung lượng để thu biên nhận chọn scope, Stop và hậu kiểm, trước khi mở rộng hiệu ứng liên ứng dụng. [Kết luận A–J](FINAL_GOAL_STATUS.md) · [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Blockers](AUTONOMOUS_AGENT_BLOCKERS.md)
+
 ## Định tuyến Auto cho phép đọc trực tiếp — 2026-12-29
 
 `74d6ee1` và `1a64072` xử lý điểm nghẽn đã quan sát ở benchmark `24d901d`. Yêu cầu đo hoặc kiểm tra với chỉ số CPU, RAM, pin hay dung lượng được nêu rõ có thể dùng danh mục đọc đã định kiểu, kể cả khi chưa khớp câu lệnh cố định. Model có thể chọn bước trong phạm vi. Nếu model thiếu hoặc chỉ trả lời chung, cùng bộ thu đọc trong phạm vi đã xác định. Chuỗi có điều kiện, loại trừ, tác động hoặc đích ngoài phạm vi giữ đường làm rõ và quyền tương ứng. Chuẩn hóa VI phân biệt “dung lượng”, “không gian” và “lưu trữ” với từ ràng buộc sau khi bỏ dấu. Lượt đọc lặp sau một đích mở được giữ nguyên thứ tự để tránh biến chuỗi chưa hỗ trợ thành preview đọc rồi mở. [Phạm vi quyền](AI_ACTION_POLICY.md)

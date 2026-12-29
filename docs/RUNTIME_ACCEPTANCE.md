@@ -1,4 +1,14 @@
-# Hồ sơ nghiệm thu V12
+# Hồ sơ nghiệm thu native Milan
+
+## Kiểm trạng thái UI trên tiến trình Win32 thử — 2026-12-30
+
+CI #270 chạy riêng `native_edit_fixture_verifies_process_identity_and_text_readback` trên Windows với mã `20ee3ac9570427e9f3c890f8b314b63aa1d3980a` và báo `1 passed`. Tiến trình đích do test tạo. Ca này đọc trạng thái checkbox từ backend Milan qua UIA, kiểm giá trị trước và sau thao tác trên fixture, rồi so với `BM_GETCHECK` qua Win32. Ca nhận diện Notepad ký hệ thống cũng chạy riêng và báo `1 passed`. Phiên desktop Tauri mới trên host cần ổ C đạt guard 5 GiB. [Log Windows](D:/MilanTools/artifacts/critical-recovery/ci270-windows.log) · [CI #270](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52585688963)
+
+Windows #34 đạt cài mới, nâng cấp, gỡ và giữ app data mẫu ở cả MSI và NSIS từ cùng SHA nguồn. Package cũ của fixture có số `0.0.1` và dùng cùng payload. Packaged runtime và native editor được `skipped` trong chế độ lifecycle. Ba gói trên D khớp SHA-256 và kích thước, phiên bản `0.2.0`, chưa có Authenticode. [Windows #34](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52586720246) · [Manifest Windows](D:/MilanTools/artifacts/critical-recovery/20ee3ac-windows-hosted/packages/windows-packages.json)
+
+Android static cùng SHA tạo APK thử ARM64 căn 16 KiB, ký v2/v3. Emulator #21 API 35 Intel qua boot, cài đúng APK qua native bridge và mở `MainActivity`. Ảnh đầu hiện splash. Ảnh cuối SHA-256 `9e2910ffd921a39dbbeab973b6d9e820f5d7d05e2dcc90d892a5a7b46bfba25f` hiện Tổng quan, `Dữ liệu hiện tại`, Bộ nhớ trong và đồ thị RAM phía dưới hộp thoại guest `Process system isn't responding`. Kiểm UI Automation hết giờ bốn lần. Sự kiện guest có ANR `system` đang thực thi `WriteFallbackSettingsFilesJobService`, GMS, bàn phím và Phone. Log riêng PID Milan ghi từ chối `/proc/stat` 98 lần, không thấy chữ ký fatal/app JNI trong cửa sổ log đã giữ. Chưa có quan hệ nhân quả giữa các từ chối này và ANR hệ thống. Lượt `failure`, chưa có XML chẩn đoán. Thiết bị Android ARM64 vật lý đang hoãn. [Kết quả emulator #21](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52588205727) · [Ảnh splash](D:/MilanTools/artifacts/critical-recovery/android-emulator-21/evidence/guest-first-milan-foreground.png) · [Ảnh cuối](D:/MilanTools/artifacts/critical-recovery/android-emulator-21/evidence/guest-final.png) · [Sự kiện guest](D:/MilanTools/artifacts/critical-recovery/android-emulator-21/evidence/guest-events.txt)
+
+Danh mục nghiệm thu đầu cuối riêng còn `NOT_RUN` 150/150. [Cách chấm](AUTONOMOUS_AGENT_BENCHMARK.md) · [Các điều kiện còn lại](AUTONOMOUS_AGENT_BLOCKERS.md)
 
 ## Phép ghi Scratchpad sau lỗi tìm control — 2026-12-23
 
