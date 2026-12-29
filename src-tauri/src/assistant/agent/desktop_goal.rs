@@ -558,7 +558,7 @@ pub(crate) fn respond(
 pub(super) fn request_scope(
     request: &crate::assistant::AssistantRequest,
     language: crate::assistant::Language,
-    mode: Option<ModelMode>,
+    mode: ModelMode,
     deadline: Instant,
     cancelled: &impl Fn() -> bool,
 ) -> Option<crate::assistant::AssistantResponse> {
@@ -608,7 +608,7 @@ fn run(
     goal: &str,
     language: &str,
     selection: DesktopSelection,
-    mode: ModelMode,
+    mode: Option<ModelMode>,
     cancelled: impl Fn() -> bool,
     observed: impl Fn(usize),
 ) -> Result<Report, &'static str> {
