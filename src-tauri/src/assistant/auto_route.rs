@@ -304,6 +304,11 @@ pub(crate) fn respond(
     }
     let routed = route(query, language);
     if matches!(routed, Route::Chat | Route::Review)
+        && !super::agent::discovery_scope(query).is_empty()
+    {
+        return converse(request, true);
+    }
+    if matches!(routed, Route::Chat | Route::Review)
         && !matches!(BilingualRules.parse(query), Err(IntentError::Unsafe))
         && let Some(proposal) = propose_scope(&request, language)
     {
@@ -602,20 +607,23 @@ mod tests {
 
     #[test]
     fn auto_routes_natural_settings_to_exact_navigation_without_chat() {
-        for query in [
-            "Bạn mở cài đặt máy tính cho tôi.",
-            "Mở Cài đặt.",
-            "Please open Windows Settings for me.",
+        for (query, expected) in [
+            ("Bạn mở cài đặt máy tính cho tôi.", NativeTarget::Settings),
+            (
+                "Bạn mở cài đặt Bluetooth trên máy này giúp mình được không?",
+                NativeTarget::Bluetooth,
+            ),
+            ("Mở Cài đặt.", NativeTarget::Settings),
+            (
+                "Please open Windows Settings for me.",
+                NativeTarget::Settings,
+            ),
         ] {
             let Route::Navigate(plan) = route(query, Language::Vi) else {
                 panic!("expected navigation for {query}");
             };
             assert_eq!(plan.actions.len(), 1, "{query}");
-            assert_eq!(
-                plan.actions[0].target,
-                Some(NativeTarget::Settings),
-                "{query}"
-            );
+            assert_eq!(plan.actions[0].target, Some(expected), "{query}");
         }
         assert!(matches!(route("Open UniTool", Language::En), Route::Review));
         assert!(matches!(
@@ -642,6 +650,7 @@ mod tests {
         }
         for query in [
             "Open File Explorer then check memory.",
+            "Check memory then open File Explorer then check memory.",
             "Check memory then open File Explorer and open Settings.",
             "Find large files then open File Explorer.",
             "Check memory then use dark mode then open File Explorer.",
@@ -839,6 +848,33 @@ mod tests {
                         && step.task_preview.is_none())
             );
         }
+    }
+
+    #[test]
+    fn unresolved_explicit_metric_request_reaches_the_scoped_read_path() {
+        let goal = "Measure how heavily the CPU and RAM are being used.";
+        let response = respond(
+            AssistantRequest {
+                query: goal.into(),
+                language: "en".into(),
+                reply_style: None,
+            },
+            |_, _| panic!("aggregate readings do not ask for access to a window"),
+            |request, scoped| {
+                assert!(scoped);
+                assert_eq!(
+                    super::super::agent::discovery_scope(&request.query).len(),
+                    2
+                );
+                message(
+                    Disposition::Planned,
+                    "Device readings",
+                    "Scoped reads only.",
+                )
+            },
+            |_, _, _| panic!("the phrase is not a fixed command"),
+        );
+        assert_eq!(response.title, "Device readings");
     }
 
     #[test]

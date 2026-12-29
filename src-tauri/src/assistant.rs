@@ -594,6 +594,7 @@ impl IntentProvider for BilingualRules {
             .replace(" va ", "|");
         let mut actions = Vec::new();
         let mut previous_settings = false;
+        let mut has_navigation = false;
         for original in clauses
             .split('|')
             .map(str::trim)
@@ -622,7 +623,15 @@ impl IntentProvider for BilingualRules {
                     id,
                     target: native_target,
                 };
-                if !actions.contains(&action) {
+                // Keep a repeated read after navigation in its original position.
+                // Otherwise deduplication can make an unsupported sequence look
+                // like a supported read-before-navigation plan.
+                let read_after_navigation = has_navigation
+                    && matches!(
+                        id.definition(Language::En).policy,
+                        Policy::Read | Policy::WindowsRead
+                    );
+                if !actions.contains(&action) || read_after_navigation {
                     if let Policy::Confirm(change) = id.definition(Language::En).policy
                         && actions.iter().any(|existing: &PlannedAction| {
                             matches!(
@@ -639,6 +648,7 @@ impl IntentProvider for BilingualRules {
                     return Err(IntentError::Unknown);
                 }
             }
+            has_navigation |= native_target.is_some();
         }
         if actions.is_empty() {
             return Err(IntentError::Unknown);
@@ -678,14 +688,26 @@ fn conversational_clause(text: &str) -> &str {
         ],
     );
     let text = strip_one_prefix(text, &["please ", "hay "]);
-    [
+    let text = text.strip_suffix(" duoc khong").unwrap_or(text);
+    let text = [
         " for me",
         " please",
         " giup toi",
         " ho toi",
         " cho toi",
+        " giup minh",
+        " ho minh",
         " nhe",
         " nhi",
+    ]
+    .iter()
+    .find_map(|suffix| text.strip_suffix(suffix))
+    .unwrap_or(text);
+    [
+        " on this computer",
+        " on this pc",
+        " tren may nay",
+        " tren may tinh nay",
     ]
     .iter()
     .find_map(|suffix| text.strip_suffix(suffix))

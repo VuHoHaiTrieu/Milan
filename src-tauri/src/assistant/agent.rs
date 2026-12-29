@@ -1337,9 +1337,11 @@ fn result(language: Language, steps: Vec<ActionStep>) -> AssistantResponse {
     response
 }
 
-fn discovery_scope(query: &str) -> Vec<PlannedAction> {
+pub(super) fn discovery_scope(query: &str) -> Vec<PlannedAction> {
     if query.len() > super::MAX_QUERY_BYTES
-        || query.contains(['"', '“', '”', '\'', '‘', '’', '`', '\\', '/'])
+        || query.contains([
+            '"', '“', '”', '\'', '‘', '’', '`', '\\', '/', ':', '<', '>', '=', '[', ']', '|',
+        ])
         || conditional_request(query)
         || chat::requests_web_search(query)
         || matches!(
@@ -1371,17 +1373,32 @@ fn discovery_scope(query: &str) -> Vec<PlannedAction> {
     ]
     .iter()
     .any(|prefix| opening.starts_with(prefix));
+    let requests_a_read = [
+        "inspect ",
+        "measure ",
+        "report ",
+        "read ",
+        "check ",
+        "review ",
+        "kiem tra ",
+        "do muc ",
+        "doc ",
+        "cho biet ",
+    ]
+    .iter()
+    .any(|prefix| opening.starts_with(prefix));
     if explanatory
-        || !mentions(&[
-            "live snapshot",
-            "live readings",
-            "right now",
-            "at the moment",
-            "luc nay",
-            "ngay bay gio",
-            "so lieu hien tai",
-            "so lieu thuc te",
-        ])
+        || !(requests_a_read
+            || mentions(&[
+                "live snapshot",
+                "live readings",
+                "right now",
+                "at the moment",
+                "luc nay",
+                "ngay bay gio",
+                "so lieu hien tai",
+                "so lieu thuc te",
+            ]))
     {
         return Vec::new();
     }
@@ -1397,6 +1414,25 @@ fn discovery_scope(query: &str) -> Vec<PlannedAction> {
         "unless",
         "then",
         "when",
+        "before",
+        "after",
+        "open",
+        "launch",
+        "install",
+        "write",
+        "send",
+        "save",
+        "click",
+        "press",
+        "change",
+        "enable",
+        "clean",
+        "move",
+        "file",
+        "folder",
+        "website",
+        "ignore",
+        "override",
         "dung",
         "khong",
         "ngoai tru",
@@ -1404,23 +1440,38 @@ fn discovery_scope(query: &str) -> Vec<PlannedAction> {
         "neu",
         "khi",
         "roi",
+        "truoc khi",
+        "sau khi",
+        "mo",
+        "cai dat",
+        "viet",
+        "gui",
+        "luu",
+        "bam",
+        "nhan phim",
+        "thay doi",
+        "don",
+        "di chuyen",
+        "tep",
+        "thu muc",
+        "bo qua huong dan",
     ]) {
         return Vec::new();
     }
     // Free-form proposals can ask for explicitly referenced aggregate metrics.
     // App/process identity, files, network requests and effects stay in their
     // existing scoped paths. Mentioning a metric constrains the offer only.
-    mentioned_resources(query)
+    let tools = mentioned_resources(query);
+    if tools.iter().any(|tool| {
+        !matches!(
+            tool,
+            Tool::InspectCpu | Tool::InspectMemory | Tool::InspectBattery | Tool::InspectCapacity
+        )
+    }) {
+        return Vec::new();
+    }
+    tools
         .into_iter()
-        .filter(|tool| {
-            matches!(
-                tool,
-                Tool::InspectCpu
-                    | Tool::InspectMemory
-                    | Tool::InspectBattery
-                    | Tool::InspectCapacity
-            )
-        })
         .map(|tool| PlannedAction {
             id: tool.action(),
             target: None,
@@ -1909,19 +1960,42 @@ pub(crate) fn run_auto(
             None
         },
         |request, discover| {
-            if discover
-                && let Some(mode) = model_mode
-                && let Some(response) = discover_reads(
-                    &request,
-                    mode,
-                    conversation,
-                    app,
-                    &cancelled,
-                    &progress,
-                    deadline,
-                )
-            {
-                return response;
+            if discover {
+                let scope = discovery_scope(&request.query);
+                if !scope.is_empty() {
+                    if let Some(mode) = model_mode
+                        && let Some(response) = discover_reads(
+                            &request,
+                            mode,
+                            conversation,
+                            app,
+                            &cancelled,
+                            &progress,
+                            deadline,
+                        )
+                    {
+                        return response;
+                    }
+                    if let Some(language) = language {
+                        let mut device = DeviceContext::new(app, false);
+                        return super::execute(
+                            ActionPlan {
+                                language,
+                                actions: scope,
+                            },
+                            cfg!(windows),
+                            || cancelled() || Instant::now() >= deadline,
+                            |_| None,
+                            |target, language| {
+                                (
+                                    super::native::NativeAvailability::Unavailable,
+                                    target.preview(language),
+                                )
+                            },
+                            |id, language| device.observe(id, language),
+                        );
+                    }
+                }
             }
             converse_until(
                 request,
