@@ -84,11 +84,12 @@ pub async fn ask_device_assistant(
                 if guard.cancelled() {
                     return Err("stopped".into());
                 }
+                let report_id = PreparedReport::next_id()?;
                 if let Some(markdown) =
-                    response.prepare_desktop_report(&request_id, request.language())
+                    response.prepare_desktop_report(&report_id, request.language())
                 {
                     *pending = Some(PreparedReport::new(
-                        request_id,
+                        report_id,
                         markdown,
                         ReportKind::Desktop,
                     ));
@@ -285,12 +286,13 @@ pub async fn research_public_topic(
             return Err("search_stopped".into());
         }
         if let Some(markdown) = markdown {
+            let report_id = PreparedReport::next_id()?;
             *pending = Some(PreparedReport::new(
-                request_id.clone(),
+                report_id.clone(),
                 markdown,
                 ReportKind::PublicTopic,
             ));
-            report.report_id = Some(request_id);
+            report.report_id = Some(report_id);
         }
         Ok(report)
     })
@@ -313,6 +315,15 @@ struct PreparedReport {
 
 #[cfg(windows)]
 impl PreparedReport {
+    fn next_id() -> Result<String, &'static str> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = NEXT
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .map_err(|_| "worker_unavailable")?;
+        Ok(format!("milan-report-{id}"))
+    }
+
     fn new(id: String, markdown: String, kind: ReportKind) -> Self {
         Self {
             id,
@@ -322,6 +333,10 @@ impl PreparedReport {
                 std::time::Duration::from_secs(600),
             ),
         }
+    }
+
+    fn matches(&self, id: &str) -> bool {
+        self.id == id && self.effect.current()
     }
 }
 
@@ -347,7 +362,7 @@ pub async fn compare_rfc_documents(
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
     }
-    let worker = AssistantWorker::try_acquire(window.label(), request_id.clone())?;
+    let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
         {
@@ -365,13 +380,14 @@ pub async fn compare_rfc_documents(
                 return Err("search_stopped".into());
             }
             if result.has_evidence() {
+                let report_id = PreparedReport::next_id()?;
                 *PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")? =
                     Some(PreparedReport::new(
-                        request_id.clone(),
+                        report_id.clone(),
                         result.markdown(&question),
                         ReportKind::Rfc,
                     ));
-                result.report_id = Some(request_id);
+                result.report_id = Some(report_id);
             }
             Ok(result)
         }
@@ -398,8 +414,7 @@ pub async fn save_rfc_comparison(
         let format = format.unwrap_or_default();
         let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
         tauri::async_runtime::spawn_blocking(move || {
-            let is_current =
-                |report: &PreparedReport| report.id == report_id && report.effect.current();
+            let is_current = |report: &PreparedReport| report.matches(&report_id);
             let kind = PREPARED_REPORT
                 .lock()
                 .map_err(|_| "worker_unavailable")?
@@ -526,10 +541,10 @@ pub async fn inspect_local_documents(
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
     }
-    let worker = AssistantWorker::try_acquire(window.label(), request_id.clone())?;
+    let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(not(windows))]
-        let _ = (request_id, report_language);
+        let _ = report_language;
         let reading = crate::assistant::knowledge::inspect_local(documents, &question, || {
             worker.cancelled()
         })?;
@@ -546,16 +561,18 @@ pub async fn inspect_local_documents(
                 if worker.cancelled() {
                     return Err("knowledge_stopped".into());
                 }
-                *pending = crate::assistant::knowledge::prepare_report(
-                    &reading, &question, language,
-                )
-                .map(|markdown| {
-                    PreparedReport::new(request_id.clone(), markdown, ReportKind::LocalDocuments)
-                });
-                if pending.is_some()
+                *pending = None;
+                if let Some(markdown) =
+                    crate::assistant::knowledge::prepare_report(&reading, &question, language)
                     && let Some(first) = reading.first_mut()
                 {
-                    first.report_id = Some(request_id);
+                    let report_id = PreparedReport::next_id()?;
+                    *pending = Some(PreparedReport::new(
+                        report_id.clone(),
+                        markdown,
+                        ReportKind::LocalDocuments,
+                    ));
+                    first.report_id = Some(report_id);
                 }
             }
             reading
@@ -1560,6 +1577,26 @@ pub fn get_cleanup_audit_events() -> Vec<policy::AuditEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn replacing_a_prepared_report_never_reuses_its_approval_id() {
+        let first_id = PreparedReport::next_id().unwrap();
+        let second_id = PreparedReport::next_id().unwrap();
+        let first = PreparedReport::new(
+            first_id.clone(),
+            "First result".into(),
+            ReportKind::LocalDocuments,
+        );
+        let second = PreparedReport::new(
+            second_id.clone(),
+            "Second result".into(),
+            ReportKind::LocalDocuments,
+        );
+        assert!(first.matches(&first_id));
+        assert!(second.matches(&second_id));
+        assert!(!second.matches(&first_id));
+    }
 
     #[test]
     fn windows_picker_ipc_accepts_only_the_ui_language() {

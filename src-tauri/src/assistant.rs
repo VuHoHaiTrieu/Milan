@@ -424,7 +424,7 @@ pub struct AssistantResponse {
 impl AssistantResponse {
     pub(crate) fn prepare_desktop_report(
         &mut self,
-        request_id: &str,
+        report_id: &str,
         language: &str,
     ) -> Option<String> {
         let language = match language {
@@ -434,7 +434,7 @@ impl AssistantResponse {
         };
         self.desktop_observation
             .as_mut()?
-            .prepare_markdown(request_id, language)
+            .prepare_markdown(report_id, language)
     }
 
     pub(crate) fn supports_storage_review(&self) -> bool {

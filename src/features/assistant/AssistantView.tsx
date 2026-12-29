@@ -368,7 +368,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     const desktopSelection = isAuto && windowChoices && chosenWindow !== ""
       ? { pickerId: windowChoices.id, index: Number(chosenWindow),
         secondIndex: secondWindow === "" ? undefined : Number(secondWindow), allowVisualOcr } : undefined;
-    const useInference = canChat || useModel || desktopSelection !== undefined;
+    const useInference = desktopSelection ? canUseModel : canChat || useModel;
     if (desktopSelection) {
       setAllowVisualOcr(false);
       setWindowChoices(null);
@@ -669,6 +669,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.desktopObservation && <div className="assistant-workflow atlas-card" data-goal-steps={response.desktopObservation.steps.join(",")}>
             <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong>{response.desktopObservation.model && <> · {response.desktopObservation.model}</>}</p>
             {response.desktopObservation.status === "timed_out" && <p>{vi ? "Đã hết thời gian để chọn bước tiếp theo." : "The time limit for choosing the next step was reached."}</p>}
+            {response.desktopObservation.steps.includes("readScopedControls") && <p>{vi ? "Milan đã dùng phép đọc trực tiếp trong các cửa sổ đã chọn." : "Milan used direct readback in the selected windows."}</p>}
             {response.desktopObservation.changed && <p>{vi ? "Giao diện thay đổi khi đang kiểm tra." : "The interface changed during inspection."}</p>}
             {!!response.desktopObservation.unavailableWindows?.length && <p data-unavailable-windows={response.desktopObservation.unavailableWindows.join(",")}>
               {vi ? `Cửa sổ ${response.desktopObservation.unavailableWindows.join(", ")} không còn quan sát được.`
@@ -880,7 +881,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 {windowChoices.windows.map((title, index) => String(index) !== chosenWindow && <option key={index} value={index}>{title}</option>)}
               </select>
             </>}
-            {chosenWindow !== "" && <p className="muted">{vi ? "Khi gửi, Milan cho model cục bộ đọc nhãn điều khiển trong cửa sổ đã chọn cho lượt này." : "Sending lets the local model read control labels from the selected windows for this goal."}</p>}
+            {chosenWindow !== "" && <p className="muted">{vi ? "Khi gửi, Milan đọc nhãn điều khiển trong cửa sổ đã chọn cho lượt này. Nếu model cục bộ có sẵn, Milan dùng model để chọn bước đọc." : "Sending lets Milan read control labels in the selected windows for this goal. If the local model is available, it chooses the reading steps."}</p>}
             {chosenWindow !== "" && <label><input type="checkbox" checked={allowVisualOcr} onChange={event => setAllowVisualOcr(event.target.checked)} /> {vi
               ? "Cho phép Milan chụp và đọc chữ trong cửa sổ đã chọn cho lượt này. Chỉ bật khi nội dung hiển thị không có dữ liệu nhạy cảm."
               : "Allow Milan to capture and read text from the selected windows for this goal. Enable only when the visible content contains no sensitive data."}</label>}

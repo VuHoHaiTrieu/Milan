@@ -68,7 +68,7 @@ jobs:
 
       - name: Verify scoped effects across two isolated applications and a file
         working-directory: src-tauri
-        run: cargo test --locked --lib assistant::agent::desktop_goal::tests::scoped_goal_recovers_a_closed_target_and_verifies_two_apps_and_file -- --ignored --exact
+        run: cargo test --locked --lib assistant::agent::desktop_goal::tests::scoped_goal_recovers_a_closed_target_and_verifies_two_apps_and_file -- --ignored --exact --nocapture
 
       - name: Read the local identity of System32 Notepad
         working-directory: src-tauri

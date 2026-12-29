@@ -416,7 +416,7 @@ impl Report {
 
     pub(crate) fn prepare_markdown(
         &mut self,
-        request_id: &str,
+        report_id: &str,
         language: crate::assistant::Language,
     ) -> Option<String> {
         if self.status != "verified" || !self.prepare_report {
@@ -458,7 +458,7 @@ impl Report {
                 literal(&mut markdown, &line);
             }
         }
-        self.report_id = Some(request_id.to_owned());
+        self.report_id = Some(report_id.to_owned());
         Some(markdown)
     }
 }
@@ -490,6 +490,20 @@ fn evidence(windows: &[Option<SelectedWindow<'_>>]) -> Vec<ScopedLabel> {
         .collect()
 }
 
+fn planner_evidence(controls: &[ScopedLabel]) -> Vec<&ScopedLabel> {
+    const BUDGET: usize = 16;
+    let first = controls.iter().filter(|control| control.window == 1);
+    let second = controls.iter().filter(|control| control.window == 2);
+    // Preserve both selected targets in the prompt. A smaller group leaves
+    // room for the other window, including when a target has disappeared.
+    let first_budget = BUDGET - second.clone().take(BUDGET / 2).count();
+    let second_budget = BUDGET - first.clone().take(BUDGET / 2).count();
+    first
+        .take(first_budget)
+        .chain(second.take(second_budget))
+        .collect()
+}
+
 pub(crate) fn respond(
     request: &crate::assistant::AssistantRequest,
     selection: DesktopSelection,
@@ -510,7 +524,6 @@ pub(crate) fn respond(
     {
         return Err("invalid_goal");
     }
-    let mode = mode.ok_or("model_unavailable")?;
     progress(Progress {
         stage: Stage::Planning,
         title: None,
@@ -545,7 +558,7 @@ pub(crate) fn respond(
 pub(super) fn request_scope(
     request: &crate::assistant::AssistantRequest,
     language: crate::assistant::Language,
-    mode: ModelMode,
+    mode: Option<ModelMode>,
     deadline: Instant,
     cancelled: &impl Fn() -> bool,
 ) -> Option<crate::assistant::AssistantResponse> {
@@ -622,12 +635,13 @@ fn run(
     if windows.iter().all(Option::is_none) {
         return Ok(result);
     }
-    let model =
-        local_model::start(mode, &cancelled, runtime.deadline).map_err(|cause| match cause {
-            Notice::LowMemory => "low_memory",
-            Notice::Stopped => "stopped",
-            _ => "model_unavailable",
-        })?;
+    let model = match mode.map(|mode| local_model::start(mode, &cancelled, planning.deadline)) {
+        Some(Ok(model)) => model,
+        Some(Err(Notice::Stopped)) => return Err("stopped"),
+        Some(Err(_)) | None => {
+            return scoped_readback(result, &mut windows, &client, &runtime, &observed);
+        }
+    };
     result.model = Some(model.name());
     observed(result.observations);
     let mut retrying = false;
@@ -724,7 +738,7 @@ fn run(
         let action = planning.select(
             &actions,
             json!({"goal":goal, "menu":menu, "liveWindowSummary":summary,
-                "verifiedUntrustedControls":result.controls.iter().take(16).collect::<Vec<_>>(), "interfaceChanged":result.changed,
+                "verifiedUntrustedControls":planner_evidence(&result.controls), "interfaceChanged":result.changed,
                 "unverifiedUntrustedOcr":result.visual_observations,
                 "observationWasPartial":result.truncated || !result.unavailable_windows.is_empty(),
                 "retryAfterNoEvidence":retrying}),
@@ -758,7 +772,7 @@ fn run(
             Err("stopped") => return Err("stopped"),
             Err(status) => {
                 result.status = status;
-                break;
+                return scoped_readback(result, &mut windows, &client, &runtime, &observed);
             }
             Ok(Action::Inspect { window, kind }) => {
                 result.steps.push("inspectControls");
@@ -830,9 +844,75 @@ fn run(
     Ok(result)
 }
 
+fn scoped_readback(
+    mut result: Report,
+    windows: &mut [Option<SelectedWindow<'_>>],
+    client: &IUIAutomation,
+    runtime: &Runtime<'_>,
+    observed: impl Fn(usize),
+) -> Result<Report, &'static str> {
+    result.steps.push("readScopedControls");
+    for (index, slot) in windows.iter_mut().enumerate() {
+        if slot.is_none() {
+            continue;
+        }
+        // Reobserve an interface that changed once. A second change leaves
+        // that window without verified labels and cannot authorize a report.
+        let changed = result.refresh_window(slot, index, client, runtime)?;
+        let stable =
+            !changed || (slot.is_some() && !result.refresh_window(slot, index, client, runtime)?);
+        if let Some(window) = slot {
+            window.inspected.clear();
+            if stable {
+                window.inspected.extend(CONTROL_KINDS);
+            }
+        }
+        observed(result.observations);
+    }
+    result.check_targets(windows, runtime)?;
+    result.controls = evidence(windows);
+    result.truncated = windows
+        .iter()
+        .flatten()
+        .any(|window| window.snapshot.truncated);
+    if !result.controls.is_empty()
+        && result.unavailable_windows.is_empty()
+        && !result.truncated
+        && windows
+            .iter()
+            .flatten()
+            .all(|window| !window.inspected.is_empty() && !window.snapshot.controls.is_empty())
+    {
+        result.status = "verified";
+        result.prepare_report = true;
+    }
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn busy_first_window_cannot_hide_other_selected_window_from_planner() {
+        let items = |window, count| {
+            (0..count).map(move |_| ScopedLabel {
+                window,
+                control: ControlLabel {
+                    kind: ControlKind::Button,
+                    label: "Synthetic control".into(),
+                    enabled: true,
+                    state: None,
+                },
+            })
+        };
+        let both = items(1, 20).chain(items(2, 3)).collect::<Vec<_>>();
+        let offered = planner_evidence(&both);
+        assert_eq!(offered.len(), 16);
+        assert_eq!(offered.iter().filter(|item| item.window == 2).count(), 3);
+        let remaining = items(2, 20).collect::<Vec<_>>();
+        assert_eq!(planner_evidence(&remaining).len(), 16);
+    }
 
     #[test]
     #[ignore = "uses only Win32 child processes and a disposable directory"]
@@ -869,6 +949,45 @@ mod tests {
             deadline: Instant::now() + Duration::from_secs(15),
             cancelled: &|| stop.get(),
         };
+        let fixture_window = |hwnd: HWND, pid| {
+            let root = ControlTree::attach(&client, hwnd, pid).unwrap();
+            let handle =
+                unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.unwrap();
+            let retained = unsafe { OwnedHandle::from_raw_handle(handle.0) };
+            let (_, thread) = owner(hwnd);
+            let [mut created, mut exited, mut kernel, mut user] = [FILETIME::default(); 4];
+            unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) }
+                .unwrap();
+            SelectedWindow {
+                target: Target {
+                    hwnd: hwnd.0 as usize,
+                    pid,
+                    thread,
+                    created: (created.dwHighDateTime, created.dwLowDateTime),
+                    title: title(hwnd).unwrap(),
+                },
+                _process: retained,
+                snapshot: root.labels(|| runtime.check()).unwrap(),
+                root,
+                inspected: Vec::new(),
+            }
+        };
+        // Direct readback shares the product observation adapter. The test
+        // has already established ownership of both disposable child PIDs.
+        let mut pair = [
+            fixture_window(source_hwnd, source.0.id()),
+            fixture_window(editor_hwnd, editor.0.id()),
+        ]
+        .map(Some);
+        let direct = scoped_readback(Report::new(2), &mut pair, &client, &runtime, |_| {}).unwrap();
+        assert_eq!(direct.status, "verified");
+        assert!(direct.prepare_report && direct.model.is_none());
+        assert!([1, 2].iter().all(|index| {
+            direct
+                .controls
+                .iter()
+                .any(|control| control.window == *index)
+        }));
         let source_tree = ControlTree::attach(&client, source_hwnd, source.0.id()).unwrap();
         let field = source_tree
             .find_native_role(ControlRole::ReadOnlyValue, 3, 20, || runtime.check())
@@ -992,6 +1111,21 @@ mod tests {
         );
         assert!(result.is_ok());
         assert_eq!(std::fs::read_to_string(path).unwrap(), observed);
+        println!(
+            "{}",
+            json!({
+                "environment":"native-fixture",
+                "planner":"deterministic-test-chooser",
+                "goal":"Chuyển kết quả vào bản nháp",
+                "directlyObservedWindows":2,
+                "replannedAfterTargetClosed":true,
+                "deniedStaleValue":true,
+                "deniedWrongTarget":true,
+                "cancelledBeforeWrite":true,
+                "effectVerifiedByWin32":true,
+                "newFileVerified":true
+            })
+        );
     }
 
     #[test]
