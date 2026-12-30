@@ -8,7 +8,7 @@ param(
     [string]$Source,
     [string]$Sha256,
     [ValidateRange(1024,65535)][int]$Port = 9773,
-    [ValidateSet('--desktop-goal','--native-ui-manual','--ocr-regions','--windows-identity','--computer-agent','--pdf-page')]
+    [ValidateSet('--desktop-goal','--desktop-editor-manual','--native-ui-manual','--ocr-regions','--windows-identity','--computer-agent','--pdf-page')]
     [string]$Suite
 )
 $ErrorActionPreference = 'Stop'

@@ -108,8 +108,9 @@ const identitySuite = "--windows-identity";
 const researchAgent = "--public-research-agent";
 const desktopGoal = "--desktop-goal";
 const manualNative = suite === "--native-ui-manual";
+const manualEditor = suite === "--desktop-editor-manual";
 const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, researchAgent, desktopGoal, ...scheduleSuites, ...inspectionSuites];
-if (manualNative) focusedSuites.push(suite);
+if (manualNative || manualEditor) focusedSuites.push(suite);
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 if (researchTopic !== undefined) {
   assert.equal(suite, researchAgent);
@@ -156,6 +157,19 @@ const ps = command => execFileSync("powershell.exe", ["-NoProfile", "-Command", 
 const listeners = () => JSON.parse(ps(`ConvertTo-Json -InputObject @(Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object LocalAddress,OwningProcess) -Compress`));
 const platform = ps("$os=Get-CimInstance Win32_OperatingSystem; $os.BuildNumber");
 record.windowsBuild = platform;
+if (manualEditor) {
+  const desktop = JSON.parse(ps(`
+$principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+$integrity=[regex]::Match((& whoami.exe /groups /fo csv /nh | Out-String),'S-1-16-(\\d+)').Groups[1].Value
+@{session=(Get-Process -Id $PID).SessionId; admin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator);
+  integrity=$integrity; interactive=[Environment]::UserInteractive} | ConvertTo-Json -Compress`));
+  record.editorPreflight = desktop;
+  if (desktop.admin || !desktop.integrity || Number(desktop.integrity) >= 12288 || !desktop.interactive || desktop.session === 0) {
+    record.editor = { status: "BLOCKED", reason: "A signed-in standard Windows desktop is required" };
+    await save();
+    throw new Error(record.editor.reason);
+  }
+}
 assert.deepEqual(listeners(), []);
 
 async function until(check, timeout, description) {
@@ -172,7 +186,7 @@ const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profi
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
 for (const name of ["MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
 if (suite === "--v16-documents" || docxReport || reopening || rfcTask || scheduled || inspection) delete env.MILAN_BRAVE_SEARCH_TOKEN;
-const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: !manualNative });
+const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: !manualNative && !manualEditor });
 let childError;
 child.on("error", error => { childError = error; });
 let socket;
@@ -314,6 +328,71 @@ public static class MilanObservationFixture {
       return () => fixtureOutput;
     };
     const primaryOutput = await startFixture(fixture, first, second);
+    if (manualEditor) {
+      const target = path.join(profile, "editor-draft-new.txt");
+      const goal = "Chép nhãn nút đang bật trong cửa sổ đã chọn vào một tài liệu Notepad mới rồi lưu một bản TXT.";
+      const started = performance.now();
+      record.editor = { status: "awaitingUserScope", goal, sourceWindow: fixture,
+        expectedLabel: first, destination: target, apps: ["WinForms observation fixture", "Microsoft Windows Notepad", "Milan"],
+        authorization: "User-selected source, one-time foreground draft approval, new-file OS picker" };
+      await save();
+      console.log(JSON.stringify({ goal, sourceWindow: fixture, destination: target,
+        instructions: "Use Milan Auto with the local model. Select this window, send the goal, approve the draft and use the TXT picker to save at the exact path." }));
+      const selector = '.assistant-step-heading [data-status^="editor"]';
+      const status = await until(() => evaluate(`document.querySelector(${JSON.stringify(selector)})?.dataset.status`),
+        480_000, "A user-approved editor outcome was not observed");
+      record.editor.status = status;
+      const observed = await evaluate(`(() => {
+        const reading = document.querySelector('[data-goal-steps]');
+        return { model: reading?.dataset.goalModel, actions: reading?.dataset.goalSteps.split(',') };
+      })()`);
+      Object.assign(record.editor, observed);
+      await save();
+      assert.equal(status, "editorVerified", "Milan did not verify a new editor document");
+      assert(observed.model && observed.actions.includes("prepareEditorDraft"), "No local-model draft selection was recorded");
+      const readback = JSON.parse(ps(`
+$owned=@(Get-CimInstance Win32_Process -Filter 'Name="notepad.exe" AND ParentProcessId=${child.pid}')
+if ($owned.Count -ne 1 -or $owned[0].ExecutablePath -ne (Join-Path ([Environment]::SystemDirectory) 'notepad.exe')) { throw 'Expected one Milan-owned System32 editor' }
+$pidOfEditor=$owned[0].ProcessId
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class DraftOracle {
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w, StringBuilder l, uint flags, uint timeout, out IntPtr count);
+    public static string Read(IntPtr window, uint owner) {
+        uint pid;
+        if (GetWindowThreadProcessId(window, out pid) == 0 || pid != owner) throw new InvalidOperationException("Editor root changed");
+        var edit = FindWindowEx(window, IntPtr.Zero, "Edit", null);
+        if (edit == IntPtr.Zero || FindWindowEx(window, edit, "Edit", null) != IntPtr.Zero
+            || GetWindowThreadProcessId(edit, out pid) == 0 || pid != owner) throw new InvalidOperationException("Editor control changed");
+        var text = new StringBuilder(162);
+        IntPtr count;
+        if (SendMessageTimeout(edit, 13, (IntPtr)text.Capacity, text, 0x22, 700, out count) == IntPtr.Zero)
+            throw new InvalidOperationException("Editor text could not be read");
+        return text.ToString();
+    }
+}
+'@
+$editor=Get-Process -Id $pidOfEditor
+@{text=[DraftOracle]::Read($editor.MainWindowHandle,$pidOfEditor); peakWorkingSetBytes=(Get-Process -Id ${child.pid}).PeakWorkingSet64} | ConvertTo-Json -Compress`));
+      assert.equal(readback.text, first, "The actual Notepad document differs from the enabled source label");
+      record.editor.independentWin32 = true;
+      const file = await until(() => readFile(target).catch(error => {
+        if (["ENOENT", "EBUSY", "EPERM"].includes(error.code)) return null;
+        throw error;
+      }), 360_000, "The user-selected TXT was not created");
+      assert.deepEqual(file, Buffer.from(first, "utf8"), "The new TXT does not match the independent editor observation");
+      await until(() => evaluate("Boolean(document.querySelector('[data-editor-file-verified]'))"), 5000, "Milan did not report verified TXT output");
+      Object.assign(record.editor, { status: "PASS", bytes: file.length, sha256: createHash("sha256").update(file).digest("hex"),
+        authorizations: 3, recoveredErrors: observed.actions.filter(action => action === "retryObservation").length,
+        actual: ["openedSystem32Notepad", "verifiedEditorText", "verifiedNewTxt"],
+        peakMilanWorkingSetBytes: readback.peakWorkingSetBytes, elapsedMs: Math.round(performance.now() - started) });
+      await save();
+      return;
+    }
     if (multi) await startFixture(otherFixture, otherFirst, otherSecond, loseWindow);
     await evaluate(`([...document.querySelectorAll('.sidebar button')].find(b=>['Trợ lý','Assistant'].includes(b.getAttribute('aria-label'))).click(),true)`);
     await until(() => evaluate("Boolean(document.querySelector('.assistant-window-scope button'))"), 10000, "Window scope picker is unavailable");
@@ -1455,7 +1534,7 @@ public static class MilanSaveFixture {
       if ([MilanSaveFixture]::ChooseFixtureFile($hwnd,[uint32]${child.pid},$path)) { Write-Output accepted }
     `) === "accepted", 18_000, "Could not identify the native save controls in the launched Milan process");
   };
-  if (suite === desktopGoal) await testDesktopGoal();
+  if (suite === desktopGoal || manualEditor) await testDesktopGoal();
 
   const readFixtureWord = destination => {
     const encoded = Buffer.from(destination, "utf8").toString("base64");
@@ -2260,6 +2339,10 @@ public static class MilanSaveFixture {
   }
 } catch (error) {
   record.error = error.message;
+  if (record.editor && record.editor.status !== "PASS" && record.editor.status !== "BLOCKED") {
+    record.editor.status = "FAIL";
+    record.editor.reason = error.message;
+  }
   if (!webviewConnected && Number.isSafeInteger(child.pid)) {
     try {
       record.webviewStartup = JSON.parse(ps(`

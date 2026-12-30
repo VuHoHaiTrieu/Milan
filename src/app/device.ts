@@ -113,7 +113,7 @@ export type NativePlanner = {
 export type TaskReceipt = { status: "started"; timer: TimerSnapshot } | { status: "cancelled" } | { status: "declined" }
   | { status: "scratchpad"; outcome: NativeTextOutcome; planner: NativePlanner }
   | { status: "notepadTrial"; outcome: NativeTextOutcome; planner: NativePlanner }
-  | { status: "editorDraft"; outcome: NativeTextOutcome }
+  | { status: "editorDraft"; outcome: NativeTextOutcome; draftId: string | null }
   | { status: "volumeTrial"; outcome: {
       result: "alreadyAtTarget" | "restored" | "stopped" | "stateChanged" | "unavailable" | "changeUnverified" | "restoreSkipped" | "restoreUnverified";
       initialPercent: number; verifiedPercent: number | null; restoredPercent: number | null;
@@ -195,7 +195,7 @@ export interface RfcDraft { urls: [string, string]; question: string }
 export function compareRfcDocuments(urls: [string, string], question: string, requestId: string): Promise<RfcComparison> {
   return invoke("compare_rfc_documents", { urls, question, requestId });
 }
-export function saveRfcComparison(reportId: string, language: "vi" | "en", requestId: string, format: ResearchReportFormat): Promise<SavedResearchReport | null> {
+export function saveRfcComparison(reportId: string, language: "vi" | "en", requestId: string, format: ResearchReportFormat | "text"): Promise<SavedResearchReport | null> {
   return invoke("save_rfc_comparison", { reportId, language, requestId, format });
 }
 export function inspectLocalDocuments(documents: { name: string; text: string }[], question: string, requestId: string, reportLanguage?: "vi" | "en"): Promise<LocalReading[]> {

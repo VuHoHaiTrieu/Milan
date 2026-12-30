@@ -352,10 +352,41 @@ enum ReportKind {
     PublicTopic,
     Desktop,
     LocalDocuments,
+    EditorDraft,
+}
+
+#[cfg(windows)]
+impl ReportKind {
+    fn allows(self, format: crate::assistant::report_file::ReportFormat) -> bool {
+        use crate::assistant::report_file::ReportFormat;
+        match format {
+            ReportFormat::Text => matches!(self, Self::EditorDraft),
+            ReportFormat::Markdown => !matches!(self, Self::EditorDraft),
+            ReportFormat::Docx => !matches!(self, Self::Desktop | Self::EditorDraft),
+        }
+    }
 }
 
 #[cfg(windows)]
 static PREPARED_REPORT: Mutex<Option<PreparedReport>> = Mutex::new(None);
+
+#[cfg(windows)]
+pub(crate) fn hold_verified_editor_draft(
+    text: String,
+    stopped: &std::sync::atomic::AtomicBool,
+) -> Result<String, &'static str> {
+    let mut prepared = PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")?;
+    if stopped.load(std::sync::atomic::Ordering::Acquire) {
+        return Err("stopped");
+    }
+    let id = PreparedReport::next_id()?;
+    *prepared = Some(PreparedReport::new(
+        id.clone(),
+        text,
+        ReportKind::EditorDraft,
+    ));
+    Ok(id)
+}
 
 #[tauri::command]
 pub async fn compare_rfc_documents(
@@ -427,12 +458,7 @@ pub async fn save_rfc_comparison(
                 .filter(|report| is_current(report))
                 .ok_or("report_expired")?
                 .kind;
-            if matches!(kind, ReportKind::Desktop)
-                && !matches!(
-                    format,
-                    crate::assistant::report_file::ReportFormat::Markdown
-                )
-            {
+            if !kind.allows(format) {
                 return Err("report_invalid_path".into());
             }
             let title = match (language.as_str(), kind) {
@@ -444,10 +470,13 @@ pub async fn save_rfc_comparison(
                 (_, ReportKind::Rfc) => "Save the RFC report as a new file",
                 ("vi", ReportKind::LocalDocuments) => "Lưu kết quả đọc tài liệu thành tệp mới",
                 (_, ReportKind::LocalDocuments) => "Save the document findings as a new file",
+                ("vi", ReportKind::EditorDraft) => "Lưu bản nháp đã xác minh thành tệp TXT mới",
+                (_, ReportKind::EditorDraft) => "Save the verified draft as a new TXT file",
             };
             let stem = match kind {
                 ReportKind::Desktop => "milan-window-observations",
                 ReportKind::LocalDocuments => "milan-document-findings",
+                ReportKind::EditorDraft => "milan-editor-draft",
                 ReportKind::PublicTopic | ReportKind::Rfc => "milan-research",
             };
             let filename = format!("{stem}.{}", format.extension());
@@ -1601,6 +1630,12 @@ mod tests {
         assert!(first.matches(&first_id));
         assert!(second.matches(&second_id));
         assert!(!second.matches(&first_id));
+        use crate::assistant::report_file::ReportFormat;
+        assert!(ReportKind::EditorDraft.allows(ReportFormat::Text));
+        assert!(!ReportKind::Desktop.allows(ReportFormat::Text));
+        assert!(!ReportKind::LocalDocuments.allows(ReportFormat::Text));
+        assert!(!ReportKind::EditorDraft.allows(ReportFormat::Markdown));
+        assert!(!ReportKind::EditorDraft.allows(ReportFormat::Docx));
     }
 
     #[test]

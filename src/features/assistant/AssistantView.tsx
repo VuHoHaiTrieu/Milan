@@ -20,7 +20,7 @@ import "./assistant.css";
 
 type Language = "vi" | "en";
 type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen" | "hostVerified" | "hostReview" | "hostUnavailable" | "editorVerified" | "editorReview" | "editorUnavailable" | "launchVerified" | "launchPageUnverified" | "launchRequested" | "launchUnavailable" | "launchStopped";
-type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision>; taskFacts?: Record<string, string> };
+type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision>; taskFacts?: Record<string, string>; editorDrafts?: Record<string, string> };
 function countdown(ms: number) {
   const seconds = Math.ceil(ms / 1000);
   const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
@@ -268,11 +268,11 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const canUseModel = selectedStatus === "available" || selectedStatus === "running";
   const blocked = clearing || waiting || approving !== null || !query.trim() || !fits || windowStatus === "loading" || desktopExport?.status === "saving";
 
-  async function saveDesktopReport(reportId: string) {
+  async function saveDesktopReport(reportId: string, format: "markdown" | "text" = "markdown") {
     if (desktopExport?.status === "saving" || waiting || clearing || approving !== null) return;
     setDesktopExport({ id: reportId, status: "saving" });
     try {
-      const receipt = await saveRfcComparison(reportId, language, crypto.randomUUID(), "markdown");
+      const receipt = await saveRfcComparison(reportId, language, crypto.randomUUID(), format);
       if (alive.current) setDesktopExport(receipt ? { id: reportId, status: "saved", name: receipt.name } : null);
     } catch {
       if (alive.current) setDesktopExport({ id: reportId, status: "error" });
@@ -468,6 +468,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     setApproving(preview.id);
     let decision: Decision = "approvalUnavailable";
     let fact = "";
+    let draftId: string | null = null;
     let canConfirmAgain = false;
     const kind = "operation" in preview ? preview.operation.kind : null;
     const hostTrial = kind === "notepadTrial" || kind === "volumeTrial";
@@ -514,6 +515,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             fact = [fact, nativeModelError(error, vi), nativePlannerFact(receipt.planner, vi)].filter(Boolean).join(" ");
           } else if (receipt.status === "editorDraft") {
             const { stage, error } = receipt.outcome;
+            draftId = receipt.draftId;
             decision = stage === "textVerified" ? "editorVerified" : stage === "ready" ? "editorUnavailable" : "editorReview";
             if (stage === "textDispatched") fact = vi ? "Đã yêu cầu nhập văn bản. Hãy kiểm tra nội dung trước khi thử lại."
               : "Milan requested text entry. Check the document before retrying.";
@@ -574,6 +576,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         setHistory(current => current.map(entry => entry.id === exchangeId ? {
           ...entry, decisions: canConfirmAgain ? entry.decisions : { ...entry.decisions, [preview.id]: decision },
           taskFacts: { ...entry.taskFacts, [preview.id]: fact },
+          editorDrafts: draftId ? { ...entry.editorDrafts, [preview.id]: draftId } : entry.editorDrafts,
         } : entry));
         setApproving(null);
         if (launch) setLaunchConsent(current => current === preview.id ? null : current);
@@ -675,7 +678,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         <div className="assistant-suggestions">{suggestions.map(suggestion => <Button key={suggestion} onClick={() => { setQuery(suggestion); input.current?.focus(); }}>{suggestion}</Button>)}</div>
       </EmptyState>}
       <ol className="assistant-history" aria-live="polite" aria-relevant="additions">
-      {[...history].reverse().map(({ id, query: asked, response, decisions, taskFacts }) => <li key={id}>
+      {[...history].reverse().map(({ id, query: asked, response, decisions, taskFacts, editorDrafts }) => <li key={id}>
         <p className="assistant-question" dir="auto">{asked}</p>
         <article className="assistant-answer">
           <header><AtlasIcon name="assistant"/><strong>Milan</strong>{response.agent && <Badge>{t.providers[response.agent.provider]}</Badge>}{response.agent?.model && <small>{response.agent.model}</small>}</header>
@@ -683,7 +686,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (response.workflow || !response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
           {response.desktopScopeRequested && isAuto && <Button disabled={waiting || clearing || approving !== null || windowStatus === "loading"} onClick={() => void chooseWindow(asked)}>{vi ? "Chọn cửa sổ" : "Choose a window"}</Button>}
-          {response.desktopObservation && <div className="assistant-workflow atlas-card" data-goal-steps={response.desktopObservation.steps.join(",")}>
+          {response.desktopObservation && <div className="assistant-workflow atlas-card" data-goal-model={response.desktopObservation.model ?? undefined} data-goal-steps={response.desktopObservation.steps.join(",")}>
             <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong>{response.desktopObservation.model && <> · {response.desktopObservation.model}</>}</p>
             {response.desktopObservation.status === "timed_out" && <p>{vi ? "Đã hết thời gian để chọn bước tiếp theo." : "The time limit for choosing the next step was reached."}</p>}
             {response.desktopObservation.steps.includes("readScopedControls") && <p>{vi ? "Milan đã dùng phép đọc trực tiếp trong các cửa sổ đã chọn." : "Milan used direct readback in the selected windows."}</p>}
@@ -759,6 +762,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               const preview = step.taskPreview ?? step.preview;
               const decision = preview ? decisions?.[preview.id] : undefined;
               const operation = step.taskPreview?.operation;
+              const draftId = preview ? editorDrafts?.[preview.id] : undefined;
+              const draftExport = desktopExport?.id === draftId ? desktopExport : null;
               const storageReview = index === response.steps.length - 1 ? response.storageReviewId : undefined;
               return <li key={`${step.actionId}-${index}`}>
               <div className="assistant-step-heading">
@@ -766,6 +771,14 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                 {!storageReview && <span className="assistant-step-status" data-status={decision ?? step.status}>{decision ? t[decision] : verification ? evidenceLabels[verification] : t.status[step.status]}</span>}
               </div>
               {preview && taskFacts?.[preview.id] && <p className="assistant-first-fact" role="status">{taskFacts[preview.id]}</p>}
+              {draftId && <div className="assistant-approval">
+                <Button type="button" disabled={waiting || clearing || approving !== null || desktopExport?.status === "saving" || draftExport?.status === "saved"}
+                  onClick={() => void saveDesktopReport(draftId, "text")}>
+                  {vi ? "Lưu dòng đã xác minh thành TXT" : "Save the verified line as TXT"}
+                </Button>
+                {draftExport?.status === "saved" && <p role="status" dir="auto" data-editor-file-verified>{vi ? "Đã lưu và đọc lại" : "Saved and verified"} {draftExport.name}</p>}
+                {draftExport?.status === "error" && <p role="status">{vi ? "Chưa ghi được tệp mới. Hãy kiểm tra đích và gửi lại yêu cầu nếu quyền đã hết hạn." : "Could not write a new file. Check the destination and resend the goal if the approval has expired."}</p>}
+              </div>}
               {step.collectedAtMs !== null && step.evidence[0] && <p className="assistant-first-fact" dir="auto">{step.evidence[0]}</p>}
               {response.workflow?.recoveries?.some(item => item.source === step.actionId) && <p className="muted">{vi ? "Milan đã thử đọc lại nguồn này một lần." : "Milan retried this source once."}</p>}
               {!storageReview && step.evidence.length > 0 && <details className="assistant-evidence" open={(!response.workflow && step.actionId === "system.applications.storage.read") || undefined}><summary>{vi ? "Xem bằng chứng" : "View evidence"}</summary>

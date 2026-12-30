@@ -14,7 +14,7 @@ on:
         description: Windows acceptance scenario
         type: choice
         default: lifecycle
-        options: [lifecycle, all, editor, desktop-probe]
+        options: [lifecycle, all, editor, desktop-probe, desktop-probe-2022]
 
 permissions:
   contents: read
@@ -103,8 +103,8 @@ jobs:
           retention-days: 7
 
   hosted-desktop-probe:
-    if: inputs.mode == 'desktop-probe'
-    runs-on: windows-latest
+    if: inputs.mode == 'desktop-probe' || inputs.mode == 'desktop-probe-2022'
+    runs-on: ${{ inputs.mode == 'desktop-probe-2022' && 'windows-2022' || 'windows-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -150,6 +150,10 @@ jobs:
           $root = 'D:\MilanTools'
           if (Test-Path -LiteralPath $root) { throw 'Expected a fresh fixture root' }
           New-Item -ItemType Directory -Path "$root\temp","$root\native-editor" -Force | Out-Null
+          $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+          $integrity = [regex]::Match((& whoami.exe /groups /fo csv /nh | Out-String), 'S-1-16-(\d+)').Groups[1].Value
+          $standardDesktop = !($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) -and
+            $integrity -and [int]$integrity -lt 12288 -and [Environment]::UserInteractive -and (Get-Process -Id $PID).SessionId -ne 0
           $notepad = Join-Path ([Environment]::SystemDirectory) 'notepad.exe'
           $digest = (Get-FileHash -LiteralPath $notepad).Hash
           $signature = Get-AuthenticodeSignature -LiteralPath $notepad
@@ -161,7 +165,9 @@ jobs:
             notepadSha256 = $digest
             publisherVerified = $publisherVerified
             profileMatched = $profileMatched
+            standardDesktop = $standardDesktop
           } | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath "$root\native-editor\preflight.json"
+          if (!$standardDesktop) { throw 'A signed-in standard Windows desktop is required to run Milan' }
           if (!$publisherVerified -or !$profileMatched) { throw 'The VM Notepad does not match the verified Milan profile' }
       - name: Build the NSIS package from the requested source
         shell: powershell

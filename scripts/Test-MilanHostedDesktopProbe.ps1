@@ -39,6 +39,17 @@ exit 23
 $shell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
 $whoami = Join-Path ([Environment]::SystemDirectory) 'whoami.exe'
 $caller = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+$notepad = Join-Path ([Environment]::SystemDirectory) 'notepad.exe'
+$editor = if (Test-Path -LiteralPath $notepad -PathType Leaf) {
+    $signature = Get-AuthenticodeSignature -LiteralPath $notepad
+    $digest = (Get-FileHash -LiteralPath $notepad).Hash
+    [ordered]@{
+        FileVersion = (Get-Item -LiteralPath $notepad).VersionInfo.FileVersion
+        ImageSha256 = $digest
+        SignedByMicrosoft = $signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'O=Microsoft Corporation'
+        ApprovedProfile = $digest -eq '468FFE129C395ABF6B21A09EFDF261910A95FB98AA982EAD73CAA7B2B684577E'
+    }
+}
 $results = [Collections.Generic.List[object]]::new()
 $tokenResults = [Collections.Generic.List[object]]::new()
 $report = [ordered]@{
@@ -51,6 +62,7 @@ $report = [ordered]@{
     ParentDesktop = [MilanHostedDesktop]::ThreadDesktopName()
     ParentInteractive = [Environment]::UserInteractive
     ParentAdministrator = $caller.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    Editor = $editor
     DesktopProbes = $results
     TokenProbes = $tokenResults
 }

@@ -12,6 +12,7 @@ pub(crate) enum ReportFormat {
     #[default]
     Markdown,
     Docx,
+    Text,
 }
 
 #[cfg(windows)]
@@ -20,6 +21,7 @@ impl ReportFormat {
         match self {
             Self::Markdown => "md",
             Self::Docx => "docx",
+            Self::Text => "txt",
         }
     }
 
@@ -27,6 +29,7 @@ impl ReportFormat {
         match self {
             Self::Markdown => "Markdown",
             Self::Docx => "Word",
+            Self::Text => "TXT",
         }
     }
 }
@@ -42,7 +45,7 @@ pub(crate) fn write_new_report(
         return Err("report_invalid_path");
     }
     match format {
-        ReportFormat::Markdown => {
+        ReportFormat::Markdown | ReportFormat::Text => {
             write_checked_file(path, format.extension(), markdown.as_bytes(), before_write)
         }
         ReportFormat::Docx => {
@@ -253,6 +256,15 @@ mod tests {
         assert!(matches!(
             write_new_report(&folder.join("report.txt"), markdown, ReportFormat::Markdown),
             Err("report_invalid_path")
+        ));
+        let draft = "Nhãn nút đã xác minh";
+        let draft_path = folder.join("Bản nháp.txt");
+        let receipt = write_new_report(&draft_path, draft, ReportFormat::Text).unwrap();
+        assert_eq!(receipt.bytes, draft.len());
+        assert_eq!(std::fs::read(&draft_path).unwrap(), draft.as_bytes());
+        assert!(matches!(
+            write_new_report(&draft_path, "other", ReportFormat::Text),
+            Err("report_already_exists")
         ));
         let word_path = folder.join("Đối chiếu.docx");
         assert!(matches!(

@@ -269,8 +269,10 @@ pub enum TaskReceipt {
         planner: super::agent::computer::Trace,
     },
     #[cfg(windows)]
+    #[serde(rename_all = "camelCase")]
     EditorDraft {
         outcome: crate::scratchpad::Outcome,
+        draft_id: Option<String>,
     },
     #[cfg(windows)]
     VolumeTrial {
@@ -307,9 +309,15 @@ impl Operation {
                     crate::notepad_trial::execute(owner, &trial, model_mode, stopped);
                 TaskReceipt::NotepadTrial { outcome, planner }
             }
-            Self::EditorDraft { target, text } => TaskReceipt::EditorDraft {
-                outcome: target.write(owner, &text, stopped).0,
-            },
+            Self::EditorDraft { target, text } => {
+                let (outcome, _) = target.write(owner, &text, stopped);
+                let draft_id = if matches!(outcome.stage, crate::scratchpad::Stage::TextVerified) {
+                    crate::commands::hold_verified_editor_draft(text, stopped).ok()
+                } else {
+                    None
+                };
+                TaskReceipt::EditorDraft { outcome, draft_id }
+            }
             Self::VolumeTrial { trial } => {
                 native_execution::reserve_trial(app, ActionId::VolumeTrial)?;
                 let foreground = crate::desktop_uia::foreground_of(std::process::id());
