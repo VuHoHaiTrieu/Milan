@@ -24,7 +24,7 @@ use windows::{Win32::UI::Accessibility::IUIAutomation, core::BOOL};
 
 use super::{
     ModelMode, Notice, Progress, Stage,
-    goal_runtime::{self, Runtime},
+    goal_runtime::{self, Runtime, TerminalOutcome},
     local_model,
 };
 use crate::assistant::DesktopSelection;
@@ -760,13 +760,13 @@ fn run(
             Action::ReadVisibleText { window } => {
                 json!({"action":"readVisibleText", "window":window+1})
             }
-            Action::Finish => json!({"action":"finishWithEvidence"}),
+            Action::Finish => TerminalOutcome::UseVerifiedEvidence.describe("finishWithEvidence"),
             Action::PrepareReport => json!({"action":"prepareReport"}),
             Action::PrepareScratchpad { label } => {
                 let item = &result.controls[*label];
                 json!({"action":"prepareScratchpad","window":item.window,"untrustedLabel":item.control.label})
             }
-            Action::Stop => json!({"action":"stop"}),
+            Action::Stop => TerminalOutcome::MarkIncomplete.describe("abandonUnfinishedGoal"),
         };
         let action = planning.select_tool(
             &actions,

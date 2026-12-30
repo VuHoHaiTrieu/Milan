@@ -65,11 +65,39 @@ pub(super) fn menu<T>(actions: &[T], describe: impl Fn(&T) -> Value) -> Vec<Valu
         .collect()
 }
 
+pub(super) enum TerminalOutcome {
+    UseVerifiedEvidence,
+    MarkIncomplete,
+}
+
+impl TerminalOutcome {
+    pub fn describe(self, action: &str) -> Value {
+        let outcome = match self {
+            Self::UseVerifiedEvidence => "Return the verified result to the user",
+            Self::MarkIncomplete => "Abandon the unfinished goal and report it incomplete",
+        };
+        json!({"action":action,"outcome":outcome})
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
 
     use super::*;
+
+    #[test]
+    fn planner_menu_distinguishes_evidence_from_an_unfinished_exit() {
+        let finish = TerminalOutcome::UseVerifiedEvidence.describe("finish");
+        let abandon = TerminalOutcome::MarkIncomplete.describe("abandon");
+        assert_eq!(finish["action"], "finish");
+        assert_eq!(abandon["action"], "abandon");
+        assert_eq!(finish["outcome"], "Return the verified result to the user");
+        assert_eq!(
+            abandon["outcome"],
+            "Abandon the unfinished goal and report it incomplete"
+        );
+    }
 
     #[test]
     fn stale_model_choices_cannot_leave_the_runtime() {
