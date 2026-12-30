@@ -565,7 +565,10 @@ pub(crate) mod tests {
     #[ignore = "child entry for the isolated native editor fixture"]
     fn native_edit_fixture_child() {
         let mode = std::env::var(FIXTURE).unwrap_or_default();
-        if !matches!(mode.as_str(), "editor" | "input" | "source") {
+        if !matches!(
+            mode.as_str(),
+            "editor" | "input" | "source" | "inventory" | "review"
+        ) {
             return;
         }
         // This process owns both windows. Creating them without activation prevents
@@ -577,6 +580,8 @@ pub(crate) mod tests {
                 match mode.as_str() {
                     "source" => w!("Synthetic event ledger"),
                     "input" => w!("Synthetic draft editor"),
+                    "inventory" => w!("Inventory viewer"),
+                    "review" => w!("Review form"),
                     _ => w!("Milan isolated UIA fixture"),
                 },
                 WS_OVERLAPPEDWINDOW,
@@ -608,7 +613,7 @@ pub(crate) mod tests {
                 .unwrap()
             };
             if mode != "editor" {
-                let (text, style) = if mode == "source" {
+                let (text, style) = if matches!(mode.as_str(), "source" | "inventory") {
                     widget(
                         w!("STATIC"),
                         w!("Event ledger"),
@@ -617,11 +622,23 @@ pub(crate) mod tests {
                         3000usize,
                         35,
                     );
-                    (
-                        w!("North terminal recorded 47 units"),
-                        WINDOW_STYLE(ES_READONLY as u32),
-                    )
+                    let text = if mode == "source" {
+                        w!("North terminal recorded 47 units")
+                    } else {
+                        w!("South depot has 63 parcels")
+                    };
+                    (text, WINDOW_STYLE(ES_READONLY as u32))
                 } else {
+                    if mode == "review" {
+                        widget(
+                            w!("BUTTON"),
+                            w!("Review only"),
+                            WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
+                            root,
+                            3010usize,
+                            35,
+                        );
+                    }
                     (w!(""), WINDOW_STYLE::default())
                 };
                 let edit = widget(w!("EDIT"), text, WS_BORDER | style, root, 3001usize, 70);

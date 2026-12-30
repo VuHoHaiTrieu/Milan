@@ -70,6 +70,10 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked --lib assistant::agent::desktop_goal::tests::scoped_goal_recovers_a_closed_target_and_verifies_two_apps_and_file -- --ignored --exact --nocapture
 
+      - name: Verify the independent oracle on the rules baseline
+        working-directory: src-tauri
+        run: cargo test --locked --lib assistant::agent::desktop_goal::execution_lab::compare_local_planners_on_scoped_win32_goals -- --ignored --exact --nocapture
+
       - name: Read the local identity of System32 Notepad
         working-directory: src-tauri
         run: cargo test --lib signed_system_application_is_discovered_without_the_host_pilot_digest -- --ignored

@@ -1,0 +1,47 @@
+name: Windows model effects fixture
+
+on:
+  push:
+    branches: ['feat/**']
+    paths:
+      - '.github/workflows/windows-model-effects.yml'
+      - 'scripts/Test-MilanHostedModelEffects.ps1'
+      - 'src-tauri/src/assistant/agent/desktop_goal/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: milan-model-effects-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare-planners:
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-msvc
+      - run: npm ci
+      - run: npm run build
+      - name: Compare the rules baseline and two pinned local Qwen models
+        shell: pwsh
+        env:
+          MILAN_MODEL_FIXTURE_RUNNER: ${{ runner.environment }}
+        run: ./scripts/Test-MilanHostedModelEffects.ps1
+      - name: Preserve the fixture receipts
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: milan-scoped-model-effects-${{ github.sha }}
+          path: ${{ runner.temp }}/milan-scoped-model-effects.log
+          if-no-files-found: ignore
+          retention-days: 7

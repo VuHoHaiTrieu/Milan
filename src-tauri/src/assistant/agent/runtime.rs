@@ -190,6 +190,41 @@ impl Child {
     pub(super) fn owns_listener(&self) -> bool {
         self.alive() && listener_owner(self.port) == Some(self.pid)
     }
+
+    #[cfg(test)]
+    pub(super) fn fixture_usage(&self) -> Option<(u64, usize)> {
+        use windows::Win32::{
+            Foundation::FILETIME,
+            System::{JobObjects::QueryInformationJobObject, Threading::GetProcessTimes},
+        };
+
+        let [mut created, mut exited, mut kernel, mut user] = [FILETIME::default(); 4];
+        let mut usage = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        unsafe {
+            GetProcessTimes(
+                raw(&self.process),
+                &mut created,
+                &mut exited,
+                &mut kernel,
+                &mut user,
+            )
+            .ok()?;
+            QueryInformationJobObject(
+                Some(raw(&self.job)),
+                JobObjectExtendedLimitInformation,
+                (&raw mut usage).cast(),
+                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                None,
+            )
+            .ok()?;
+        }
+        let ticks =
+            |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        Some((
+            (ticks(kernel) + ticks(user)) / 10_000,
+            usage.PeakProcessMemoryUsed,
+        ))
+    }
 }
 
 fn raw(handle: &OwnedHandle) -> HANDLE {

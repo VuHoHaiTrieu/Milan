@@ -101,6 +101,11 @@ impl Model {
         self.runtime.child().model_name()
     }
 
+    #[cfg(test)]
+    pub(super) fn fixture_usage(&self) -> Option<(u64, usize)> {
+        self.runtime.child().fixture_usage()
+    }
+
     pub(super) fn interrupt_control(&self) {
         self.runtime.child().stop();
     }

@@ -11,6 +11,18 @@ pub(super) struct Runtime<'a> {
 }
 
 impl Runtime<'_> {
+    pub fn select_tool<T: Copy>(
+        &self,
+        actions: &[T],
+        mut observation: Value,
+        describe: impl Fn(&T) -> Value,
+        choose: impl FnOnce(Value, usize, Instant) -> Result<usize, &'static str>,
+    ) -> Result<T, &'static str> {
+        let context = observation.as_object_mut().ok_or("invalid_observation")?;
+        context.insert("menu".to_owned(), json!(menu(actions, describe)));
+        self.select(actions, observation, choose)
+    }
+
     pub fn reserve_for_verification(&self, verification: Duration) -> Runtime<'_> {
         Runtime {
             deadline: self.deadline - verification,
