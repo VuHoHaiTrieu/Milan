@@ -316,11 +316,10 @@ struct PreparedReport {
 #[cfg(windows)]
 impl PreparedReport {
     fn next_id() -> Result<String, &'static str> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let id = NEXT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-            .map_err(|_| "worker_unavailable")?;
+        static NEXT: Mutex<u64> = Mutex::new(1);
+        let mut next = NEXT.lock().map_err(|_| "worker_unavailable")?;
+        let id = *next;
+        *next = id.checked_add(1).ok_or("worker_unavailable")?;
         Ok(format!("milan-report-{id}"))
     }
 
