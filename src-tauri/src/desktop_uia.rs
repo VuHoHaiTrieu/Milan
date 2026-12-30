@@ -11,12 +11,12 @@ use windows::{
             Accessibility::*,
             Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
             WindowsAndMessaging::{
-                GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsChild,
-                SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_GETTEXT,
+                FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId,
+                IsChild, SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_GETTEXT,
             },
         },
     },
-    core::Interface,
+    core::{Interface, PCWSTR, w},
 };
 
 pub(crate) fn automation() -> Result<IUIAutomation, &'static str> {
@@ -76,15 +76,14 @@ pub(crate) fn last_input_tick() -> Option<u32> {
 }
 
 #[derive(Clone, Copy)]
+#[cfg(test)]
 pub(crate) enum ControlIdentity<'a> {
-    #[cfg(test)]
     AutomationId(&'a str),
-    ClassName(&'a str),
-    #[cfg(test)]
     Name(&'a str),
 }
 
 #[derive(Clone, Copy)]
+#[cfg(test)]
 pub(crate) struct ControlSelector<'a> {
     pub kind: UIA_CONTROLTYPE_ID,
     pub identity: ControlIdentity<'a>,
@@ -367,6 +366,7 @@ impl<'a> ControlTree<'a> {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn find(
         &self,
         selector: ControlSelector<'_>,
@@ -376,20 +376,40 @@ impl<'a> ControlTree<'a> {
     ) -> Result<IUIAutomationElement, &'static str> {
         self.find_matching(selector.kind, max_depth, max_nodes, check, |element| {
             match selector.identity {
-                #[cfg(test)]
                 ControlIdentity::AutomationId(id) => {
                     unsafe { element.CurrentAutomationId() }.map(|value| value == id)
                 }
-                ControlIdentity::ClassName(name) => {
-                    unsafe { element.CurrentClassName() }.map(|value| value == name)
-                }
-                #[cfg(test)]
                 ControlIdentity::Name(name) => {
                     unsafe { element.CurrentName() }.map(|value| value == name)
                 }
             }
             .map_err(|_| "control_changed")
         })
+    }
+
+    pub(crate) fn single_direct_native_edit(
+        &self,
+        check: impl Fn() -> Result<(), &'static str>,
+    ) -> Result<IUIAutomationElement, &'static str> {
+        check()?;
+        // Classic Win32 editors expose a direct Edit child. Unrelated UIA
+        // branches such as menu items do not affect that uniqueness check.
+        let locate =
+            |after| unsafe { FindWindowExW(Some(self.window), after, w!("Edit"), PCWSTR::null()) };
+        let handle = locate(None).map_err(|_| "control_unavailable")?;
+        if locate(Some(handle)).is_ok() {
+            return Err("control_ambiguous");
+        }
+        let element =
+            unsafe { self.client.ElementFromHandle(handle) }.map_err(|_| "control_unavailable")?;
+        if unsafe { element.CurrentNativeWindowHandle() }.ok() != Some(handle)
+            || !unsafe { element.CurrentIsOffscreen() }.is_ok_and(|value| !value.as_bool())
+        {
+            return Err("control_changed");
+        }
+        editable_value(&element, self.owner as u32)?;
+        check()?;
+        Ok(element)
     }
 
     pub(crate) fn find_native_role(
@@ -841,6 +861,17 @@ pub(crate) mod tests {
             Err("target_changed")
         ));
         let tree = ControlTree::attach(&client, root, pid).unwrap();
+        assert!(matches!(
+            tree.single_direct_native_edit(|| Ok(())),
+            Err("control_ambiguous")
+        ));
+        let (direct, direct_root, direct_edit) = spawn_fixture("input");
+        let direct_tree = ControlTree::attach(&client, direct_root, direct.0.id()).unwrap();
+        let selected = direct_tree.single_direct_native_edit(|| Ok(())).unwrap();
+        assert_eq!(
+            unsafe { selected.CurrentNativeWindowHandle() }.unwrap(),
+            direct_edit
+        );
         let selector = |id| ControlSelector {
             kind: UIA_EditControlTypeId,
             identity: ControlIdentity::AutomationId(id),

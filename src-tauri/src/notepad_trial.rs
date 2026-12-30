@@ -5,10 +5,7 @@ use std::{
 };
 
 use serde::Serialize;
-use windows::{
-    Win32::{Foundation::HWND, UI::Accessibility::UIA_EditControlTypeId},
-    core::BSTR,
-};
+use windows::{Win32::Foundation::HWND, core::BSTR};
 
 use crate::{
     application_identity::{ImageSnapshot, PinnedExecutable},
@@ -18,8 +15,8 @@ use crate::{
     },
     desktop_com::Apartment,
     desktop_uia::{
-        ControlIdentity, ControlSelector, ControlTree, automation, editable_value, foreground_of,
-        guard, has_class, last_input_tick, native_text_matches,
+        ControlTree, automation, editable_value, foreground_of, guard, has_class, last_input_tick,
+        native_text_matches,
     },
     scratchpad::{Outcome, Stage},
 };
@@ -166,18 +163,7 @@ fn write_new_document(
         };
         check()?;
         let tree = ControlTree::attach(&client, target, pid)?;
-        // The verified classic profile has one native Edit directly under the window.
-        let editor = || {
-            tree.find(
-                ControlSelector {
-                    kind: UIA_EditControlTypeId,
-                    identity: ControlIdentity::ClassName("Edit"),
-                },
-                1,
-                20,
-                check,
-            )
-        };
+        let editor = || tree.single_direct_native_edit(check);
         unsafe {
             let input = editor()?;
             let value = editable_value(&input, pid)?;
