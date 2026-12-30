@@ -146,6 +146,8 @@ pub enum ActionId {
     ScratchpadWrite,
     #[serde(rename = "windows.notepad.acceptance")]
     NotepadTrial,
+    #[serde(rename = "windows.editor.draft")]
+    EditorDraft,
     #[serde(rename = "windows.audio.volume.acceptance")]
     VolumeTrial,
 }
@@ -190,6 +192,11 @@ impl ActionId {
             ),
             NotepadTrial => (
                 l.text("Nghiệm thu Notepad", "Notepad acceptance"),
+                None,
+                Policy::Deny,
+            ),
+            EditorDraft => (
+                l.text("Soạn nháp trong Notepad", "Draft in Notepad"),
                 None,
                 Policy::Deny,
             ),
@@ -422,14 +429,20 @@ pub struct AssistantResponse {
 
 #[cfg(windows)]
 impl AssistantResponse {
-    pub(crate) fn prepare_desktop_note(&mut self, language: Language) {
-        if let Some(note) = self
+    pub(crate) fn prepare_desktop_draft(&mut self, language: Language) {
+        use agent::desktop_goal::DesktopDraft;
+        if let Some(draft) = self
             .desktop_observation
             .as_mut()
-            .and_then(|report| report.take_scratchpad_note())
+            .and_then(|report| report.take_draft())
         {
-            self.steps
-                .push(tasks::scratchpad_step(&note, language, None));
+            let step = match draft {
+                DesktopDraft::Scratchpad(text) => tasks::scratchpad_step(&text, language, None),
+                DesktopDraft::Notepad(target, text) => {
+                    tasks::editor_draft_step(target, text, language)
+                }
+            };
+            self.steps.push(step);
         }
     }
 

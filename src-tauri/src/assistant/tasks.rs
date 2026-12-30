@@ -32,6 +32,11 @@ enum Operation {
         model_mode: Option<ModelMode>,
     },
     #[cfg(windows)]
+    EditorDraft {
+        target: crate::notepad_trial::DraftTarget,
+        text: String,
+    },
+    #[cfg(windows)]
     VolumeTrial {
         trial: crate::audio::windows::VolumeTrial,
     },
@@ -160,6 +165,10 @@ impl TaskBook {
             Operation::Scratchpad { text, .. } if !valid_scratchpad_text(text) => {
                 Err("invalid_note")
             }
+            #[cfg(windows)]
+            Operation::EditorDraft { text, .. } if !valid_scratchpad_text(text) => {
+                Err("invalid_note")
+            }
             _ => Ok(()),
         }
     }
@@ -260,6 +269,10 @@ pub enum TaskReceipt {
         planner: super::agent::computer::Trace,
     },
     #[cfg(windows)]
+    EditorDraft {
+        outcome: crate::scratchpad::Outcome,
+    },
+    #[cfg(windows)]
     VolumeTrial {
         outcome: crate::audio::windows::Outcome,
     },
@@ -294,6 +307,9 @@ impl Operation {
                     crate::notepad_trial::execute(owner, &trial, model_mode, stopped);
                 TaskReceipt::NotepadTrial { outcome, planner }
             }
+            Self::EditorDraft { target, text } => TaskReceipt::EditorDraft {
+                outcome: target.write(owner, &text, stopped).0,
+            },
             Self::VolumeTrial { trial } => {
                 native_execution::reserve_trial(app, ActionId::VolumeTrial)?;
                 let foreground = crate::desktop_uia::foreground_of(std::process::id());
@@ -643,6 +659,7 @@ pub(super) fn propose(query: &str, language: Language) -> Option<AssistantRespon
                 Operation::Scratchpad { .. } => unreachable!("timer plans only"),
                 #[cfg(windows)]
                 Operation::NotepadTrial { .. }
+                | Operation::EditorDraft { .. }
                 | Operation::VolumeTrial { .. }
                 | Operation::LaunchNavigation { .. } => {
                     unreachable!("timer plans only")
@@ -993,6 +1010,45 @@ pub(super) fn scratchpad_step(
         title: ActionId::ScratchpadWrite.definition(l).title,
         status,
         evidence,
+        related_view: None,
+        collected_at_ms: None,
+        preview: None,
+        native_preview: None,
+        task_preview: preview,
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn editor_draft_step(
+    target: crate::notepad_trial::DraftTarget,
+    text: String,
+    language: Language,
+) -> ActionStep {
+    let preview = tasks()
+        .and_then(|mut book| book.issue(Operation::EditorDraft { target, text }, Instant::now()))
+        .ok();
+    let (status, explanation) = if preview.is_some() {
+        (
+            StepStatus::RequiresApproval,
+            language.text(
+                "Duyệt đúng dòng văn bản để mở một tài liệu trống trong Notepad. Bạn có thể đóng tài liệu để bỏ bản nháp.",
+                "Approve the exact line to open a blank Notepad document. Close the document to discard the draft.",
+            ),
+        )
+    } else {
+        (
+            StepStatus::Failed,
+            language.text(
+                "Chưa thể tạo thẻ duyệt.",
+                "The approval could not be prepared.",
+            ),
+        )
+    };
+    ActionStep {
+        action_id: ActionId::EditorDraft,
+        title: ActionId::EditorDraft.definition(language).title,
+        status,
+        evidence: vec![explanation.into()],
         related_view: None,
         collected_at_ms: None,
         preview: None,

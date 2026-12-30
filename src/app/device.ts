@@ -99,6 +99,7 @@ export interface TaskPreview {
   id: string;
   operation: { kind: "start"; seconds: number } | { kind: "cancel"; timerId: number } | { kind: "scratchpad"; text: string; modelMode: AssistantModelMode | null }
     | { kind: "notepadTrial"; trial: { path: string; text: string }; modelMode: AssistantModelMode | null }
+    | { kind: "editorDraft"; target: { path: string }; text: string }
     | { kind: "volumeTrial"; trial: { output: string; initialPercent: number; initialMuted: boolean; targetPercent: number } }
     | { kind: "launchNavigation"; plan: { appId: string; package: string; page: string | null } | { executable: string } };
   expiresInSeconds: number;
@@ -112,6 +113,7 @@ export type NativePlanner = {
 export type TaskReceipt = { status: "started"; timer: TimerSnapshot } | { status: "cancelled" } | { status: "declined" }
   | { status: "scratchpad"; outcome: NativeTextOutcome; planner: NativePlanner }
   | { status: "notepadTrial"; outcome: NativeTextOutcome; planner: NativePlanner }
+  | { status: "editorDraft"; outcome: NativeTextOutcome }
   | { status: "volumeTrial"; outcome: {
       result: "alreadyAtTarget" | "restored" | "stopped" | "stateChanged" | "unavailable" | "changeUnverified" | "restoreSkipped" | "restoreUnverified";
       initialPercent: number; verifiedPercent: number | null; restoredPercent: number | null;
@@ -248,7 +250,7 @@ export interface DesktopObservation {
   changed: boolean;
   truncated: boolean;
   controls: { window: number; kind: "button" | "toggle" | "menu" | "tab" | "input"; label: string; enabled: boolean; state?: DesktopControlState }[];
-  steps: ("observeWindow" | "inspectControls" | "readScopedControls" | "readVisibleText" | "visualUnavailable" | "finishWithEvidence" | "prepareScratchpad" | "windowChanged" | "windowUnavailable" | "retryObservation" | "stop")[];
+  steps: ("observeWindow" | "inspectControls" | "readScopedControls" | "readVisibleText" | "visualUnavailable" | "finishWithEvidence" | "prepareScratchpad" | "prepareEditorDraft" | "windowChanged" | "windowUnavailable" | "retryObservation" | "stop")[];
   windows: number;
   unavailableWindows?: number[];
   visualObservations?: { window: number; lines: string[] }[];

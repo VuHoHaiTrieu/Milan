@@ -25,7 +25,7 @@ use crate::{
     desktop_com::Apartment,
     desktop_uia::{
         ControlRole, ControlTree, automation, editable_value, foreground_of, guard, has_class,
-        last_input_tick,
+        last_input_tick, native_text_matches,
     },
 };
 const FLAG: &str = "--milan-scratchpad";
@@ -123,11 +123,15 @@ fn automate(
             .map_err(|_| "effect_unverified")?;
         check()?;
         let written = entry().map_err(|_| "effect_unverified")?;
+        let native = written
+            .CurrentNativeWindowHandle()
+            .map_err(|_| "effect_unverified")?;
         if !tree.same(&input, &written)
             || !editable_value(&written, pid)
                 .map_err(|_| "effect_unverified")?
                 .CurrentValue()
                 .is_ok_and(|actual| actual == text)
+            || !native_text_matches(target, native, pid, text)
         {
             return Err("effect_unverified");
         }

@@ -89,7 +89,7 @@ pub async fn ask_device_assistant(
                 } else {
                     crate::assistant::Language::En
                 };
-                response.prepare_desktop_note(language);
+                response.prepare_desktop_draft(language);
                 let report_id = PreparedReport::next_id()?;
                 if let Some(markdown) =
                     response.prepare_desktop_report(&report_id, request.language())

@@ -19,7 +19,7 @@ import { readReplyPreference } from "./replyPreferenceStorage";
 import "./assistant.css";
 
 type Language = "vi" | "en";
-type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen" | "hostVerified" | "hostReview" | "hostUnavailable" | "launchVerified" | "launchPageUnverified" | "launchRequested" | "launchUnavailable" | "launchStopped";
+type Decision = "applied" | "declined" | "approvalUnavailable" | "nativeVerified" | "nativePartial" | "nativeStopped" | "nativeUnavailable" | "scratchpadOpen" | "hostVerified" | "hostReview" | "hostUnavailable" | "editorVerified" | "editorReview" | "editorUnavailable" | "launchVerified" | "launchPageUnverified" | "launchRequested" | "launchUnavailable" | "launchStopped";
 type Exchange = { id: number; query: string; response: AssistantResponse; decisions?: Record<string, Decision>; taskFacts?: Record<string, string> };
 function countdown(ms: number) {
   const seconds = Math.ceil(ms / 1000);
@@ -87,6 +87,9 @@ const copy = {
     hostVerified: "Đã xác minh kết quả thử.",
     hostReview: "Cần kiểm tra trạng thái sau lượt thử.",
     hostUnavailable: "Lượt thử đã dừng trước khi xác minh được hiệu lực.",
+    editorVerified: "Đã đọc lại đúng nội dung trong tài liệu Notepad chưa lưu.",
+    editorReview: "Hãy kiểm tra cửa sổ Notepad vừa mở.",
+    editorUnavailable: "Không thể mở tài liệu Notepad mới.",
     launchVerified: "Đã xác minh cửa sổ ứng dụng.",
     launchPageUnverified: "Đã xác minh cửa sổ. Trang Âm thanh cần kiểm tra.",
     launchRequested: "Đã gửi yêu cầu mở. Hãy kiểm tra cửa sổ.",
@@ -135,6 +138,9 @@ const copy = {
     hostVerified: "Trial result verified.",
     hostReview: "Check the state after the trial.",
     hostUnavailable: "The trial stopped before an effect could be verified.",
+    editorVerified: "Verified the text in the unsaved Notepad document.",
+    editorReview: "Check the Notepad window that opened.",
+    editorUnavailable: "Could not open a new Notepad document.",
     launchVerified: "App window verified.",
     launchPageUnverified: "Window verified. Check the Sound page.",
     launchRequested: "Launch requested. Check the window.",
@@ -466,7 +472,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     const kind = "operation" in preview ? preview.operation.kind : null;
     const hostTrial = kind === "notepadTrial" || kind === "volumeTrial";
     const launch = kind === "launchNavigation";
-    const isNative = kind === "scratchpad" || hostTrial || launch;
+    const isNative = kind === "scratchpad" || kind === "editorDraft" || hostTrial || launch;
     if (isNative && accept) setNativeExecution({ id: preview.id, stopping: false });
     try {
       if ("operation" in preview) {
@@ -506,6 +512,15 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
               else if (stage === "windowOpened") fact = vi ? "Kiểm tra cửa sổ Notepad vừa mở." : "Check the Notepad window that opened.";
             }
             fact = [fact, nativeModelError(error, vi), nativePlannerFact(receipt.planner, vi)].filter(Boolean).join(" ");
+          } else if (receipt.status === "editorDraft") {
+            const { stage, error } = receipt.outcome;
+            decision = stage === "textVerified" ? "editorVerified" : stage === "ready" ? "editorUnavailable" : "editorReview";
+            if (stage === "textDispatched") fact = vi ? "Đã yêu cầu nhập văn bản. Hãy kiểm tra nội dung trước khi thử lại."
+              : "Milan requested text entry. Check the document before retrying.";
+            else if (error === "document_not_empty") fact = vi ? "Tài liệu có nội dung. Milan đã dừng trước khi nhập."
+              : "The document already had content. Milan stopped before entering text.";
+            else if (error === "user_interrupted" || error === "stopped") fact = vi ? "Milan đã dừng các bước còn lại." : "Milan stopped the remaining steps.";
+            else if (error === "notepad_trial_already_open") fact = vi ? "Hãy đóng cửa sổ Notepad do Milan mở trước đó." : "Close the previous Notepad window opened by Milan.";
           } else if (receipt.status === "volumeTrial") {
             const { result, initialPercent, verifiedPercent, restoredPercent } = receipt.outcome;
             if (result === "restored") {
@@ -549,12 +564,12 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
     } finally {
       approvalInFlight.current = false;
       if (alive.current) {
-        const action = launch ? "assistant" : hostTrial ? "hostTrial" : kind === "scratchpad" ? "scratchpad" : "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
+        const action = launch || kind === "editorDraft" ? "assistant" : hostTrial ? "hostTrial" : kind === "scratchpad" ? "scratchpad" : "operation" in preview ? "timer" : preview.change.startsWith("theme") ? "appearance"
           : preview.change.startsWith("language") ? "language" : "monitoring";
-        const outcome = decision === "nativeVerified" || decision === "hostVerified" || decision === "launchVerified" ? "completed"
-          : decision === "nativePartial" || decision === "hostReview" || decision === "launchRequested" || decision === "launchPageUnverified" ? "partial"
+        const outcome = decision === "nativeVerified" || decision === "hostVerified" || decision === "editorVerified" || decision === "launchVerified" ? "completed"
+          : decision === "nativePartial" || decision === "hostReview" || decision === "editorReview" || decision === "launchRequested" || decision === "launchPageUnverified" ? "partial"
           : decision === "nativeStopped" || decision === "launchStopped" ? "cancelled"
-          : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" || decision === "hostUnavailable" || decision === "launchUnavailable" ? "unavailable" : decision;
+          : decision === "approvalUnavailable" || decision === "nativeUnavailable" || decision === "scratchpadOpen" || decision === "hostUnavailable" || decision === "editorUnavailable" || decision === "launchUnavailable" ? "unavailable" : decision;
         onActivity(action, outcome);
         setHistory(current => current.map(entry => entry.id === exchangeId ? {
           ...entry, decisions: canConfirmAgain ? entry.decisions : { ...entry.decisions, [preview.id]: decision },
@@ -787,6 +802,12 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
                   <blockquote dir="auto">{operation.trial.text}</blockquote>
                   <p>{vi ? "Đích là tài liệu trống trong cửa sổ mới. Bạn có thể tự đóng tài liệu sau khi xem kết quả."
                     : "The target is a blank document in a new window. You can close it after reviewing the result."}</p>
+                </>}
+                {operation?.kind === "editorDraft" && <>
+                  <p>Microsoft Windows Notepad · <bdi>{operation.target.path}</bdi></p>
+                  <blockquote dir="auto">{operation.text}</blockquote>
+                  <p>{vi ? "Một lần nhập vào tài liệu trống mới. Bản nháp chưa lưu và có thể bỏ bằng cách đóng tài liệu."
+                    : "One write to a new blank document. The draft stays unsaved. Close the document to discard it."}</p>
                 </>}
                 {operation?.kind === "volumeTrial" && <>
                   <p dir="auto">{operation.trial.output}</p>

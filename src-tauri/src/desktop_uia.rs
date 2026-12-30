@@ -5,13 +5,14 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::HWND,
+        Foundation::{HWND, LPARAM, WPARAM},
         System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
         UI::{
             Accessibility::*,
             Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
             WindowsAndMessaging::{
                 GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsChild,
+                SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SendMessageTimeoutW, WM_GETTEXT,
             },
         },
     },
@@ -540,6 +541,35 @@ pub(crate) fn editable_value(
     }
 }
 
+pub(crate) fn native_text_matches(root: HWND, edit: HWND, pid: u32, expected: &str) -> bool {
+    let mut owner = 0;
+    if unsafe { GetWindowThreadProcessId(edit, Some(&mut owner)) } == 0
+        || owner != pid
+        || !unsafe { IsChild(root, edit) }.as_bool()
+        || !has_class(edit, "Edit")
+    {
+        return false;
+    }
+    // Read one code unit beyond the approved line limit so matching prefixes fail.
+    let mut buffer = [0u16; crate::assistant::tasks::SCRATCHPAD_TEXT_LIMIT + 2];
+    let mut length = 0;
+    (unsafe {
+        SendMessageTimeoutW(
+            edit,
+            WM_GETTEXT,
+            WPARAM(buffer.len()),
+            LPARAM(buffer.as_mut_ptr() as isize),
+            SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
+            700,
+            Some(&mut length),
+        )
+    })
+    .0 != 0
+        && buffer
+            .get(..length)
+            .is_some_and(|read| read.iter().copied().eq(expected.encode_utf16()))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -969,6 +999,8 @@ pub(crate) mod tests {
 
         let value = editable_value(&element, pid).unwrap();
         let text = BSTR::from("Milan isolated UI Automation fixture");
+        assert!(native_text_matches(root, edit, pid, ""));
+        assert!(!native_text_matches(root, edit, std::process::id(), ""));
         unsafe {
             assert!(value.CurrentValue().unwrap().is_empty());
             value.SetValue(&text).unwrap();
@@ -1000,6 +1032,13 @@ pub(crate) mod tests {
                 String::from_utf16(&readback[..length]).unwrap(),
                 "Milan isolated UI Automation fixture"
             );
+            assert!(native_text_matches(
+                root,
+                edit,
+                pid,
+                "Milan isolated UI Automation fixture"
+            ));
+            assert!(!native_text_matches(root, edit, pid, "Milan isolated"));
 
             // Send the character only to the owned Edit. The system focus and
             // input queue belong to whichever application the user is using.

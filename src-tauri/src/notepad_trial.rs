@@ -19,7 +19,7 @@ use crate::{
     desktop_com::Apartment,
     desktop_uia::{
         ControlIdentity, ControlSelector, ControlTree, automation, editable_value, foreground_of,
-        guard, has_class, last_input_tick,
+        guard, has_class, last_input_tick, native_text_matches,
     },
     scratchpad::{Outcome, Stage},
 };
@@ -40,6 +40,27 @@ pub(crate) struct NotepadTrial {
     text: &'static str,
     #[serde(skip)]
     image: ImageSnapshot,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub(crate) struct DraftTarget {
+    path: String,
+    #[serde(skip)]
+    image: ImageSnapshot,
+}
+
+impl DraftTarget {
+    pub(crate) fn prepare() -> Result<Self, &'static str> {
+        let (_, image) = verified_executable()?;
+        Ok(Self {
+            path: image.path.display().to_string(),
+            image,
+        })
+    }
+
+    pub(crate) fn write(&self, owner: usize, text: &str, stopped: &AtomicBool) -> (Outcome, Trace) {
+        write_new_document(owner, &self.image, text, None, stopped)
+    }
 }
 
 fn verified_executable() -> Result<(PinnedExecutable, ImageSnapshot), &'static str> {
@@ -74,6 +95,16 @@ pub(crate) fn execute(
     mode: Option<ModelMode>,
     stopped: &AtomicBool,
 ) -> (Outcome, Trace) {
+    write_new_document(owner, &trial.image, trial.text, mode, stopped)
+}
+
+fn write_new_document(
+    owner: usize,
+    expected_image: &ImageSnapshot,
+    text: &str,
+    mode: Option<ModelMode>,
+    stopped: &AtomicBool,
+) -> (Outcome, Trace) {
     let deadline = Instant::now()
         + if mode.is_some() {
             Duration::from_secs(43)
@@ -88,7 +119,7 @@ pub(crate) fn execute(
         guard(origin, std::process::id(), stopped, deadline)?;
         let initial_input = initial_input.ok_or("input_unavailable")?;
         let (executable, image) = verified_executable()?;
-        if image != trial.image {
+        if &image != expected_image {
             return Err("target_changed");
         }
         let mut slot = ACTIVE_WINDOW.try_lock().map_err(|_| "task_busy")?;
@@ -150,9 +181,13 @@ pub(crate) fn execute(
         unsafe {
             let input = editor()?;
             let value = editable_value(&input, pid)?;
+            let native = input
+                .CurrentNativeWindowHandle()
+                .map_err(|_| "control_changed")?;
             if !value
                 .CurrentValue()
                 .is_ok_and(|contents| contents.is_empty())
+                || !native_text_matches(target, native, pid, "")
             {
                 return Err("document_not_empty");
             }
@@ -163,9 +198,11 @@ pub(crate) fn execute(
                 return Err("control_changed");
             }
             let value = editable_value(&current, pid)?;
-            if !value
-                .CurrentValue()
-                .is_ok_and(|contents| contents.is_empty())
+            if current.CurrentNativeWindowHandle().ok() != Some(native)
+                || !value
+                    .CurrentValue()
+                    .is_ok_and(|contents| contents.is_empty())
+                || !native_text_matches(target, native, pid, "")
             {
                 return Err("document_not_empty");
             }
@@ -176,15 +213,17 @@ pub(crate) fn execute(
             // One write to the empty document, with no implicit retries or file operations.
             stage = Stage::TextDispatched;
             value
-                .SetValue(&BSTR::from(TEXT))
+                .SetValue(&BSTR::from(text))
                 .map_err(|_| "effect_unverified")?;
             guard(target, pid, stopped, deadline)?;
             let checked = editor().map_err(|_| "effect_unverified")?;
             if !tree.same(&current, &checked)
+                || checked.CurrentNativeWindowHandle().ok() != Some(native)
                 || !editable_value(&checked, pid)
                     .map_err(|_| "effect_unverified")?
                     .CurrentValue()
-                    .is_ok_and(|contents| contents == TEXT)
+                    .is_ok_and(|contents| contents == text)
+                || !native_text_matches(target, native, pid, text)
             {
                 return Err("effect_unverified");
             }
