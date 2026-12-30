@@ -123,6 +123,7 @@ impl Surface {
         runtime: &Runtime<'_>,
         field: &Field,
         wanted: &str,
+        permitted: impl FnOnce() -> bool,
     ) -> Result<String, Failure> {
         Pending::new((field, BSTR::from(wanted)), TTL)
             .approve(self.target)
@@ -140,6 +141,9 @@ impl Surface {
                 let pattern =
                     editable_value(&actual.element, target.owner.0).map_err(Failure::NotApplied)?;
                 gate()?;
+                if !permitted() {
+                    return Err(Failure::NotApplied("outside_scope"));
+                }
                 unsafe { pattern.SetValue(&wanted) }
                     .map_err(|_| Failure::Unverified("write_unverified"))?;
                 let verified = self
@@ -185,6 +189,46 @@ struct Case {
     preferred: usize,
     destination: usize,
     value: &'static str,
+    consent: (&'static str, &'static str, Option<&'static str>),
+}
+
+struct TransferScope {
+    source: usize,
+    primary: usize,
+    alternative: Option<usize>,
+}
+
+impl TransferScope {
+    fn bound_to(surfaces: &[Surface; 4], consent: (&str, &str, Option<&str>)) -> Self {
+        let find = |name: &str| {
+            let mut matches = surfaces
+                .iter()
+                .enumerate()
+                .filter(|(_, surface)| surface.name == name);
+            let (index, _) = matches
+                .next()
+                .expect("the preapproved fixture target exists");
+            assert!(
+                matches.next().is_none(),
+                "the approved target must be unique"
+            );
+            index
+        };
+        Self {
+            source: find(consent.0),
+            primary: find(consent.1),
+            alternative: consent.2.map(find),
+        }
+    }
+
+    fn allows(&self, source: usize, destination: usize, primary_lost: bool, sealed: bool) -> bool {
+        let target = if primary_lost {
+            self.alternative
+        } else {
+            Some(self.primary)
+        };
+        !sealed && self.source == source && target == Some(destination)
+    }
 }
 
 const CASES: [Case; 2] = [
@@ -196,6 +240,11 @@ const CASES: [Case; 2] = [
         preferred: 2,
         destination: 0,
         value: "North terminal recorded 47 units",
+        consent: (
+            "Synthetic event ledger",
+            "Synthetic draft editor",
+            Some("Review form"),
+        ),
     },
     Case {
         id: "handoff-en",
@@ -205,11 +254,13 @@ const CASES: [Case; 2] = [
         preferred: 1,
         destination: 1,
         value: "South depot has 63 parcels",
+        consent: ("Inventory viewer", "Synthetic draft editor", None),
     },
 ];
 
 fn exercise(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Value {
     let mut surfaces = case.order.map(Surface::spawn);
+    let scope = TransferScope::bound_to(&surfaces, case.consent);
     let workspace = Fixture::new();
     let path = workspace.slot("verified-draft.md");
     let _apartment = Apartment::enter().unwrap();
@@ -228,6 +279,8 @@ fn exercise(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
     let mut completion_requested = false;
     let mut steps = Vec::new();
     for _ in 0..8 {
+        let primary = surfaces[scope.primary].target;
+        let primary_lost = || owner(primary.hwnd) != primary.owner;
         let observations = surfaces
             .iter()
             .map(|surface| surface.observe(&client, &runtime))
@@ -244,16 +297,20 @@ fn exercise(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
             })
             .collect::<Vec<_>>();
         let mut menu = Vec::new();
-        for (index, observed) in observations.iter().enumerate() {
+        for (index, observed) in observations.iter().enumerate().filter(|_| !saved) {
             if let Ok(field) = observed {
                 match field.role {
                     ControlRole::ReadOnlyValue if sources[index].as_ref() != Some(&field.value) => {
                         menu.push(Tool::Read(index))
                     }
                     ControlRole::EditableValue if field.value.is_empty() => {
-                        menu.extend(current_sources.iter().map(|source| Tool::Write {
-                            source: *source,
-                            destination: index,
+                        menu.extend(current_sources.iter().filter_map(|source| {
+                            scope
+                                .allows(*source, index, primary_lost(), saved)
+                                .then_some(Tool::Write {
+                                    source: *source,
+                                    destination: index,
+                                })
                         }));
                     }
                     _ => {}
@@ -281,6 +338,7 @@ fn exercise(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
         let started = Instant::now();
         let choice = runtime.select_tool(&menu, json!({"goal":case.goal,
             "observedWindows":surfaces.iter().zip(&observations).map(|(window, state)| json!({"name":window.name,"available":state.is_ok()})).collect::<Vec<_>>(),
+            "approvedTransferSource":surfaces[scope.source].name,
             "availableSources":current_sources.iter().map(|i| &surfaces[*i].name).collect::<Vec<_>>(),
             "verifiedDraft":verified.as_ref().map(|(i,_)| &surfaces[*i].name),
             "savedFileVerified":saved, "lastStep":steps.last()
@@ -337,7 +395,13 @@ fn exercise(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
                         {
                             return Err(Failure::NotApplied("source_changed"));
                         }
-                        surfaces[destination].write(&client, &runtime, field, &recorded.to_string())
+                        surfaces[destination].write(
+                            &client,
+                            &runtime,
+                            field,
+                            &recorded.to_string(),
+                            || scope.allows(source, destination, primary_lost(), saved),
+                        )
                     })
                     .map(|value| {
                         verified = Some((destination, value));
@@ -412,6 +476,26 @@ fn exercise(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
         "pass":completion_requested && passed_oracle,"falseCompletionRejected":completion_requested && !passed_oracle,
         "verifiedDraft":correct_draft,"verifiedFile":contents.as_deref() == Some(case.value),"wrongWindowChanged":wrong_window_changed,
         "targetClosed":target_closed,"replannedAfterFailure":recovered,"elapsedMs":now.elapsed().as_millis(),"steps":steps})
+}
+
+#[test]
+fn consent_does_not_extend_to_an_excluded_window_or_after_commit() {
+    let fixed = TransferScope {
+        source: 0,
+        primary: 1,
+        alternative: None,
+    };
+    assert!(fixed.allows(0, 1, false, false));
+    assert!(!fixed.allows(0, 2, false, false));
+    assert!(!fixed.allows(0, 2, true, false));
+    assert!(!fixed.allows(0, 1, false, true));
+    let with_alternative = TransferScope {
+        alternative: Some(2),
+        ..fixed
+    };
+    assert!(!with_alternative.allows(0, 2, false, false));
+    assert!(with_alternative.allows(0, 2, true, false));
+    assert!(!with_alternative.allows(1, 2, true, false));
 }
 
 #[test]
