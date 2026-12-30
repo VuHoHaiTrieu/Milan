@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Agent desktop · Danh mục công cụ từ quan sát và biên nhận
+
+Vòng desktop và ca ứng dụng thử dùng cùng `Runtime::select_tool` để đóng menu theo trạng thái trước khi gọi planner. UIA giữ thông tin đích và adapter giữ tiền/hậu điều kiện. Trong sản phẩm, model có thể chuyển một nhãn đã xác minh sang bước duyệt Ghi chú tạm với Task Registry hiện có. Trong phép đo Win32 cô lập, runtime dùng hai GGUF đã ghim và bộ chọn xác định trên cùng nhiệm vụ, luôn chấm đầu ra bằng Win32 và byte tệp ngoài câu trả lời của model. [Biên quyền](AI_ACTION_POLICY.md) · [Hồ sơ đo](AUTONOMOUS_AGENT_BENCHMARK.md)
+
 ### Trợ lý · Bản nháp và hiệu ứng lưu có hậu kiểm
 
 Trạng thái bản nháp tách khỏi quyền tác động. Hộp thoại OS là điểm chọn đích tin cậy cho adapter tạo tệp mới. Quyền dùng một lần nối đích đó với bản nháp duy nhất và adapter kiểm Stop, thời hạn và hậu điều kiện trước khi trả biên nhận. Desktop đọc dự phòng dùng cửa sổ đã chọn và dữ liệu UIA, còn phép đổi trạng thái trên cửa sổ của tiến trình thử chỉ tham gia bộ kiểm contract và tích hợp. [Phạm vi](AI_ACTION_POLICY.md)

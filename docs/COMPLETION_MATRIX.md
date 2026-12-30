@@ -1,19 +1,19 @@
 # Milan completion matrix
 
-## G0–G9 · Checkpoint 2026-12-30
+## G0–G9 · Checkpoint 2026-12-31
 
 | Gate | Bằng chứng hiện có | Nghiệm thu còn mở |
 | --- | --- | --- |
-| G0 | Guard D qua kiểm thử trên Windows, chặn tác vụ nặng khi C thấp và dừng hai tiến trình con thử. | Dung lượng C dưới 2 GiB. Chưa xác định được mọi nguồn ghi và chưa có trace quy trách nhiệm theo tiến trình. |
-| G1 | Qwen 1.5B và 4B đã chạy thao tác đọc theo scope ở các mốc trước. | Cần so sánh model trên nhiệm vụ thật và đánh giá nhận dạng điều khiển từ hình ảnh. |
+| G0 | Guard D qua kiểm thử trên Windows, chặn tác vụ nặng khi C thấp và dừng hai tiến trình con thử. | C chưa đạt dự trữ 5 GiB. Chưa xác định được mọi nguồn ghi và chưa có trace quy trách nhiệm theo tiến trình. |
+| G1 | Hai Qwen chạy thật trên CPU Windows và được so với bộ chọn xác định ở hai ca fixture có đọc, ghi và phục hồi. [Benchmark model](AUTONOMOUS_AGENT_BENCHMARK.md) | Cần so sánh trên nhiệm vụ sản phẩm mới và nghiệm thu nhận dạng điều khiển từ hình ảnh. |
 | G2 | Có kiểm định danh Notepad, fixture UIA và hậu kiểm Win32. Probe #30 cô lập việc loại Administrators SID khỏi token được cấp trên runner dẫn đến `0xC0000142`. | Thiếu biên nhận Scratchpad do chủ dự án trực tiếp xác nhận trên EXE mới. Cần desktop với tài khoản thường và dung lượng đạt guard. |
-| G3 | Vòng desktop đọc lại cùng scope khi model lỗi, giữ hạn hậu kiểm và phân bố bằng chứng cho hai cửa sổ. Bản nháp tài liệu qua quyền lưu một lần và hậu kiểm. | Vòng điều phối đầu cuối cho mục tiêu mới và modal duyệt thao tác ứng dụng được hỗ trợ. |
-| G4 | Có hai cửa sổ thử, OCR opt-in và trạng thái UIA khi provider hỗ trợ. #275 qua fixture đa tiến trình, mất đích, quyền, Stop và hậu kiểm Win32 cùng tệp. | Desktop tương tác thật, editor bên thứ ba, trình duyệt và tác vụ nhiều ứng dụng sản phẩm. |
+| G3 | Menu dựa trên nhãn UIA quan sát được. Sản phẩm nối nhãn đã đọc lại vào thẻ duyệt Scratchpad. Bản nháp tài liệu qua quyền lưu một lần và hậu kiểm. | Mở rộng tác vụ đầu cuối theo từng lớp quyền và xác nhận luồng Scratchpad trong EXE trên desktop tài khoản thường. |
+| G4 | Fixture đa tiến trình có đọc UIA, đích mất, cấp quyền riêng cho phương án dự phòng và hậu kiểm Win32 cùng tệp. | Desktop tương tác thật, editor bên thứ ba, trình duyệt và tác vụ nhiều ứng dụng sản phẩm. |
 | G5 | Tra cứu, chẩn đoán, xuất tài liệu và bảng tính có evidence riêng. | Hoàn tất công việc xuyên ứng dụng bằng cả quan sát và hành động. |
 | G6 | Có ca thử Stop, từ chối, hết hạn, chống dùng lại quyền và lọc phạm vi. | Review độc lập và nghiệm thu hiệu ứng native theo từng quyền. |
-| G7 | Emulator #20 cài và mở APK ARM64. Ảnh có Overview, Bộ nhớ trong, đồ thị RAM và hộp thoại ANR hệ thống. Windows #28 qua vòng đời MSI/NSIS fixture. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
-| G8 | Bộ rộng trước đó đạt 6/10. Danh mục native có 150 ca, gồm 60 ca dành cho nghiệm thu, hôm nay 0/150 chạy đầu cuối. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) | T1–T15 đầu cuối, chấm 150 ca và holdout độc lập đạt ít nhất 95%. |
-| G9 | CI #275 qua Windows và Android static ở `225ad38`. Windows #37 qua vòng đời MSI/NSIS. EXE, MSI, NSIS và APK ARM64 ký thử đã kiểm SHA-256 trên D. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) | Nghiệm thu sản phẩm cuối cùng. |
+| G7 | Emulator #21 cài APK ARM64 ở `20ee3ac` và quan sát được một phần Tổng quan trước lỗi ANR hệ thống. Windows #39 qua vòng đời MSI/NSIS fixture ở `605daee`. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
+| G8 | Bộ rộng trước đó đạt 6/10. Hiện 150/150 ca toàn bộ sản phẩm và 60/60 ca dành cho nghiệm thu đều `NOT_RUN`. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) | T1–T15 đầu cuối, chạy 150 ca và đạt ít nhất 57/60 ở tập nghiệm thu độc lập. |
+| G9 | CI #280 qua Windows và Android static ở `605daee`. Windows #39 qua vòng đời MSI/NSIS. EXE, MSI, NSIS và APK ARM64 ký thử đã kiểm SHA-256 trên D. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) | Nghiệm thu sản phẩm cuối cùng. |
 
 [Kết quả và biên nhận theo SHA](PROJECT_STATUS.md)
 

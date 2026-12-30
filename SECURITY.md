@@ -1,5 +1,9 @@
 # Chính sách bảo mật
 
+## Chuyển nhãn UIA sang thẻ duyệt Ghi chú tạm
+
+Planner cục bộ nhận tên cửa sổ đã chọn, trạng thái và kết quả bước gần nhất. Tên cửa sổ, nhãn, trạng thái từ provider và OCR là dữ liệu không tin cậy. `prepareScratchpad` chỉ nhận một chỉ số do Rust dựng từ nhãn UIA đã quan sát và giới hạn độ dài. Trước khi tạo bản nháp, backend đọc lại cây và danh tính của mọi cửa sổ trong scope. Mất cửa sổ, bằng chứng đổi, cây bị cắt hoặc dùng nhánh OCR làm mất điều kiện chuẩn bị ghi chú. Bản nháp chứa đúng chuỗi hiện trong thẻ duyệt. Quyền chọn cửa sổ là quyền đọc. Việc ghi vào cửa sổ Ghi chú tạm do Milan sở hữu vẫn cần lượt xác nhận riêng, hết hạn và hậu kiểm của Task Registry. Fixture so sánh model chỉ tác động lên tiến trình con và thư mục tổng hợp do kiểm thử sở hữu.
+
 ## Quyền một lần cho tệp báo cáo trợ lý
 
 Bản nháp từ tài liệu người dùng chọn, quan sát cửa sổ hoặc nghiên cứu dùng ID mới do Rust sinh, tách khỏi ID request của WebView. Bản nháp giữ nội dung đã hiển thị trong RAM, hết hạn sau 10 phút, không mang đường dẫn và không cấp quyền ghi. Chỉ sau khi người dùng chọn tệp mới trong hộp thoại OS, backend mới gắn quyền một lần với cặp đích và định dạng. Backend kiểm Stop và hạn trước khi tạo tệp, sau khi đã kiểm và ghim thư mục đích. Adapter tạo mới không ghi đè, đồng bộ, đọc lại và tính SHA-256. Khi hậu kiểm thất bại sau ghi, UI phải báo kết quả chưa xác minh và yêu cầu người dùng kiểm tệp. Chuỗi từ tài liệu, UIA hay OCR không trở thành đường dẫn, lệnh hoặc quyền. Thao tác nhập qua UIA cho ứng dụng tổng hợp trong kiểm thử chỉ được biên dịch khi chạy test.

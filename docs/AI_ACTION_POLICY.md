@@ -1,5 +1,7 @@
 # Chính sách trợ lý
 
+Trong mục tiêu desktop đã cấp scope, model có thể chọn một nhãn UIA để chuẩn bị thẻ Ghi chú tạm khi nguồn đã qua đọc lại. Backend cấp đúng nội dung của nhãn, kiểm lại phiên cửa sổ, rồi dùng bước xác nhận Scratchpad hiện có. Lần đọc dự phòng giữ quyền đọc. Vòng lặp so sánh model với đích thử có danh sách công cụ đổi theo biên nhận đọc, khả dụng của đích và kết quả thực hiện. Adapter cho cửa sổ thử chỉ tham gia bản kiểm thử.
+
 Kết quả đọc tối đa ba tài liệu UTF-8 được chọn có thể tạo bản nháp Markdown hoặc Word với trích đoạn và vị trí nguồn. Nội dung sử dụng phép truy xuất xác định trên dữ liệu đã chọn. Mỗi đích lưu và định dạng đi qua hộp thoại hệ điều hành và quyền một lần. Báo cáo quan sát desktop tái dùng cùng cổng cho Markdown. Khi model thiếu hoặc không chọn được bước, Auto có thể đọc lại nhãn và trạng thái điều khiển trong scope cửa sổ đã cấp. Đọc dự phòng không tự bật OCR và không mở quyền tác động lên ứng dụng bên ngoài.
 
 Auto giữ một đường đọc chỉ số cho câu yêu cầu rõ ràng nhưng chưa khớp câu lệnh cố định. Rust chỉ cấp đúng những chỉ số CPU, RAM, pin và dung lượng đã nêu. Câu có điều kiện, loại trừ, đích tệp, tác động ứng dụng hoặc chỉ số ngoài tập này vẫn phải dùng đường đúng quyền. Planner chọn trong tập đã cấp. Khi model không khả dụng hoặc chuyển sang trả lời chung, Milan dùng cùng tập đọc đã xác định từ yêu cầu để lấy mẫu hiện tại. Trong chuỗi đọc rồi mở ứng dụng, một lần đọc lặp sau bước mở được giữ đúng thứ tự để policy có thể yêu cầu làm rõ chuỗi chưa hỗ trợ.

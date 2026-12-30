@@ -1,5 +1,16 @@
 # Blocker nghiệm thu Milan · 30/12/2026
 
+## Cập nhật 31/12/2026
+
+| Blocker | Bằng chứng mới và giới hạn còn lại |
+| --- | --- |
+| AGENT-EFFECTS | Sản phẩm thêm chọn nhãn UIA và chuyển sang thẻ duyệt Ghi chú tạm. Fixture cho Qwen thực sự quyết định trên cửa sổ Win32. Chọn sai đích ở lượt hai dẫn tới grant riêng theo nguồn/đích, đích dự phòng có điều kiện và khóa tác động sau lưu. Cần adapter đã xem xét rủi ro cho từng lớp thao tác của ứng dụng bên ngoài, cùng hậu kiểm native trên desktop thật. |
+| MODEL | Lượt #4 đạt 2/2 với Qwen 4B và 0/2 với 1.5B. Model nhỏ đọc thêm nguồn rồi dừng trước khi lưu ở cả hai ca dù vẫn còn công cụ hợp lệ. Các lỗi đã quan sát gồm hoàn tất quá sớm, đọc lặp, ghi ngoài mục tiêu khi quyền fixture còn rộng và dừng sau khi hiệu ứng đã được xác minh. Đọc theo phiên bản, phạm vi quyền theo đích và biên nhận lưu đã xử lý các vấn đề tương ứng. Cần đo mục tiêu mới với tập nghiệm thu độc lập. |
+| WIN-SPACE | C dao động dưới 5 GiB, VS Code còn chạy. Ba mục cache nêu dưới đây còn bao gồm khoảng 1,33 GiB. Yêu cầu thoát hợp lệ trước khi Codex kiểm khóa và chuyển. |
+| WIN-DESKTOP | Fixture native và gói Windows có bằng chứng cùng source. Desktop Tauri của tài khoản thường vẫn cần dung lượng hoặc VM tương tác đã được cấp. Bằng chứng token `0xC0000142` còn hiệu lực. |
+| ANDROID-RUNTIME | APK mới qua static. Bằng chứng runtime gần nhất vẫn là emulator #21 với guest ANR, thiết bị vật lý tiếp tục hoãn. Giới hạn quyền kỹ thuật và chính sách Google Play được ghi riêng. |
+| BENCH | 150 mục, oracle và digest giữ nguyên. Model #1–#4 là fixture riêng. Thiếu biên nhận Tauri và đánh giá giữ kín để tính điểm đầu cuối. [Bằng chứng model](AUTONOMOUS_AGENT_BENCHMARK.md) |
+
 ## So sánh sau lượt khôi phục AGENT-EFFECTS
 
 | Blocker | Trước lượt này | Thay đổi và tình trạng hiện tại |

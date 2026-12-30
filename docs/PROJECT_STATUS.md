@@ -1,5 +1,19 @@
 # Trạng thái dự án
 
+## Lập kế hoạch bằng model cho thao tác có phạm vi · 2026-12-31
+
+`fa5b7f9` dùng chung hợp đồng menu runtime giữa quan sát desktop và fixture Win32 hai mục tiêu. `fdf1c4c` nối nhãn UIA đã đọc lại vào thẻ duyệt Scratchpad của sản phẩm. `dba5181` dùng dữ liệu đã quan sát còn hiệu lực, loại phép đọc trùng và yêu cầu biên nhận lưu trước khi cho hoàn tất. `84904f5` bổ sung policy độc lập ở fixture, ghim nguồn và đích được duyệt, giới hạn chọn phòng khi đích chính mất và chặn tác động thêm sau khi đã lưu.
+
+Lượt model #1 trên `fa5b7f9` đo 0/2 với từng Qwen và 2/2 với bộ chọn tham chiếu. Lượt #2 trên `dba5181` cho Qwen 4B tự phục hồi và đạt `recover-vi`, còn sai đích ở ca bàn giao tiếng Anh. 1.5B vẫn 0/2. Hai lần yêu cầu hoàn tất của 1.5B bị oracle chặn. Fixture ghi những hiệu ứng sai đích đã thấy, giúp xác định phạm vi ghi ban đầu cần chặt hơn. [Bảng đo và nguyên nhân](AUTONOMOUS_AGENT_BENCHMARK.md)
+
+Lượt #3 sau khi ghim scope có 0 lượt ghi sai trong sáu lần chạy. Qwen 4B đạt hậu điều kiện cửa sổ và tệp trên cả hai ca, nhưng dùng dừng thay cho hoàn tất nên giữ 0/2 điểm toàn ca. Qwen 1.5B dừng sớm. `605daee` tách mô tả menu về trả bằng chứng đã xác minh và kết thúc thiếu kết quả, dùng chung giữa Auto và fixture. [Lượt #3](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52798053757)
+
+Lượt #4 `605daee` đạt 2/2 với bộ chọn tham chiếu, 0/2 với Qwen 1.5B và 2/2 với Qwen 4B. Qwen 4B tự chọn phương án khi đích biến mất ở ca VI, ghi và lưu rồi trả kết quả được oracle xác nhận ở cả hai ca. Không ca nào ghi sai cửa sổ hoặc báo hoàn tất sai. Hai ca thuộc fixture phát triển và không tính vào điểm sản phẩm. Cả 150 ca native, gồm 60 ca nghiệm thu, giữ `NOT_RUN`. [Lượt #4](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52799308947) · [Biên nhận model](D:/MilanTools/artifacts/critical-recovery/605daee-model-effects.json)
+
+CI #280 ở `605daee` qua lint, typecheck, build frontend, 93 test frontend, Rust fmt/clippy, 202 Rust thư viện, 8 Rust tích hợp và bốn ca Windows chạy riêng. Kiểm tra phụ thuộc frontend ghi 0 lỗ hổng đã biết trong phạm vi quét của CI. Android static cùng SHA qua build APK thử ARM64 và xác minh v2/v3, căn 16 KiB. Guard host còn hiệu lực, chưa có biên nhận Tauri desktop của EXE mới. [CI #280](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52799309065) · [Log Windows](D:/MilanTools/artifacts/critical-recovery/ci280-general-effects-windows.log) · [Log Android](D:/MilanTools/artifacts/critical-recovery/ci280-android-static.log) · [Báo cáo mục tiêu](FINAL_GOAL_STATUS.md)
+
+Windows #39 qua cài mới, nâng cấp fixture và gỡ MSI/NSIS cùng SHA. Giữ dữ liệu thử, dùng gói baseline `0.0.1` làm từ cùng payload. Packaged runtime và editor không chạy trong lượt lifecycle. Windows `0.2.0` chưa ký, APK ký thử v2/v3. Bốn artifact tải vào D đã đối chiếu kích thước và SHA-256, shortcut Scratchpad đã ghim EXE mới. Kiểm nhẹ tại host chạy lại DriveGuard trên fixture, dừng được hai tiến trình con, xác minh cache trên D và `npm audit --omit=dev` ghi 0 advisory. [Windows #39](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52799354335) · [Log vòng đời](D:/MilanTools/artifacts/critical-recovery/windows39-general-effects.log) · [Kiểm DriveGuard](D:/MilanTools/artifacts/critical-recovery/605daee-drive-guard.json) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-605daee.json)
+
 ## Khôi phục thực thi có phạm vi · 2026-12-30
 
 Từ baseline `5e079d3`, `31df032` thêm grant một lần cho adapter báo cáo, xuất kết quả đọc nhiều tài liệu, kiểm hết hạn và Stop sau khi ghim thư mục. `f0d453d` tách ID bản nháp khỏi ID request, thêm đọc dự phòng UIA cùng scope khi model lỗi và giữ bằng chứng từ cả hai cửa sổ trong ngữ cảnh. `34d3ca0` sửa kiểu TypeScript của bước đọc dự phòng sau khi CI #272 và đóng gói #35 dừng ở `TS2345`. Nhánh có tùy chọn tắt model riêng cho mục tiêu desktop.

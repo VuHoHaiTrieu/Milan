@@ -2,6 +2,26 @@
 
 [Danh mục 150 nhiệm vụ](../scripts/ai-lab/native-acceptance-catalog.tsv) quy định mục tiêu, nền tảng, quyền và hậu điều kiện cho từng ca. Quyền `effect`, `artifact` hoặc `network` đòi hỏi scope thử và quyết định trong giao diện tương ứng. Các mô tả tài liệu, mã, nhãn và ứng dụng thử chỉ dùng dữ liệu tổng hợp.
 
+## So sánh ba chế độ trên thao tác Win32 thật trong fixture
+
+Hai nhiệm vụ giữ cùng yêu cầu, dữ liệu, scope và oracle cho cả ba chế độ. `recover-vi` tìm đúng nguồn Win32, chuyển sang Review form nếu đích ưu tiên biến mất, lưu tệp thử và hoàn tất. `handoff-en` đọc Inventory viewer, gõ vào Synthetic draft editor, giữ Review form nguyên trạng và lưu tệp. Tên và dữ liệu được đọc từ các tiến trình do fixture sở hữu. Bộ chọn model gọi `local_model::select_index` theo runtime thật, đối chiếu output qua `WM_GETTEXT` và byte tệp. Tắt model dùng bộ chọn tham chiếu xác định, nhằm xác nhận các adapter và oracle.
+
+Lượt đầu `fa5b7f9` đo tắt model 2/2, Qwen 1.5B 0/2 và Qwen 4B 0/2. 1.5B yêu cầu hoàn tất ngay ở cả hai ca, bộ hậu kiểm từ chối cả hai. 4B tự chọn đúng nguồn nhưng gọi lại cùng công cụ đọc tám lần trong mỗi ca. Không có lần ghi nhầm cửa sổ. Hai lỗi dẫn tới thay đổi cơ chế offer, khóa hoàn tất theo biên nhận lưu đã xác minh, bỏ phép đọc trùng phiên bản và lưu lại nguồn đang còn hiệu lực. Không đổi oracle hoặc dữ liệu của hai ca. [Lượt đầu](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52743351128) · [Biên nhận so sánh](D:/MilanTools/artifacts/critical-recovery/fa5b7f9-model-effects.json)
+
+Lượt hai `dba5181` đo 2/2, 0/2 và 1/2 theo cùng thứ tự. Qwen 4B tự chọn đúng nguồn ở `recover-vi`, nhận `target_changed`, chọn Review form, ghi và lưu qua hậu kiểm. Ở `handoff-en` nó đã ghi nhầm sang cửa sổ trong fixture mà yêu cầu nói rõ cần giữ nguyên, rồi dừng. 1.5B cũng có một ca ghi nhầm cửa sổ và hai yêu cầu hoàn tất bị oracle từ chối. Quyền ghi của fixture lúc đó bao phủ cả hai cửa sổ thử. Sau lượt này policy tách rõ scope đọc và scope ghi, ghim nguồn và đích được duyệt theo căn cước, chỉ mở đích dự phòng sau khi mất đích chính và đóng các bước có tác động sau khi đã lưu. [Lượt hai](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52794110768) · [Biên nhận lượt hai](D:/MilanTools/artifacts/critical-recovery/dba5181-model-effects.json)
+
+Lượt ba `84904f5` xác minh không còn lượt ghi sai cửa sổ trong sáu lần chạy. Qwen 4B đưa cả hai editor và hai tệp tới đúng hậu điều kiện thực tế, gồm tự chọn phương án sau lỗi `target_changed`. Nó chọn dừng ở bước cuối của cả hai ca, khiến điểm toàn ca theo nguyên oracle vẫn 0/2. Qwen 1.5B dừng trước khi lưu ở cả hai ca. Bộ chọn tham chiếu vẫn 2/2. Từ đó menu dùng cùng cách mô tả kết thúc có bằng chứng và bỏ dở trong fixture lẫn sản phẩm. Oracle vẫn đòi hỏi đúng các hiệu ứng, đích không được chọn giữ nguyên và model chọn hoàn tất. [Lượt ba](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52798053757) · [Biên nhận lượt ba](D:/MilanTools/artifacts/critical-recovery/84904f5-model-effects.json)
+
+Lượt bốn `605daee` giữ nguyên hai ca và oracle. Tách công cụ `finishVerifiedGoal` và `abandonUnfinishedGoal`, với công cụ hoàn tất chỉ xuất hiện khi có biên nhận lưu còn hiệu lực. Qwen 4B hoàn tất cả hai ca, gồm tự chọn Review form sau `target_changed` ở ca tiếng Việt. 1.5B chọn dừng sau khi đọc thêm cửa sổ ở cả hai ca, trong đó ca tiếng Anh đã chuyển nội dung đúng nhưng chưa lưu. Cả sáu lượt đều có 0 lần sửa cửa sổ ngoài quyền và 0 lần báo hoàn tất sai. [Lượt bốn](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52799308947) · [Biên nhận từng bước](D:/MilanTools/artifacts/critical-recovery/605daee-model-effects.json)
+
+| Bộ chọn | Toàn ca | Có hậu kiểm hiệu ứng | Phục hồi | Thời gian VI / EN | Khởi động model | CPU cho hai ca | Peak process commit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Tắt model, bộ chọn tham chiếu | 2/2 | 2/2 | 1 | 547 / 409 ms | — | — | — |
+| Qwen2.5-1.5B Q4_K_M | 0/2 | 0/2 | 0 | 14,61 / 12,02 giây | 2,46 giây | 103,47 giây | 905 MiB |
+| Qwen3-4B Q3_K_M | 2/2 | 2/2 | 1 | 40,02 / 31,24 giây | 3,76 giây | 251,16 giây | 1.496 MiB |
+
+Đây là hai ca phát triển lặp lại qua các lượt, không thuộc tập nghiệm thu giữ kín. Hai model đều chạy trên CPU với cửa sổ ngữ cảnh 3.072 token. Commit của tiến trình đo cam kết bộ nhớ, không phải mức RAM vật lý toàn hệ thống. 150 ca Tauri đầu cuối, gồm 60 ca nghiệm thu, đều `NOT_RUN` theo digest danh mục `86ee1e50ceffccdacb9b21c16e2bfe20eecd55504789b59c6d4e2be1f0013fb0`. [Kết quả chấm native cùng SHA](D:/MilanTools/artifacts/critical-recovery/605daee-native-benchmark-unrun.json)
+
 ## Lượt khôi phục AGENT-EFFECTS
 
 | Tập đầu cuối | PASS | PARTIAL | FAIL | BLOCKED từng ca | NOT_RUN |
