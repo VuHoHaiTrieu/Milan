@@ -1,5 +1,22 @@
 # Milan · Kiểm toán mục tiêu cuối cùng
 
+## Luồng Notepad trong sản phẩm · 31/12/2026
+
+**NOT ACHIEVED.** `403b94e` nối menu Auto từ một nhãn UIA quan sát động sang thẻ duyệt tài liệu trống trong Notepad đã ghim. Backend kiểm lại tiến trình và control, thực hiện một lần nhập rồi so UIA và Win32. Dòng đã kiểm có thể lưu thành TXT qua hộp thoại đích tệp mới của Milan và hậu kiểm byte. Công việc còn gồm adapter ngoài editor đã định danh, tương tác menu/hộp thoại, tác vụ qua trình duyệt và Explorer, nhiều ứng dụng thực và phục hồi trên sản phẩm.
+
+Ca editor có luồng mã và oracle cho biến thể chuyển nhãn rồi lưu TXT. Preflight `DOC-04` ghi `BLOCKED`. Phép kiểm trên máy hiện tại dừng vì dung lượng C. Runner Windows Server 2022 dừng trước khi Milan khởi động vì token tài khoản thường và khác hồ sơ Notepad. Danh mục đầu cuối có 0 chạy, 0 PASS, 0 FAIL, 1 BLOCKED, 149 NOT_RUN. 60 ca acceptance đều NOT_RUN, chuẩn đạt vẫn là 57/60. [Biên nhận](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/receipt.json) · [Blockers](AUTONOMOUS_AGENT_BLOCKERS.md) · [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md)
+
+| Nhóm | Phần hiện có | Nghiệm thu còn mở |
+| --- | --- | --- |
+| Editor | Model có thể chọn nhãn từ cửa sổ được cấp quyền và đích Notepad đã xác minh. Tauri giữ một lượt nhập và tùy chọn lưu bản sao TXT đã hậu kiểm. | Kiểm toàn luồng trên desktop thường và thao tác trong tài liệu hiện có. |
+| Explorer | Có xem trước mở File Explorer và đọc metadata qua thư mục được picker cấp. | Điều hướng và thao tác trong Explorer theo mục tiêu người dùng. |
+| Browser | Có adapter tìm qua nguồn API được phép và phép đo Edge với DOM trong môi trường thử. | Milan tự điều hướng trong browser và xác minh nguồn xuyên nhiều trang trong bản Tauri. |
+| Documents | Có đọc qua picker, đối chiếu nhiều nguồn và xuất định dạng có hậu kiểm ở các checkpoint trước. | Đo nhiệm vụ mới ghép nhiều công cụ và ứng dụng trong cùng một mục tiêu. |
+| Multi-application | Fixture Windows có bàn giao thật giữa các tiến trình tổng hợp. Đường Notepad trong sản phẩm đã nối quan sát với tác động có duyệt. | Ca bản chạy phối hợp ứng dụng tác nghiệp, trình duyệt và trình quản lý tệp. |
+| Recovery | Qwen 4B đã chọn đích dự phòng trong fixture. Auto có thể bỏ bằng chứng mất hiệu lực của cửa sổ đã biến mất. | Tự chọn phương án sau lỗi trong nhiều ứng dụng tác nghiệp và hậu kiểm tác động trên EXE mới. |
+
+CI #283 Windows và Android static qua ở `403b94e`. Windows #42 xác minh vòng đời MSI/NSIS trên runner. Ba gói Windows `0.2.0` chưa ký, APK ARM64 ký thử và cả bốn đã được đối chiếu hash ở D. Sau khi hai ổ đạt ngưỡng DriveGuard, có thể chạy shortcut Notepad để chọn cửa sổ thử và tự duyệt bản nháp. [CI #283](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52821086687) · [Windows #42](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52821124905) · [Shortcut editor](<D:/MilanTools/Milan - Verify Notepad Draft.lnk>) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-403b94e.json)
+
 ## Thực thi có phạm vi và đo model · 31/12/2026
 
 **PARTIALLY ACHIEVED.** Vòng Auto nhận mục tiêu, tìm công cụ từ tên và trạng thái các cửa sổ do người dùng chọn, rồi chọn theo kết quả quan sát. Khi mục tiêu cần chép một nhãn sang Ghi chú tạm, model có thể chọn ứng viên từ nhãn UIA đã quan sát. Rust kiểm lại cửa sổ và nhãn, rồi tạo thẻ duyệt một lần với đúng nội dung. Sau khi người dùng duyệt, adapter Scratchpad hiện có thực hiện và hậu kiểm trong cửa sổ của Milan. Nếu không có model, lượt vẫn có đường đọc dự phòng. [Chính sách trợ lý](AI_ACTION_POLICY.md)

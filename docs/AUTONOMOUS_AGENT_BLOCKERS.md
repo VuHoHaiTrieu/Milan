@@ -1,5 +1,13 @@
 # Blocker nghiệm thu Milan · 30/12/2026
 
+## Nghiệm thu editor sản phẩm · 31/12/2026
+
+`DOC-04` dừng ở preflight. Host build 26200 có đúng digest Notepad cổ điển đã duyệt. Tuy nhiên, DriveGuard yêu cầu 5 GiB trên từng ổ, C đo `651.915.264` byte và VS Code còn 12 tiến trình. Tác vụ thực thi chưa bắt đầu. Ba tệp VSIX định danh trong phần dưới còn khoảng 1,33 GiB. Sau khi chủ dự án lưu công việc và thực sự thoát VS Code, có thể thử khóa độc quyền và chuyển từng tệp sang D với hash. Theo mẫu này vẫn cần khoảng 3,1 GiB nữa trên C. [Preflight host](D:/MilanTools/artifacts/critical-recovery/86fb65a-native-acceptance/evidence/host-editor-preflight.json)
+
+Windows #41 kiểm runner tiêu chuẩn `windows-2022`, build 20348, session 2 và `WinSta0\Default`. Token quản trị và bản sao nguyên trạng chạy tiến trình đo. Mọi tổ hợp chuyển Administrators SID sang deny-only dừng với `0xC0000142` trong cả `whoami.exe` và PowerShell. Bỏ privilege hoặc hạ integrity riêng lẻ vẫn chạy, nên lỗi xảy ra trước Milan. Chưa xác định DLL khởi tạo cụ thể. Notepad trên runner có chữ ký Microsoft và digest `7D453801B059E4DAB59B1B159CCD713E1D3593FAA537C6AC5BBC2CE6C1E78A4D`, khác hồ sơ sản phẩm. Cả hai điều kiện native vẫn mở. [Biên nhận runner](D:/MilanTools/artifacts/critical-recovery/86fb65a-desktop-probe-2022/evidence/desktop-probe.json) · [Windows #41](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52820165211) · [Môi trường runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
+Adapter mới hỗ trợ đúng lớp soạn nháp trong editor đã ghim. Còn thiếu tương tác menu và hộp thoại bên thứ ba, thay đổi trong tài liệu đang mở, điều khiển Explorer và browser tổng quát, cùng phục hồi qua ứng dụng thay thế từ luồng sản phẩm. Các nhóm Android tiếp tục giới hạn theo quyền hiện tại.
+
 ## Cập nhật 31/12/2026
 
 | Blocker | Bằng chứng mới và giới hạn còn lại |

@@ -2,6 +2,8 @@
 
 ## G0–G9 · Checkpoint 2026-12-31
 
+`403b94e` thêm thẻ Auto chuyển một dòng quan sát sang tài liệu Notepad mới và lưu bản đã xác minh qua picker TXT. `DOC-04` hiện `BLOCKED` ở preflight. Tập native còn 149 mục `NOT_RUN`, gồm toàn bộ 60 ca nghiệm thu. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Điểm native](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/score.json)
+
 | Gate | Bằng chứng hiện có | Nghiệm thu còn mở |
 | --- | --- | --- |
 | G0 | Guard D qua kiểm thử trên Windows, chặn tác vụ nặng khi C thấp và dừng hai tiến trình con thử. | C chưa đạt dự trữ 5 GiB. Chưa xác định được mọi nguồn ghi và chưa có trace quy trách nhiệm theo tiến trình. |
@@ -11,9 +13,9 @@
 | G4 | Fixture đa tiến trình có đọc UIA, đích mất, cấp quyền riêng cho phương án dự phòng và hậu kiểm Win32 cùng tệp. | Desktop tương tác thật, editor bên thứ ba, trình duyệt và tác vụ nhiều ứng dụng sản phẩm. |
 | G5 | Tra cứu, chẩn đoán, xuất tài liệu và bảng tính có evidence riêng. | Hoàn tất công việc xuyên ứng dụng bằng cả quan sát và hành động. |
 | G6 | Có ca thử Stop, từ chối, hết hạn, chống dùng lại quyền và lọc phạm vi. | Review độc lập và nghiệm thu hiệu ứng native theo từng quyền. |
-| G7 | Emulator #21 cài APK ARM64 ở `20ee3ac` và quan sát được một phần Tổng quan trước lỗi ANR hệ thống. Windows #39 qua vòng đời MSI/NSIS fixture ở `605daee`. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
-| G8 | Bộ rộng trước đó đạt 6/10. Hiện 150/150 ca toàn bộ sản phẩm và 60/60 ca dành cho nghiệm thu đều `NOT_RUN`. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) | T1–T15 đầu cuối, chạy 150 ca và đạt ít nhất 57/60 ở tập nghiệm thu độc lập. |
-| G9 | CI #280 qua Windows và Android static ở `605daee`. Windows #39 qua vòng đời MSI/NSIS. EXE, MSI, NSIS và APK ARM64 ký thử đã kiểm SHA-256 trên D. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) | Nghiệm thu sản phẩm cuối cùng. |
+| G7 | Emulator #21 cài APK ARM64 ở `20ee3ac` và quan sát được một phần Tổng quan trước lỗi ANR hệ thống. Windows #42 qua vòng đời MSI/NSIS fixture ở `403b94e`. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
+| G8 | Bộ rộng trước đó đạt 6/10. `DOC-04` bị chặn khi xác minh môi trường. 149/150 ca còn `NOT_RUN`, gồm 60/60 ca nghiệm thu. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) | T1–T15 đầu cuối, chạy 150 ca và đạt ít nhất 57/60 ở tập nghiệm thu độc lập. |
+| G9 | CI #283 qua Windows và Android static ở `403b94e`. Windows #42 qua vòng đời MSI/NSIS. EXE, MSI, NSIS và APK ARM64 ký thử đã kiểm SHA-256 trên D. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) | Nghiệm thu sản phẩm cuối cùng. |
 
 [Kết quả và biên nhận theo SHA](PROJECT_STATUS.md)
 

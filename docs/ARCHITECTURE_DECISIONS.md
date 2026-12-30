@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Auto · Chuyển nhãn UIA sang tài liệu mới
+
+Mở rộng menu theo quan sát và Task Registry bằng lựa chọn đích Notepad đã có hồ sơ định danh. Dùng chung readback `WM_GETTEXT` có kiểm PID và HWND con cho Notepad và Scratchpad. Adapter xác minh một dòng trong bộ nhớ. Lưu TXT dùng lại quyền hộp thoại native, tạo mới và hậu kiểm báo cáo. Luồng giữ hai thời điểm consent và không gửi đường dẫn tệp vào planner. [Chính sách](AI_ACTION_POLICY.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ### Agent desktop · Danh mục công cụ từ quan sát và biên nhận
 
 Vòng desktop và ca ứng dụng thử dùng cùng `Runtime::select_tool` để đóng menu theo trạng thái trước khi gọi planner. UIA giữ thông tin đích và adapter giữ tiền/hậu điều kiện. Trong sản phẩm, model có thể chuyển một nhãn đã xác minh sang bước duyệt Ghi chú tạm với Task Registry hiện có. Trong phép đo Win32 cô lập, runtime dùng hai GGUF đã ghim và bộ chọn xác định trên cùng nhiệm vụ, luôn chấm đầu ra bằng Win32 và byte tệp ngoài câu trả lời của model. [Biên quyền](AI_ACTION_POLICY.md) · [Hồ sơ đo](AUTONOMOUS_AGENT_BENCHMARK.md)

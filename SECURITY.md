@@ -1,5 +1,11 @@
 # Chính sách bảo mật
 
+## Bản nháp Notepad trong Auto
+
+Menu chỉ có thể chọn một nhãn đã quan sát và đọc lại cùng đích. Bước có tác động nằm trong Task Registry và yêu cầu xác nhận riêng, dùng một lần, từ cửa sổ Milan ở foreground. Preview cố định dòng văn bản và ảnh thực thi Notepad cổ điển trong System32 theo đúng hồ sơ SHA-256 đã duyệt, chữ ký Microsoft và căn cước tệp. Sau xác nhận, adapter kiểm lại ảnh thực thi, tiến trình mới, foreground, đầu vào người dùng, control Edit duy nhất và tài liệu trống. UIA đọc lại đúng giá trị và Win32 xác nhận độc lập cùng control trước khi backend cấp bản nháp TXT. Lượt pilot văn bản cố định và marker của nó vẫn là thao tác riêng.
+
+TXT dùng bản sao bất biến của dòng đã xác minh. Hộp thoại hệ điều hành xác nhận đích tệp mới, backend ghim thư mục, kiểm hạn và Stop, dùng create-new và đọc lại byte trên cùng handle. Quyền xác nhận Notepad không bao gồm quyền tệp. Chuỗi từ giao diện là dữ liệu nguyên văn và chỉ nằm trong phiên cục bộ. [ValuePattern SetValue](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomationvaluepattern-setvalue)
+
 ## Chuyển nhãn UIA sang thẻ duyệt Ghi chú tạm
 
 Planner cục bộ nhận tên cửa sổ đã chọn, trạng thái và kết quả bước gần nhất. Tên cửa sổ, nhãn, trạng thái từ provider và OCR là dữ liệu không tin cậy. `prepareScratchpad` chỉ nhận một chỉ số do Rust dựng từ nhãn UIA đã quan sát và giới hạn độ dài. Trước khi tạo bản nháp, backend đọc lại cây và danh tính của mọi cửa sổ trong scope. Mất cửa sổ, bằng chứng đổi, cây bị cắt hoặc dùng nhánh OCR làm mất điều kiện chuẩn bị ghi chú. Bản nháp chứa đúng chuỗi hiện trong thẻ duyệt. Quyền chọn cửa sổ là quyền đọc. Việc ghi vào cửa sổ Ghi chú tạm do Milan sở hữu vẫn cần lượt xác nhận riêng, hết hạn và hậu kiểm của Task Registry. Fixture so sánh model chỉ tác động lên tiến trình con và thư mục tổng hợp do kiểm thử sở hữu.

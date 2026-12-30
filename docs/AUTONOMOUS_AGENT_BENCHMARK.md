@@ -1,5 +1,11 @@
 # Benchmark Agent trên thiết bị
 
+## Ca sản phẩm Notepad `DOC-04` · 31/12/2026
+
+Ca development đầu tiên được ghi `BLOCKED` ở bước xác minh môi trường của `403b94e`. Không chạy Milan hoặc model và không có hiệu ứng. Tổng danh mục 150 ca có 0 chạy native, 0 PASS, 0 FAIL, 1 BLOCKED và 149 NOT_RUN. Trong 60 acceptance vẫn có 60 NOT_RUN. Oracle, digest và cách tính giữ nguyên. [Biên nhận](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/receipt.json) · [Điểm](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/score.json)
+
+Harness `--desktop-editor-manual` chuẩn bị nhãn mới trong cửa sổ thử, ghi nhận mục tiêu và phạm vi rồi quan sát quyết định thật từ Milan. Người dùng chọn nguồn, duyệt thao tác Notepad và xác nhận đường dẫn TXT. Bộ kiểm đối chiếu text từ cửa sổ Notepad thuộc tiến trình Milan và byte của tệp được chọn, rồi đối chiếu UI đã báo lưu xác minh. Ca chưa có số đo model trên đường sản phẩm mới. So sánh ba bộ chọn phía dưới là phép đo fixture của `605daee`.
+
 [Danh mục 150 nhiệm vụ](../scripts/ai-lab/native-acceptance-catalog.tsv) quy định mục tiêu, nền tảng, quyền và hậu điều kiện cho từng ca. Quyền `effect`, `artifact` hoặc `network` đòi hỏi scope thử và quyết định trong giao diện tương ứng. Các mô tả tài liệu, mã, nhãn và ứng dụng thử chỉ dùng dữ liệu tổng hợp.
 
 ## So sánh ba chế độ trên thao tác Win32 thật trong fixture

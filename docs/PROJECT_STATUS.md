@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Auto điều phối soạn nháp Notepad · 2026-12-31
+
+`8e2d0b3` nối nhãn đã đọc lại từ cửa sổ được chọn qua Task Registry tới một tài liệu Notepad trống mới. UIA và Win32 đối chiếu hiệu ứng. `86fb65a` thêm luồng xuất đúng dòng đã xác minh sang TXT với quyền riêng và bộ kiểm desktop chỉ chuẩn bị dữ liệu, quan sát quyết định và chấm hậu điều kiện. `403b94e` xác định một Edit trực tiếp qua HWND và gắn lại UIA, giúp các nhánh menu lồng không làm hết giới hạn tìm editor. Các tệp chính gồm `desktop_goal.rs`, `notepad_trial.rs`, `desktop_uia.rs`, `tasks.rs`, `report_file.rs`, giao diện Trợ lý và `Test-MilanAILab.mjs`.
+
+Preflight Windows Server 2022 #41 lấy bằng chứng lỗi khởi tạo token trước khi bước Tauri chạy. Host đo khoảng 619 MiB trống trên C tại preflight của `403b94e`. `DOC-04` vào bảng với trạng thái BLOCKED, 149 ca khác NOT_RUN. Kiểm cục bộ qua `cargo fmt`, cú pháp Node và PowerShell, xác thực bộ AI Lab và `git diff --check`. Bước nghiệm thu kế tiếp là phiên Windows thường đã đăng nhập, C và D đều đạt 5 GiB, model local và profile editor hợp lệ. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Chấm native](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/score.json)
+
+CI #283 Windows qua lint, typecheck, build, Rust fmt và clippy, 93 frontend, 202 Rust thư viện, 8 tích hợp và 4 Windows fixture chạy riêng. Lượt kiểm nhẹ tại host xác minh lại guard và dừng hai tiến trình con thử. Audit production có 0 advisory trên package lock của bản mới. Windows #42 qua cài mới, nâng cấp fixture và gỡ MSI/NSIS. EXE, MSI và NSIS chưa ký, đã đối chiếu SHA-256 tại D. Shortcut editor mới ghim `403b94e`, lấy trạng thái DriveGuard trước khi khởi chạy. [CI #283](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52821086687) · [Windows #42](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52821124905) · [Log vòng đời](D:/MilanTools/artifacts/critical-recovery/windows42-editor-lifecycle.log) · [Guard](D:/MilanTools/artifacts/critical-recovery/403b94e-drive-guard.json)
+
+Android static qua Rust check và build APK ARM64 cùng SHA. APK `0.2.0` ký thử v2/v3, căn 16 KiB, đã đối chiếu SHA-256 trên D. Emulator gần nhất vẫn ở `20ee3ac` với guest ANR và nghiệm thu Android vật lý đang hoãn. [Manifest APK](D:/MilanTools/artifacts/critical-recovery/403b94e-android-static/package/android-package.json) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-403b94e.json)
+
 ## Lập kế hoạch bằng model cho thao tác có phạm vi · 2026-12-31
 
 `fa5b7f9` dùng chung hợp đồng menu runtime giữa quan sát desktop và fixture Win32 hai mục tiêu. `fdf1c4c` nối nhãn UIA đã đọc lại vào thẻ duyệt Scratchpad của sản phẩm. `dba5181` dùng dữ liệu đã quan sát còn hiệu lực, loại phép đọc trùng và yêu cầu biên nhận lưu trước khi cho hoàn tất. `84904f5` bổ sung policy độc lập ở fixture, ghim nguồn và đích được duyệt, giới hạn chọn phòng khi đích chính mất và chặn tác động thêm sau khi đã lưu.
