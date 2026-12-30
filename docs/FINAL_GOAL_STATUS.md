@@ -1,5 +1,33 @@
 # Milan · Kiểm toán mục tiêu cuối cùng
 
+## Lượt khôi phục AGENT-EFFECTS · 30/12/2026
+
+**PARTIALLY ACHIEVED.** Trên `feat/android-foundation`, `31df032` nối grant một lần vào luồng xuất tài liệu, nghiên cứu và quan sát desktop. `f0d453d` thêm ID bản nháp do backend cấp, đọc dự phòng khi model không khả dụng và chia ngân sách bằng chứng giữa hai cửa sổ. `34d3ca0` sửa kiểu trạng thái IPC và cho người dùng chọn tắt model theo lượt quan sát. Người dùng có thể chọn tối đa ba tài liệu TXT, Markdown hoặc CSV, đọc các đoạn liên quan có số dòng, rồi cấp phép lưu Markdown hoặc Word mới. Trích đoạn dùng truy xuất xác định. Adapter chỉ trả thành công sau khi đồng bộ, đọc lại và tính SHA-256.
+
+Ca tích hợp Win32 trên CI #271 thực sự chuyển dữ liệu tổng hợp từ một cửa sổ của tiến trình con sang editor thử, phát hiện đích biến mất, chọn đích thử còn trong phạm vi và kiểm lại nội dung qua Win32 rồi đọc tệp đầu ra. Trong ca này, bộ chọn xác định của test cung cấp phương án. Contract kiểm tiền điều kiện cũ, đích sai, Stop, quyền hết hạn và lỗi đọc lại. Điều khiển editor bên thứ ba hay trình duyệt từ Agent sản phẩm vẫn chưa có bằng chứng. Desktop Tauri thật tiếp tục `BLOCKED` vì dung lượng, Android vật lý đang hoãn. [CI #271](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52614986092) · [Benchmark và mức bằng chứng](AUTONOMOUS_AGENT_BENCHMARK.md) · [Ma trận năng lực](COMPLETION_MATRIX.md)
+
+Các cụm đã đến oracle trong ca thử là `Storage quota` trên ba tài liệu tổng hợp và `Chuyển kết quả vào bản nháp` trong bài kiểm menu fixture. Trong Milan trên Windows, mở **Trợ lý → Đọc và đối chiếu tài liệu → Tệp trên thiết bị**, chọn bộ tài liệu thử, nhập câu hỏi có từ khóa, xem các đoạn nguồn rồi bấm lưu Markdown hoặc Word. Tác vụ như “mở editor bất kỳ, nhập rồi lưu”, “tra hai trang trong trình duyệt và điền bảng tính” và “tự hoàn thành việc mới qua hai ứng dụng thật” vẫn cần kiểm sản phẩm đầu cuối. [Blockers, số đo và việc cần chủ dự án](AUTONOMOUS_AGENT_BLOCKERS.md)
+
+CI #275 đã kiểm mã sản phẩm `225ad387a5a455c344e9824fc27d7e906baef106`. Windows qua 93 frontend, 199 Rust thư viện, 8 Rust tích hợp và ba lượt Windows chạy riêng. Log fixture xác nhận đọc dự phòng không model ở hai cửa sổ, từ chối đích sai, tiền điều kiện cũ, Stop trước khi ghi, hậu kiểm Win32 và đọc lại tệp. Android static qua trên cùng SHA. Tỷ lệ sản phẩm vẫn `UNKNOWN`, 90 development và 60 acceptance đầu cuối đều `NOT_RUN`. [CI #275](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52726452666) · [Log fixture](D:/MilanTools/artifacts/critical-recovery/ci275-effects-windows.log)
+
+Windows #37 qua cài mới, nâng cấp fixture dùng cùng payload và gỡ MSI/NSIS, giữ dữ liệu thử. Packaged desktop được ghi riêng `skipped`. Artifact Windows `0.2.0` chưa ký. APK Android `0.2.0` code `2000` có digest `6990243cbbf2848e76224fb8052b18e3c8f2850123aea5ca276576d9d68c30a6`, ARM64, v2/v3 và căn chỉnh 16 KiB. Emulator #21 là bằng chứng gần nhất của runtime Android ở SHA cũ. [Windows #37](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52739138800) · [Manifest Windows mới](D:/MilanTools/artifacts/critical-recovery/225ad38-windows-hosted/packages/windows-packages.json) · [APK mới](D:/MilanTools/artifacts/critical-recovery/225ad38-android-static/package/milan-arm64-test-signed.apk) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-225ad38.json)
+
+Sau khi C và D đạt 5 GiB, có thể dùng shortcut Scratchpad đã ghim EXE mới cho ca xác nhận foreground. Để thử luồng bình thường trên Windows, mở PowerShell từ tài khoản thường, nạp môi trường D và kiểm hash trước khi mở EXE. [Shortcut](<D:/MilanTools/Milan - Verify Scratchpad.lnk>)
+
+```powershell
+Set-Location 'D:\io\TroLyThietBi\Milan'
+. .\scripts\Use-MilanDevEnvironment.ps1 -MilanToolsRoot 'D:\MilanTools'
+$null = Assert-MilanDevGuard -ReserveC 5GB -ReserveD 5GB
+$packages = 'D:\MilanTools\artifacts\critical-recovery\225ad38-windows-hosted\packages'
+$manifest = Get-Content -LiteralPath (Join-Path $packages 'windows-packages.json') -Raw | ConvertFrom-Json
+$exe = Join-Path $packages 'milan.exe'
+$expected = ($manifest.files | Where-Object name -eq 'milan.exe').sha256
+if ($manifest.sourceSha -ne '225ad387a5a455c344e9824fc27d7e906baef106' -or (Get-FileHash -LiteralPath $exe).Hash -ne $expected) { throw 'EXE verification failed' }
+& $exe
+```
+
+## Checkpoint trước lượt khôi phục
+
 30/12/2026 · `feat/android-foundation` · mã sản phẩm kiểm tra `20ee3ac9570427e9f3c890f8b314b63aa1d3980a`
 
 ## A. Kết luận

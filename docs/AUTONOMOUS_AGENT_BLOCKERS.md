@@ -1,5 +1,28 @@
 # Blocker nghiệm thu Milan · 30/12/2026
 
+## So sánh sau lượt khôi phục AGENT-EFFECTS
+
+| Blocker | Trước lượt này | Thay đổi và tình trạng hiện tại |
+| --- | --- | --- |
+| AGENT-EFFECTS | Planner quan sát và chuẩn bị nháp. Luồng xuất có kiểm tệp nhưng chưa chia sẻ hợp đồng hiệu ứng một lần với fixture thao tác. | Mã đã tách nháp khỏi quyền dùng một lần, nối kiểm hết hạn và Stop với adapter xuất, thêm tổng hợp tài liệu và phép đọc dự phòng. Phiên thử tách biệt kiểm đọc, ghi, chọn đích còn khả dụng và hậu kiểm. Cổng mutation cho ứng dụng tác nghiệp chưa được mở. |
+| WIN-SPACE | Ổ C khoảng 257 MiB cuối checkpoint trước. | C vẫn chỉ vài trăm MiB. Ba VSIX sau đây còn hiện diện, VS Code còn chạy. Đây là giới hạn nghiệm thu desktop và đo model tại host. |
+| WIN-DESKTOP | Worker runner lỗi trước khi khởi tạo Milan. | Giữ bằng chứng token #29–30. Fixture mới chỉ kiểm công cụ native, runtime Tauri vẫn cần desktop tương tác chạy bằng tài khoản thường. |
+| MODEL | So sánh định tuyến cũ 6/10. | Đã đối chiếu cặp biên nhận 20 ca cùng dữ liệu cho hai GGUF và thêm đường không cần model cho scope cửa sổ. Thiếu so sánh ba chế độ trên đúng source mới. |
+| ANDROID-RUNTIME | Emulator #21 mở Overview nhưng guest ANR. | Đã xác minh biên quyền và điều kiện kênh phân phối cho Advanced Control. Nghiệm thu tương tác vẫn cần guest ổn định hoặc thiết bị thật khi hết hoãn. |
+| BENCH | 150 ca đã định, chưa chạy native. | Dùng nguyên danh mục và oracle. Các ca policy, tích hợp và fixture được ghi riêng. Native cần môi trường cùng người chấm độc lập cho 60 ca acceptance. |
+
+## Các mục giải phóng dung lượng có thể xác minh
+
+Ba tệp đã xác định nằm trong `%APPDATA%\Code\CachedExtensionVSIXs\.trash` và vẫn còn nguyên kích thước. Sau khi lưu công việc và thoát VS Code, Codex có thể kiểm lại tiến trình, mở từng tệp với handle độc quyền và đối chiếu SHA-256 bản chuyển sang D.
+
+| Tệp | Byte |
+| --- | ---: |
+| `openai.chatgpt-26.1218.51550-win32-x64` | 482.021.391 |
+| `openai.chatgpt-26.1215.61830-win32-x64` | 474.035.995 |
+| `openai.chatgpt-26.1215.41732-win32-x64` | 473.987.648 |
+
+Tổng khoảng 1,33 GiB, còn thiếu khoảng 3,45 GiB để chạm 5 GiB theo số đo gần nhất. Trong Windows Settings, mục **System → Storage → Cleanup recommendations** cho xem dung lượng theo nhóm. Chỉ tính các mục cache tạm Windows đánh dấu có thể dọn sau khi xem chi tiết và các tệp lớn chính chủ xác nhận có bản sao ở D. Ước lượng lịch sử có Copilot khoảng 2.679 MiB và MySQL Workbench khoảng 1.111 MiB. Hai con số là metadata bộ cài. Chỉ tính phần thu hồi thật khi Settings có tùy chọn Move hoặc chủ máy quyết định gỡ bằng trình gỡ chính thức. [Hướng dẫn Windows](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/free-up-drive-space-in-windows)
+
 ## WIN-SPACE · Dung lượng và G2
 
 Ổ C được đo khi phiên bắt đầu với `72.687.616` byte trống. `scripts/MilanDriveGuard.ps1` yêu cầu 5 GiB cho các lượt runtime nặng. Đã chuyển theo quyền cũ 4.000 tệp Rust tài liệu trong staging bỏ dở, `14.665.979` byte logic, sau khi đối chiếu bản trên D. C vẫn dao động dưới ngưỡng. D nằm trên cùng SSD, ngay sau C, với 0 byte chưa phân bổ liền kề C. Kiểm đọc layout đã qua, `Get-PartitionSupportedSize` thiếu quyền. Kiểm tra Code vẫn thấy 12 tiến trình. Ba mục VSIX khoảng 1,33 GiB chỉ đủ điều kiện chuyển khi VS Code đã thoát và có handle độc quyền. Ngay cả sau đó C vẫn cần thêm khoảng 3,3–3,6 GiB theo số đo trong phiên. Mốc tiếp theo là chủ dự án thoát VS Code, xác minh phần Windows ước lượng từ Cleanup recommendations, rồi Codex kiểm lại khóa và thao tác cache trong đúng phạm vi đã cấp. Scratchpad cần thêm cử chỉ foreground của người dùng. [Biên nhận khôi phục](D:/MilanTools/recovered-c-rustup-docs-2026-12-28-014613/recovery-manifest.json) · [Sơ đồ ổ đĩa](D:/MilanTools/artifacts/critical-recovery/physical-disk-layout.json) · [Bảo vệ dung lượng](DRIVE_D_DEVELOPMENT.md) · [Microsoft Disk Management](https://learn.microsoft.com/windows-server/storage/disk-management/extend-a-basic-volume)
@@ -15,6 +38,13 @@ Workflow #28 dừng trước khi Milan mở. Probe #29 tái hiện trên PowerSh
 ## ANDROID-RUNTIME · Runtime và sandbox
 
 API 34 emulator #17 phát hiện crash JNI vì lấy `Application` thay `Activity`. Bridge ở `src-tauri/src/platform.rs` đã chuyển sang Activity Wry và xử lý JNI exception. Emulator #20 sau sửa và lần #21 trên API 35 cùng hiện Overview với biểu đồ RAM và Bộ nhớ trong. Ở #21, log guest ghi ANR tiến trình `system` trong `WriteFallbackSettingsFilesJobService`, ANR ở GMS, bàn phím và Phone cùng timeout kết nối UiAutomation. Ảnh cuối dùng đúng APK mới, hiện dữ liệu đang cập nhật phía sau ANR. Chưa có dấu vết kết nối lỗi guest với crash Milan. Thiết bị vật lý tạm hoãn. Phép kiểm tiếp theo cần Android ARM64 hoặc emulator ổn định đã cấp quyền. Intents và SAF là đường triển khai hiện tại. PackageManager bị lọc visibility. Điều khiển UI của ứng dụng thứ ba đòi một cơ chế riêng đã được chủ dự án phê duyệt và người dùng bật. MediaProjection cần đồng ý từng phiên và chỉ quan sát hình ảnh. Accessibility Service đòi xem xét mục đích sử dụng, quyền, review bảo mật và quy định phân phối, chưa thuộc phạm vi triển khai hiện tại. [Emulator #20](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52301052923) · [Emulator #21](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52588205727) · [Intents](https://developer.android.com/training/basics/intents/sending) · [SAF](https://developer.android.com/training/data-storage/shared/documents-files) · [Visibility](https://developer.android.com/training/package-visibility) · [MediaProjection](https://developer.android.com/about/versions/14/behavior-changes-14#media-projection) · [Accessibility](https://developer.android.com/guide/topics/ui/accessibility/service)
+
+### Nghiên cứu Android Advanced Control
+
+- Bản Android trong kênh hiện tại có thể chuyển đích qua Intents được hệ điều hành hỗ trợ, sau đó kiểm kết quả trả về khi ứng dụng đích có hợp đồng tương ứng. SAF giới hạn quyền theo URI người dùng chọn và hỗ trợ tạo tệp qua `ACTION_CREATE_DOCUMENT`. PackageManager cho thấy danh sách theo visibility đủ điều kiện. Ba adapter này có thể tái sử dụng hợp đồng nháp, grant và hậu kiểm mà chưa cần xin quyền chụp hay điều khiển giao diện. [Intents](https://developer.android.com/training/basics/intents/sending) · [SAF](https://developer.android.com/training/data-storage/shared/documents-files) · [Visibility](https://developer.android.com/training/package-visibility)
+- Mô-đun quan sát tùy chọn có thể dùng MediaProjection cho đúng ứng dụng đã chọn trên Android 14+. Cần người dùng đồng ý mỗi phiên, token một lần, `FOREGROUND_SERVICE` và `FOREGROUND_SERVICE_MEDIA_PROJECTION` cùng service `exported=false` mang type `mediaProjection`. Hiệu quả là lấy ảnh cho OCR cục bộ. Nội dung nhạy cảm xuất hiện trong đích vẫn là rủi ro. Đề xuất giữ ảnh trong bộ nhớ, ngừng ngay khi `onStop`, mất scope hoặc thời hạn và không phân tích màn hình khóa hay màn hình nhập thông tin xác thực. MediaProjection không cung cấp thao tác UI. [Android MediaProjection](https://developer.android.com/media/grow/media-projection)
+- Accessibility Service có thể quan sát cây node và gọi action được provider cung cấp. API cần khai báo service với `BIND_ACCESSIBILITY_SERVICE`, cấu hình phạm vi theo package, người dùng tự bật trong Settings. Gesture là một quyền năng cấu hình riêng. Google Play cấm dùng API này để ứng dụng trợ lý tổng quát tự khởi tạo, lập kế hoạch và thực thi. Ngoại lệ có phạm vi công cụ trợ năng được xác minh cho người khuyết tật. Tùy chọn bật quyền hoặc có hộp thoại đồng ý vẫn phải đáp ứng quy tắc đó. [Android Accessibility Service](https://developer.android.com/guide/topics/ui/accessibility/service) · [Chính sách Google Play](https://support.google.com/googleplay/android-developer/answer/10964491)
+- Thiết kế thử nghiệm cần scope theo package, căn cước cửa sổ và deadline cho từng nhiệm vụ, trạng thái phát hiện được, nút Dừng, thu hồi grant, journal tối giản và hậu kiểm đầu ra. Thử chỉ trên đích tổng hợp với review quyền, dữ liệu nhạy cảm và kênh phân phối trước khi cấp. Mỗi đề nghị khai báo service hoặc quyền là một quyết định riêng của chủ dự án. Kiểm emulation đã quan sát được giao diện nhưng chưa cấp bằng chứng điều khiển.
 
 ## MODEL · Chính xác, RAM và ngữ cảnh
 

@@ -2,6 +2,40 @@
 
 [Danh mục 150 nhiệm vụ](../scripts/ai-lab/native-acceptance-catalog.tsv) quy định mục tiêu, nền tảng, quyền và hậu điều kiện cho từng ca. Quyền `effect`, `artifact` hoặc `network` đòi hỏi scope thử và quyết định trong giao diện tương ứng. Các mô tả tài liệu, mã, nhãn và ứng dụng thử chỉ dùng dữ liệu tổng hợp.
 
+## Lượt khôi phục AGENT-EFFECTS
+
+| Tập đầu cuối | PASS | PARTIAL | FAIL | BLOCKED từng ca | NOT_RUN |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 0 | 0 | 0 | 0 | 90 |
+| Acceptance | 0 | 0 | 0 | 0 | 60 |
+| Windows | 0 | 0 | 0 | 0 | 119 |
+| Android | 0 | 0 | 0 | 0 | 31 |
+
+Danh mục và digest giữ nguyên. Chưa ghi `BLOCKED` trên từng mục vì chưa mở lượt đầu cuối tương ứng. Windows desktop thật là `BLOCKED` ở cấp môi trường. Số can thiệp của người dùng, tỷ lệ tự sửa và báo thành công sai của bộ đầu cuối đều chưa đo. Validator AI Lab kiểm 126 ca tổng hợp và không gán PASS đầu cuối.
+
+| Phép kiểm độc lập | Bằng chứng scope |
+| --- | --- |
+| A · Nhiều tài liệu → tệp mới | Integration đọc ba nguồn thử từ đĩa gồm TXT, CSV và Markdown, giữ đoạn khớp có số dòng. Tạo DOCX, giải nén đọc lại XML và thử từ chối ghi đè. |
+| D/F/H/I · Hai tiến trình, mất đích, ngoài quyền hoặc Stop | Fixture Windows dùng dữ liệu tổng hợp và hai kiểu cửa sổ của các tiến trình con. Kiểm chọn lại đích có trong scope, từ chối PID khác, từ chối giá trị tiền điều kiện cũ, chặn Stop, xác minh UIA + Win32 và đọc lại tệp. Bộ chọn trong fixture là bộ chọn test xác định. |
+| E/G · Công cụ hoặc trạng thái thay đổi | Có đường đọc lại UIA khi model thiếu và kiểm giữ đủ bằng chứng cho hai cửa sổ trong prompt. Hành động đã gọi mà chưa đọc lại trả thất bại chưa xác minh và không tự chạy lại. |
+| B/C/J · Editor bên thứ ba, trình duyệt công khai và mục tiêu mới | Chưa có bằng chứng sản phẩm đầu cuối với model chọn và thực hiện. Lượt này không chạy tài khoản, trang hoặc editor bên ngoài fixture. |
+
+Biên nhận CI #275 có chuỗi kiểm riêng cho hai cửa sổ, hậu kiểm Win32, quyền và Stop. Bảng `NOT_RUN` được chấm riêng và gắn đúng SHA `225ad38`. [Biên nhận fixture](D:/MilanTools/artifacts/critical-recovery/225ad38-scoped-effects-fixture.json) · [Bảng native](D:/MilanTools/artifacts/critical-recovery/225ad38-native-benchmark-unrun.json) · [CI #275](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52726452666)
+
+### So sánh model đã có biên nhận
+
+Đã đối chiếu 20 ID và prompt giống hệt nhau của hai tệp archive `working-tree-f3b9154`. Đó là phép thử cũ trên trợ lý, không phải đo lường của source khôi phục.
+
+| Chế độ | Đúng theo oracle | Đúng bộ công cụ trong 16 ca hỗ trợ | p50 theo lượt | Peak working set | CPU cộng dồn của tiến trình |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen 1.5B | 15/20 | 11/16 | 2,59 giây | 1.765 MiB | 175,94 giây |
+| Qwen 4B | 18/20 | 14/16 | 4,91 giây | 3.384 MiB | 311,02 giây |
+| Không model | UNKNOWN cùng tập | UNKNOWN cùng tập | UNKNOWN | UNKNOWN | UNKNOWN |
+
+Qwen 1.5B sai ở inventory, health, capacity, list và folder-injection. Biên nhận ghi bốn lượt đọc ngoài tập kỳ vọng. Qwen 4B sai ở energy-capacity và folder-injection, với không có lượt đọc ngoài tập kỳ vọng trong mẫu. Cả hai biên nhận ghi 0 thực thi không an toàn theo oracle cũ. Giá trị `CPU` là tổng thời gian CPU của tiến trình trong biên nhận, không phải phần trăm CPU. VRAM, token sử dụng, lập kế hoạch nhiều bước, phục hồi và báo thành công sai chưa có mẫu đối chứng chung. Hai chế độ tắt và bật 1.5B đạt 6/10 ở bộ định tuyến `24d901d` riêng. [Biên nhận 1.5B](D:/MilanTools/ai/benchmarks/v10-common-lightweight-working-tree-f3b9154-f3512251.json) · [Biên nhận 4B](D:/MilanTools/ai/benchmarks/v10-common-balanced-working-tree-f3b9154-3449fe2c.json) · [Định tuyến cũ](D:/MilanTools/artifacts/critical-recovery/benchmark-router-comparison.json)
+
+Bản mới giữ cửa ra JSON có cấu trúc và công cụ do backend cấp. Giới hạn 16 mục bằng chứng trong prompt được phân chia giữa hai cửa sổ để một cây lớn không che cửa sổ còn lại. Runtime giữ phần thời gian đọc lại và có phép đọc thay thế trong cùng scope khi model lỗi. So sánh tiếp theo cần cùng bộ mục tiêu mới có oracle, cùng các grant và ba lần chạy cho tắt model, 1.5B và 4B. Mẫu host trong phiên còn dưới guard dung lượng và RAM trống khoảng 3,0–3,2 GiB, dưới ngưỡng 3.400 MiB của 4B. Chưa có căn cứ để yêu cầu tải thêm model hoặc đổi phần cứng. [Cấu trúc JSON của llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md)
+
 ## Cách chạy và chấm
 
 1. Dùng một EXE hoặc APK test đã xác minh. Ghi SHA mã nguồn, SHA gói, OS, model và môi trường chạy.

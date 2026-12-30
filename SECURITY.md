@@ -1,5 +1,9 @@
 # Chính sách bảo mật
 
+## Quyền một lần cho tệp báo cáo trợ lý
+
+Bản nháp từ tài liệu người dùng chọn, quan sát cửa sổ hoặc nghiên cứu dùng ID mới do Rust sinh, tách khỏi ID request của WebView. Bản nháp giữ nội dung đã hiển thị trong RAM, hết hạn sau 10 phút, không mang đường dẫn và không cấp quyền ghi. Chỉ sau khi người dùng chọn tệp mới trong hộp thoại OS, backend mới gắn quyền một lần với cặp đích và định dạng. Backend kiểm Stop và hạn trước khi tạo tệp, sau khi đã kiểm và ghim thư mục đích. Adapter tạo mới không ghi đè, đồng bộ, đọc lại và tính SHA-256. Khi hậu kiểm thất bại sau ghi, UI phải báo kết quả chưa xác minh và yêu cầu người dùng kiểm tệp. Chuỗi từ tài liệu, UIA hay OCR không trở thành đường dẫn, lệnh hoặc quyền. Thao tác nhập qua UIA cho ứng dụng tổng hợp trong kiểm thử chỉ được biên dịch khi chạy test.
+
 ## Quan sát cửa sổ từ Trợ lý Auto
 
 Danh sách cửa sổ chỉ xuất hiện sau thao tác mở picker ở WebView chính. Tiêu đề cửa sổ ở lại phần chọn đích. Quyền quan sát cấp khi người dùng chọn tối đa hai cửa sổ và gửi mục tiêu. ID danh sách dùng một lần và hết hạn sau 90 giây. Backend giữ HWND, PID, thread, thời điểm tạo process và tiêu đề, kiểm lại khi bắt đầu và khi đọc UIA. Adapter từ chối process elevated, cửa sổ bị thu nhỏ hoặc thay đổi và kiểm sở hữu ở từng node trong cây.

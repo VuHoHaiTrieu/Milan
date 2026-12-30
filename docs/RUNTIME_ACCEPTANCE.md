@@ -1,5 +1,11 @@
 # Hồ sơ nghiệm thu native Milan
 
+## Hiệu ứng được xác minh trên hai tiến trình Win32 thử — 2026-12-30
+
+CI #275 ở `225ad387a5a455c344e9824fc27d7e906baef106` chạy riêng ca `scoped_goal_recovers_a_closed_target_and_verifies_two_apps_and_file`. Adapter UIA đọc nguồn, chỉ cho chọn đích còn trong tập đầu vào, từ chối PID sai, giá trị cũ và Stop. Ca thử nhập vào editor của tiến trình con, kiểm độc lập qua `WM_GETTEXT`, ghi tệp mới và đọc lại byte. Dữ liệu tổng hợp, ứng dụng thử do test sở hữu, bộ chọn test xác định. Đường đọc trực tiếp không model được kiểm trên hai cửa sổ. Tauri trên desktop tài khoản thường vẫn `BLOCKED` vì ổ C. [CI #275](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52726452666) · [Log và biên nhận fixture](D:/MilanTools/artifacts/critical-recovery/ci275-effects-windows.log)
+
+Windows #37 cùng SHA đạt vòng đời MSI/NSIS và giữ app data thử. Windows packaged runtime được `skipped`. Gói Android cùng SHA có xác minh static và chữ ký thử, chưa chạy trên emulator. [Windows #37](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52739138800) · [Checkpoint và manifest hiện vật](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-225ad38.json)
+
 ## Kiểm trạng thái UI trên tiến trình Win32 thử — 2026-12-30
 
 CI #270 chạy riêng `native_edit_fixture_verifies_process_identity_and_text_readback` trên Windows với mã `20ee3ac9570427e9f3c890f8b314b63aa1d3980a` và báo `1 passed`. Tiến trình đích do test tạo. Ca này đọc trạng thái checkbox từ backend Milan qua UIA, kiểm giá trị trước và sau thao tác trên fixture, rồi so với `BM_GETCHECK` qua Win32. Ca nhận diện Notepad ký hệ thống cũng chạy riêng và báo `1 passed`. Phiên desktop Tauri mới trên host cần ổ C đạt guard 5 GiB. [Log Windows](D:/MilanTools/artifacts/critical-recovery/ci270-windows.log) · [CI #270](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52585688963)

@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Trợ lý · Bản nháp và hiệu ứng lưu có hậu kiểm
+
+Trạng thái bản nháp tách khỏi quyền tác động. Hộp thoại OS là điểm chọn đích tin cậy cho adapter tạo tệp mới. Quyền dùng một lần nối đích đó với bản nháp duy nhất và adapter kiểm Stop, thời hạn và hậu điều kiện trước khi trả biên nhận. Desktop đọc dự phòng dùng cửa sổ đã chọn và dữ liệu UIA, còn phép đổi trạng thái trên cửa sổ của tiến trình thử chỉ tham gia bộ kiểm contract và tích hợp. [Phạm vi](AI_ACTION_POLICY.md)
+
 ### Windows · Dự trữ dung lượng và hủy cây tiến trình phát triển
 
 Runner kiểm ngưỡng C/D theo loại tác vụ, đưa worker chờ vào Windows Job Object riêng rồi mới chuyển lệnh, và để worker xác minh môi trường thừa kế. Khi phát hiện dưới mức dự trữ, runner đóng job của chính tác vụ. Cơ chế này chỉ áp dụng cho runner phát triển trên D. Việc kiểm cấu hình D và lấy mẫu volume cung cấp bảo vệ trước và trong tác vụ. Nguồn ghi Windows ở ngoài job cần bằng chứng hệ thống riêng. [Quy trình trên D](DRIVE_D_DEVELOPMENT.md)

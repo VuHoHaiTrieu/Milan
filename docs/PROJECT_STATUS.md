@@ -1,5 +1,17 @@
 # Trạng thái dự án
 
+## Khôi phục thực thi có phạm vi · 2026-12-30
+
+Từ baseline `5e079d3`, `31df032` thêm grant một lần cho adapter báo cáo, xuất kết quả đọc nhiều tài liệu, kiểm hết hạn và Stop sau khi ghim thư mục. `f0d453d` tách ID bản nháp khỏi ID request, thêm đọc dự phòng UIA cùng scope khi model lỗi và giữ bằng chứng từ cả hai cửa sổ trong ngữ cảnh. `34d3ca0` sửa kiểu TypeScript của bước đọc dự phòng sau khi CI #272 và đóng gói #35 dừng ở `TS2345`. Nhánh có tùy chọn tắt model riêng cho mục tiêu desktop.
+
+Windows CI #271 đã chạy thật ba test Rust mới về grant và tài liệu cùng ca native đa tiến trình. Ca native kiểm đối tượng đóng, chọn lại đích trong phạm vi, tiền điều kiện đổi, Stop và đọc lại bằng Win32 cùng tệp. Đây là fixture với bộ chọn xác định. Trên D, 13 test Kotlin SAF và compile-only `MainActivity` đạt. Kiểm audit npm production báo 0 advisory. Android Manifest, Tauri capabilities và lockfile giữa baseline và mã mới giữ nguyên. [Windows #271](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52614986092) · [Kotlin SAF](D:/MilanTools/artifacts/critical-recovery/saf-jvm-effects-recovery.log) · [Audit](D:/MilanTools/artifacts/critical-recovery/npm-audit-effects-recovery.json)
+
+Host dưới guard 5 GiB, VS Code còn 12 tiến trình. Hiện vật kiểm thử và benchmark được lưu trên D. Android emulator #21 vẫn là lần chạy gần nhất, với guest ANR. Kiểm đối chiếu Play Console xác nhận Android Advanced Control qua Accessibility cần phân biệt phạm vi trợ lý tổng quát và kênh phân phối. Danh mục 150 ca native giữ nguyên SHA và kết quả 150 `NOT_RUN`. [Preflight host](D:/MilanTools/artifacts/critical-recovery/effects-recovery-preflight.json) · [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Blockers](AUTONOMOUS_AGENT_BLOCKERS.md)
+
+`f1e4833` sửa kiểu model tùy chọn của vòng desktop sau lỗi `E0308` ở #273 và Windows #36. `225ad38` thay lời gọi atomic bị Rust stable mới đánh dấu deprecated ở #274 bằng bộ đếm kiểm tràn. CI #275 cùng SHA chạy 93 frontend, 199 Rust thư viện, 8 Rust tích hợp, ba lượt Windows riêng và Android static. Ca đa tiến trình ghi `effectVerifiedByWin32=true`, `newFileVerified=true`, `cancelledBeforeWrite=true` cùng hai cửa sổ quan sát qua đường dự phòng. [CI #275](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52726452666) · [Log Windows](D:/MilanTools/artifacts/critical-recovery/ci275-effects-windows.log)
+
+Windows #37 cùng SHA qua vòng đời MSI/NSIS trong fixture. EXE, MSI, NSIS và APK ARM64 thử `0.2.0` đã được đối chiếu SHA-256 trên D. Shortcut Scratchpad ghim EXE mới với guard 5 GiB. Desktop tài khoản thường và model vẫn chờ tài nguyên, C có lúc còn khoảng 3,2 MiB. Các VSIX giữ nguyên vì Code vẫn đang chạy. [Windows #37](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52739138800) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-225ad38.json)
+
 ## Quan sát trạng thái UI và bộ nghiệm thu 150 nhiệm vụ — 2026-12-30
 
 `20ee3ac` bổ sung trạng thái UI Automation cho checkbox, radio, tab và menu trong cửa sổ đã cấp quyền. Planner đọc trạng thái trong cùng vòng quan sát, so sánh lại khi trạng thái thay đổi và trình bày kết quả VI/EN. `desktop_uia.rs` giữ điều kiện owner, elevation và password. `desktop_goal.rs` đưa giá trị đã đọc vào bước lập kế hoạch. Frontend chỉ hiển thị giá trị có dữ liệu. Không thêm quyền OS hay công cụ tác động.

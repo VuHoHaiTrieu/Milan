@@ -7,13 +7,13 @@
 | G0 | Guard D qua kiểm thử trên Windows, chặn tác vụ nặng khi C thấp và dừng hai tiến trình con thử. | Dung lượng C dưới 2 GiB. Chưa xác định được mọi nguồn ghi và chưa có trace quy trách nhiệm theo tiến trình. |
 | G1 | Qwen 1.5B và 4B đã chạy thao tác đọc theo scope ở các mốc trước. | Cần so sánh model trên nhiệm vụ thật và đánh giá nhận dạng điều khiển từ hình ảnh. |
 | G2 | Có kiểm định danh Notepad, fixture UIA và hậu kiểm Win32. Probe #30 cô lập việc loại Administrators SID khỏi token được cấp trên runner dẫn đến `0xC0000142`. | Thiếu biên nhận Scratchpad do chủ dự án trực tiếp xác nhận trên EXE mới. Cần desktop với tài khoản thường và dung lượng đạt guard. |
-| G3 | Vòng desktop chọn lại bước đọc trong scope, giữ thời gian hậu kiểm khi planner hết giờ. Auto nêu rõ chỉ số có đường đọc dự phòng trong scope khi model thiếu. Planner đọc thêm trạng thái control và so sánh khi quan sát lại. | Điều phối đầu cuối bằng mục tiêu mới giữa các nhóm công cụ. |
-| G4 | Có đọc hai cửa sổ thử, OCR opt-in và trạng thái UIA khi provider hỗ trợ. CI #270 xác minh checkbox trước/sau bằng UIA và Win32 fixture. | Nghiệm thu hình ảnh trên desktop, thao tác và hậu kiểm trong ứng dụng chưa biết, điều phối qua ứng dụng thật. |
+| G3 | Vòng desktop đọc lại cùng scope khi model lỗi, giữ hạn hậu kiểm và phân bố bằng chứng cho hai cửa sổ. Bản nháp tài liệu qua quyền lưu một lần và hậu kiểm. | Vòng điều phối đầu cuối cho mục tiêu mới và modal duyệt thao tác ứng dụng được hỗ trợ. |
+| G4 | Có hai cửa sổ thử, OCR opt-in và trạng thái UIA khi provider hỗ trợ. #275 qua fixture đa tiến trình, mất đích, quyền, Stop và hậu kiểm Win32 cùng tệp. | Desktop tương tác thật, editor bên thứ ba, trình duyệt và tác vụ nhiều ứng dụng sản phẩm. |
 | G5 | Tra cứu, chẩn đoán, xuất tài liệu và bảng tính có evidence riêng. | Hoàn tất công việc xuyên ứng dụng bằng cả quan sát và hành động. |
 | G6 | Có ca thử Stop, từ chối, hết hạn, chống dùng lại quyền và lọc phạm vi. | Review độc lập và nghiệm thu hiệu ứng native theo từng quyền. |
 | G7 | Emulator #20 cài và mở APK ARM64. Ảnh có Overview, Bộ nhớ trong, đồ thị RAM và hộp thoại ANR hệ thống. Windows #28 qua vòng đời MSI/NSIS fixture. | Runtime Tauri của EXE mới trên Windows host, báo cáo chẩn đoán Android trên guest ổn định và thiết bị vật lý. |
 | G8 | Bộ rộng trước đó đạt 6/10. Danh mục native có 150 ca, gồm 60 ca dành cho nghiệm thu, hôm nay 0/150 chạy đầu cuối. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) | T1–T15 đầu cuối, chấm 150 ca và holdout độc lập đạt ít nhất 95%. |
-| G9 | CI #270 qua Windows và Android static ở `20ee3ac`. Windows #34 qua vòng đời MSI/NSIS. EXE, MSI, NSIS và APK ARM64 ký thử đã kiểm SHA-256 trên D. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) | Nghiệm thu sản phẩm cuối cùng. |
+| G9 | CI #275 qua Windows và Android static ở `225ad38`. Windows #37 qua vòng đời MSI/NSIS. EXE, MSI, NSIS và APK ARM64 ký thử đã kiểm SHA-256 trên D. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) | Nghiệm thu sản phẩm cuối cùng. |
 
 [Kết quả và biên nhận theo SHA](PROJECT_STATUS.md)
 
