@@ -422,6 +422,17 @@ pub struct AssistantResponse {
 
 #[cfg(windows)]
 impl AssistantResponse {
+    pub(crate) fn prepare_desktop_note(&mut self, language: Language) {
+        if let Some(note) = self
+            .desktop_observation
+            .as_mut()
+            .and_then(|report| report.take_scratchpad_note())
+        {
+            self.steps
+                .push(tasks::scratchpad_step(&note, language, None));
+        }
+    }
+
     pub(crate) fn prepare_desktop_report(
         &mut self,
         report_id: &str,

@@ -84,6 +84,12 @@ pub async fn ask_device_assistant(
                 if guard.cancelled() {
                     return Err("stopped".into());
                 }
+                let language = if request.language() == "vi" {
+                    crate::assistant::Language::Vi
+                } else {
+                    crate::assistant::Language::En
+                };
+                response.prepare_desktop_note(language);
                 let report_id = PreparedReport::next_id()?;
                 if let Some(markdown) =
                     response.prepare_desktop_report(&report_id, request.language())

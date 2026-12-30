@@ -829,7 +829,7 @@ pub(super) fn propose_navigation(
     response
 }
 
-fn valid_scratchpad_text(text: &str) -> bool {
+pub(super) fn valid_scratchpad_text(text: &str) -> bool {
     !text.trim().is_empty()
         && text.encode_utf16().count() <= SCRATCHPAD_TEXT_LIMIT
         && !text.chars().any(char::is_control)
@@ -959,6 +959,15 @@ pub(super) fn propose_scratchpad(
             "Milan opens a new window, enters the line, applies it and checks the result.",
         ),
     );
+    response.steps.push(scratchpad_step(text, l, model_mode));
+    Some(response)
+}
+
+pub(super) fn scratchpad_step(
+    text: &str,
+    l: Language,
+    model_mode: Option<ModelMode>,
+) -> ActionStep {
     let (status, evidence, preview) = if cfg!(windows) {
         match tasks().and_then(|mut book| book.issue(Operation::Scratchpad { text: text.into(), model_mode }, Instant::now())) {
             Ok(preview) => (StepStatus::RequiresApproval,
@@ -979,7 +988,7 @@ pub(super) fn propose_scratchpad(
             None,
         )
     };
-    response.steps.push(ActionStep {
+    ActionStep {
         action_id: ActionId::ScratchpadWrite,
         title: ActionId::ScratchpadWrite.definition(l).title,
         status,
@@ -989,8 +998,7 @@ pub(super) fn propose_scratchpad(
         preview: None,
         native_preview: None,
         task_preview: preview,
-    });
-    Some(response)
+    }
 }
 
 #[derive(Serialize)]
