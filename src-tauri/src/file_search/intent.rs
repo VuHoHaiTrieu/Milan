@@ -210,85 +210,6 @@ fn filters(mut text: &str, now_ms: u64, name: Option<String>) -> Result<Query, (
     query.validate().map_err(|_| ())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn composes_file_criteria_from_different_goal_orders() {
-        let now = 2_000 * DAY_MS;
-        let spec = |goal| serde_json::to_value(prepare(goal, now).unwrap().unwrap()).unwrap();
-        let planned = spec(
-            "Trong thư mục tôi chọn, tìm các tệp PDF sửa trong bảy ngày gần đây và sắp theo dung lượng.",
-        );
-        assert_eq!(planned["extension"], "pdf");
-        assert_eq!(planned["modifiedAfterMs"], now - 7 * DAY_MS);
-        assert_eq!(planned["modifiedBeforeMs"], now);
-        assert_eq!(planned["sort"], "largest");
-        assert_eq!(
-            spec(
-                "Tim tep PDF sap theo dung luong trong thu muc toi chon va sua trong 7 ngay gan day"
-            ),
-            planned
-        );
-        assert_eq!(
-            spec("Find files PDF by size modified in the last seven days in the selected folder"),
-            planned
-        );
-        let narrow =
-            spec("Tìm tệp XLSX tên chứa “Doanh số 2026” lớn hơn 2 MB dưới 5 MiB rồi sắp theo tên");
-        assert_eq!(narrow["extension"], "xlsx");
-        assert_eq!(narrow["nameContains"], "doanh số 2026");
-        assert_eq!(narrow["minBytes"], 2_000_001);
-        assert_eq!(narrow["maxBytes"], 5 * 1024 * 1024 - 1);
-        assert_eq!(narrow["sort"], "name");
-        assert_eq!(
-            spec("Tìm tài liệu trong thư mục tôi chọn")["kind"],
-            "documents"
-        );
-        assert_eq!(
-            spec("List files images by modification date")["sort"],
-            "recent"
-        );
-    }
-
-    #[test]
-    fn unsupported_or_mixed_goals_never_yield_a_broader_search() {
-        let now = 2_000 * DAY_MS;
-        for goal in [
-            "Tìm tệp PDF rồi xóa",
-            "Tìm tệp PDF hoặc XLSX",
-            "Tìm tệp PDF trong C:/?",
-            "Tìm tệp PDF ngoại trừ hồ sơ thuế",
-            "Tìm tệp PDF chứa mật khẩu trong nội dung",
-            "Tìm tệp PDF và",
-            "Tìm tệp PDF sửa trong 0 ngày",
-            "Tìm tệp PDF sửa trong 366 ngày",
-            "Tìm tệp PDF lớn hơn 18446744073709551615 GB",
-            "Tìm tệp PDF dưới 0 byte",
-            "Tìm tệp PDF lớn hơn 5 MB dưới 2 MB",
-            "Tìm tệp PDF lớn hơn 1 MB lớn hơn 2 MB",
-            "Tìm tệp hình ảnh PDF",
-            "Tìm tệp tên chứa \"..\\..\"",
-            "Tìm tệp tên chứa \" \"",
-            "Tìm tệp tên chứa \"bản nháp",
-            "List files PDF or delete files",
-            "List files larger than 1 widgets",
-            "List files alphabetically largest first",
-        ] {
-            assert!(matches!(prepare(goal, now), Some(Err(()))), "{goal}");
-        }
-        for goal in [
-            "Tìm tệp lớn",
-            "Tìm tệp trùng lặp",
-            "Phân tích RAM",
-            "Đừng tìm tệp PDF",
-        ] {
-            assert!(prepare(goal, now).is_none(), "{goal}");
-        }
-    }
-}
-
 /// Compile a read-only metadata specification. Folder selection happens after review.
 /// An unrecognized clause in a search goal requires clarification for the whole goal.
 pub(crate) fn prepare(goal: &str, now_ms: u64) -> Option<Result<Query, ()>> {
@@ -367,4 +288,83 @@ pub(crate) fn prepare(goal: &str, now_ms: u64) -> Option<Result<Query, ()>> {
     };
     let kind = if documents.is_some() { "tai lieu " } else { "" };
     Some(filters(format!("{scope}{kind}{body}").trim(), now_ms, name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn composes_file_criteria_from_different_goal_orders() {
+        let now = 2_000 * DAY_MS;
+        let spec = |goal| serde_json::to_value(prepare(goal, now).unwrap().unwrap()).unwrap();
+        let planned = spec(
+            "Trong thư mục tôi chọn, tìm các tệp PDF sửa trong bảy ngày gần đây và sắp theo dung lượng.",
+        );
+        assert_eq!(planned["extension"], "pdf");
+        assert_eq!(planned["modifiedAfterMs"], now - 7 * DAY_MS);
+        assert_eq!(planned["modifiedBeforeMs"], now);
+        assert_eq!(planned["sort"], "largest");
+        assert_eq!(
+            spec(
+                "Tim tep PDF sap theo dung luong trong thu muc toi chon va sua trong 7 ngay gan day"
+            ),
+            planned
+        );
+        assert_eq!(
+            spec("Find files PDF by size modified in the last seven days in the selected folder"),
+            planned
+        );
+        let narrow =
+            spec("Tìm tệp XLSX tên chứa “Doanh số 2026” lớn hơn 2 MB dưới 5 MiB rồi sắp theo tên");
+        assert_eq!(narrow["extension"], "xlsx");
+        assert_eq!(narrow["nameContains"], "doanh số 2026");
+        assert_eq!(narrow["minBytes"], 2_000_001);
+        assert_eq!(narrow["maxBytes"], 5 * 1024 * 1024 - 1);
+        assert_eq!(narrow["sort"], "name");
+        assert_eq!(
+            spec("Tìm tài liệu trong thư mục tôi chọn")["kind"],
+            "documents"
+        );
+        assert_eq!(
+            spec("List files images by modification date")["sort"],
+            "recent"
+        );
+    }
+
+    #[test]
+    fn unsupported_or_mixed_goals_never_yield_a_broader_search() {
+        let now = 2_000 * DAY_MS;
+        for goal in [
+            "Tìm tệp PDF rồi xóa",
+            "Tìm tệp PDF hoặc XLSX",
+            "Tìm tệp PDF trong C:/?",
+            "Tìm tệp PDF ngoại trừ hồ sơ thuế",
+            "Tìm tệp PDF chứa mật khẩu trong nội dung",
+            "Tìm tệp PDF và",
+            "Tìm tệp PDF sửa trong 0 ngày",
+            "Tìm tệp PDF sửa trong 366 ngày",
+            "Tìm tệp PDF lớn hơn 18446744073709551615 GB",
+            "Tìm tệp PDF dưới 0 byte",
+            "Tìm tệp PDF lớn hơn 5 MB dưới 2 MB",
+            "Tìm tệp PDF lớn hơn 1 MB lớn hơn 2 MB",
+            "Tìm tệp hình ảnh PDF",
+            "Tìm tệp tên chứa \"..\\..\"",
+            "Tìm tệp tên chứa \" \"",
+            "Tìm tệp tên chứa \"bản nháp",
+            "List files PDF or delete files",
+            "List files larger than 1 widgets",
+            "List files alphabetically largest first",
+        ] {
+            assert!(matches!(prepare(goal, now), Some(Err(()))), "{goal}");
+        }
+        for goal in [
+            "Tìm tệp lớn",
+            "Tìm tệp trùng lặp",
+            "Phân tích RAM",
+            "Đừng tìm tệp PDF",
+        ] {
+            assert!(prepare(goal, now).is_none(), "{goal}");
+        }
+    }
 }
