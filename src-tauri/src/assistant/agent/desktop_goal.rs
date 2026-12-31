@@ -334,7 +334,15 @@ pub(crate) struct Report {
     prepare_report: bool,
     #[serde(skip)]
     draft: Option<DesktopDraft>,
+    #[serde(skip)]
+    draft_issue: Option<DraftIssue>,
     report_id: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum DraftIssue {
+    Sources,
+    Destination,
 }
 
 impl Report {
@@ -352,6 +360,7 @@ impl Report {
             visual_observations: Vec::new(),
             prepare_report: false,
             draft: None,
+            draft_issue: None,
             report_id: None,
         }
     }
@@ -572,14 +581,30 @@ pub(crate) fn respond(
             });
         },
     )?;
-    let mut response = message(
-        Disposition::Planned,
-        language.text("Quan sát cửa sổ đã chọn", "Selected window observation"),
-        language.text(
-            "Kết quả đọc nhãn và trạng thái điều khiển trong phạm vi đã chọn.",
-            "Readout of control labels and states in the selected scope.",
+    let mut response = match report.draft_issue {
+        Some(issue) => message(
+            Disposition::Clarification,
+            language.text("Chưa thể chuẩn bị bản nháp", "Draft needs clarification"),
+            match issue {
+                DraftIssue::Sources => language.text(
+                    "Hãy chọn đúng hai cửa sổ và chỉ rõ một điều khiển cho từng cửa sổ.",
+                    "Select the two requested windows and identify one control per window.",
+                ),
+                DraftIssue::Destination => language.text(
+                    "Notepad đã xác minh hiện không khả dụng. Bạn có thể yêu cầu một đích soạn nháp khác.",
+                    "Verified Notepad is unavailable. You can request a different draft destination.",
+                ),
+            },
         ),
-    );
+        None => message(
+            Disposition::Planned,
+            language.text("Quan sát cửa sổ đã chọn", "Selected window observation"),
+            language.text(
+                "Kết quả đọc nhãn và trạng thái điều khiển trong phạm vi đã chọn.",
+                "Readout of control labels and states in the selected scope.",
+            ),
+        ),
+    };
     response.desktop_observation = Some(Box::new(report));
     Ok(response)
 }
@@ -664,6 +689,7 @@ fn run(
     if windows.iter().all(Option::is_none) {
         return Ok(result);
     }
+    let requested_destination = draft::goal::requested_destination(goal);
     if !allow_visual_ocr
         && let [Some(first), Some(second)] = windows.as_slice()
         && let Some(semantic) = DraftGoal::parse(goal, [&first.target.title, &second.target.title])
@@ -672,15 +698,30 @@ fn run(
             .then(|| DraftTarget::prepare().ok())
             .flatten();
         result = scoped_readback(result, &mut windows, &client, &runtime, &observed)?;
-        if result.status == "verified" {
+        let editor_missing = semantic.destination == Destination::Notepad && target.is_none();
+        if result.status == "verified" && !editor_missing {
             let mut working = WorkingText::default();
-            // A bounded plan uses the same offered capabilities as the model route.
-            for _ in 0..3 {
+            for _ in 0..7 {
                 runtime.check()?;
                 let offered = working.menu(&result.controls, target.is_some());
                 match semantic.next(&result.controls, &working, &offered) {
                     Some(DraftTool::Collect(index)) => working.collect(&result.controls[index])?,
-                    Some(DraftTool::Prepare { destination, input }) => {
+                    Some(DraftTool::Remove(index)) => working.remove(index)?,
+                    Some(preview @ DraftTool::Prepare { destination, input }) => {
+                        result.status = "partial";
+                        result =
+                            scoped_readback(result, &mut windows, &client, &runtime, &observed)?;
+                        if result.status != "verified" {
+                            break;
+                        }
+                        if working.prune(&result.controls) {
+                            result.steps.push("collectedEvidenceChanged");
+                            continue;
+                        }
+                        let current = working.menu(&result.controls, target.is_some());
+                        if semantic.next(&result.controls, &working, &current) != Some(preview) {
+                            break;
+                        }
                         let text = working
                             .text(input, &result.controls)
                             .ok_or("target_changed")?;
@@ -700,10 +741,21 @@ fn run(
                 }
             }
         }
-        // An unresolved constraint can be interpreted by the local model, with
-        // the current observations and the original permission boundaries.
-        result.status = "partial";
+        result.status = "no_available_action";
         result.prepare_report = false;
+        result.draft_issue = Some(if editor_missing {
+            DraftIssue::Destination
+        } else {
+            DraftIssue::Sources
+        });
+        return Ok(result);
+    }
+    if !allow_visual_ocr && draft::goal::requires_two_sources(goal) {
+        result = scoped_readback(result, &mut windows, &client, &runtime, &observed)?;
+        result.status = "no_available_action";
+        result.prepare_report = false;
+        result.draft_issue = Some(DraftIssue::Sources);
+        return Ok(result);
     }
     let model = match mode.map(|mode| local_model::start(mode, &cancelled, planning.deadline)) {
         Some(Ok(model)) => model,
@@ -757,6 +809,7 @@ fn run(
                     working
                         .menu(&result.controls, editor_available)
                         .into_iter()
+                        .filter(|tool| tool.preserves_destination(requested_destination))
                         .map(Action::Draft),
                 );
             }

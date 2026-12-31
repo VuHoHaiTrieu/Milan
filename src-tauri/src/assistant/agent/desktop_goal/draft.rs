@@ -159,6 +159,13 @@ impl WorkingText {
 }
 
 impl Tool {
+    pub(super) fn preserves_destination(self, requested: Option<Destination>) -> bool {
+        match self {
+            Self::Prepare { destination, .. } => requested.is_none_or(|value| destination == value),
+            _ => true,
+        }
+    }
+
     pub(super) fn describe(self) -> Value {
         match self {
             Self::Collect(index) => json!({"action":"collectLabel","ref":index+1}),
