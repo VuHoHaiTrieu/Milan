@@ -1103,6 +1103,7 @@ mod tests {
                 snapshot: root.labels(|| runtime.check()).unwrap(),
                 root,
                 inspected: Vec::new(),
+                revision: 0,
             }
         };
         // Direct readback shares the product observation adapter. The test
