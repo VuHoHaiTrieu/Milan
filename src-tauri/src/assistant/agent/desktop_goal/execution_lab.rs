@@ -505,6 +505,7 @@ fn consent_does_not_extend_to_an_excluded_window_or_after_commit() {
 #[ignore = "runs Win32 UIA on disposable child processes and optionally uses the installed pinned local models"]
 fn compare_local_planners_on_scoped_win32_goals() {
     super::draft::evaluation::run("off", None);
+    super::draft::evaluation::run("hybrid", None);
     for case in &CASES {
         let result = exercise(case, "off", None);
         println!("MILAN_EXECUTION_CASE {result}");

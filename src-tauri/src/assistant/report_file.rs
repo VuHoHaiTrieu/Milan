@@ -65,7 +65,7 @@ pub(crate) fn write_new_file(
 }
 
 #[cfg(windows)]
-fn write_checked_file(
+pub(crate) fn write_checked_file(
     path: &std::path::Path,
     extension: &str,
     contents: &[u8],

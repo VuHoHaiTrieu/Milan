@@ -3,6 +3,8 @@ use serde_json::{Value, json};
 use super::ScopedLabel;
 use crate::assistant::tasks::valid_scratchpad_text;
 
+pub(super) mod goal;
+
 #[cfg(test)]
 pub(super) mod evaluation;
 

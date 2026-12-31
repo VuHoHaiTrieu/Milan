@@ -39,7 +39,7 @@ mod draft;
 mod execution_lab;
 mod visual;
 
-use draft::{Destination, Tool as DraftTool, WorkingText};
+use draft::{Destination, Tool as DraftTool, WorkingText, goal::DraftGoal};
 
 const MAX_WINDOWS: usize = 24;
 const TASK_TIME: Duration = Duration::from_secs(48);
@@ -664,6 +664,47 @@ fn run(
     if windows.iter().all(Option::is_none) {
         return Ok(result);
     }
+    if !allow_visual_ocr
+        && let [Some(first), Some(second)] = windows.as_slice()
+        && let Some(semantic) = DraftGoal::parse(goal, [&first.target.title, &second.target.title])
+    {
+        let target = (semantic.destination == Destination::Notepad)
+            .then(|| DraftTarget::prepare().ok())
+            .flatten();
+        result = scoped_readback(result, &mut windows, &client, &runtime, &observed)?;
+        if result.status == "verified" {
+            let mut working = WorkingText::default();
+            // A bounded plan uses the same offered capabilities as the model route.
+            for _ in 0..3 {
+                runtime.check()?;
+                let offered = working.menu(&result.controls, target.is_some());
+                match semantic.next(&result.controls, &working, &offered) {
+                    Some(DraftTool::Collect(index)) => working.collect(&result.controls[index])?,
+                    Some(DraftTool::Prepare { destination, input }) => {
+                        let text = working
+                            .text(input, &result.controls)
+                            .ok_or("target_changed")?;
+                        result.draft = Some(match destination {
+                            Destination::Scratchpad => DesktopDraft::Scratchpad(text),
+                            Destination::Notepad => {
+                                DesktopDraft::Notepad(target.ok_or("target_changed")?, text)
+                            }
+                        });
+                        result.prepare_report = false;
+                        result
+                            .steps
+                            .extend(["semanticDraftPlan", destination.action()]);
+                        return Ok(result);
+                    }
+                    _ => break,
+                }
+            }
+        }
+        // An unresolved constraint can be interpreted by the local model, with
+        // the current observations and the original permission boundaries.
+        result.status = "partial";
+        result.prepare_report = false;
+    }
     let model = match mode.map(|mode| local_model::start(mode, &cancelled, planning.deadline)) {
         Some(Ok(model)) => model,
         Some(Err(Notice::Stopped)) => return Err("stopped"),
@@ -820,7 +861,11 @@ fn run(
             }
             Err("stopped") => return Err("stopped"),
             Err(status) => {
-                result.status = status;
+                result.status = if status == "decision_timed_out" {
+                    "timed_out"
+                } else {
+                    status
+                };
                 return scoped_readback(result, &mut windows, &client, &runtime, &observed);
             }
             Ok(Action::Inspect { window, kind }) => {

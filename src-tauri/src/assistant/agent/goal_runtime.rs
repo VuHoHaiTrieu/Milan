@@ -14,13 +14,30 @@ impl Runtime<'_> {
     pub fn select_tool<T: Copy>(
         &self,
         actions: &[T],
+        observation: Value,
+        describe: impl Fn(&T) -> Value,
+        choose: impl FnOnce(Value, usize, Instant) -> Result<usize, &'static str>,
+    ) -> Result<T, &'static str> {
+        self.select_tool_with_limit(
+            actions,
+            observation,
+            describe,
+            Duration::from_secs(12),
+            choose,
+        )
+    }
+
+    pub fn select_tool_with_limit<T: Copy>(
+        &self,
+        actions: &[T],
         mut observation: Value,
         describe: impl Fn(&T) -> Value,
+        limit: Duration,
         choose: impl FnOnce(Value, usize, Instant) -> Result<usize, &'static str>,
     ) -> Result<T, &'static str> {
         let context = observation.as_object_mut().ok_or("invalid_observation")?;
         context.insert("menu".to_owned(), json!(menu(actions, describe)));
-        self.select(actions, observation, choose)
+        self.select_with_limit(actions, observation, limit, choose)
     }
 
     pub fn reserve_for_verification(&self, verification: Duration) -> Runtime<'_> {
@@ -46,13 +63,28 @@ impl Runtime<'_> {
         observation: Value,
         choose: impl FnOnce(Value, usize, Instant) -> Result<usize, &'static str>,
     ) -> Result<T, &'static str> {
+        self.select_with_limit(actions, observation, Duration::from_secs(12), choose)
+    }
+
+    fn select_with_limit<T: Copy>(
+        &self,
+        actions: &[T],
+        observation: Value,
+        limit: Duration,
+        choose: impl FnOnce(Value, usize, Instant) -> Result<usize, &'static str>,
+    ) -> Result<T, &'static str> {
         self.check()?;
         if actions.is_empty() {
             return Err("no_available_action");
         }
-        let deadline = self.deadline.min(Instant::now() + Duration::from_secs(12));
+        let deadline = self
+            .deadline
+            .min(Instant::now() + limit.min(Duration::from_secs(21)));
         let chosen = choose(observation, actions.len(), deadline);
         self.check()?;
+        if Instant::now() >= deadline {
+            return Err("decision_timed_out");
+        }
         chosen.and_then(|index| actions.get(index).copied().ok_or("invalid_choice"))
     }
 }

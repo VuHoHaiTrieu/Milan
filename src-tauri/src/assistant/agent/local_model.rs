@@ -2,7 +2,7 @@ use super::{
     Decision, Gate, Goal, ModelMode, Notice, Planner, PlanningInput, Proposal, ProviderError, Tool,
     ToolCall, chat, computer, runtime,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     ffi::c_void,
@@ -40,6 +40,32 @@ pub(super) struct Model {
     runtime: runtime::Lease,
 }
 
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DecisionTiming {
+    input_bytes: usize,
+    exchange_ms: u128,
+    validation_us: u128,
+    deadline_elapsed: bool,
+    usage: Option<TokenUsage>,
+    server: Option<ServerTiming>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct TokenUsage {
+    prompt_tokens: Option<u64>,
+    completion_tokens: Option<u64>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct ServerTiming {
+    cache_n: Option<u64>,
+    prompt_n: Option<u64>,
+    prompt_ms: Option<f64>,
+    predicted_n: Option<u64>,
+    predicted_ms: Option<f64>,
+}
+
 impl Model {
     pub(super) fn model_mode(&self) -> ModelMode {
         self.runtime.child().model_mode()
@@ -52,13 +78,32 @@ impl Model {
         count: usize,
         deadline: Instant,
     ) -> Result<usize, ProviderError> {
+        self.select_index_measured(
+            system,
+            observation,
+            count,
+            deadline,
+            true,
+            &mut DecisionTiming::default(),
+        )
+    }
+
+    pub(super) fn select_index_measured(
+        &self,
+        system: &'static str,
+        observation: Value,
+        count: usize,
+        deadline: Instant,
+        strict_schema: bool,
+        timing: &mut DecisionTiming,
+    ) -> Result<usize, ProviderError> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Selection {
             next: usize,
         }
 
-        let body = serde_json::to_vec(&json!({
+        let mut request = json!({
             "model": runtime::MODEL_ALIAS,
             "stream": false,
             "temperature": 0,
@@ -67,20 +112,30 @@ impl Model {
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": observation.to_string()}
-            ],
-            "response_format": {"type": "json_schema", "json_schema": {
+            ]
+        });
+        if strict_schema {
+            request["response_format"] = json!({"type": "json_schema", "json_schema": {
                 "name": "approved_action", "strict": true, "schema": {
                     "type": "object",
                     "required": ["next"],
                     "additionalProperties": false,
                     "properties": {"next": {"type": "integer", "enum": (0..count).collect::<Vec<_>>()}}
                 }
-            }}
-        }))
-        .map_err(|_| ProviderError::Invalid)?;
-        let bytes = exchange(self.runtime.child(), Route::Completion, &body, deadline)?;
+            }});
+        }
+        let body = serde_json::to_vec(&request).map_err(|_| ProviderError::Invalid)?;
+        timing.input_bytes = body.len();
+        let started = Instant::now();
+        let response = exchange(self.runtime.child(), Route::Completion, &body, deadline);
+        timing.exchange_ms = started.elapsed().as_millis();
+        timing.deadline_elapsed = Instant::now() >= deadline;
+        let bytes = response?;
+        let validation = Instant::now();
         let envelope: Envelope =
             serde_json::from_slice(&bytes).map_err(|_| ProviderError::Invalid)?;
+        timing.usage = envelope.usage;
+        timing.server = envelope.timings;
         let [choice] = envelope.choices.as_slice() else {
             return Err(ProviderError::Invalid);
         };
@@ -92,6 +147,7 @@ impl Model {
         }
         let choice: Selection =
             serde_json::from_str(&choice.message.content).map_err(|_| ProviderError::Invalid)?;
+        timing.validation_us = validation.elapsed().as_micros();
         (choice.next < count)
             .then_some(choice.next)
             .ok_or(ProviderError::Invalid)
@@ -536,6 +592,8 @@ fn request_body(input: &PlanningInput<'_>, choices: &Choices) -> Result<Vec<u8>,
 #[derive(Deserialize)]
 struct Envelope {
     choices: Vec<Choice>,
+    usage: Option<TokenUsage>,
+    timings: Option<ServerTiming>,
 }
 
 #[derive(Deserialize)]

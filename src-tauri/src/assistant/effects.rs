@@ -2,6 +2,9 @@
 //! scope after interactive approval. Neither type is deserializable.
 use std::time::{Duration, Instant};
 
+#[cfg(all(test, windows))]
+mod task_scope;
+
 pub(crate) struct Pending<P> {
     plan: P,
     expires: Instant,
