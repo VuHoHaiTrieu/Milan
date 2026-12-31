@@ -504,6 +504,7 @@ fn consent_does_not_extend_to_an_excluded_window_or_after_commit() {
 #[test]
 #[ignore = "runs Win32 UIA on disposable child processes and optionally uses the installed pinned local models"]
 fn compare_local_planners_on_scoped_win32_goals() {
+    super::draft::evaluation::run("off", None);
     for case in &CASES {
         let result = exercise(case, "off", None);
         println!("MILAN_EXECUTION_CASE {result}");
@@ -530,6 +531,7 @@ fn compare_local_planners_on_scoped_win32_goals() {
                         exercise(case, name, Some(&model))
                     );
                 }
+                super::draft::evaluation::run(name, Some(&model));
                 if let Some((cpu_ms, peak_commit_bytes)) = model.fixture_usage() {
                     println!(
                         "MILAN_EXECUTION_USAGE {}",
