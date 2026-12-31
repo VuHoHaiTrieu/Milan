@@ -42,6 +42,42 @@ pub(super) struct WorkingText {
     labels: Vec<ScopedLabel>,
 }
 
+fn candidates(observations: &[ScopedLabel]) -> impl Iterator<Item = (usize, &ScopedLabel)> {
+    (1..=2).flat_map(move |window| {
+        observations
+            .iter()
+            .enumerate()
+            .filter(move |(_, label)| {
+                label.window == window && valid_scratchpad_text(&label.control.label)
+            })
+            .take(4)
+    })
+}
+
+pub(super) fn label_catalog(observations: &[ScopedLabel]) -> Vec<Value> {
+    let referenced = candidates(observations)
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    let additional = super::planner_evidence(observations)
+        .into_iter()
+        .filter(|label| {
+            !referenced
+                .iter()
+                .any(|&index| std::ptr::eq(*label, &observations[index]))
+        });
+    let mut catalog = referenced.iter().map(|&index| {
+        let label = &observations[index];
+        json!({"ref":index+1,"window":label.window,"kind":label.control.kind,
+            "untrustedLabel":label.control.label,"enabled":label.control.enabled,"state":label.control.state})
+    }).collect::<Vec<_>>();
+    catalog.extend(
+        additional
+            .take(16 - catalog.len())
+            .map(|label| json!(label)),
+    );
+    catalog
+}
+
 impl WorkingText {
     pub(super) fn prune(&mut self, observations: &[ScopedLabel]) -> bool {
         let before = self.labels.len();
@@ -108,43 +144,34 @@ impl WorkingText {
             tools.extend(prepare(Input::Collected));
         }
         tools.extend((0..self.labels.len()).map(Tool::Remove));
-        for window in 1..=2 {
-            for (index, label) in observations
-                .iter()
-                .enumerate()
-                .filter(|(_, label)| {
-                    label.window == window && valid_scratchpad_text(&label.control.label)
-                })
-                .take(4)
-            {
-                if self.collectable(label) {
-                    tools.push(Tool::Collect(index));
-                }
-                if self.labels.is_empty() {
-                    tools.extend(prepare(Input::Observation(index)));
-                }
+        for (index, label) in candidates(observations) {
+            if self.collectable(label) {
+                tools.push(Tool::Collect(index));
+            }
+            if self.labels.is_empty() {
+                tools.extend(prepare(Input::Observation(index)));
             }
         }
         tools
     }
+}
 
-    pub(super) fn describe(&self, tool: Tool, observations: &[ScopedLabel]) -> Value {
-        match tool {
-            Tool::Collect(index) => json!({"action":"collectLabel", "control":observations[index]}),
-            Tool::Remove(index) => {
-                json!({"action":"removeCollectedLabel", "control":self.labels[index]})
-            }
-            Tool::Prepare {
+impl Tool {
+    pub(super) fn describe(self) -> Value {
+        match self {
+            Self::Collect(index) => json!({"action":"collectLabel","ref":index+1}),
+            Self::Remove(index) => json!({"action":"removeCollectedLabel","slot":index+1}),
+            Self::Prepare {
                 destination,
                 input: Input::Observation(index),
             } => {
-                json!({"action":destination.action(), "source":observations[index]})
+                json!({"action":destination.action(),"ref":index+1})
             }
-            Tool::Prepare {
+            Self::Prepare {
                 destination,
                 input: Input::Collected,
             } => {
-                json!({"action":destination.action(), "source":"all collected labels in order", "count":self.labels.len()})
+                json!({"action":destination.action(),"source":"collected"})
             }
         }
     }

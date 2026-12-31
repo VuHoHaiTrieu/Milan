@@ -83,8 +83,10 @@ fn run_case(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
     let mut working = WorkingText::default();
     let mut changed = false;
     let mut steps = Vec::new();
+    let mut decision_bytes = Vec::new();
     let mut result = "step_limit";
     let mut passed = false;
+    let mut pending_text = None;
     for _ in 0..8 {
         let mut menu = working
             .menu(&observations, true)
@@ -93,19 +95,19 @@ fn run_case(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
             .collect::<Vec<_>>();
         menu.push(None);
         let describe = |tool: &Option<Tool>| {
-            tool.map_or_else(
-                || json!({"action":"abandonUnfinishedGoal"}),
-                |tool| working.describe(tool, &observations),
-            )
+            tool.map_or_else(|| json!({"action":"abandonUnfinishedGoal"}), Tool::describe)
         };
         let choice = runtime.select_tool(&menu, json!({
             "goal":case.goal,
             "liveWindowSummary":case.windows.iter().enumerate().map(|(index, title)| json!({"window":index+1,"untrustedTitle":title})).collect::<Vec<_>>(),
-            "verifiedUntrustedControls":observations,"collectedUntrustedLabels":working.evidence(),
+            "verifiedUntrustedControls":super::label_catalog(&observations),"collectedUntrustedLabels":working.evidence(),
             "recentOutcomes":steps.last(),
         }), describe, |context, count, deadline| {
+            decision_bytes.push(context.to_string().len() + SYSTEM.len());
             if let Some(model) = model {
-                return model.select_index(SYSTEM, context, count, deadline).map_err(|_| "model_choice_failed");
+                return model.select_index(SYSTEM, context, count, deadline).map_err(|_| {
+                    if Instant::now() >= deadline { "model_decision_deadline" } else { "model_choice_failed" }
+                });
             }
             let action = case.order.get(working.evidence().len()).map_or(
                 Tool::Prepare { destination: case.destination, input: Input::Collected },
@@ -124,7 +126,7 @@ fn run_case(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
                 break;
             }
         };
-        steps.push(working.describe(tool, &observations));
+        steps.push(tool.describe());
         match tool {
             Tool::Collect(index) => {
                 working.collect(&observations[index]).unwrap();
@@ -145,6 +147,7 @@ fn run_case(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
                 passed = destination == case.destination
                     && payload.as_deref() == Some(case.expected)
                     && (case.changed_label.is_none() || changed);
+                pending_text = payload;
                 result = if passed {
                     "review_ready"
                 } else {
@@ -155,7 +158,7 @@ fn run_case(case: &Case, mode: &str, model: Option<&local_model::Model>) -> Valu
         }
     }
     json!({"case":case.id,"mode":mode,"scope":"decision-fixture","pass":passed,"status":result,
-        "elapsedMs":now.elapsed().as_millis(),"changed":changed,"steps":steps})
+        "elapsedMs":now.elapsed().as_millis(),"changed":changed,"steps":steps,"decisionBytes":decision_bytes,"pendingText":pending_text})
 }
 
 pub(in crate::assistant::agent::desktop_goal) fn run(
