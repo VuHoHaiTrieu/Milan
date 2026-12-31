@@ -24,7 +24,7 @@ pub(crate) mod workflow;
 use local_actions::{LocalChange, LocalPreview};
 use native::{NativeAvailability, NativeTarget};
 
-const MAX_QUERY_BYTES: usize = 512;
+pub(crate) const MAX_QUERY_BYTES: usize = 512;
 const MAX_STEPS: usize = 6;
 
 #[derive(Deserialize)]
@@ -836,7 +836,7 @@ fn read_intent(clause: &str) -> Option<&'static [ActionId]> {
     })
 }
 
-fn normalize(query: &str) -> String {
+pub(crate) fn normalize(query: &str) -> String {
     let folded: String = query
         .chars()
         .flat_map(char::to_lowercase)

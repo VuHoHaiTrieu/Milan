@@ -310,8 +310,8 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
   }, [jobId, terminal, pollEpoch]);
   const completedJob = job?.status === "completed" && job.result !== null ? job.jobId : null;
   useEffect(() => {
-    if (completedJob) void persist(completedJob);
-  }, [completedJob, persist]);
+    if (completedJob && !fileSearch) void persist(completedJob);
+  }, [completedJob, fileSearch, persist]);
   const choose = async () => {
     if (actionInFlight.current) return;
     actionInFlight.current = true;

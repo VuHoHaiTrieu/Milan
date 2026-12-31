@@ -1252,6 +1252,43 @@ mod tests {
         }
     }
     #[test]
+    #[cfg(windows)]
+    fn assistant_criteria_reach_the_scoped_scanner_and_preserve_order() {
+        use crate::fixture_verification::Fixture;
+        let folder = Fixture::new();
+        folder.file("eligible-z.pdf", &[1; 40]);
+        folder.file("eligible-a.pdf", &[2; 30]);
+        folder.file("eligible-small.txt", &[3; 35]);
+        folder.file("eligible-too-small.pdf", &[4; 20]);
+        folder.file("eligible-too-large.pdf", &[4; 60]);
+        let sibling = Fixture::new();
+        sibling.file("outside.pdf", &[5; 50]);
+        let query = crate::file_search::intent::prepare(
+            "Tìm tệp PDF lớn hơn 20 byte nhỏ hơn 60 byte sắp theo tên",
+            0,
+        )
+        .unwrap()
+        .unwrap();
+        let root = folder.root().to_owned();
+        let pin = crate::scan_windows::pin(&root).unwrap();
+        let (_, control) = StorageState::new().reserve(false).unwrap();
+        run_windows(scope(), root, pin.identity, 20, Some(query), &control);
+        let state = control.state.lock().unwrap();
+        assert!(matches!(state.status, ScanStatus::Completed));
+        let result = state.result.as_ref().unwrap();
+        assert!(!result.partial);
+        let search = result.search.as_ref().unwrap();
+        assert_eq!(search.matched, 2);
+        assert_eq!(
+            search
+                .entries
+                .iter()
+                .map(|file| file.relative_path.as_str())
+                .collect::<Vec<_>>(),
+            ["eligible-a.pdf", "eligible-z.pdf"],
+        );
+    }
+    #[test]
     fn metadata_duplicate_tracker_only_reports_unverified_same_size_candidates() {
         let mut tracker = DuplicateTracker::new();
         for (path, size) in [

@@ -2,6 +2,7 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ScanResultView, isCurrentScanUpdate, isEmptyComplete, isTerminal, snapshotPersistenceMessage } from "./StorageAnalyzer";
 import { poll } from "./poll";
+import { StorageSearchCriteria } from "./StorageSearch";
 import type { ScanJob } from "../../app/device";
 
 function fixture(): ScanJob {
@@ -10,6 +11,15 @@ function fixture(): ScanJob {
 }
 afterEach(() => vi.useRealTimers());
 describe("scan result states (render tests, not native runtime)", () => {
+  it("displays assistant search filters as localized plain text", () => {
+    const query = { extension: "pdf", nameContains: "<script>", minBytes: 1001, sort: "name" } as const;
+    const vi = renderToStaticMarkup(<StorageSearchCriteria query={query} language="vi" />);
+    const en = renderToStaticMarkup(<StorageSearchCriteria query={query} language="en" />);
+    expect(vi).toContain("Tên chứa");
+    expect(vi).toContain("&lt;script&gt;");
+    expect(en).toContain("1,001 byte");
+    expect(en).toContain("Path A–Z");
+  });
   it("localizes snapshot persistence failures without exposing paths", () => {
     expect(snapshotPersistenceMessage("read", "en")).toContain("could not be read");
     expect(snapshotPersistenceMessage("save", "vi", "snapshot_write_error:space:112")).toContain("đã hết chỗ");

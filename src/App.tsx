@@ -244,7 +244,7 @@ function App() {
         {view === "resources" && <><PageHeading title={t.resources} /><ResourceView language={language} paused={monitoringPaused} onPause={setMonitoringPaused} /></>}
         {view === "applications" && <><PageHeading title={vi ? "Ứng dụng" : "Applications"} /><ApplicationCenter language={language} /></>}
         {view === "battery" && <><PageHeading title={t.battery} /><BatteryCenter language={language} /></>}
-        {view === "storage" && <><PageHeading title={vi ? "Không gian lưu trữ" : "Storage space"} /><StorageAnalyzer language={language} initialJob={lastScan} onJobChange={setLastScan} volumes={snapshot?.storage ?? []} fileSearch={fileSearch} /></>}
+        {view === "storage" && <><PageHeading title={vi ? "Không gian lưu trữ" : "Storage space"} /><StorageAnalyzer language={language} initialJob={fileSearch ? null : lastScan} onJobChange={setLastScan} volumes={snapshot?.storage ?? []} fileSearch={fileSearch} /></>}
         {view === "optimization" && <><PageHeading title={t.optimization} /><OptimizationView language={language} jobId={lastScan?.result ? lastScan.jobId : null} onStorage={() => navigate("storage")} /></>}
         {view === "activity" && <ActivityView entries={activity} language={language} onClear={() => setActivity([])} onAssistant={() => navigate("assistant")} />}
         {view === "settings" && <><PageHeading title={labels.settings} /><SettingsView preferences={preferences} onChange={setPreferences} onClearHistory={clearHistory} modelStatus={modelStatus} useModel={useModel} onAssistant={() => navigate("assistant")} /></>}

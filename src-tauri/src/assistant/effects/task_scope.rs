@@ -262,4 +262,15 @@ fn task_scope_rejects_stale_revoked_and_outside_effects_and_verifies_receipts() 
         Err(Failure::NotApplied("report_already_exists"))
     ));
     assert_eq!(std::fs::read(existing).unwrap(), b"unchanged");
+
+    // A new leaf must never write through an existing alias into another directory.
+    let destination = outside.file("must-stay.txt", b"untouched");
+    let alias = folder.slot("alias.txt");
+    std::fs::hard_link(&destination, &alias).unwrap();
+    let mut aliases = Scope::approved_fixture(&owned.0, window, folder.root(), &stop).unwrap();
+    assert!(matches!(
+        aliases.create_text(folder.root(), "alias.txt", b"blocked"),
+        Err(Failure::NotApplied("report_already_exists"))
+    ));
+    assert_eq!(std::fs::read(destination).unwrap(), b"untouched");
 }
