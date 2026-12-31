@@ -2,6 +2,8 @@
 
 ## G0–G9 · Checkpoint 2026-12-31
 
+`44aa47c` tách registry ghép tối đa hai nhãn UIA và chọn đích. Hai fixture quyết định mới đạt 2/2 với tham chiếu và 0/2 với mỗi Qwen. `DOC-04` BLOCKED ở preflight, 149 ca NOT_RUN, gồm 60 ca nghiệm thu. CI #286 và Windows #45 qua trên cùng SHA. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-44aa47c.json)
+
 `403b94e` thêm thẻ Auto chuyển một dòng quan sát sang tài liệu Notepad mới và lưu bản đã xác minh qua picker TXT. `DOC-04` hiện `BLOCKED` ở preflight. Tập native còn 149 mục `NOT_RUN`, gồm toàn bộ 60 ca nghiệm thu. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Điểm native](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/score.json)
 
 | Gate | Bằng chứng hiện có | Nghiệm thu còn mở |

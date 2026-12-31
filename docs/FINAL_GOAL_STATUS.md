@@ -1,5 +1,13 @@
 # Milan · Kiểm toán mục tiêu cuối cùng
 
+## Ghép bằng chứng từ hai cửa sổ · 31/12/2026
+
+**NOT ACHIEVED.** Auto có thể dùng cùng danh mục thu thập nhãn, bỏ nhãn và chọn đích trong phạm vi đã cấp. Nhãn gắn với phiên bản UIA, phải được đọc lại trước khi ghép và tạo thẻ. Registry lựa chọn dùng chung cho Ghi chú tạm và Notepad. Thao tác thực tế vẫn chịu quyền từng bước và hậu kiểm hiện có. Các nhóm tác động cơ bản trong ứng dụng bất kỳ, điều phối browser, điều phối file và quyền theo nhiệm vụ vẫn còn mở. [Kiểm toán và đề xuất](GENERAL_COMPUTER_INTELLIGENCE.md)
+
+Ca `DOC-04` tiếp tục `BLOCKED` khi xác minh môi trường trên `44aa47c`. 149 ca khác `NOT_RUN`, gồm toàn bộ 60 ca nghiệm thu. Mẫu native đã thực thi bằng 0 nên chưa thể tính tỷ lệ tự hoàn thành trên sản phẩm. [Bảng điểm native](D:/MilanTools/artifacts/critical-recovery/44aa47c-native-acceptance/score.json)
+
+Qwen 1.5B và 4B đều đạt 0/2 ở ca ghép mới, bộ chọn tham chiếu đạt 2/2. 4B vẫn đạt 2/2 ở hai ca Win32 cũ. Mô tả menu rút gọn giúp ghi rõ lỗi vượt hạn quyết định, chưa cải thiện điểm. Bộ chọn tham chiếu biết thứ tự và đích để kiểm adapter. Kết quả này không đưa vào score native. [Biên nhận model](D:/MilanTools/artifacts/critical-recovery/44aa47c-model-generalization.json)
+
 ## Luồng Notepad trong sản phẩm · 31/12/2026
 
 **NOT ACHIEVED.** `403b94e` nối menu Auto từ một nhãn UIA quan sát động sang thẻ duyệt tài liệu trống trong Notepad đã ghim. Backend kiểm lại tiến trình và control, thực hiện một lần nhập rồi so UIA và Win32. Dòng đã kiểm có thể lưu thành TXT qua hộp thoại đích tệp mới của Milan và hậu kiểm byte. Công việc còn gồm adapter ngoài editor đã định danh, tương tác menu/hộp thoại, tác vụ qua trình duyệt và Explorer, nhiều ứng dụng thực và phục hồi trên sản phẩm.

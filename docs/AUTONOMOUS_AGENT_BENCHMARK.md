@@ -1,5 +1,21 @@
 # Benchmark Agent trên thiết bị
 
+## Hai ca mới đo ghép nhãn có phiên bản · 31/12/2026
+
+`two-sources-vi` đòi thứ tự ngược với danh sách cửa sổ và có nhãn giả chỉ dẫn. `fresh-label-en` thay nhãn đang được chọn rồi làm mất hiệu lực phiên cũ. Bộ chấm độc lập đối chiếu nguyên văn, thứ tự, đích và việc xử lý thay đổi. Hai Qwen và bộ chọn tham chiếu nhận cùng dữ liệu, menu lấy từ registry sản phẩm. Tập này đo quyết định trong fixture với dữ liệu mô phỏng UIA, không vào mẫu số 150. Bộ chọn tham chiếu biết đáp án để kiểm đường thực thi, không đại diện suy luận tổng quát. Lượt model #5 chưa suy luận vì lỗi compile fixture ở `9256363`. [Lượt #5](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52920476183)
+
+Tại `cc656db`, `DOC-04` giữ BLOCKED và 149 ca khác NOT_RUN. Giữ nguyên catalog SHA-256 `86ee1e50ceffccdacb9b21c16e2bfe20eecd55504789b59c6d4e2be1f0013fb0`. [Điểm native cùng SHA](D:/MilanTools/artifacts/critical-recovery/cc656db-native-acceptance/score.json)
+
+Lượt #6 ở `cc656db` đạt 2/2 bằng bộ chọn tham chiếu và 0/2 với từng Qwen trong hai ca ghép mới. Qwen 1.5B chọn dừng ngay. Qwen 4B không trả được chọn đầu tiên trong khoảng 12,8 giây mỗi ca, gần giới hạn 12 giây mỗi quyết định. Log lượt này chưa phân biệt lỗi provider và hết giờ. Ở hai ca Win32 cũ chạy lại cùng lượt, 4B và tham chiếu đạt 2/2, 1.5B đạt 0/2. `44aa47c` rút menu bằng mã tham chiếu nhãn và giữ mô tả dữ liệu một lần trong ngữ cảnh. Lượt #7 đo lại cùng hai ca, cùng oracle sau thay đổi. [Lượt #6](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52922821622) · [Biên nhận #6](D:/MilanTools/artifacts/critical-recovery/cc656db-model-generalization.json)
+
+| Bộ chọn trên `44aa47c` | Ghép nhãn mới | Hiệu ứng Win32 cũ | Thời gian hai ca mới VI / EN | Peak process commit |
+| --- | ---: | ---: | ---: | ---: |
+| Tham chiếu xác định | 2/2 | 2/2 | 1 / 1 ms | — |
+| Qwen 1.5B | 0/2 | 0/2 | 7,75 / 5,63 giây | 965.369.856 byte |
+| Qwen 4B | 0/2 | 2/2 | 15,40 / 15,99 giây | 1.691.455.488 byte |
+
+Lượt #7 xác nhận 4B vượt hạn của quyết định đầu tiên ở cả hai ca, còn 1.5B chọn dừng ngay. Context đầu tiên, gồm mô tả hệ thống và JSON chứa menu, đo 2.328 byte VI và 2.316 byte EN. Model chưa tạo được bản nháp ở hai ca mới. Phép rút menu cải thiện cách biểu diễn và cho phép ghi rõ lý do dừng. Chưa thấy cải thiện tỷ lệ đạt hoặc thời gian. [Lượt #7](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52924139932) · [Biên nhận #7](D:/MilanTools/artifacts/critical-recovery/44aa47c-model-generalization.json)
+
 ## Ca sản phẩm Notepad `DOC-04` · 31/12/2026
 
 Ca development đầu tiên được ghi `BLOCKED` ở bước xác minh môi trường của `403b94e`. Không chạy Milan hoặc model và không có hiệu ứng. Tổng danh mục 150 ca có 0 chạy native, 0 PASS, 0 FAIL, 1 BLOCKED và 149 NOT_RUN. Trong 60 acceptance vẫn có 60 NOT_RUN. Oracle, digest và cách tính giữ nguyên. [Biên nhận](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/receipt.json) · [Điểm](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/score.json)

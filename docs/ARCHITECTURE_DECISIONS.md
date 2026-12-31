@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Auto · Ghép bằng chứng từ nhiều cửa sổ
+
+Registry soạn nháp dùng chung cho đích Milan và Notepad. Model chọn một nhãn đã đọc hoặc thu thập tối đa hai nhãn trước khi chọn đích. Rust tự nối dữ liệu nguyên văn, kiểm giới hạn và lưu phiên bản của UIA. Khi phiên bản thay đổi, toàn bộ nhãn của phiên cũ bị loại. Task Registry hiện giữ quyền ghi. Thiết kế quyền theo nhiệm vụ và hồ sơ Notepad bổ sung ở trạng thái đề xuất. [Kiểm toán năng lực](GENERAL_COMPUTER_INTELLIGENCE.md)
+
 ### Auto · Chuyển nhãn UIA sang tài liệu mới
 
 Mở rộng menu theo quan sát và Task Registry bằng lựa chọn đích Notepad đã có hồ sơ định danh. Dùng chung readback `WM_GETTEXT` có kiểm PID và HWND con cho Notepad và Scratchpad. Adapter xác minh một dòng trong bộ nhớ. Lưu TXT dùng lại quyền hộp thoại native, tạo mới và hậu kiểm báo cáo. Luồng giữ hai thời điểm consent và không gửi đường dẫn tệp vào planner. [Chính sách](AI_ACTION_POLICY.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

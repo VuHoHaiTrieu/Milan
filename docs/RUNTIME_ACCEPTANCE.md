@@ -1,5 +1,13 @@
 # Hồ sơ nghiệm thu native Milan
 
+## Registry ghép nội dung desktop · 2026-12-31
+
+`44aa47c` nối registry thu thập, bỏ và ghép tối đa hai nhãn đã quan sát vào Tauri Auto. Preview vẫn qua Task Registry của Ghi chú tạm hoặc Notepad đã xác minh. Khi sắp tạo preview, adapter đọc lại cửa sổ và làm mất hiệu lực nhãn từ phiên bản cũ. Không có phiên EXE desktop ghi ở mốc này vì guard C. Phép thăm dò runner #41 vẫn là bằng chứng môi trường, không chạy lại cấu hình thất bại. [Kiểm toán](GENERAL_COMPUTER_INTELLIGENCE.md) · [Biên nhận `DOC-04`](D:/MilanTools/artifacts/critical-recovery/44aa47c-native-acceptance/receipt.json)
+
+Windows CI #286 và vòng đời Windows #45 qua đúng SHA. EXE `0.2.0` chưa ký, hash `552daee661654afe2cb745dd62d02cc131a873fdf13e46ac34db7f2b361bcfd5`. Bộ cài kiểm ba pha trong runner và giữ app data thử, còn packaged runtime và native editor ghi `skipped`. Shortcut đang ghim hash EXE và kiểm 5 GiB trên mỗi ổ. [Manifest Windows](D:/MilanTools/artifacts/critical-recovery/44aa47c-windows-hosted/packages/windows-packages.json) · [Shortcut có DriveGuard](<D:/MilanTools/Milan - Verify Notepad Draft.lnk>)
+
+Android static của `44aa47c` tạo APK ARM64 ký thử v2/v3, căn 16 KiB và hash `cec894ba70ea08e8fba1671b6116701a9594bffd4a2bf5287ad9c0261232320b`. SHA này chưa chạy emulator và Android vật lý vẫn hoãn. [APK](D:/MilanTools/artifacts/critical-recovery/44aa47c-android-static/package/milan-arm64-test-signed.apk) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-44aa47c.json)
+
 ## Tauri Auto và Notepad · 2026-12-31
 
 `403b94e` có luồng chuyển nhãn UIA sang một tài liệu trống trong Notepad đã xác minh, một xác nhận ở foreground trước khi tác động và quyền riêng qua picker để lưu TXT mới. Ca `--desktop-editor-manual` tạo cửa sổ nguồn tổng hợp và chờ người dùng chọn nguồn, duyệt ghi và chọn tệp. Milan tự quyết định thao tác. Harness chỉ quan sát kết quả và hậu kiểm cửa sổ Notepad cùng byte tệp. [Mã harness](../scripts/Test-MilanAILab.mjs) · [Biên nhận preflight](D:/MilanTools/artifacts/critical-recovery/403b94e-native-acceptance/receipt.json)

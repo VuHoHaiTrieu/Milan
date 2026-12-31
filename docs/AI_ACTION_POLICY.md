@@ -1,5 +1,7 @@
 # Chính sách trợ lý
 
+Registry soạn nháp Auto tách chọn nhãn, bỏ nhãn và chọn đích. Model có thể ghép tối đa hai nhãn trong phạm vi cửa sổ đã chọn. Rust giữ thứ tự, giới hạn 160 đơn vị UTF-16, phiên bản quan sát và hồ sơ đích. Khi đọc lại phát hiện đổi giao diện hoặc mất cửa sổ, dữ liệu của phiên cũ bị loại khỏi menu. Quyền mở Ghi chú tạm hoặc Notepad và quyền lưu tệp tiếp tục qua các bước xác nhận hiện có. [Kiểm toán và đề xuất quyền theo nhiệm vụ](GENERAL_COMPUTER_INTELLIGENCE.md)
+
 Auto có thể chuẩn bị một nhãn UIA để soạn vào tài liệu trống mới trong Notepad cổ điển đã xác minh. Model chọn chỉ số tool theo cửa sổ, trạng thái và nhãn đã đọc, registry giữ đích và văn bản. Ghi một lần cần thẻ duyệt riêng. Bản nháp xác minh sau ghi có thể xuất TXT qua hộp thoại chọn tệp mới. Thao tác lưu dùng nội dung đã xác minh tại thời điểm ghi và có quyền độc lập với việc nhập trong Notepad.
 
 Trong mục tiêu desktop đã cấp scope, model có thể chọn một nhãn UIA để chuẩn bị thẻ Ghi chú tạm khi nguồn đã qua đọc lại. Backend cấp đúng nội dung của nhãn, kiểm lại phiên cửa sổ, rồi dùng bước xác nhận Scratchpad hiện có. Lần đọc dự phòng giữ quyền đọc. Vòng lặp so sánh model với đích thử có danh sách công cụ đổi theo biên nhận đọc, khả dụng của đích và kết quả thực hiện. Adapter cho cửa sổ thử chỉ tham gia bản kiểm thử.

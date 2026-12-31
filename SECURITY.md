@@ -1,5 +1,7 @@
 # Chính sách bảo mật
 
+Registry soạn nháp chỉ nhận nhãn có mặt trong quan sát UIA đã kiểm của cửa sổ được chọn. Nhãn giữ số cửa sổ và phiên bản, bị hủy khi cửa sổ đổi hoặc mất. Chỉ ghép tối đa hai nhãn có tổng độ dài trong giới hạn. Model chọn mục trong menu và không tạo text, đường dẫn hay quyền. Bản nháp tiếp tục là dữ liệu chờ duyệt. [Quyền theo nhiệm vụ ở trạng thái đề xuất](docs/GENERAL_COMPUTER_INTELLIGENCE.md)
+
 ## Bản nháp Notepad trong Auto
 
 Menu chỉ có thể chọn một nhãn đã quan sát và đọc lại cùng đích. Bước có tác động nằm trong Task Registry và yêu cầu xác nhận riêng, dùng một lần, từ cửa sổ Milan ở foreground. Preview cố định dòng văn bản và ảnh thực thi Notepad cổ điển trong System32 theo đúng hồ sơ SHA-256 đã duyệt, chữ ký Microsoft và căn cước tệp. Sau xác nhận, adapter kiểm lại ảnh thực thi, tiến trình mới, foreground, đầu vào người dùng, control Edit duy nhất và tài liệu trống. UIA đọc lại đúng giá trị và Win32 xác nhận độc lập cùng control trước khi backend cấp bản nháp TXT. Lượt pilot văn bản cố định và marker của nó vẫn là thao tác riêng.

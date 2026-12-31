@@ -1,5 +1,15 @@
 # Blocker nghiệm thu Milan · 30/12/2026
 
+## Xác minh lại dung lượng và lựa chọn môi trường · 31/12/2026
+
+Mẫu lúc 14:04 ghi `718.049.280` byte trống trên C, `45.706.985.472` byte trên D và 12 tiến trình VS Code. Mở đọc độc quyền bị chặn ở cả ba tệp VSIX cụ thể trong bảng dưới. Tổng logical `1.430.045.034` byte. Thu hồi đủ ba tệp vẫn còn thiếu khoảng 3,0 GiB để chạm guard 5 GiB theo mẫu này. Chưa thay đổi tệp. [Biên nhận dung lượng](D:/MilanTools/artifacts/critical-recovery/9256363-storage-preflight.json)
+
+Mẫu 14:25 giảm còn `9.875.456` byte trống trên C, 12 tiến trình VS Code. Báo chủ máy lưu công việc còn mở sang D. Vẫn không có chạy Tauri hoặc di chuyển cache trong phiên. Mẫu dung lượng không xác định được tiến trình nào đã ghi thêm vào C. [Biên nhận áp lực dung lượng](D:/MilanTools/artifacts/critical-recovery/cc656db-storage-pressure.json)
+
+Hãy lưu công việc và tự thoát VS Code để kiểm lại tiến trình cùng khóa. Nếu không còn khóa, chuyển từng tệp đúng tên sang thư mục cách ly riêng trên D theo copy rồi đối chiếu kích thước và SHA-256, sau đó mới bỏ bản C đã xác minh. Giữ manifest tên gốc và đích D. Phục hồi bằng cách chép lại đúng tên gốc khi VS Code đã thoát và đích còn trống. Ba tệp này là cache trong `.trash`, không phải thư mục extension đang cài. Số thu hồi phụ thuộc dung lượng vật lý và trạng thái ổ lúc thực hiện.
+
+Giữ bằng chứng runner 2022 và Windows trước đó. Đã chứng minh `0xC0000142` phát sinh khi Administrators SID thành deny-only, trước code Milan. Bỏ đặc quyền hoặc hạ integrity riêng lẻ vẫn chạy chương trình đo. Căn nguyên ở DLL hoặc đối tượng cụ thể chưa được xác định. Không có desktop VM khác đã cấp quyền trong phiên. Host dưới DriveGuard. Giữ trạng thái `BLOCKED` cho `DOC-04`. Đề xuất thêm hồ sơ Notepad qua fingerprint và review, không mở rộng trust tự động. [Kiểm toán và hồ sơ đề xuất](GENERAL_COMPUTER_INTELLIGENCE.md) · [Điểm native](D:/MilanTools/artifacts/critical-recovery/cc656db-native-acceptance/score.json)
+
 ## Nghiệm thu editor sản phẩm · 31/12/2026
 
 `DOC-04` dừng ở preflight. Host build 26200 có đúng digest Notepad cổ điển đã duyệt. Tuy nhiên, DriveGuard yêu cầu 5 GiB trên từng ổ, C đo `651.915.264` byte và VS Code còn 12 tiến trình. Tác vụ thực thi chưa bắt đầu. Ba tệp VSIX định danh trong phần dưới còn khoảng 1,33 GiB. Sau khi chủ dự án lưu công việc và thực sự thoát VS Code, có thể thử khóa độc quyền và chuyển từng tệp sang D với hash. Theo mẫu này vẫn cần khoảng 3,1 GiB nữa trên C. [Preflight host](D:/MilanTools/artifacts/critical-recovery/86fb65a-native-acceptance/evidence/host-editor-preflight.json)

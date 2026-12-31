@@ -1,5 +1,17 @@
 # Trạng thái dự án
 
+## Registry ghép bằng chứng theo mục tiêu · 2026-12-31
+
+`9256363` dùng chung registry soạn nháp cho Ghi chú tạm và Notepad, tách thu thập nhãn, bỏ nhãn, chọn đích. Auto giữ tối đa hai nhãn từ cửa sổ đã cấp quyền, ghép nguyên văn theo thứ tự model chọn và đọc lại trước khi chuẩn bị thao tác. Thay cửa sổ hoặc phiên bản quan sát làm mất hiệu lực nhãn. `cc656db` sửa khởi tạo revision trong fixture sau khi Windows clippy và benchmark model lần đầu dừng khi compile test. [Kiểm toán kiến trúc, phương án cấp quyền và ma trận Android](GENERAL_COMPUTER_INTELLIGENCE.md)
+
+Lượt #6 phát hiện cả hai Qwen không đạt ca ghép mới dù Qwen 4B đạt hai ca Win32 đã có. `44aa47c` rút ngữ cảnh menu thành các mã tham chiếu với một catalog nhãn. Các lựa chọn tham chiếu cùng registry và hậu kiểm chưa thay đổi. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md)
+
+`DOC-04` vẫn bị chặn trước khi chạy. Kiểm độc quyền thực tế cho thấy cả ba cache VSIX còn khóa khi VS Code chạy, không chuyển tệp. Tập native giữ 0 chạy, 1 BLOCKED và 149 NOT_RUN. Tập acceptance vẫn 60 NOT_RUN. [Preflight dung lượng](D:/MilanTools/artifacts/critical-recovery/9256363-storage-preflight.json) · [Điểm native](D:/MilanTools/artifacts/critical-recovery/44aa47c-native-acceptance/score.json)
+
+Lượt model #7 cùng SHA giữ 2/2 bộ chọn tham chiếu và 0/2 mỗi Qwen trên hai ca mới. 4B vượt hạn ở quyết định đầu cho cả hai, cả hai ca cũ vẫn đạt. Windows CI #286 qua 93 frontend, 202 Rust thư viện, 8 tích hợp và 4 fixture Windows chạy riêng. Windows #45 qua cài mới, nâng cấp fixture và gỡ hai định dạng, giữ app data mẫu. EXE, MSI, NSIS chưa ký đã kiểm kích thước và SHA-256. Shortcut Notepad đã cập nhật đúng EXE, giữ bản shortcut cũ trên D. [CI #286](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52924139948) · [Windows #45](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52924172867) · [Model #7](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52924139932)
+
+Android static cùng SHA qua Rust check và build ARM64. APK ký thử v2/v3, căn 16 KiB, đã kiểm SHA-256 trên D. Emulator mới chưa chạy, thiết bị vật lý vẫn hoãn. Kiểm cục bộ nhẹ qua formatter, validate dataset, đối chiếu digest catalog 150 và npm audit production 0 advisory. [Manifest Android](D:/MilanTools/artifacts/critical-recovery/44aa47c-android-static/package/android-package.json) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-44aa47c.json)
+
 ## Auto điều phối soạn nháp Notepad · 2026-12-31
 
 `8e2d0b3` nối nhãn đã đọc lại từ cửa sổ được chọn qua Task Registry tới một tài liệu Notepad trống mới. UIA và Win32 đối chiếu hiệu ứng. `86fb65a` thêm luồng xuất đúng dòng đã xác minh sang TXT với quyền riêng và bộ kiểm desktop chỉ chuẩn bị dữ liệu, quan sát quyết định và chấm hậu điều kiện. `403b94e` xác định một Edit trực tiếp qua HWND và gắn lại UIA, giúp các nhánh menu lồng không làm hết giới hạn tìm editor. Các tệp chính gồm `desktop_goal.rs`, `notepad_trial.rs`, `desktop_uia.rs`, `tasks.rs`, `report_file.rs`, giao diện Trợ lý và `Test-MilanAILab.mjs`.
