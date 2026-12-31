@@ -1,5 +1,11 @@
 # Chính sách bảo mật
 
+## Pilot quyền theo nhiệm vụ và planner theo ràng buộc
+
+Planner Rust chỉ chọn công cụ hiện có theo các cửa sổ đã cấp quyền quan sát. Nhãn quan sát không cấp quyền, đích chuẩn bị phải nằm trong menu hiện tại và nội dung phải qua đọc lại. Thẻ duyệt foreground và quyền lưu mới qua picker hiện hành chịu trách nhiệm cho mọi hiệu ứng sản phẩm.
+
+`task_scope` chỉ biên dịch cho test Windows. Pilot giới hạn một cửa sổ tiến trình con, một thư mục thử, 120 giây, tám bước và một tệp mới tối đa 1 MiB. Kiểm định danh trước tác động, giữ Stop đã quan sát, tiêu hao quyền nếu hậu kiểm bất định, xác minh Win32 và byte tệp độc lập. Bật qua sản phẩm cần kiểm Tauri với tài khoản thường, luồng đồng ý và thu hồi ở UI, đích thay phiên hoặc chuyển hướng, Stop khi đang tác động và biên nhận sau lỗi. Allowlist Notepad hiện hành tiếp tục dùng digest riêng theo hồ sơ đã kiểm.
+
 Registry soạn nháp chỉ nhận nhãn có mặt trong quan sát UIA đã kiểm của cửa sổ được chọn. Nhãn giữ số cửa sổ và phiên bản, bị hủy khi cửa sổ đổi hoặc mất. Chỉ ghép tối đa hai nhãn có tổng độ dài trong giới hạn. Model chọn mục trong menu và không tạo text, đường dẫn hay quyền. Bản nháp tiếp tục là dữ liệu chờ duyệt. [Quyền theo nhiệm vụ ở trạng thái đề xuất](docs/GENERAL_COMPUTER_INTELLIGENCE.md)
 
 ## Bản nháp Notepad trong Auto

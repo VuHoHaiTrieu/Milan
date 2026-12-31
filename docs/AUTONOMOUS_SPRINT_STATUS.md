@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Lập kế hoạch lai và giới hạn tác động · 2026-12-31
+
+`d461ca4` giữ menu soạn nháp theo đích người dùng nêu, yêu cầu làm rõ khi thiếu nguồn và đọc lại UIA trước khi cấp thẻ. Lượt model #10 cùng SHA xác nhận 5/5 hybrid, 2/5 Qwen 1.5B và 0/5 Qwen 4B trên bộ quyết định. Pilot quyền theo nhiệm vụ qua test Windows CI #289, cờ sản phẩm chưa mở. `DOC-04` vẫn dừng ở DriveGuard trước khi khởi chạy. Native giữ một BLOCKED và 149 NOT_RUN, toàn bộ 60 ca nghiệm thu chưa chạy. Cả ba VSIX vẫn khóa theo Restart Manager và phép mở độc quyền. [Trạng thái dự án](PROJECT_STATUS.md) · [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Matrix](COMPLETION_MATRIX.md)
+
+Windows #47 qua vòng đời hai bộ cài trong runner fixture. Android static cùng SHA qua ký thử và căn 16 KiB. Gói và biên nhận kiểm hash đã lưu trên D. [Checkpoint cuối](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-d461ca4.json)
+
 ## Phục hồi dung lượng và chẩn đoán Android runtime — 2026-12-28
 
 7.622 tệp cache có nguồn đã được chuyển sang D và đọc lại SHA-256, tổng `503.093.931` byte. Ổ C còn dưới ngưỡng phát triển. Guard đã chặn BrowserFixture và thử dừng hai tiến trình con trong job riêng. G2 vẫn thiếu biên nhận trực tiếp của chủ dự án. Windows #27 qua vòng đời MSI/NSIS trong fixture, rồi worker runtime dừng trước Milan với `0xC0000142`. Android #17 bắt được lỗi JNI do dùng Application thay Activity. #19 với bridge mới đã hiện Overview và RAM 42,1% phía sau hộp thoại ANR hệ thống. Lượt này phát hiện thêm việc sandbox chặn CPU và I/O cùng thẻ dung lượng chọn mount `/vendor`. Đã sửa collector và tiêu chí kiểm từng chỉ số để chuẩn bị nghiệm thu lại. [Checkpoint và bằng chứng](PROJECT_STATUS.md) · [Ma trận](COMPLETION_MATRIX.md)

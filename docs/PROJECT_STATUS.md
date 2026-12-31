@@ -1,5 +1,21 @@
 # Trạng thái dự án
 
+## Điều phối lai và kiểm quyền theo nhiệm vụ · 2026-12-31
+
+`f61809b` đưa biểu diễn mục tiêu hai cửa sổ vào Auto của Tauri. Planner theo ràng buộc chọn nhãn UIA từ menu typed, giữ thứ tự người dùng yêu cầu và chuẩn bị thẻ cho đích đã đăng ký. Đường model giữ scope hiện hành. Model ghi thời gian trao đổi, token, cache và pha prompt/decode nếu server trả đủ số liệu. `dd5c288` sửa lỗi compile phép đối chiếu hash trong fixture và lấy thông tin CPU/RAM runner. [Kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Lượt lỗi trước khi sửa](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52928145190)
+
+CI #288 qua 93 frontend, 202 Rust thư viện, 8 tích hợp và 5 phép Windows chạy riêng, gồm pilot quyền theo nhiệm vụ. Harness quyết định chấm bộ tham chiếu và nhánh suy luận theo ràng buộc 5/5 mỗi chế độ. Pilot vẫn giới hạn trong test Windows và chờ các gate an toàn Tauri để bật. npm audit production trả 0 advisory. Cục bộ kiểm Rust format, validate bộ dữ liệu AI Lab và digest catalog native. [CI #288](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52929114199) · [Chính sách](AI_ACTION_POLICY.md)
+
+Android static cùng SHA qua kiểm Rust, build ARM64 và APK ký thử v2/v3, căn 16 KiB. Bản tải về D khớp SHA-256 với manifest. Emulator của SHA này chưa chạy, Android vật lý tiếp tục hoãn. [Manifest](D:/MilanTools/artifacts/critical-recovery/dd5c288-android-static/package/android-package.json)
+
+`DOC-04` dừng trước khi thực thi. Restart Manager xác định VS Code PID `10480` giữ ba VSIX, kiểm độc quyền trả `0x80070020`. Lần DriveGuard 15:11 ghi C còn 172 MiB. Native giữ 0 ca chạy, một BLOCKED, 149 NOT_RUN, gồm 60/60 acceptance NOT_RUN. Phiên Notepad host trùng digest đã duyệt. Lượt tiếp theo chỉ chạy DOC-04 sau khi qua DriveGuard hoặc có desktop VM tài khoản thường được cấp quyền và định danh hợp lệ. [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md) · [Bảng điểm](D:/MilanTools/artifacts/critical-recovery/dd5c288-native-acceptance/score.json)
+
+Lượt model #9 tách lỗi chọn công cụ của 1.5B, chi phí xử lý prompt của 4B và các lần 4B chọn nháp sai. `d461ca4` giới hạn menu soạn nháp theo đích đã yêu cầu, yêu cầu làm rõ hai nguồn chưa xác minh và đọc lại UIA trước khi phát thẻ. Thêm hai kiểm hồi quy. Preflight của SHA mới vẫn trả `CReserve`. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Biên nhận native mới](D:/MilanTools/artifacts/critical-recovery/d461ca4-native-acceptance/score.json)
+
+CI #289 của `d461ca4` qua 93 frontend, 204 Rust thư viện, 8 tích hợp, 5 phép Windows chạy riêng và Android static. APK ARM64 v2/v3 căn 16 KiB đã tải sang D và kiểm lại hash. Model #10 tái lập kết quả 5/5 hybrid, 5/5 tham chiếu, 2/5 Qwen 1.5B và 0/5 Qwen 4B ở bộ quyết định. Không có ca Tauri mới thực thi qua DriveGuard. [CI #289](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52930665760) · [Lượt model #10](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52930665810) · [Manifest APK](D:/MilanTools/artifacts/critical-recovery/d461ca4-android-static/package/android-package.json)
+
+Windows #47 qua cài mới, nâng cấp fixture và gỡ MSI/NSIS, giữ dữ liệu mẫu. EXE/MSI/NSIS chưa ký đã đối chiếu SHA-256, kích thước và archive từ GitHub. Shortcut nghiệm thu Notepad trỏ đúng EXE mới trên D và có bản sao shortcut trước. Luồng editor tương tác giữ trạng thái BLOCKED. [Windows #47](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52930737065) · [Manifest Windows](D:/MilanTools/artifacts/critical-recovery/d461ca4-windows-hosted/packages/windows-packages.json) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-d461ca4.json)
+
 ## Registry ghép bằng chứng theo mục tiêu · 2026-12-31
 
 `9256363` dùng chung registry soạn nháp cho Ghi chú tạm và Notepad, tách thu thập nhãn, bỏ nhãn, chọn đích. Auto giữ tối đa hai nhãn từ cửa sổ đã cấp quyền, ghép nguyên văn theo thứ tự model chọn và đọc lại trước khi chuẩn bị thao tác. Thay cửa sổ hoặc phiên bản quan sát làm mất hiệu lực nhãn. `cc656db` sửa khởi tạo revision trong fixture sau khi Windows clippy và benchmark model lần đầu dừng khi compile test. [Kiểm toán kiến trúc, phương án cấp quyền và ma trận Android](GENERAL_COMPUTER_INTELLIGENCE.md)

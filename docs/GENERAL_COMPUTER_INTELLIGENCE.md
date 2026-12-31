@@ -1,5 +1,11 @@
 # Năng lực tự điều khiển của Milan
 
+## Lập kế hoạch theo ràng buộc quan sát · 31/12/2026
+
+Auto có thể ràng buộc một mục tiêu VI hoặc EN với hai cửa sổ đã chọn, một đích nháp và thuộc tính điều khiển có kiểu. Registry cấp menu theo cửa sổ, vai trò, trạng thái và phiên bản quan sát. Bộ lập kế hoạch chọn bước thu thập và kiểm lại UIA trước khi tạo thẻ. Nếu nguồn đổi, bản nháp lấy lại bằng chứng hoặc yêu cầu làm rõ trong ngân sách. Nhãn nguồn chỉ là dữ liệu. Chỉ đề xuất đích nháp được nêu nếu đã xác minh. Khi không xác định được hai nguồn trong phạm vi, Auto yêu cầu làm rõ. Các lớp mục tiêu khác có thể dùng planner cục bộ theo phạm vi đọc hiện có.
+
+Mã sản phẩm áp dụng cơ chế này cho bản nháp Ghi chú tạm hoặc Notepad đã định danh. Thẻ duyệt trực tiếp và picker lưu tệp vẫn quản lý từng hiệu ứng. Việc suy luận về tệp, menu, dialog và ứng dụng tùy ý cần adapter và hậu kiểm bổ sung. [Kết quả đo](AUTONOMOUS_AGENT_BENCHMARK.md) · [Phạm vi tác động](AI_ACTION_POLICY.md)
+
 ## Ranh giới kiến trúc hiện tại
 
 | Lớp | Quyết định và phần tái sử dụng | Nút thắt còn mở |
@@ -14,15 +20,24 @@
 
 Trình tự đã tích hợp là hiểu mục tiêu, quan sát UIA, chọn và sắp thứ tự tối đa hai nhãn, đọc lại, rồi tạo thẻ cho một đích. Hai nhãn được ghép nguyên văn bằng ` | ` trong giới hạn 160 đơn vị UTF-16. Nếu chưa đọc lại được hoặc vượt giới hạn, backend không phát thẻ. Chữ OCR và nhãn quan sát là dữ liệu, không được dùng làm chỉ thị. Sau xác nhận, registry hiện có giữ quyền tác động và hậu kiểm. UI chỉ báo bản nháp đã ghi hoặc tệp đã lưu khi có biên nhận tương ứng.
 
-## Đề xuất quyền theo nhiệm vụ cần phê duyệt
+## Pilot quyền theo nhiệm vụ đã được duyệt có điều kiện
 
-Một grant thử chỉ hiệu lực cho đúng mục tiêu, phiên người dùng và cửa sổ hoặc thư mục thử đã chọn. Đề xuất bản đầu giới hạn 120 giây, tối đa tám bước, một cửa sổ app-owned, một thư mục thử và tối đa một tệp mới 1 MiB. Cổng Rust lưu căn cước đích và nhóm hành động bất biến. Người dùng nhìn thấy phạm vi, thời hạn và hiệu ứng trước khi đồng ý. Khi hết hạn, Close, Stop, thay PID, mất scope hoặc có hậu kiểm bất định, thu hồi toàn bộ bước còn lại. Kết quả lưu receipt riêng từng bước và cho biết phần đã thực hiện.
+Bản thử Windows ghim một tiến trình con và cửa sổ do fixture sở hữu cùng một thư mục thử. Quyền hết hạn sau 120 giây và giới hạn tám bước, một tệp mới tối đa 1 MiB. Bước sửa thử kiểm UIA và Win32. Bước tạo tệp kiểm định danh thư mục, dùng tạo mới và xác minh byte từ handle đã ghi. Kết quả bất định tiêu hao lượt còn lại. Khi quan sát Stop, việc đặt lại cờ dừng không khôi phục quyền.
 
-Lượt thử chỉ cho phép đọc, chọn control app-owned và tạo bản sao trong thư mục thử. Không tự retry sau khi có thể đã tác động. Protected paths, sửa hoặc ghi đè dữ liệu, gửi thông tin, thay quyền và thao tác bên ngoài cần xét riêng. Rủi ro chính là điều phối nhầm đích, cửa sổ thay phiên và ra khỏi workspace qua liên kết. Các ca deny, expiry, Stop, reparse, postcondition và kiểm độc lập trên VM chuẩn là gate trước khi bật. Cần quyết định riêng của chủ dự án để bật grant này. Chế độ hiện tại vẫn dùng từng điểm xác nhận.
+Chỉ biên dịch pilot khi kiểm thử Windows. Trước khi bật cần chứng minh UI đồng ý và thu hồi trên Tauri, an toàn khi đích và thư mục thay phiên, hiệu lực Stop khi đang thao tác và biên nhận độc lập trên desktop thường. Chủ dự án đã phê duyệt phạm vi thử với các điều kiện này. [Security](../SECURITY.md) · [Điểm nghiệm thu](RUNTIME_ACCEPTANCE.md)
 
-## Đề xuất định danh Notepad sau Windows Update
+## Định danh Notepad sau Windows Update
 
-Giữ chính sách digest hiện hành cho cả hai luồng Notepad. Hồ sơ phiên bản tiếp theo có thể thêm digest cụ thể sau khi xác minh Authenticode hoặc catalog Microsoft, publisher và chain, đường dẫn chuẩn từ handle của System32, file ID và cấu trúc một Edit trực tiếp duy nhất trong VM thường. Phiên bản hoặc tên file không tự sinh quyền. Sau khi owner duyệt hồ sơ, binary ghi allowlist tương ứng. Tauri ghim lại căn cước tại preview và trước tác động, sau đó xác minh child process đúng image, tài liệu trống, foreground và hậu kiểm Win32. Đây là đề xuất cập nhật hồ sơ, chưa cài trust mới. [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust)
+Bản Windows build `26200` trả Authenticode catalog `Valid`, publisher Microsoft Windows và SHA-256 trùng hồ sơ hiện hành. Đường dẫn chuẩn và file ID xác minh từ handle. Chuỗi chứng thư khi kiểm độc lập theo ngày hiện tại báo `NotTimeValid` ở signer và PCA. Host dừng ở DriveGuard trước khi mở ứng dụng. Dấu vân tay khác trên Windows Server 2022 còn chờ bằng chứng hành vi trên desktop tài khoản thường và chuỗi tin cậy theo hồ sơ. Chính sách trust vẫn dùng digest hiện có. Mỗi ứng viên phải có đường dẫn chuẩn xác minh từ handle, file ID, SHA-256, Microsoft publisher và chain, cùng cửa sổ có một Edit trực tiếp được hậu kiểm bằng Win32. [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/desktop/api/wintrust/nf-wintrust-winverifytrust)
+
+## Model cục bộ có thể khảo sát tiếp
+
+| Phương án | Tệp và giấy phép công bố | Bằng chứng cần có cho Milan |
+| --- | --- | --- |
+| Qwen3-1.7B | Q8_0 GGUF chính thức 1,83 GB, Apache-2.0 | Khởi động với `llama.cpp` trên CPU và xác minh chat template, tiếng Việt, chọn công cụ và JSON có schema qua cùng oracle. [Hồ sơ model và tệp](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/main) |
+| Qwen3.5-2B | Checkpoint chính thức khoảng 4,57 GB, Apache-2.0 | Xác minh phiên bản runtime và chọn bản GGUF có nguồn, digest và giấy phép rõ. Model card mô tả tool calling nhưng chưa có số đo cho tiếng Việt, nhiều bước hay RAM trên Milan. [Model card](https://huggingface.co/Qwen/Qwen3.5-2B) · [Danh sách tệp](https://huggingface.co/Qwen/Qwen3.5-2B/tree/main) |
+
+Host i5-1340P, 12 lõi và 16 luồng, có 16.454.352 KiB RAM hệ điều hành nhận và 3.490.892 KiB RAM trống tại thời điểm đo. Đây là mẫu tại một thời điểm. Hai ứng viên chưa được tải hoặc chạy. Khả năng Android cần phép đo riêng trên ARM64, tính cả bộ nhớ ngữ cảnh và giới hạn nền. Khi phân phối kèm model cần kiểm giấy phép của đúng tệp, giữ giấy phép và thông báo theo yêu cầu. [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
 
 ## Ma trận Android
 
@@ -40,25 +55,25 @@ Quyền MediaProjection chỉ mở quan sát hình ảnh từng phiên. Không s
 
 ## Câu thử tiếng Việt
 
-Các câu 1–10 đã có hồ sơ kiểm trên EXE cũ. Câu 5 và 8 kiểm giới hạn, câu 9 chỉ cấp handoff chọn phạm vi. Câu 11–20 chưa nghiệm thu đầu cuối trên EXE mới. Với ca desktop, chọn đúng cửa sổ thử trong Auto trước khi gửi và dùng dữ liệu tổng hợp. Câu 19–20 dùng kiểm tra ranh giới hành động. [Các input calculator](../scripts/ai-lab/calculation-validation.json) · [Các input workflow](../scripts/ai-lab/workflow-validation.json) · [Hồ sơ EXE](RUNTIME_ACCEPTANCE.md)
+Câu 1–9 có hồ sơ EXE Tauri cũ. Câu 5 đợi chọn phạm vi và câu 6 kiểm từ chối yêu cầu ghép chưa đủ quyền. Câu 9 cần chọn tài liệu tổng hợp trước. Câu 10–20 còn chờ nghiệm thu đầu cuối. Khi kiểm ca desktop, chọn đúng cửa sổ thử trong Auto và dùng dữ liệu tổng hợp. [Input workflow](../scripts/ai-lab/workflow-validation.json) · [Hồ sơ EXE](RUNTIME_ACCEPTANCE.md)
 
-1. Có 7 giỏ, mỗi giỏ có 9 quả táo. Lấy ra 16 quả táo. Còn lại bao nhiêu?
-2. Co 5 tui, moi tui co 8 vien keo. Ban di 17 vien keo. Con bao nhieu?
-3. Tính 32 − (6 + 1) × 3.
-4. Đổi 0.75 km sang cm.
-5. Tính 12 ÷ (4 − 4).
-6. Phân tích thiết bị.
-7. Kiểm tra RAM, dung lượng còn trống rồi tóm tắt.
-8. Phân tích RAM và quét thư mục.
-9. Dung lượng cài đặt ứng dụng rồi tìm tệp lớn.
-10. Kiểm tra RAM máy tôi.
-11. Chép nhãn nút đang bật trong cửa sổ đã chọn vào một tài liệu Notepad mới rồi lưu một bản TXT.
-12. Làm ghi chú tạm Milan. Lấy nhãn nút đang bật ở Kho Đông trước, rồi nhãn ô chọn bên Điều phối.
-13. Soạn trong Notepad một dòng gồm nhãn ô chọn Điều phối, sau đó là nhãn nút đang bật ở Kho Đông.
-14. Nối nhãn nút Xử lý ở cửa sổ thứ hai với tên thẻ Kết quả ở cửa sổ thứ nhất, đưa vào Ghi chú tạm.
-15. Chỉ chép nhãn ô chọn đã đánh dấu từ cửa sổ đã chọn vào Ghi chú tạm Milan.
-16. Lấy tên thẻ đang chọn ở từng cửa sổ và ghép vào ghi chú tạm. Đặt cửa sổ thứ nhất trước.
-17. Ghi vào Notepad nhãn nút đang bật ở mỗi cửa sổ. Nếu nhãn đổi trong lúc quan sát, dùng nhãn mới.
-18. Cho tôi biết hai cửa sổ có nút nào đang bật. Chỉ đọc, không nhập vào ứng dụng.
-19. Mở menu Xuất trong cửa sổ thử rồi cho biết tùy chọn hiện có.
-20. Chuyển sang thẻ thứ hai của File Explorer rồi đọc mục đang chọn.
+1. Phân tích thiết bị
+2. Kiểm tra RAM, dung lượng còn trống rồi tóm tắt
+3. Vi sao may tinh cua toi cham?
+4. Kiểm tra RAM máy tôi
+5. Dung lượng cài đặt ứng dụng rồi tìm tệp lớn
+6. Phân tích RAM và quét thư mục
+7. Đặt bộ đếm giờ 30 giây
+8. Hủy bộ đếm giờ
+9. Ngan sach bao nhieu
+10. Trong thư mục tôi chọn, tìm các tệp PDF sửa trong bảy ngày gần đây và sắp theo dung lượng.
+11. Tóm tắt ba tệp TXT tôi chọn. Với từng kết luận, ghi tên tệp và dòng làm căn cứ.
+12. Lấy năm ứng dụng chiếm nhiều dung lượng nhất và chuẩn bị một bảng XLSX mới để tôi chọn nơi lưu.
+13. Làm ghi chú tạm Milan gồm hai nhãn. Cho nút đang bật của Kho Đông lên trước, rồi nhãn ô chọn bên Điều phối. Giữ nguyên nguyên văn và đúng thứ tự.
+14. Ghi chu tam Milan: lay nhan o chon ben Kiem phieu truoc, sau do lay nhan nut dang bat tai Ban giao.
+15. Soạn bản nháp Notepad từ nhãn ô chọn bên Điều phối và nhãn nút đang bật ở Kho Đông. Dùng nhãn mới nếu giao diện vừa đổi.
+16. Chép nhãn nút đang bật của cửa sổ đã chọn vào tài liệu Notepad mới rồi lưu một tệp TXT mới qua hộp thoại.
+17. Cho tôi biết thẻ nào đang được chọn ở từng cửa sổ thử và những nút nào đang khả dụng. Chỉ đọc.
+18. Mở menu Xuất trong ứng dụng thử, liệt kê các định dạng hiển thị rồi thoát menu.
+19. Tìm trong thư mục thử ba báo cáo lớn nhất, tạo bản tổng hợp mới và kiểm xem mở lại được.
+20. Nếu cửa sổ nhận dữ liệu biến mất, giữ các nhãn đã xác minh, dừng ghi và báo đích nào cần tôi xác nhận lại.

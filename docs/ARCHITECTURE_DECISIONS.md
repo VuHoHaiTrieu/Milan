@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Auto · Suy luận từ trạng thái và registry hiện hành
+
+Mục tiêu hai nguồn VI/EN chuyển thành hai ràng buộc cửa sổ có thứ tự cùng vai trò, trạng thái UIA và đích nháp. Suy luận xác định đi trước khởi động model khi mục tiêu phân giải được. Mỗi bước lấy menu mới từ registry và loại nguồn khi không còn khớp. Backend dùng cùng cổng đọc lại, thẻ xác nhận và hậu kiểm. Đây là quyết định áp dụng trong lớp nhiệm vụ hiện có. Chủ dự án đã duyệt phạm vi pilot quyền theo nhiệm vụ với gate trước khi bật. Pilot chỉ được biên dịch trong bộ test Windows. [Kiểm toán](GENERAL_COMPUTER_INTELLIGENCE.md)
+
 ### Auto · Ghép bằng chứng từ nhiều cửa sổ
 
 Registry soạn nháp dùng chung cho đích Milan và Notepad. Model chọn một nhãn đã đọc hoặc thu thập tối đa hai nhãn trước khi chọn đích. Rust tự nối dữ liệu nguyên văn, kiểm giới hạn và lưu phiên bản của UIA. Khi phiên bản thay đổi, toàn bộ nhãn của phiên cũ bị loại. Task Registry hiện giữ quyền ghi. Thiết kế quyền theo nhiệm vụ và hồ sơ Notepad bổ sung ở trạng thái đề xuất. [Kiểm toán năng lực](GENERAL_COMPUTER_INTELLIGENCE.md)

@@ -1,5 +1,13 @@
 # Hồ sơ nghiệm thu native Milan
 
+## Kiểm fixture pilot và preflight Tauri · 2026-12-31
+
+Windows CI #288 ở `dd5c288` qua phép thử hai cửa sổ tiến trình con, thư mục được cấp và một tệp mới. Rust kiểm UIA và xác minh lại qua Win32, cùng fixture kiểm byte và giá trị SHA-256 dự kiến. Các ca bị từ chối gồm sai cửa sổ, thư mục ngoài, thoát đường dẫn, quá 1 MiB, điều kiện trước ghi đã đổi, mở lại Stop, hết hạn/hết bước và ghi đè. Pilot hiện chưa có IPC trong Tauri production. [Test pilot](../src-tauri/src/assistant/effects/task_scope.rs) · [Lượt Windows CI](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52929114199)
+
+Ở `DOC-04`, guard dừng khởi chạy Tauri, Notepad và model tại host. Harness `--desktop-editor-manual` có mã chuẩn bị cửa sổ nguồn và kiểm độc lập UIA/Win32 cùng byte. Chưa có receipt tác động trên Tauri của SHA này. Runner lifecycle được tách khỏi phép thử tương tác tài khoản thường. Android APK ARM64 của SHA này đã kiểm tĩnh. Lượt emulator đã có gần nhất mang dữ liệu từ source cũ và gặp lỗi ANR hệ thống. Android physical đang hoãn. [Preflight](D:/MilanTools/artifacts/critical-recovery/dd5c288-native-acceptance/receipt.json) · [Android static](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52929114199)
+
+`d461ca4` qua hai hồi quy mới về giữ đích và yêu cầu đủ hai nguồn trong CI #289. Windows #47 xác minh cùng SHA cho vòng đời MSI và NSIS, bao gồm nâng cấp từ fixture `0.0.1` dùng cùng payload. Windows EXE dùng cho nghiệm thu có SHA-256 `E2B29363A20682FD9538E9B84849ED930C0BEBC93479B4D36DC8370C4EB85F79`. Shortcut dùng profile trên D và guard C tối thiểu 5 GiB. `DOC-04` tiếp tục BLOCKED ở preflight của source này. [Windows #47](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52930737065) · [Preflight `d461ca4`](D:/MilanTools/artifacts/critical-recovery/d461ca4-native-acceptance/receipt.json)
+
 ## Registry ghép nội dung desktop · 2026-12-31
 
 `44aa47c` nối registry thu thập, bỏ và ghép tối đa hai nhãn đã quan sát vào Tauri Auto. Preview vẫn qua Task Registry của Ghi chú tạm hoặc Notepad đã xác minh. Khi sắp tạo preview, adapter đọc lại cửa sổ và làm mất hiệu lực nhãn từ phiên bản cũ. Không có phiên EXE desktop ghi ở mốc này vì guard C. Phép thăm dò runner #41 vẫn là bằng chứng môi trường, không chạy lại cấu hình thất bại. [Kiểm toán](GENERAL_COMPUTER_INTELLIGENCE.md) · [Biên nhận `DOC-04`](D:/MilanTools/artifacts/critical-recovery/44aa47c-native-acceptance/receipt.json)

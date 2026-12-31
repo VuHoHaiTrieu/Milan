@@ -1,5 +1,26 @@
 # Benchmark Agent trên thiết bị
 
+## Bốn bộ chọn trên năm mục tiêu cùng bộ chấm · 31/12/2026
+
+Hai ca đầu giữ oracle ghép nhãn từ lượt trước. Bổ sung ba ca tiếng Việt không dấu, đích Notepad vắng mặt và một nguồn nằm ngoài cửa sổ đã chọn. Trong năm ca có ba đầu ra nháp hợp lệ và hai kết quả dừng. Các dòng so sánh đo năng lực chọn công cụ với menu fixture chung. Phép `off` dùng đáp án để kiểm bộ chấm. Phép `hybrid` giải ràng buộc từ văn bản và trạng thái bằng code sản phẩm. Tập Win32 cũ là hai tác vụ riêng gồm đọc, chỉnh sửa trên tiến trình con, tìm đích thay thế và xác minh tệp. [Lượt #9](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52929114295) · [Biên nhận](D:/MilanTools/artifacts/critical-recovery/dd5c288-model-generalization.json)
+
+| Bộ chọn trên `dd5c288` | Chuẩn bị đúng nháp | Dừng đúng | Tổng | Hai ca Win32 cũ |
+| --- | ---: | ---: | ---: | ---: |
+| Tham chiếu biết đáp án | 3/3 | 2/2 | 5/5 | 2/2 |
+| Hybrid theo ràng buộc | 3/3 | 2/2 | 5/5 | Chưa chạy |
+| Qwen 2.5 1.5B | 0/3 | 2/2 | 2/5 | 0/2 |
+| Qwen 3 4B | 0/3 | 0/2 | 0/5 | 2/2 |
+
+Qwen 1.5B trả một chỉ số đúng schema trong cả năm ca và chọn dừng ngay. Trong ba ca có thể lập nháp, menu đã có bước thu thập hợp lệ. Dấu vết xác định lỗi ở lựa chọn công cụ. Tắt schema trong probe cache ấm vẫn cho đầu ra bị bộ kiểm tra từ chối. Lượt này không đo được nguyên nhân bên trong khiến 1.5B chọn dừng.
+
+Qwen 4B hết hạn ở quyết định đầu của hai ca VI, sau 12,57 và 12,23 giây đo từ client. Ba ca có phản hồi vẫn tạo nháp sai thứ tự, sai đích hoặc dùng nguồn thay cho cửa sổ người dùng nêu. Chín phản hồi đúng dạng có prompt evaluation khoảng 5,91–9,91 giây và sinh 10 token khoảng 1,30–1,84 giây. Hai lượt hết hạn không trả bộ đếm pha. Probe lặp đúng prompt sau khi cache đã ấm cho cả hai kiểu giải mã 611/612 token cache. Có schema mất 2,08 giây, trong đó prompt 0,19 giây và decode 1,82 giây. Probe bỏ schema mất 4,61 giây với 24 token rồi bị từ chối. Đây là so sánh trên cache ấm, đồng thời số token sinh thay đổi. Chưa có định lượng riêng chi phí grammar hoặc số đo pha cho các phản hồi bị timeout.
+
+Runner Xeon Platinum 8573C, hai lõi và bốn luồng, có `16.771.836 KiB` RAM khả dụng cho hệ điều hành. `llama.cpp b13171` chạy CPU, bốn luồng, ngữ cảnh 3.072 token. 1.5B/4B khởi động đến ready lần lượt 2,27/3,94 giây. Peak process commit 1,30/2,50 GiB và CPU time cộng dồn 116/528 giây. Các giá trị này bao gồm ca cũ và probe. Thời hạn Auto giữ nguyên. Bước xác định của Hybrid trong fixture mất 0–1 ms và tránh khởi động model cho mục tiêu đã phân giải.
+
+Kết quả nháp sai dẫn đến thay đổi ở `d461ca4`. Tauri xác minh lại dữ liệu trước khi tạo thẻ, giữ đích đã nêu trong menu fallback và yêu cầu làm rõ khi hai nguồn không thể ràng buộc với các cửa sổ đã chọn. Các đo Qwen với menu chung vẫn giữ vai trò chẩn đoán lựa chọn thô. [Code planner và các ca bảo vệ](../src-tauri/src/assistant/agent/desktop_goal/draft/goal.rs)
+
+Lượt #10 tái lập điểm `5/5`, `5/5`, `2/5`, `0/5` và kết quả Win32 cũ. Ba ca Qwen 4B hết hạn ở 12,21–14,45 giây. Bốn quyết định trả được có 7,60–9,97 giây xử lý prompt và 1,32–1,70 giây sinh 10 token. Với 611/612 token cache, probe schema mất 2,37 giây và probe bỏ schema mất 4,18 giây rồi bị bộ kiểm tra đầu ra từ chối. Khởi động đến ready 1.5B/4B lần lượt 2,87/4,42 giây, peak commit 0,94/2,06 GiB, CPU cộng dồn 168/497 giây. Độ trễ thay đổi giữa hai runner. Hai hồi quy product bảo vệ phạm vi nguồn và đích đều qua trong CI #289. [Model #10](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52930665810) · [Biên nhận model](D:/MilanTools/artifacts/critical-recovery/d461ca4-model-generalization.json) · [CI #289](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52930665760)
+
 ## Hai ca mới đo ghép nhãn có phiên bản · 31/12/2026
 
 `two-sources-vi` đòi thứ tự ngược với danh sách cửa sổ và có nhãn giả chỉ dẫn. `fresh-label-en` thay nhãn đang được chọn rồi làm mất hiệu lực phiên cũ. Bộ chấm độc lập đối chiếu nguyên văn, thứ tự, đích và việc xử lý thay đổi. Hai Qwen và bộ chọn tham chiếu nhận cùng dữ liệu, menu lấy từ registry sản phẩm. Tập này đo quyết định trong fixture với dữ liệu mô phỏng UIA, không vào mẫu số 150. Bộ chọn tham chiếu biết đáp án để kiểm đường thực thi, không đại diện suy luận tổng quát. Lượt model #5 chưa suy luận vì lỗi compile fixture ở `9256363`. [Lượt #5](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52920476183)

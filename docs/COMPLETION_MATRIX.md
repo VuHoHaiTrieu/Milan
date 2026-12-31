@@ -1,5 +1,9 @@
 # Milan completion matrix
 
+## G0–G9 · Lập kế hoạch lai và pilot trong fixture
+
+G1/G3 tích hợp lập kế hoạch từ ràng buộc hai cửa sổ đã chọn, rồi dùng registry soạn nháp hiện hành. G6 có pilot chỉ biên dịch trong test Windows, chờ gate consent và thu hồi Tauri trên desktop thường. G2/G4 vẫn thiếu runtime tài khoản thường. `DOC-04` BLOCKED ở DriveGuard trên source `d461ca4`, 149 NOT_RUN và 60/60 acceptance NOT_RUN. [Kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md) · [Điểm native](D:/MilanTools/artifacts/critical-recovery/d461ca4-native-acceptance/score.json)
+
 ## G0–G9 · Checkpoint 2026-12-31
 
 `44aa47c` tách registry ghép tối đa hai nhãn UIA và chọn đích. Hai fixture quyết định mới đạt 2/2 với tham chiếu và 0/2 với mỗi Qwen. `DOC-04` BLOCKED ở preflight, 149 ca NOT_RUN, gồm 60 ca nghiệm thu. CI #286 và Windows #45 qua trên cùng SHA. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-44aa47c.json)

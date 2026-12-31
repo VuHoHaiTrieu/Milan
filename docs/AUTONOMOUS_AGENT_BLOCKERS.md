@@ -1,5 +1,13 @@
 # Blocker nghiệm thu Milan · 30/12/2026
 
+## Kiểm tra khóa và dung lượng thực tế · 31/12/2026
+
+Windows Restart Manager quy ba khóa VSIX về Visual Studio Code PID `10480`. Mở độc quyền trả `0x80070020` cả ba lần. Ổ C/D trước và sau truy vấn giữ `203.649.024` và `45.664.149.504` byte. Lần DriveGuard tiếp theo ở 15:11 ghi `180.035.584` byte trên C và `45.658.390.528` byte trên D. Tổng ba tệp được phép cách ly là `1.430.045.034` byte logic. Ngay cả khi thu hồi toàn bộ, C còn thiếu khoảng 3,50 GiB để đạt guard. [Biên nhận Restart Manager](D:/MilanTools/artifacts/critical-recovery/hybrid-cache-lock-preflight.json) · [Microsoft Restart Manager](https://learn.microsoft.com/en-us/windows/desktop/api/restartmanager/nf-restartmanager-rmgetlist)
+
+Kiểm chỉ đọc thấy khoảng 230 MiB tệp trực tiếp trong vùng tải Windows Update và mục MySQL Workbench công bố khoảng 1.111 MiB. Các số này chưa phải dung lượng được phép thu hồi. Chưa xác minh mục lớn khác có thể chuyển an toàn theo quyền hiện hành. Windows Settings có thể liệt kê dung lượng do hệ thống đánh giá cho từng mục. [Biên nhận chỉ đọc](D:/MilanTools/artifacts/critical-recovery/hybrid-storage-options.json) · [Hướng dẫn Storage của Microsoft](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/free-up-drive-space-in-windows)
+
+`DOC-04` bị chặn trước runtime. Host cần 5 GiB trống trên C hoặc một VM tương tác được cấp quyền với tài khoản thường. Runner hosted đã tái hiện lỗi khởi tạo `0xC0000142` với Administrators SID ở trạng thái deny-only. Lượt này kế thừa biên nhận cũ. Notepad host có Authenticode catalog hợp lệ, đúng SHA-256 đã duyệt, đường dẫn và file ID được đọc từ handle. Xác minh chuỗi độc lập ở thời điểm hiện tại trả `NotTimeValid` cho signer và PCA đã quá hạn. Hồ sơ ghi timestamp signer của catalog riêng. Mọi cập nhật dấu vân tay vẫn cần xác minh chuỗi theo chính sách ký và hành vi thực tế. [Bảng điểm native](D:/MilanTools/artifacts/critical-recovery/d461ca4-native-acceptance/score.json) · [Định danh chỉ đọc](D:/MilanTools/artifacts/critical-recovery/d461ca4-notepad-identity.json)
+
 ## Xác minh lại dung lượng và lựa chọn môi trường · 31/12/2026
 
 Mẫu lúc 14:04 ghi `718.049.280` byte trống trên C, `45.706.985.472` byte trên D và 12 tiến trình VS Code. Mở đọc độc quyền bị chặn ở cả ba tệp VSIX cụ thể trong bảng dưới. Tổng logical `1.430.045.034` byte. Thu hồi đủ ba tệp vẫn còn thiếu khoảng 3,0 GiB để chạm guard 5 GiB theo mẫu này. Chưa thay đổi tệp. [Biên nhận dung lượng](D:/MilanTools/artifacts/critical-recovery/9256363-storage-preflight.json)

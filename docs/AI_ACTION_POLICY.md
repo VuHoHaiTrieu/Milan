@@ -1,5 +1,7 @@
 # Chính sách trợ lý
 
+Bộ lập kế hoạch theo ràng buộc có thể diễn giải mục tiêu hai nguồn rõ ràng thành vai trò điều khiển và trạng thái UIA. Rust chọn lần lượt trong menu typed, đọc lại trước khi chuẩn bị thẻ và chỉ dùng cửa sổ đã chọn. Yêu cầu hai nguồn chưa ràng buộc được cần làm rõ. Các mục tiêu khác có thể dùng model cục bộ với menu đã lọc theo đích nháp nếu người dùng nêu duy nhất một đích. Hiệu ứng cần thẻ hoặc picker hiện hành. Quyền theo nhiệm vụ đang thử trên tài nguyên fixture Windows. [Phạm vi và điều kiện nghiệm thu](GENERAL_COMPUTER_INTELLIGENCE.md)
+
 Registry soạn nháp Auto tách chọn nhãn, bỏ nhãn và chọn đích. Model có thể ghép tối đa hai nhãn trong phạm vi cửa sổ đã chọn. Rust giữ thứ tự, giới hạn 160 đơn vị UTF-16, phiên bản quan sát và hồ sơ đích. Khi đọc lại phát hiện đổi giao diện hoặc mất cửa sổ, dữ liệu của phiên cũ bị loại khỏi menu. Quyền mở Ghi chú tạm hoặc Notepad và quyền lưu tệp tiếp tục qua các bước xác nhận hiện có. [Kiểm toán và đề xuất quyền theo nhiệm vụ](GENERAL_COMPUTER_INTELLIGENCE.md)
 
 Auto có thể chuẩn bị một nhãn UIA để soạn vào tài liệu trống mới trong Notepad cổ điển đã xác minh. Model chọn chỉ số tool theo cửa sổ, trạng thái và nhãn đã đọc, registry giữ đích và văn bản. Ghi một lần cần thẻ duyệt riêng. Bản nháp xác minh sau ghi có thể xuất TXT qua hộp thoại chọn tệp mới. Thao tác lưu dùng nội dung đã xác minh tại thời điểm ghi và có quyền độc lập với việc nhập trong Notepad.

@@ -1,5 +1,11 @@
 # Milan · Kiểm toán mục tiêu cuối cùng
 
+## Lập kế hoạch lai trong phạm vi hai cửa sổ · 31/12/2026
+
+**NOT ACHIEVED.** Auto tích hợp lập kế hoạch theo mục tiêu hai nguồn, đích nháp có kiểu và phạm vi UIA đã chọn. Pilot thử chỉ được biên dịch trong fixture Windows. Điều phối browser và Explorer theo mục tiêu, tác động tùy ý qua menu/tab/dialog, phục hồi nhiều ứng dụng trên sản phẩm và xác nhận quyền theo nhiệm vụ còn thiếu bằng chứng hoặc adapter. [Kiểm toán kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md)
+
+`DOC-04` dừng ở DriveGuard của `d461ca4`. Bảng điểm có một ca BLOCKED, 149 NOT_RUN, toàn bộ 60 ca acceptance NOT_RUN. Phép đo quyết định, fixture Win32, gói Windows trên runner và Android static có hồ sơ riêng. [Điểm native](D:/MilanTools/artifacts/critical-recovery/d461ca4-native-acceptance/score.json) · [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md)
+
 ## Ghép bằng chứng từ hai cửa sổ · 31/12/2026
 
 **NOT ACHIEVED.** Auto có thể dùng cùng danh mục thu thập nhãn, bỏ nhãn và chọn đích trong phạm vi đã cấp. Nhãn gắn với phiên bản UIA, phải được đọc lại trước khi ghép và tạo thẻ. Registry lựa chọn dùng chung cho Ghi chú tạm và Notepad. Thao tác thực tế vẫn chịu quyền từng bước và hậu kiểm hiện có. Các nhóm tác động cơ bản trong ứng dụng bất kỳ, điều phối browser, điều phối file và quyền theo nhiệm vụ vẫn còn mở. [Kiểm toán và đề xuất](GENERAL_COMPUTER_INTELLIGENCE.md)
