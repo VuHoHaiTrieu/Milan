@@ -7,6 +7,9 @@ on:
       - '.github/workflows/windows-model-effects.yml'
       - 'scripts/Test-MilanHostedModelEffects.ps1'
       - 'src-tauri/src/assistant/agent/desktop_goal/**'
+      - 'src-tauri/src/assistant/agent/goal_runtime.rs'
+      - 'src-tauri/src/assistant/agent/local_model.rs'
+      - 'src-tauri/src/assistant/effects/task_scope.rs'
   workflow_dispatch:
 
 permissions:

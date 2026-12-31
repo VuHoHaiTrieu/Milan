@@ -29,5 +29,15 @@ $env:MILAN_FIXTURE_MODEL = 'all'
 $env:TEMP = Join-Path $root 'temp'
 $env:TMP = $env:TEMP
 $log = Join-Path $env:RUNNER_TEMP 'milan-scoped-model-effects.log'
-& cargo test --locked --manifest-path src-tauri/Cargo.toml --lib assistant::agent::desktop_goal::execution_lab::compare_local_planners_on_scoped_win32_goals -- --ignored --exact --nocapture | Tee-Object -FilePath $log
+$cpu = Get-CimInstance Win32_Processor
+$memory = Get-CimInstance Win32_OperatingSystem
+$machine = [ordered]@{
+    processor = @($cpu | ForEach-Object { $_.Name.Trim() })
+    cores = ($cpu | Measure-Object NumberOfCores -Sum).Sum
+    logicalProcessors = [Environment]::ProcessorCount
+    visibleMemoryKiB = $memory.TotalVisibleMemorySize
+    freeMemoryKiB = $memory.FreePhysicalMemory
+}
+"MILAN_MODEL_HOST $($machine | ConvertTo-Json -Compress)" | Tee-Object -FilePath $log
+& cargo test --locked --manifest-path src-tauri/Cargo.toml --lib assistant::agent::desktop_goal::execution_lab::compare_local_planners_on_scoped_win32_goals -- --ignored --exact --nocapture | Tee-Object -FilePath $log -Append
 exit $LASTEXITCODE

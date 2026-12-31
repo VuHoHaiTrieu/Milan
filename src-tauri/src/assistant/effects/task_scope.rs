@@ -179,7 +179,6 @@ impl<'a> Scope<'a> {
 #[ignore = "security gate using Windows-owned child windows and temporary directories"]
 fn task_scope_rejects_stale_revoked_and_outside_effects_and_verifies_receipts() {
     use crate::{desktop_uia::tests::spawn_fixture, fixture_verification::Fixture};
-    use sha2::{Digest, Sha256};
     let (owned, window, edit) = spawn_fixture("input");
     let (unrelated, other_window, other_edit) = spawn_fixture("input");
     let folder = Fixture::new();
@@ -225,8 +224,10 @@ fn task_scope_rejects_stale_revoked_and_outside_effects_and_verifies_receipts() 
         .unwrap();
     let receipt = serde_json::to_value(receipt).unwrap();
     assert_eq!(receipt["bytes"], 16);
-    let independent = Sha256::digest(std::fs::read(&destination).unwrap());
-    assert_eq!(receipt["sha256"], format!("{independent:x}"));
+    assert_eq!(
+        receipt["sha256"],
+        "bec973347137101386da7754827cd9e379e5d28ee45ddf72549fd3b0fe09ffe0"
+    );
     assert_eq!(std::fs::read(destination).unwrap(), b"Milan task scope");
     assert!(matches!(
         task.create_text(folder.root(), "second.txt", b"x"),
