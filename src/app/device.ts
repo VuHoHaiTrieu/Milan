@@ -265,6 +265,7 @@ export interface AssistantResponse {
   explanation: string;
   steps: AssistantStep[];
   storageReviewId?: string;
+  fileSearch?: FileSearchQuery;
   rfcDraft?: RfcDraft;
   applicationWorkbook?: { id: number; rows: number; reportedSizes: number };
   desktopObservation?: DesktopObservation;

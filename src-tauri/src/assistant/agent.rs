@@ -1811,6 +1811,34 @@ pub(crate) fn run_auto(
         "en" => Some(Language::En),
         _ => None,
     };
+    if !cancelled()
+        && let Some(l) = language
+    {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .and_then(|duration| duration.as_millis().try_into().ok())
+            .unwrap_or_default();
+        if let Some(plan) = crate::file_search::intent::prepare(&request.query, now) {
+            let mut response = super::message(
+                Disposition::Clarification,
+                l.text("Tìm tệp theo yêu cầu", "Find files by criteria"),
+                if plan.is_ok() {
+                    l.text(
+                        "Kiểm tra bộ lọc rồi chọn thư mục để Milan tìm tệp.",
+                        "Review the filters and choose a folder for Milan to search.",
+                    )
+                } else {
+                    l.text(
+                        "Cần làm rõ điều kiện. Milan hỗ trợ loại tệp, tên chứa một cụm, dung lượng, ngày sửa gần đây và cách sắp.",
+                        "Clarify the criteria. Milan supports file type, a phrase in the name, size, recent modification and sort order.",
+                    )
+                },
+            );
+            response.file_search = plan.ok();
+            return response;
+        }
+    }
     #[cfg(windows)]
     if !cancelled()
         && let Some((draft, l)) = super::research::rfc_draft(&request.query).zip(language)

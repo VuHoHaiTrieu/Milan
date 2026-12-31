@@ -1,6 +1,8 @@
 use crate::domain::ScanEntry;
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod intent;
+
 pub(crate) const RESULT_LIMIT: usize = 100;
 const PARAM_LIMIT: u64 = (1 << 53) - 1;
 
@@ -41,7 +43,6 @@ impl FileKind {
         }
     }
 
-    #[cfg(any(windows, target_os = "android"))]
     fn extensions(self) -> &'static [&'static str] {
         match self {
             Self::Images => &["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp"],

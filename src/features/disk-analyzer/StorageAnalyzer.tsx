@@ -9,7 +9,7 @@ import type { SnapshotComparison } from "./snapshotComparison";
 import { getOrCreateSharedRequest, type SharedRequestRef } from "../../app/asyncRequest";
 import { AtlasIcon, Badge, Button, EmptyState } from "../../components/atlas";
 import VolumeList from "../../components/VolumeList";
-import { StorageSearch, StorageSearchResults } from "./StorageSearch";
+import { StorageSearch, StorageSearchCriteria, StorageSearchResults } from "./StorageSearch";
 
 const copy = {
   vi: {
@@ -202,13 +202,14 @@ export function isCurrentScanUpdate(current: ScanJob, next: ScanJob): boolean {
   return current.status !== "running" || next.status !== "pending";
 }
 
-export default function StorageAnalyzer({ language, initialJob = null, onJobChange, volumes = [] }: {
-  language: Language; initialJob?: ScanJob | null; onJobChange?: (job: ScanJob) => void; volumes?: DeviceSnapshot["storage"];
+export default function StorageAnalyzer({ language, initialJob = null, onJobChange, volumes = [], fileSearch = null }: {
+  language: Language; initialJob?: ScanJob | null; onJobChange?: (job: ScanJob) => void; volumes?: DeviceSnapshot["storage"]; fileSearch?: FileSearchQuery | null;
 }) {
   const t = copy[language];
   const vi = language === "vi";
   const android = /Android/i.test(navigator.userAgent);
   const [scope, setScope] = useState<ScanScope | null>(null);
+  const [confirmedSearchScope, setConfirmedSearchScope] = useState<ScanScope | null>(null);
   const [job, setJob] = useState<ScanJob | null>(initialJob); const [error, setError] = useState<string | null>(null);
   const [snapshotError, setSnapshotError] = useState<{ kind: "read" | "save"; code?: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -224,6 +225,7 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
   const saveInFlight = useRef(false);
   const historyRevision = useRef(0);
   const actionInFlight = useRef(false);
+  const pickedHere = useRef(false);
   const currentJob = useRef(initialJob);
   const publishJob = (value: ScanJob, started = false) => {
     if (!started && currentJob.current && !isCurrentScanUpdate(currentJob.current, value)) return false;
@@ -288,9 +290,13 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     return poll(pollAndroidScanScope, outcome => {
       if (["pending", "idle"].includes(outcome.status)) return false;
       setPicking(false);
-      if (outcome.status === "selected" && outcome.scope) setScope(outcome.scope);
+      if (outcome.status === "selected" && outcome.scope) {
+        setScope(outcome.scope);
+        if (pickedHere.current) setConfirmedSearchScope(outcome.scope);
+      }
       else if (outcome.status === "cancelled") setPickerCancelled(true);
       else setError("picker_error");
+      pickedHere.current = false;
       return true;
     }, () => { if (alive.current) { setPicking(false); setError("picker_error"); } }, 120000, pickerRequest);
   }, [picking]);
@@ -310,7 +316,10 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     if (actionInFlight.current) return;
     actionInFlight.current = true;
     setBusy(true); setError(null); setPickerCancelled(false);
-    try { await requestAndroidScanScope(); if (alive.current) setPicking(true); }
+    try {
+      await requestAndroidScanScope();
+      if (alive.current) { pickedHere.current = true; setPicking(true); }
+    }
     catch { if (alive.current) setError("picker_error"); }
     finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
@@ -321,7 +330,7 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     try {
       const selected = await requestWindowsScanScope(language);
       if (!alive.current) return;
-      if (selected) setScope(selected);
+      if (selected) { setScope(selected); setConfirmedSearchScope(selected); }
       else setPickerCancelled(true);
     } catch (cause) {
       if (alive.current) {
@@ -331,19 +340,22 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     }
     finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
   };
-  const start = async (search?: FileSearchQuery) => {
-    if (actionInFlight.current || !scope) return;
+  const start = async (search?: FileSearchQuery, selected = scope) => {
+    if (actionInFlight.current || !selected) return;
     actionInFlight.current = true;
     setBusy(true); setError(null);
     try {
-      const started = await startStorageScan(scope.scopeId, 20, search);
+      const started = await startStorageScan(selected.scopeId, 20, search);
       if (alive.current) { setSaved(false); setSnapshotError(null); publishJob(started, true); }
       else onJobChange?.(started);
     } catch (e) {
       if (alive.current) {
         const code = typeof e === "string" ? e : "scan_error";
         setError(code);
-        if (["invalid_scope", "stale_scope", "stale_or_unsafe_scope"].includes(code)) setScope(null);
+        if (["invalid_scope", "stale_scope", "stale_or_unsafe_scope"].includes(code)) {
+          setScope(null);
+          setConfirmedSearchScope(null);
+        }
       }
     }
     finally { actionInFlight.current = false; if (alive.current) setBusy(false); }
@@ -362,13 +374,19 @@ export default function StorageAnalyzer({ language, initialJob = null, onJobChan
     <section className="atlas-card analyzer" aria-labelledby="analyzer-title" aria-busy={busy || picking}>
     <div className="panel-heading"><h2 id="analyzer-title">{t.title}</h2><Badge>{vi ? "Chỉ đọc" : "Read-only"}</Badge></div>
     <p className="muted">{t.hint}</p>
+    {fileSearch && <section className="storage-search">
+      <h3>{vi ? "Bộ lọc từ Trợ lý" : "Filters from Assistant"}</h3>
+      <StorageSearchCriteria query={fileSearch} language={language} />
+    </section>}
     <div className="scan-controls">
-      <output className="selected-scope" aria-label={t.path}>{scope?.displayName ?? job?.result?.scope.displayName ?? t.idle}</output>
+      <output className="selected-scope" aria-label={t.path}>{fileSearch ? confirmedSearchScope?.displayName ?? t.idle : scope?.displayName ?? job?.result?.scope.displayName ?? t.idle}</output>
       <Button disabled={disabled} onClick={() => void (android ? choose() : chooseWindowsFolder())}>{t.choose}</Button>
-      <Button tone="primary" disabled={disabled || !scope} onClick={() => void start()}>{t.start}</Button>
+      {fileSearch
+        ? <Button tone="primary" disabled={disabled || !confirmedSearchScope} onClick={() => void start(fileSearch, confirmedSearchScope)}>{vi ? "Tìm theo bộ lọc" : "Search with these filters"}</Button>
+        : <Button tone="primary" disabled={disabled || !scope} onClick={() => void start()}>{t.start}</Button>}
       {!terminal && <Button onClick={() => void cancel()}>{t.cancel}</Button>}
     </div>
-    {scope && <StorageSearch language={language} disabled={disabled} onSearch={query => void start(query)} />}
+    {scope && !fileSearch && <StorageSearch language={language} disabled={disabled} onSearch={query => void start(query)} />}
     {picking && <p role="status">{t.picking}</p>}{pickerCancelled && <p role="status">{t.pickerCancelled}</p>}
     {error && <div role="alert"><p>{errorText(error, language)}</p>{job && !terminal && <button type="button" onClick={() => { setError(null); setPollEpoch(value => value + 1); }}>{language === "vi" ? "Đọc lại trạng thái" : "Retry status query"}</button>}</div>}
     {snapshotError && <div className="notice error" role="alert"><span>{snapshotPersistenceMessage(snapshotError.kind, language, snapshotError.code)}</span>

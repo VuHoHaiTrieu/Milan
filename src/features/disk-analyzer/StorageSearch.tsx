@@ -13,6 +13,24 @@ const kinds: Record<FileSearchKind, [string, string]> = {
   apk: ["Gói Android", "Android packages"],
 };
 
+export function StorageSearchCriteria({ query, language }: { query: FileSearchQuery; language: "vi" | "en" }) {
+  const vi = language === "vi";
+  const number = new Intl.NumberFormat(language);
+  const date = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const sort = query.sort === "recent" ? (vi ? "Sửa gần đây trước" : "Recently modified first")
+    : query.sort === "name" ? (vi ? "Đường dẫn A–Z" : "Path A–Z") : (vi ? "Lớn nhất trước" : "Largest first");
+  return <ul>
+    {query.nameContains && <li>{vi ? "Tên chứa" : "Name contains"} <bdi>{query.nameContains}</bdi></li>}
+    {query.extension && <li>{vi ? "Phần mở rộng" : "Extension"} <bdi>.{query.extension}</bdi></li>}
+    {query.kind && <li>{kinds[query.kind][vi ? 0 : 1]}</li>}
+    {query.minBytes != null && <li>{vi ? "Tối thiểu" : "At least"} {number.format(query.minBytes)} byte</li>}
+    {query.maxBytes != null && <li>{vi ? "Tối đa" : "At most"} {number.format(query.maxBytes)} byte</li>}
+    {query.modifiedAfterMs != null && query.modifiedAfterMs <= 8.64e15 && <li>{vi ? "Sửa từ" : "Modified from"} {date.format(query.modifiedAfterMs)}</li>}
+    {query.modifiedBeforeMs != null && query.modifiedBeforeMs <= 8.64e15 && <li>{vi ? "Sửa đến" : "Modified through"} {date.format(query.modifiedBeforeMs)}</li>}
+    <li>{sort}</li>
+  </ul>;
+}
+
 function dayBoundary(value: string, end = false) {
   if (!value) return undefined;
   const date = new Date(value + "T00:00:00");

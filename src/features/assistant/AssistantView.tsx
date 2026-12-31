@@ -5,7 +5,7 @@ import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import { confirmMilanTask, getMilanTimer, replayDeviceInspection, stopMilanExecution, type NativePlanner, type RfcDraft, type TaskPreview, type TimerSnapshot } from "../../app/device";
-import { listAssistantWindows, saveRfcComparison, type DesktopChoices } from "../../app/device";
+import { listAssistantWindows, saveRfcComparison, type DesktopChoices, type FileSearchQuery } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
 import StorageReview from "./StorageReview";
@@ -204,7 +204,7 @@ export function assistantOutcome(response: AssistantResponse): ActivityOutcome {
 export default function AssistantView({ active, language, onNavigate, onApply, onActivity, useModel, onUseModel, modelStatus, onModelStatus }: {
   active: boolean;
   language: Language;
-  onNavigate: (view: AssistantDestination, actionId: string) => void;
+  onNavigate: (view: AssistantDestination, actionId: string, search?: FileSearchQuery) => void;
   onApply: (change: LocalChange) => boolean;
   onActivity: (action: ActivityAction, outcome: ActivityOutcome) => void;
   useModel: boolean;
@@ -685,6 +685,9 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
           {(!response.chat || response.steps.length > 0) && <h3>{response.title}</h3>}
           {response.agent?.goal && <p className="assistant-goal">{t.goal} · {response.agent.goal}</p>}
           {response.explanation && (response.workflow || !response.agent || !response.steps.length || response.disposition !== "planned") && <p>{response.explanation}</p>}
+          {response.fileSearch && <Button onClick={() => onNavigate("storage", "storage.fileSearch", response.fileSearch)}>
+            {vi ? "Xem bộ lọc và chọn thư mục" : "Review filters and choose folder"} <AtlasIcon name="arrow"/>
+          </Button>}
           {response.desktopScopeRequested && isAuto && <Button disabled={waiting || clearing || approving !== null || windowStatus === "loading"} onClick={() => void chooseWindow(asked)}>{vi ? "Chọn cửa sổ" : "Choose a window"}</Button>}
           {response.desktopObservation && <div className="assistant-workflow atlas-card" data-goal-model={response.desktopObservation.model ?? undefined} data-goal-steps={response.desktopObservation.steps.join(",")}>
             <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong>{response.desktopObservation.model && <> · {response.desktopObservation.model}</>}</p>

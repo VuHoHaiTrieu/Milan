@@ -23,7 +23,7 @@ import { presentBatteryValue, presentFinding, presentPolicyValue, presentSeverit
 import { loadPreferences, savePreferences } from "./app/preferences";
 import { getOrCreateSharedRequest, type SharedRequestRef } from "./app/asyncRequest";
 import { startResourcePolling } from "./features/resources/resourcePolling";
-import { getAssistantModelStatus, getHealthAssessment, getResourceReport, type AssistantModelStatus, type DiagnosticReport, type HealthAssessment, type LocalChange, type ResourceReport } from "./app/device";
+import { getAssistantModelStatus, getHealthAssessment, getResourceReport, type AssistantModelStatus, type DiagnosticReport, type FileSearchQuery, type HealthAssessment, type LocalChange, type ResourceReport } from "./app/device";
 
 type Language = "vi" | "en";
 export type View = "assistant" | "overview" | "resources" | "storage" | "applications" | "battery" | "optimization" | "automation" | "activity" | "settings";
@@ -57,6 +57,7 @@ function App() {
   const language = preferences.language;
   const theme = preferences.theme;
   const [view, setView] = useState<View>("overview");
+  const [fileSearch, setFileSearch] = useState<FileSearchQuery | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [tip, setTip] = useState<{ label: string; x: number; y: number } | null>(null);
@@ -158,7 +159,7 @@ function App() {
   ];
   const mobileViews: View[] = ["overview", "assistant", "resources", "storage"];
   const secondaryViews = groups.flatMap(group => group.views).filter(id => !mobileViews.includes(id));
-  const navigate = (next: View, actionId?: string) => {
+  const navigate = (next: View, actionId?: string, search?: FileSearchQuery) => {
     positions.current[view] = main.current?.scrollTop ?? 0;
     navigated.current = next !== view;
     if (actionId) positions.current[next] = 0;
@@ -166,6 +167,7 @@ function App() {
     setShowReport(actionId === "diagnostic.report.read" || actionId === "automation.evaluate");
     setMoreOpen(false);
     setTip(null);
+    setFileSearch(next === "storage" ? search ?? null : null);
     setView(next);
   };
   useLayoutEffect(() => {
@@ -242,7 +244,7 @@ function App() {
         {view === "resources" && <><PageHeading title={t.resources} /><ResourceView language={language} paused={monitoringPaused} onPause={setMonitoringPaused} /></>}
         {view === "applications" && <><PageHeading title={vi ? "Ứng dụng" : "Applications"} /><ApplicationCenter language={language} /></>}
         {view === "battery" && <><PageHeading title={t.battery} /><BatteryCenter language={language} /></>}
-        {view === "storage" && <><PageHeading title={vi ? "Không gian lưu trữ" : "Storage space"} /><StorageAnalyzer language={language} initialJob={lastScan} onJobChange={setLastScan} volumes={snapshot?.storage ?? []} /></>}
+        {view === "storage" && <><PageHeading title={vi ? "Không gian lưu trữ" : "Storage space"} /><StorageAnalyzer language={language} initialJob={lastScan} onJobChange={setLastScan} volumes={snapshot?.storage ?? []} fileSearch={fileSearch} /></>}
         {view === "optimization" && <><PageHeading title={t.optimization} /><OptimizationView language={language} jobId={lastScan?.result ? lastScan.jobId : null} onStorage={() => navigate("storage")} /></>}
         {view === "activity" && <ActivityView entries={activity} language={language} onClear={() => setActivity([])} onAssistant={() => navigate("assistant")} />}
         {view === "settings" && <><PageHeading title={labels.settings} /><SettingsView preferences={preferences} onChange={setPreferences} onClearHistory={clearHistory} modelStatus={modelStatus} useModel={useModel} onAssistant={() => navigate("assistant")} /></>}
