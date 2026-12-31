@@ -183,6 +183,9 @@ fn task_scope_rejects_stale_revoked_and_outside_effects_and_verifies_receipts() 
     let (unrelated, other_window, other_edit) = spawn_fixture("input");
     let folder = Fixture::new();
     let outside = Fixture::new();
+    // Prepare the pre-existing alias before granting and pinning the fixture directories.
+    let protected = outside.file("must-stay.txt", b"untouched");
+    std::fs::hard_link(&protected, folder.slot("alias.txt")).unwrap();
     let stop = AtomicBool::new(false);
     assert!(matches!(
         Scope::approved_fixture(&owned.0, other_window, folder.root(), &stop),
@@ -263,14 +266,10 @@ fn task_scope_rejects_stale_revoked_and_outside_effects_and_verifies_receipts() 
     ));
     assert_eq!(std::fs::read(existing).unwrap(), b"unchanged");
 
-    // A new leaf must never write through an existing alias into another directory.
-    let destination = outside.file("must-stay.txt", b"untouched");
-    let alias = folder.slot("alias.txt");
-    std::fs::hard_link(&destination, &alias).unwrap();
     let mut aliases = Scope::approved_fixture(&owned.0, window, folder.root(), &stop).unwrap();
     assert!(matches!(
         aliases.create_text(folder.root(), "alias.txt", b"blocked"),
         Err(Failure::NotApplied("report_already_exists"))
     ));
-    assert_eq!(std::fs::read(destination).unwrap(), b"untouched");
+    assert_eq!(std::fs::read(protected).unwrap(), b"untouched");
 }
