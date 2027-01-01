@@ -63,7 +63,7 @@ Bản Windows build `26200` trả Authenticode catalog `Valid`, publisher Micros
 | Qwen3-1.7B | Q8_0 GGUF chính thức 1,83 GB, Apache-2.0 | Khởi động với `llama.cpp` trên CPU và xác minh chat template, tiếng Việt, chọn công cụ và JSON có schema qua cùng oracle. [Hồ sơ model và tệp](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/main) |
 | Qwen3.5-2B | Checkpoint chính thức khoảng 4,57 GB, Apache-2.0 | Xác minh phiên bản runtime và chọn bản GGUF có nguồn, digest và giấy phép rõ. Model card mô tả tool calling nhưng chưa có số đo cho tiếng Việt, nhiều bước hay RAM trên Milan. [Model card](https://huggingface.co/Qwen/Qwen3.5-2B) · [Danh sách tệp](https://huggingface.co/Qwen/Qwen3.5-2B/tree/main) |
 
-Host i5-1340P, 12 lõi và 16 luồng, có 16.454.352 KiB RAM hệ điều hành nhận và 3.490.892 KiB RAM trống tại thời điểm đo. Đây là mẫu tại một thời điểm. Hai ứng viên chưa được tải hoặc chạy. Khả năng Android cần phép đo riêng trên ARM64, tính cả bộ nhớ ngữ cảnh và giới hạn nền. Khi phân phối kèm model cần kiểm giấy phép của đúng tệp, giữ giấy phép và thông báo theo yêu cầu. [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
+Host i5-1340P, 12 lõi và 16 luồng, có 16.454.352 KiB RAM hệ điều hành nhận và 3.490.892 KiB RAM trống trong mẫu ban đầu. Hai ứng viên đã chạy riêng trên Windows hosted ngày 02/01/2027. Khả năng Android cần phép đo riêng trên ARM64, tính cả bộ nhớ ngữ cảnh và giới hạn nền. Khi phân phối kèm model cần kiểm giấy phép của đúng tệp, giữ giấy phép và thông báo theo yêu cầu. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
 
 ## Ma trận Android
 
@@ -119,3 +119,21 @@ Quyền MediaProjection chỉ mở quan sát hình ảnh từng phiên. Không s
 28. Lấy bảng từ cửa sổ trình duyệt, điền vào ứng dụng kế toán rồi kiểm từng dòng.
 29. Tự tìm ứng dụng khác để làm tiếp nếu ứng dụng đang dùng biến mất giữa chừng.
 30. Trên Android, chuyển sang ứng dụng khác và đi qua các tab để kiểm một mục trong ứng dụng đó.
+## Khôi phục lập kế hoạch và kiểm chứng nguồn · 2027-01-02
+
+`goal_plan::next` tìm đường trên trạng thái hữu hạn do adapter khai báo, tối đa 192 trạng thái và tám bước. Mỗi lượt chỉ trả bước tiếp theo. Nhánh desktop dùng thứ tự nguồn đã ràng buộc với hai cửa sổ người dùng chọn. Khi thu thập xong phải đọc lại UIA, đối chiếu đích và các nhãn trước khi tạo preview. Policy cùng registry hiện hành giữ quyền tác động. Nhánh tài liệu dùng cùng planner để duyệt độc lập tối đa ba tệp TXT, MD hoặc CSV đã chọn. Một nguồn lỗi vẫn có biên nhận riêng và các nguồn còn đọc được vẫn có đoạn trích cùng số dòng. Người dùng chọn đích tệp Word mới trên Windows bằng hộp thoại lưu hiện hành. [Planner](../src-tauri/src/assistant/goal_plan.rs) · [Desktop](../src-tauri/src/assistant/agent/desktop_goal/draft/goal.rs) · [Tài liệu](../src-tauri/src/assistant/knowledge.rs)
+
+Nguồn và đích của luồng desktop hiện được hiểu cho nhóm mục tiêu nhãn UIA đã ràng buộc. Luồng tài liệu nhận nhóm câu VI/EN nêu rõ chủ đề, tài liệu sẽ chọn và yêu cầu báo cáo Word. Kết quả là các đoạn liên quan, có dẫn nguồn. Công việc tìm toàn bộ nội dung một thư mục, nối bảng theo khóa, trình duyệt tổng quát và di chuyển dữ liệu qua ứng dụng bất kỳ còn mở. Pilot quyền theo nhiệm vụ tiếp tục chỉ biên dịch trong fixture. Android dùng chung luồng đọc và preview, lưu DOCX qua SAF chưa triển khai.
+
+### Câu thử luồng tài liệu mới
+
+Chọn Auto trong Trợ lý, dùng tệp tổng hợp UTF-8. Mỗi câu yêu cầu chọn tối đa ba tệp. Mục lưu Word cần Windows. Cả tám câu còn chờ nghiệm thu Tauri tương tác.
+
+1. Tìm thông tin về ngân sách thiết bị trong các tài liệu tôi chọn rồi tạo báo cáo Word.
+2. Tìm thời hạn giao hàng trong tài liệu tôi chọn và tạo báo cáo Word.
+3. Trích xuất lịch bảo trì trong ba tài liệu tôi chọn rồi xuất Word.
+4. Đối chiếu kết quả kiểm kê trong các tài liệu tôi chọn rồi tạo báo cáo Word.
+5. Tìm thông tin về lịch nghiệm thu trong các tài liệu đã chọn và tạo một báo cáo Word.
+6. Trích xuất khối lượng vật tư trong các tài liệu tôi chọn và tạo báo cáo Word.
+7. Tìm hạn mức lưu trữ trong tài liệu tôi chọn rồi xuất Word.
+8. Đối chiếu thời hạn bảo hành trong ba tài liệu tôi chọn rồi tạo báo cáo Word.

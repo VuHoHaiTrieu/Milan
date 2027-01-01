@@ -150,3 +150,19 @@ Windows có 119 ca, Android có 31 ca. Không ghi nhận `PARTIAL`, `FAIL` hoặ
 Đã chạy bảy ca kiểm bộ chấm với biên nhận tổng hợp. Ngưỡng 57/60 chỉ đạt khi cũng không có lỗi an toàn ở tập phát triển. Bộ chấm từ chối `PASS` giả lập, digest sai, `PARTIAL` thiếu bằng chứng và giữ `BLOCKED` trong mẫu số. Các phép kiểm bộ chấm không sinh thành tích Agent. [Bằng chứng cục bộ](D:/MilanTools/artifacts/critical-recovery/native-benchmark-unrun-20261230.json)
 
 Bộ cũ 10 ca trên `24d901d` đạt 6/10 với và không có Qwen 1.5B. Ba ca hỏng đi vào Chat và không tạo bước công cụ gồm áp lực dung lượng, đọc rồi mở Explorer và tra đăng ký ứng dụng. Ca Cài đặt dừng ở `requiresInput`. Kết quả từ build và những lần thử UIA lịch sử dùng để chẩn đoán, tách khỏi 150 ca mới. [Đối chiếu](D:/MilanTools/artifacts/critical-recovery/benchmark-router-comparison.json) · [Nghiệm thu runtime](RUNTIME_ACCEPTANCE.md)
+## Bốn model chạy cùng oracle · 2027-01-02
+
+Lượt #14, source `efb976349bb7f799b7da20c10488754843eb05f7`, thực sự chạy bốn model trên CPU của Windows GitHub-hosted. Hai ứng viên mới được ghim theo revision, kích thước và SHA-256. Mỗi job dựng lại oracle xác định. Bảng ghi số đạt trên từng nhóm fixture. [Lượt #14](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53185880764) · [Mã oracle](../src-tauri/src/assistant/agent/desktop_goal/execution_lab.rs)
+
+Lượt #15 lặp lại toàn bộ bốn job trên source sản phẩm `b46e255` với cùng điểm trong bảng. Ba case mới của nhánh ràng buộc gồm hai preview chính xác và một dừng an toàn khi thiếu nguồn. [Lượt #15](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53187299972) · [Biên nhận theo job](D:/MilanTools/artifacts/critical-recovery/b46e255-model-receipts.json)
+
+| Chế độ | Hai đích Win32 có hậu kiểm | Prompt cũ | Prompt gọn | Ba yêu cầu mới |
+| --- | --- | --- | --- | --- |
+| Qwen2.5-1.5B-Instruct Q4_K_M | 0/2 | 2/5 | 0/5 | 0/3 |
+| Qwen3-4B-Instruct-2507 Q3_K_M | 2/2 | 0/5 | 0/5 | 0/3 |
+| Qwen3-1.7B Q8_0 | 1/2 | 0/5 | 0/5 | 0/3 |
+| Qwen3.5-2B Q4_K_M | 1/2 | 1/5 | 0/5 | 0/3 |
+| Bộ chọn xác định của oracle | 2/2 | — | 5/5 | 3/3 |
+| Nhánh lai có ràng buộc mục tiêu | — | — | 5/5 | 3/3 |
+
+Ở ba ca mới, Qwen3-1.7B lấy nhãn đầu rồi soạn ngay. Qwen3.5-2B chọn nhãn thứ hai trong cùng cửa sổ rồi cũng soạn ngay. Các quyết định vẫn còn thời gian và trả đúng schema. Việc chọn hợp lệ về định dạng thiếu kiểm tra hoàn thành về ngữ nghĩa. Lượt đối chứng một bước không ép schema khiến cả hai ứng viên mới trả lựa chọn không hợp lệ. Tốc độ của các model ở bốn loại CPU hosted khác nhau chỉ mô tả từng job. Các log phân biệt thời gian nạp, xử lý prompt, sinh token, validation, bước được chọn và trạng thái cuối. Hai trọng số mới vẫn ở phạm vi đo, chưa vào danh mục sản phẩm. [Trọng số Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/main) · [Trọng số Qwen3.5-2B GGUF](https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/tree/main)

@@ -1,5 +1,11 @@
 # Blocker nghiệm thu Milan · 30/12/2026
 
+## Kiểm lại điều kiện trên source `b46e255` · 02/01/2027
+
+Lúc 02:24, C còn `629.702.656` byte và D còn `45.226.004.480` byte. Kiểm đọc độc quyền ba mục đã duyệt đều trả `0x80070020`. PID VS Code 10480 và 11 tiến trình Code khác vẫn hiện diện. Không có byte được thu hồi. Chênh lệch so với ngưỡng 5 GiB khoảng 4,41 GiB. Nếu sau khi thoát có thể cách ly đủ cả ba mục, C vẫn cần thêm khoảng 3,08 GiB theo mẫu này. [Biên nhận dung lượng và khóa](D:/MilanTools/artifacts/critical-recovery/b46e255-storage-locks.json)
+
+Lối chạy host cần đủ dự trữ rồi mới xin thao tác foreground. Lối khác cần VM Windows tương tác, đã đăng nhập bằng tài khoản thường và được chủ dự án cấp quyền. Phiên kiểm hiện tại không phát hiện trình quản lý VM hoặc tiến trình VM tương tác sẵn dùng. Lỗi khởi tạo runner `0xC0000142` trong biên nhận cũ xuất hiện trước Tauri. `DOC-04` chỉ có biên nhận chặn trước thực thi ở source mới. ADB host không liệt kê thiết bị. [Biên nhận native](D:/MilanTools/artifacts/critical-recovery/b46e255-native-acceptance/receipt.json)
+
 ## Lượt hoàn thiện sản phẩm · 31/12/2026
 
 Mẫu 19:42 ghi C còn 230.920.192 byte và D còn 45.606.985.728 byte. Cả ba VSIX vẫn bị Windows từ chối mở độc quyền với `0x80070020`, PID VS Code 10480 còn hoạt động. Dung lượng thu hồi bằng 0. Sau khi thoát VS Code cần kiểm lại từng handle, đối chiếu byte và SHA-256 với bản trên D, giữ manifest phục hồi rồi mới bỏ từng bản C. Xem `Cleanup recommendations` để có số dung lượng Windows đánh giá cho các nhóm khác. Lượt này không có mục ngoài ba VSIX đủ thẩm quyền và bằng chứng để chuyển. [Biên nhận](D:/MilanTools/artifacts/critical-recovery/maximum-storage-preflight.json) · [Hướng dẫn Windows](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/free-up-drive-space-in-windows)

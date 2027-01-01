@@ -1,5 +1,15 @@
 # Hồ sơ nghiệm thu native Milan
 
+## Bộ lập kế hoạch dùng chung và báo cáo có nguồn · 2027-01-02
+
+CI #296 trên `b46e255d58e251b734742f2e649dcae449f753bb` chạy test mở lại DOCX từ một TXT hợp lệ và một CSV lỗi. DOCX có đoạn trích `40 triệu` và trạng thái nguồn lỗi. Ca Windows riêng qua hai cửa sổ Win32 của fixture, chọn đích dự phòng sau khi đích cũ đóng và đọc kiểm lại tệp. Tauri tương tác trên host vẫn dừng ở DriveGuard trước khi mở EXE hoặc model. [CI #296](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53187300095) · [Biên nhận native](D:/MilanTools/artifacts/critical-recovery/b46e255-native-acceptance/receipt.json)
+
+Windows #50 cùng source qua cài mới, nâng cấp từ gói fixture cùng payload và gỡ MSI/NSIS. Dữ liệu ứng dụng mẫu được giữ. Job packaged runtime, native editor và desktop probe ghi skipped. APK ARM64 cùng SHA qua build, ký thử v2/v3 và căn 16 KiB. [Windows #50](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53187320972) · [Manifest Windows](D:/MilanTools/artifacts/critical-recovery/b46e255-windows-hosted/packages/windows-packages.json) · [Manifest Android](D:/MilanTools/artifacts/critical-recovery/b46e255-android-static/package/android-package.json)
+
+Emulator Linux #23 dừng ở phép kiểm quyền đọc và ghi `/dev/kvm`, trước khi mở guest hoặc cài APK. Thiết bị Android ARM64 vật lý tiếp tục hoãn theo yêu cầu. [Emulator #23](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53187725380) · [Log](D:/MilanTools/artifacts/critical-recovery/android-emulator-53187725380-linux.log)
+
+Emulator Intel #22 API 34 khởi động guest x86_64, xác minh APK đúng SHA, cài qua `libndk_translation.so` và mở MainActivity. Ảnh đầu đã có hộp thoại “Process system isn't responding”. Ảnh cuối đã quan sát cho thấy Tổng quan, Dữ liệu hiện tại, Bộ nhớ trong và đồ thị RAM phía sau cùng hộp thoại. Event log ghi ANR của Google Search, Android System Intelligence, Phone và Google Play Services. Log tiến trình Milan ghi SELinux từ chối `/proc/stat`, chưa xác định quan hệ nhân quả với ANR của guest. Job thất bại ở điều kiện quan sát đầy đủ Overview và thiếu XML chẩn đoán. [Emulator #22](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53187357453) · [Ảnh đầu](D:/MilanTools/artifacts/critical-recovery/android-emulator-53187357453/evidence/guest-first-milan-foreground.png) · [Ảnh cuối](D:/MilanTools/artifacts/critical-recovery/android-emulator-53187357453/evidence/guest-final.png) · [Sự kiện guest](D:/MilanTools/artifacts/critical-recovery/android-emulator-53187357453/evidence/guest-events.txt)
+
 ## Tìm tệp từ Auto và kiểm định danh Notepad · 2026-12-31
 
 Ca Windows từ câu yêu cầu tìm PDF đến `run_windows` kiểm kích thước theo biên nghiêm ngặt, sắp theo tên và bỏ nguồn ngoài thư mục thử. Test React kiểm hiển thị bộ lọc VI/EN như văn bản. Hai kết quả thuộc fixture. Giao diện Tauri mới chưa được thao tác trên host vì guard C. [Hồ sơ CI sản phẩm](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52967749339) · [Bảng điểm native](D:/MilanTools/artifacts/critical-recovery/1715148-native-acceptance/score.json)

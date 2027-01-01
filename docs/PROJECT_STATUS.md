@@ -1,5 +1,17 @@
 # Trạng thái dự án
 
+## Khôi phục trí tuệ tự chủ · 2027-01-02
+
+Mã sản phẩm `b46e255d58e251b734742f2e649dcae449f753bb` đưa lập kế hoạch trên trạng thái hữu hạn vào luồng ghép hai nguồn UIA và phân tích tối đa ba tài liệu đã chọn. Auto chuyển yêu cầu báo cáo Word vào cửa sổ chọn tệp. Backend giữ lỗi riêng từng nguồn, giữ đoạn trích và số dòng từ các nguồn đọc được, sau đó chuẩn bị báo cáo cho hộp thoại lưu hiện hành trên Windows. Thay đổi ở Rust planner, desktop adapter, knowledge, IPC và hai thành phần Trợ lý. [Kiến trúc và câu thử](GENERAL_COMPUTER_INTELLIGENCE.md)
+
+CI #296 qua đúng SHA, gồm lint, typecheck, build, 94 test frontend, Rust fmt/Clippy, 211 test thư viện, 8 tích hợp và 5 phép Windows chạy riêng. Hồi quy mới đọc lại DOCX thật từ fixture một CSV lỗi và một TXT hợp lệ. Kiểm DriveGuard ở fixture qua, npm production audit có 0 advisory. OSV so 432 gói trong Cargo.lock, báo một mục bảo trì `chrono` 0.4.45. Cây phụ thuộc Windows x64 và Android ARM64 đang dùng không liệt kê crate này. [CI #296](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53187300095) · [Báo cáo OSV](D:/MilanTools/artifacts/critical-recovery/b46e255-rust-osv.json)
+
+Hai Qwen mới chạy thật cùng hai model đang có. Hiện tượng lặp lại là soạn nháp sau một nguồn hoặc lấy sai nguồn dù choice qua schema và còn thời gian. Bốn model có 0/3 ca mới trong fixture quyết định #14. Hành vi chính sách hiện giữ xác minh dữ liệu trước khi mở thẻ duyệt. [Biên nhận model #14](D:/MilanTools/artifacts/critical-recovery/efb9763-model-receipts.json) · [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md)
+
+Ổ C dưới DriveGuard, ba VSIX còn khóa. Windows runtime tương tác ở source này dừng tại preflight, `DOC-04` BLOCKED và 149 ca khác NOT_RUN. Tập acceptance có 60 NOT_RUN. Android vật lý đang hoãn theo yêu cầu. Việc ưu tiên tiếp theo khi có desktop đủ điều kiện là chạy `DOC-04` từ launcher có DriveGuard và kiểm luồng Word với tệp thử, sau đó tiếp tục tập native theo oracle đã ghim. [Biên nhận](D:/MilanTools/artifacts/critical-recovery/b46e255-native-acceptance/receipt.json) · [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md)
+
+Bốn gói thử đã đối chiếu kích thước và SHA-256 trên D. Windows #50 qua vòng đời bộ cài fixture, APK cùng source qua kiểm tĩnh. Android Intel #22 quan sát Tổng quan dưới hộp thoại ANR của guest. Linux #23 dừng vì quyền KVM. Lượt model #15 trên source này tái hiện điểm của cả bốn model. [Kết quả theo nền tảng](RUNTIME_ACCEPTANCE.md) · [Biên nhận model](D:/MilanTools/artifacts/critical-recovery/b46e255-model-receipts.json) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-b46e255.json)
+
 ## Hoàn thiện Auto tìm tệp và kiểm tra model · 2026-12-31
 
 Auto có thể biên dịch yêu cầu tìm tệp VI/EN thành bộ lọc typed gồm loại, phần mở rộng, tên, ngưỡng dung lượng, thời gian sửa và cách sắp xếp. Màn hình Lưu trữ hiển thị bộ lọc, yêu cầu chọn phạm vi mới và chạy qua scanner sẵn có của Windows/Android. Kết quả một phần, hủy và lỗi tiếp tục dùng trạng thái gốc. Hồi quy gửi bộ lọc vào scanner Windows trên fixture thực và kiểm tra JSX song ngữ. [Kiểm toán năng lực](GENERAL_COMPUTER_INTELLIGENCE.md) · [Chính sách](AI_ACTION_POLICY.md)

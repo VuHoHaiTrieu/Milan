@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Khôi phục bộ lập kế hoạch và đo thêm model · 2027-01-02
+
+`efb9763` ghim và chạy thêm Qwen3-1.7B Q8_0 cùng Qwen3.5-2B Q4_K_M trên Windows hosted, cùng hai model đang có. `b46e255` nối lập kế hoạch hữu hạn vào ghép nguồn UIA và luồng tài liệu báo cáo Word. Hồi quy xác minh DOCX chứa đoạn trích hợp lệ và thông báo nguồn CSV lỗi. CI #296 qua Windows và Android static. Kết quả mới chưa có biên nhận sản phẩm Windows tương tác vì DriveGuard chặn ở dự trữ C. Tập 60 acceptance vẫn chưa chạy. [Trạng thái](PROJECT_STATUS.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Bảng điểm](D:/MilanTools/artifacts/critical-recovery/b46e255-native-acceptance/score.json)
+
 ## Auto tìm tệp và thí nghiệm prompt desktop · 2026-12-31
 
 Nối mục tiêu VI/EN thành bộ lọc scanner chung Windows/Android, chọn thư mục qua OS picker và hiển thị phạm vi trước khi chạy. Lượt A/B xác định prompt gọn giảm token nhưng giảm chất lượng, nên giữ thử nghiệm trong test. Xác minh catalog Notepad tại thời điểm timestamp, thêm ca hard link cho pilot và kiểm lại VSIX bằng Restart Manager. Bộ cài Windows #49 và APK ký thử đã kiểm hash trên D. `DOC-04` chưa chạy vì DriveGuard. [Trạng thái](PROJECT_STATUS.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

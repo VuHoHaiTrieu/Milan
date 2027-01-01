@@ -1,5 +1,11 @@
 # Milan completion matrix
 
+## G0–G9 · Khôi phục trí tuệ tự chủ · 2027-01-02
+
+G1 có bốn model chạy thật dưới cùng oracle Windows. Cả bốn đạt 0/3 trên nhóm mục tiêu nhiều bước mới. G3 dùng chung planner trạng thái hữu hạn để ràng buộc bằng chứng desktop và phân tích tài liệu được chọn. G4/G5 vẫn thiếu Tauri desktop có tác động và biên nhận xuyên ứng dụng. G6 tiếp tục giữ pilot trong fixture. G0 chặn host vì dự trữ C. G8 ghi 0 ca chạy trong tập 150, gồm 1 BLOCKED và 149 NOT_RUN. Tập 60 acceptance có 60 NOT_RUN, mục tiêu 57/60 còn thiếu. G9 giữ `NOT ACHIEVED`. [Model](AUTONOMOUS_AGENT_BENCHMARK.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Bảng điểm](D:/MilanTools/artifacts/critical-recovery/b46e255-native-acceptance/score.json)
+
+G7 có gói Windows và APK cùng SHA. MSI và NSIS qua vòng đời trên máy thử, APK qua kiểm tĩnh, emulator Intel mở được màn hình Tổng quan dưới hộp thoại ANR. Windows desktop thường, Android runtime đầy đủ và Android vật lý còn thiếu. [Bằng chứng G7](RUNTIME_ACCEPTANCE.md)
+
 ## G0–G9 · Tìm tệp có phạm vi và kiểm model
 
 G0 xác minh DriveGuard tại host, ổ C vẫn dưới ngưỡng. G1/G3 có thử A/B prompt desktop và luồng Auto lọc tệp theo metadata trên hai nền tảng. G4/G5 còn phụ thuộc thử đầu cuối xuyên ứng dụng. G6 giữ pilot trong fixture Windows. G7 có bộ cài fixture và APK Android static. G8 không có ca acceptance thực thi. G9 giữ mục tiêu tổng thể `NOT ACHIEVED`. [Kiểm toán](GENERAL_COMPUTER_INTELLIGENCE.md) · [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md)

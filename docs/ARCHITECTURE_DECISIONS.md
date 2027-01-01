@@ -190,3 +190,7 @@ Auto lập tập bước từ registry collector chỉ đọc. Bước tổng h�
 ### V15.1. Đề xuất batch Auto và làm mới bằng chứng
 
 Chẩn đoán Auto tái sử dụng schema, gác cửa tài nguyên, planner và executor Device. Rust khóa scope đọc trước, giữ liên kết số đo với collector thực và giới hạn làm mới bằng chứng. Chat tái sử dụng evaluator và thẻ tính toán của Auto. [Nghiệm thu V15.1](RUNTIME_ACCEPTANCE.md)
+
+### Khôi phục 2027-01-02. Lập kế hoạch từ trạng thái của adapter
+
+Hàm lập kế hoạch hữu hạn dùng chung chỉ trả bước kế tiếp đã được adapter đưa ra. Mỗi lần gọi dựa trên bằng chứng còn hiệu lực và đích được khai báo rõ. Thực thi, xác minh và cấp quyền tiếp tục do registry và adapter kiểm soát. Adapter tài liệu giữ lỗi theo từng nguồn và không cấp ID lưu nếu thiếu đoạn có dẫn nguồn. Quyết định có phạm vi nội bộ, không thêm quyền hệ điều hành. [Luồng và giới hạn](GENERAL_COMPUTER_INTELLIGENCE.md)
