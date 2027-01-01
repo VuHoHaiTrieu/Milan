@@ -1,5 +1,10 @@
 # Milan Autonomous Engineering Ledger
 
+## Auto tìm tệp và thí nghiệm prompt desktop · 2026-12-31
+
+Nối mục tiêu VI/EN thành bộ lọc scanner chung Windows/Android, chọn thư mục qua OS picker và hiển thị phạm vi trước khi chạy. Lượt A/B xác định prompt gọn giảm token nhưng giảm chất lượng, nên giữ thử nghiệm trong test. Xác minh catalog Notepad tại thời điểm timestamp, thêm ca hard link cho pilot và kiểm lại VSIX bằng Restart Manager. Bộ cài Windows #49 và APK ký thử đã kiểm hash trên D. `DOC-04` chưa chạy vì DriveGuard. [Trạng thái](PROJECT_STATUS.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+
 ## Lập kế hoạch lai và giới hạn tác động · 2026-12-31
 
 `d461ca4` giữ menu soạn nháp theo đích người dùng nêu, yêu cầu làm rõ khi thiếu nguồn và đọc lại UIA trước khi cấp thẻ. Lượt model #10 cùng SHA xác nhận 5/5 hybrid, 2/5 Qwen 1.5B và 0/5 Qwen 4B trên bộ quyết định. Pilot quyền theo nhiệm vụ qua test Windows CI #289, cờ sản phẩm chưa mở. `DOC-04` vẫn dừng ở DriveGuard trước khi khởi chạy. Native giữ một BLOCKED và 149 NOT_RUN, toàn bộ 60 ca nghiệm thu chưa chạy. Cả ba VSIX vẫn khóa theo Restart Manager và phép mở độc quyền. [Trạng thái dự án](PROJECT_STATUS.md) · [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Matrix](COMPLETION_MATRIX.md)

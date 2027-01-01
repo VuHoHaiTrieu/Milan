@@ -1,5 +1,10 @@
 # Nhật ký quyết định (ADR)
 
+### Auto · Nối bộ lọc typed với scanner hiện có
+
+Biên dịch các điều kiện tìm tệp độc lập thành `Query` dùng chung. Khi không đọc được một điều kiện, yêu cầu làm rõ cả mục tiêu. UI chỉ chuyển thông số lọc trong phiên để người dùng chọn thư mục rồi chạy; scanner vẫn kiểm phạm vi và giữ bằng chứng tìm kiếm. Prompt desktop rút gọn được giữ ở fixture A/B vì độ chính xác của model giảm. Bản sản phẩm dùng prompt đã qua đối chiếu. [Kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md)
+
+
 ### Auto · Suy luận từ trạng thái và registry hiện hành
 
 Mục tiêu hai nguồn VI/EN chuyển thành hai ràng buộc cửa sổ có thứ tự cùng vai trò, trạng thái UIA và đích nháp. Suy luận xác định đi trước khởi động model khi mục tiêu phân giải được. Mỗi bước lấy menu mới từ registry và loại nguồn khi không còn khớp. Backend dùng cùng cổng đọc lại, thẻ xác nhận và hậu kiểm. Đây là quyết định áp dụng trong lớp nhiệm vụ hiện có. Chủ dự án đã duyệt phạm vi pilot quyền theo nhiệm vụ với gate trước khi bật. Pilot chỉ được biên dịch trong bộ test Windows. [Kiểm toán](GENERAL_COMPUTER_INTELLIGENCE.md)

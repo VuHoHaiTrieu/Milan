@@ -1,5 +1,31 @@
 # Năng lực tự điều khiển của Milan
 
+## Kiểm toán năng lực sản phẩm · 31/12/2026
+
+| Thành phần | Đã có bằng chứng | Giới hạn còn mở |
+| --- | --- | --- |
+| Quản lý thiết bị | Các EXE cũ đọc chỉ số, xếp hạng dung lượng ứng dụng, phân tích thiết bị và xử lý nguồn trả một phần. | Chẩn đoán nguyên nhân và hậu kiểm hiệu quả sau biện pháp sửa còn giới hạn theo collector và tác vụ đã cấp. |
+| Hiểu mục tiêu và planner | Auto tái dùng bộ lập kế hoạch chỉ đọc, registry typed, lựa chọn model cục bộ và nhánh suy luận xác định. Tìm tệp có thể kết hợp nhiều điều kiện độc lập trước khi cấp scope. | Ngữ pháp tìm tệp chỉ bao phủ các điều kiện đã khai báo. Planner ứng dụng, tài liệu, trình duyệt và thiết bị vẫn có quy trình riêng. Chưa có kế hoạch động chung để ghép tùy ý giữa các adapter. |
+| Bộ nhớ | Hội thoại cục bộ, lưu và chạy lại thứ tự đọc, khôi phục báo cáo RFC và snapshot có giới hạn, áp dụng cho các luồng đã triển khai. | Chưa học kỹ năng mới, chưa tự nạp quyền cũ và chưa có checkpoint phổ quát cho hiệu ứng. |
+| Quan sát | UIA Windows đọc có phạm vi và kiểm danh tính từng cửa sổ. OCR Windows theo tài nguyên chọn. Windows và Android có siêu dữ liệu tệp qua picker riêng. | UI tùy biến, secure desktop, giá trị nhạy cảm, điều khiển không công bố trạng thái và quan sát ứng dụng Android khác còn ngoài phạm vi. |
+| Điều khiển và phục hồi | Lượt cũ kiểm Scratchpad app-owned, các bước sau lỗi và đọc độc lập Win32. Edge loopback và điều phối thử có bằng chứng fixture. Fixture mới kiểm bảo vệ hard link của pilot. | Notepad Tauri `DOC-04`, thao tác trong ứng dụng chưa đăng ký, truyền dữ liệu qua ứng dụng tùy ý và browser sản phẩm còn thiếu nghiệm thu. |
+| Tài liệu | EXE cũ đã kiểm tra cứu tài liệu đã chọn, RFC, xuất Word/Markdown và bảng tính dung lượng ứng dụng theo từng luồng. | Các loại định dạng, chế độ xuất và quy trình nhiều nguồn còn phụ thuộc adapter. Chưa tự tìm, đọc, tổng hợp và lưu kết quả trong một luồng duy nhất. |
+| An toàn | Quyền đọc theo picker, kiểm định danh, xác nhận từng hiệu ứng, chống replay, tạo mới và hậu kiểm độc lập. Cổng quyền theo nhiệm vụ chỉ dùng cho fixture. | Còn kiểm race/thu hồi thực tế trong Tauri và nghiệm thu độc lập trên tài khoản thường trước khi bật pilot. |
+| Windows | Có build hiện hành, CI và gói cùng SHA theo checkpoint. Windows native runtime cũ có hồ sơ riêng. | Host hiện chưa qua DriveGuard. Runner cài gói có quyền khác chuẩn desktop nghiệm thu. |
+| Android | APK ARM64 signed test, SAF đọc siêu dữ liệu và bộ lọc scanner dùng chung hợp đồng Rust. | Emulator trước có ANR, lần mới static. Physical hoãn. Điều khiển UI ứng dụng khác cần phương án tương thích hệ điều hành và kênh phân phối. |
+| UI/UX và hiệu năng | Thẻ xác nhận, luồng chọn thư mục, trạng thái partial và Stop của scanner đã có. Bản mới hiển thị bộ lọc Auto trước khi chạy. Có log model theo pha trên runner. | Trải nghiệm runtime mới, độ trễ host, UI desktop/mobile tương tác và khả năng tự chủ toàn hệ thống chưa có mẫu nghiệm thu đủ. |
+| Phân phối | Có chuẩn đóng gói EXE/MSI/NSIS và APK ARM64 ký thử, archive và biên nhận checksum. | Gói test dùng cho checkpoint. Phân phối chính thức và ký phát hành cần quy trình của chủ dự án. |
+
+Tiến độ tổng thể `UNKNOWN`. Benchmark cố định dùng 90 development và 60 acceptance. Bằng chứng fixture, runtime sản phẩm và nghiệm thu theo catalog có hồ sơ riêng. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Ma trận](COMPLETION_MATRIX.md)
+
+## Luồng Auto tìm tệp có phạm vi
+
+Auto biên dịch tên chứa một cụm có dấu ngoặc kép, loại tệp, phần mở rộng, ngưỡng byte, khoảng sửa gần đây và thứ tự thành một `Query`. Thứ tự các điều kiện có thể thay đổi. Điều kiện mâu thuẫn hoặc yêu cầu ghép hiệu ứng sẽ cần làm rõ. Chuỗi nhập chỉ tạo bộ lọc, thư mục phải đến từ picker của hệ điều hành. Màn hình Lưu trữ hiện phạm vi mới và bộ lọc trước khi chạy. Windows và Android đọc siêu dữ liệu qua scanner hiện có, giữ trạng thái hủy và partial. Khi dùng đường này, tìm tệp không tự ghi bản tóm tắt vào lịch sử.
+
+### Android và luồng đồng ý khi mở rộng
+
+SAF cho phép truy cập cây thư mục do người dùng chọn, có thể từ chối hoặc thu hồi. Truy cập UI của ứng dụng khác là năng lực riêng. MediaProjection cần chấp thuận theo phiên, cho phép lấy hình ảnh trong giới hạn hệ điều hành và phải dừng khi phiên bị thu hồi. Ảnh có thể chứa nội dung cá nhân nên phương án chỉ xem xét xử lý cục bộ, có chỉ báo, giới hạn phiên và ẩn vùng được bảo vệ. AccessibilityService cần khai báo, đồng ý rõ ràng và review theo kênh phát hành. Google Play cấm dùng Accessibility để ứng dụng tự khởi tạo, lập kế hoạch và thực thi hành động. Hai cơ chế này chưa được bật cho Milan. [SAF](https://developer.android.com/training/data-storage/shared/documents-files) · [MediaProjection](https://developer.android.com/media/grow/media-projection) · [Google Play](https://support.google.com/googleplay/android-developer/answer/10964491)
+
 ## Lập kế hoạch theo ràng buộc quan sát · 31/12/2026
 
 Auto có thể ràng buộc một mục tiêu VI hoặc EN với hai cửa sổ đã chọn, một đích nháp và thuộc tính điều khiển có kiểu. Registry cấp menu theo cửa sổ, vai trò, trạng thái và phiên bản quan sát. Bộ lập kế hoạch chọn bước thu thập và kiểm lại UIA trước khi tạo thẻ. Nếu nguồn đổi, bản nháp lấy lại bằng chứng hoặc yêu cầu làm rõ trong ngân sách. Nhãn nguồn chỉ là dữ liệu. Chỉ đề xuất đích nháp được nêu nếu đã xác minh. Khi không xác định được hai nguồn trong phạm vi, Auto yêu cầu làm rõ. Các lớp mục tiêu khác có thể dùng planner cục bộ theo phạm vi đọc hiện có.
@@ -55,25 +81,41 @@ Quyền MediaProjection chỉ mở quan sát hình ảnh từng phiên. Không s
 
 ## Câu thử tiếng Việt
 
-Câu 1–9 có hồ sơ EXE Tauri cũ. Câu 5 đợi chọn phạm vi và câu 6 kiểm từ chối yêu cầu ghép chưa đủ quyền. Câu 9 cần chọn tài liệu tổng hợp trước. Câu 10–20 còn chờ nghiệm thu đầu cuối. Khi kiểm ca desktop, chọn đúng cửa sổ thử trong Auto và dùng dữ liệu tổng hợp. [Input workflow](../scripts/ai-lab/workflow-validation.json) · [Hồ sơ EXE](RUNTIME_ACCEPTANCE.md)
+**Đã nghiệm thu trên EXE cũ.** Câu 7 dùng ô Tài liệu và tệp tổng hợp đã chọn. Các kết quả này thuộc từng luồng được dẫn nguồn. [Input workflow](../scripts/ai-lab/workflow-validation.json) · [Hồ sơ EXE](RUNTIME_ACCEPTANCE.md)
 
-1. Phân tích thiết bị
-2. Kiểm tra RAM, dung lượng còn trống rồi tóm tắt
+1. Phân tích thiết bị.
+2. Kiểm tra RAM, dung lượng còn trống rồi tóm tắt.
 3. Vi sao may tinh cua toi cham?
-4. Kiểm tra RAM máy tôi
-5. Dung lượng cài đặt ứng dụng rồi tìm tệp lớn
-6. Phân tích RAM và quét thư mục
-7. Đặt bộ đếm giờ 30 giây
-8. Hủy bộ đếm giờ
-9. Ngan sach bao nhieu
-10. Trong thư mục tôi chọn, tìm các tệp PDF sửa trong bảy ngày gần đây và sắp theo dung lượng.
-11. Tóm tắt ba tệp TXT tôi chọn. Với từng kết luận, ghi tên tệp và dòng làm căn cứ.
-12. Lấy năm ứng dụng chiếm nhiều dung lượng nhất và chuẩn bị một bảng XLSX mới để tôi chọn nơi lưu.
-13. Làm ghi chú tạm Milan gồm hai nhãn. Cho nút đang bật của Kho Đông lên trước, rồi nhãn ô chọn bên Điều phối. Giữ nguyên nguyên văn và đúng thứ tự.
-14. Ghi chu tam Milan: lay nhan o chon ben Kiem phieu truoc, sau do lay nhan nut dang bat tai Ban giao.
-15. Soạn bản nháp Notepad từ nhãn ô chọn bên Điều phối và nhãn nút đang bật ở Kho Đông. Dùng nhãn mới nếu giao diện vừa đổi.
-16. Chép nhãn nút đang bật của cửa sổ đã chọn vào tài liệu Notepad mới rồi lưu một tệp TXT mới qua hộp thoại.
-17. Cho tôi biết thẻ nào đang được chọn ở từng cửa sổ thử và những nút nào đang khả dụng. Chỉ đọc.
-18. Mở menu Xuất trong ứng dụng thử, liệt kê các định dạng hiển thị rồi thoát menu.
-19. Tìm trong thư mục thử ba báo cáo lớn nhất, tạo bản tổng hợp mới và kiểm xem mở lại được.
-20. Nếu cửa sổ nhận dữ liệu biến mất, giữ các nhãn đã xác minh, dừng ghi và báo đích nào cần tôi xác nhận lại.
+4. Kiểm tra RAM máy tôi.
+5. Đặt bộ đếm giờ 30 giây.
+6. Hủy bộ đếm giờ.
+7. Ngan sach bao nhieu?
+
+**Có thể thử, còn chờ nghiệm thu đầu cuối ở checkpoint hiện tại.** Với nhóm tìm tệp, mở Lưu trữ từ thẻ Trợ lý, chọn thư mục và bấm chạy. Với nhóm tài liệu, chọn tệp trong phần Tài liệu.
+
+8. Trong thư mục tôi chọn, tìm các tệp PDF sửa trong bảy ngày gần đây và sắp theo dung lượng.
+9. Tìm tệp XLSX tên chứa “Doanh số” lớn hơn 2 MB dưới 50 MB rồi sắp theo tên.
+10. Tìm tệp video lớn hơn 500 MB trong thư mục tôi chọn.
+11. Tìm tệp nén nhỏ hơn 10 MB và sắp theo tên.
+12. Tìm tệp TXT tên chứa “biên bản” trong thư mục đã chọn.
+13. Tìm tệp hình ảnh dưới 5 MB và sửa trong 7 ngày gần đây.
+14. Tìm tệp PDF ít nhất 1 MB tối đa 10 MB rồi sắp theo ngày sửa.
+15. Tìm tài liệu sửa trong ba ngày gần đây trong thư mục đã chọn.
+16. Tìm tệp DOCX tên chứa “hợp đồng” và sắp theo tên.
+17. Tìm tệp bộ cài lớn hơn 100 MB trong thư mục tôi chọn.
+18. Tìm tệp âm thanh sửa trong hai ngày gần đây.
+19. Dung lượng cài đặt ứng dụng rồi tìm tệp lớn.
+20. Trong ba tài liệu đã chọn, ngân sách thiết bị được ghi ở những dòng nào?
+21. Đối chiếu RFC 9110 và RFC 9111 về cache HTTP.
+22. Xem dung lượng các ứng dụng rồi chuẩn bị bảng Excel.
+
+**Chưa hỗ trợ đầu cuối.** Dùng thư mục thử và dữ liệu tổng hợp khi kiểm phản hồi giới hạn.
+
+23. Tìm mọi báo cáo liên quan đến ngân sách dựa vào nội dung trong thư mục đã chọn rồi xuất Word mới.
+24. Gộp dữ liệu từ ba bảng Excel, đối chiếu theo mã sản phẩm và tạo bảng kết quả mới.
+25. Mở trình duyệt, chọn nguồn độc lập về chủ đề tôi nêu rồi tạo báo cáo có trích dẫn.
+26. Phân loại các tệp theo nội dung rồi di chuyển vào thư mục phù hợp sau khi tôi duyệt.
+27. Mở ứng dụng tôi đang dùng, chọn menu Xuất, đi qua hộp thoại và xác minh tệp đã tạo.
+28. Lấy bảng từ cửa sổ trình duyệt, điền vào ứng dụng kế toán rồi kiểm từng dòng.
+29. Tự tìm ứng dụng khác để làm tiếp nếu ứng dụng đang dùng biến mất giữa chừng.
+30. Trên Android, chuyển sang ứng dụng khác và đi qua các tab để kiểm một mục trong ứng dụng đó.

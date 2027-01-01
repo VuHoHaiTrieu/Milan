@@ -1,5 +1,12 @@
 # Chính sách bảo mật
 
+## Auto tìm tệp theo siêu dữ liệu
+
+Bộ lọc từ văn bản chỉ có thể đi qua schema `Query` và scanner hiện có. Đường dẫn, yêu cầu ghép tác động, phép loại trừ chưa hỗ trợ và tổ hợp lọc mâu thuẫn bị từ chối. Picker hệ điều hành là nguồn của phạm vi. Cây Android và thư mục Windows giữ cổng cấp quyền, hạn dùng, hủy, kiểm tra provider và link hiện có. Nút tìm từ Trợ lý cần một lần chọn thư mục mới rồi bấm chạy. Tệp và tên tệp không được gửi cho model. Pilot tạo tệp giữ create-new và có kiểm thử alias hard link vào fixture khác.
+
+Kiểm OSV trên 432 phiên bản crates.io trong Cargo.lock đã công bố trả một thông báo `INFO Unmaintained` cho `chrono 0.4.45`. Đồ thị normal/build với `tauri/custom-protocol` trên Windows x64 và Android ARM64 không chọn crate này. npm audit production trả 0 advisory. [RustSec](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) · [Kết quả OSV](D:/MilanTools/artifacts/critical-recovery/1e62516-rust-osv.json) · [Đồ thị Cargo](D:/MilanTools/artifacts/critical-recovery/1e62516-chrono-reachability.json)
+
+
 ## Pilot quyền theo nhiệm vụ và planner theo ràng buộc
 
 Planner Rust chỉ chọn công cụ hiện có theo các cửa sổ đã cấp quyền quan sát. Nhãn quan sát không cấp quyền, đích chuẩn bị phải nằm trong menu hiện tại và nội dung phải qua đọc lại. Thẻ duyệt foreground và quyền lưu mới qua picker hiện hành chịu trách nhiệm cho mọi hiệu ứng sản phẩm.

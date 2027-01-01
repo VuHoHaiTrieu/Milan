@@ -1,5 +1,18 @@
 # Trạng thái dự án
 
+## Hoàn thiện Auto tìm tệp và kiểm tra model · 2026-12-31
+
+Auto có thể biên dịch yêu cầu tìm tệp VI/EN thành bộ lọc typed gồm loại, phần mở rộng, tên, ngưỡng dung lượng, thời gian sửa và cách sắp xếp. Màn hình Lưu trữ hiển thị bộ lọc, yêu cầu chọn phạm vi mới và chạy qua scanner sẵn có của Windows/Android. Kết quả một phần, hủy và lỗi tiếp tục dùng trạng thái gốc. Hồi quy gửi bộ lọc vào scanner Windows trên fixture thực và kiểm tra JSX song ngữ. [Kiểm toán năng lực](GENERAL_COMPUTER_INTELLIGENCE.md) · [Chính sách](AI_ACTION_POLICY.md)
+
+Lượt #11 so prompt đầy đủ và rút gọn với cùng năm ca, bổ sung ba ca mới. Prompt gọn giảm token đầu và độ trễ, đồng thời làm Qwen 1.5B từ 2/5 xuống 0/5. Bản sản phẩm giữ prompt ổn định và tiếp tục thử biến thể ngắn trong bộ test. Hybrid đạt 8/8 của fixture. Pilot quyền theo nhiệm vụ bổ sung phép từ chối ghi qua hard link trỏ sang fixture khác. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Lượt #11](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52966557805)
+
+SignTool SHA-256 xác minh catalog Notepad và timestamp Microsoft tại thời điểm signer còn hạn. C vẫn dưới 5 GiB, Restart Manager xác nhận PID VS Code 10480 giữ ba VSIX. `DOC-04` dừng trước chạy, 149 ca khác `NOT_RUN`, toàn bộ 60 acceptance `NOT_RUN`. Lần nghiệm thu tiếp theo cần host qua DriveGuard hoặc desktop Windows tài khoản thường đã cấp quyền. [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md) · [Bảng điểm](D:/MilanTools/artifacts/critical-recovery/1e62516-native-acceptance/score.json)
+
+`1e62516` là nguồn đóng gói. Windows #49 qua vòng đời MSI và NSIS. CI #293 xác minh APK cùng SHA, v2/v3 và căn 16 KiB. Bước hard link của Windows #293 vấp sharing violation do tạo alias sau khi ghim các thư mục thử. `1715148` chuyển bước chuẩn bị alias lên trước cấp quyền, chỉ sửa mô-đun `cfg(all(test, windows))`. Windows CI #294 qua 94 frontend, 207 Rust thư viện, 8 tích hợp và 5 phép riêng. Không cần dùng lại một gói sản phẩm khác chỉ vì đổi fixture. [CI #294](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52968996804) · [Bộ cài #49](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52967773001) · [Launcher và guard](D:/MilanTools/artifacts/critical-recovery/1e62516-windows-hosted/preview-preflight.json)
+
+Android static CI #294 và model #13 đạt trên cùng SHA kiểm thử. Kiểm OSV trên Cargo.lock công bố trả một thông báo bảo trì cho crate ngoài đồ thị normal/build của hai target phát hành. Đã đối chiếu lại đường dẫn D và quyền ở Win32 fixture. Hồ sơ ghi riêng SHA sản phẩm, SHA kiểm thử và SHA tài liệu. [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-checkpoint-1715148.json) · [Biên nhận model](D:/MilanTools/artifacts/critical-recovery/1715148-model-ab.json) · [Security](../SECURITY.md)
+
+
 ## Điều phối lai và kiểm quyền theo nhiệm vụ · 2026-12-31
 
 `f61809b` đưa biểu diễn mục tiêu hai cửa sổ vào Auto của Tauri. Planner theo ràng buộc chọn nhãn UIA từ menu typed, giữ thứ tự người dùng yêu cầu và chuẩn bị thẻ cho đích đã đăng ký. Đường model giữ scope hiện hành. Model ghi thời gian trao đổi, token, cache và pha prompt/decode nếu server trả đủ số liệu. `dd5c288` sửa lỗi compile phép đối chiếu hash trong fixture và lấy thông tin CPU/RAM runner. [Kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Lượt lỗi trước khi sửa](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52928145190)

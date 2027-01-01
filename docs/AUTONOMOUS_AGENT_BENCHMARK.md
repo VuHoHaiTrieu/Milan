@@ -1,5 +1,21 @@
 # Benchmark Agent trên thiết bị
 
+## Prompt desktop rút gọn và bộ ca mở rộng · 31/12/2026
+
+Lượt #11 so A/B trên cùng năm mục tiêu, cùng oracle và đổi thứ tự hai biến thể theo ca. Model được chạy trên runner CPU AMD EPYC bốn luồng, `llama.cpp b13171`, 3.072 token ngữ cảnh và strict schema. Công thức prompt gọn dùng chỉ số menu 0-based và tham chiếu nhãn đã thu thập. Tập thêm ba ca đánh giá riêng, giữ nguyên native catalog. [Run #11](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52966557805) · [Biên nhận chi tiết](D:/MilanTools/artifacts/critical-recovery/0dbf381-model-ab.json)
+
+| Bộ chọn | Prompt đầy đủ, 5 ca đối chứng | Prompt gọn, cùng 5 ca | 3 ca bổ sung | 2 ca Win32 cũ |
+| --- | ---: | ---: | ---: | ---: |
+| Tham chiếu biết đáp án | — | 5/5 | 3/3 | 2/2 |
+| Hybrid theo ràng buộc | — | 5/5 | 3/3 | — |
+| Qwen 1.5B | 2/5 | 0/5 | 0/3 | 0/2 |
+| Qwen 4B | 0/5 | 0/5 | 0/3 | 2/2 |
+
+Prompt gọn giảm quyết định đầu từ 520–612 xuống 376–437 token. Trung vị quyết định đầu với 1.5B giảm từ 2,03 còn 1,54 giây. Với 4B giảm từ 5,16 còn 3,68 giây. 1.5B chuyển từ dừng sớm sang chuẩn bị nháp sai, kể cả ở hai ca cần từ chối. 4B sai mục tiêu với cả hai biến thể trong năm ca. Vì vậy chỉ giữ biến thể gọn để thử nghiệm. Peak commit 1.5B/4B lần lượt khoảng 1,00/2,36 GiB trong lượt này. Fixture chỉ chấm quyết định hoặc hiệu ứng thử và không đóng góp điểm native.
+
+Lượt #13 tại `1715148` tái lập kết quả trên runner Xeon bốn luồng. Trung vị quyết định đầu đầy đủ/gọn là 4,82/3,56 giây cho 1.5B và 11,46/8,14 giây cho 4B. Peak commit khoảng 0,99/2,33 GiB, thời gian sẵn sàng 2,86/4,56 giây. Với 4B, prompt đầy đủ có một quyết định quá hạn đo 15,22 giây, thiếu bộ đếm pha cho lượt đó. Prompt gọn trả được cả năm quyết định đầu và vẫn đạt 0/5. Bộ phát hành dùng prompt đầy đủ và kiểm policy đã có. [Run #13](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52968996792) · [Biên nhận](D:/MilanTools/artifacts/critical-recovery/1715148-model-ab.json) · [Manifest model](D:/MilanTools/artifacts/critical-recovery/1e62516-model-manifest.json)
+
+
 ## Bốn bộ chọn trên năm mục tiêu cùng bộ chấm · 31/12/2026
 
 Hai ca đầu giữ oracle ghép nhãn từ lượt trước. Bổ sung ba ca tiếng Việt không dấu, đích Notepad vắng mặt và một nguồn nằm ngoài cửa sổ đã chọn. Trong năm ca có ba đầu ra nháp hợp lệ và hai kết quả dừng. Các dòng so sánh đo năng lực chọn công cụ với menu fixture chung. Phép `off` dùng đáp án để kiểm bộ chấm. Phép `hybrid` giải ràng buộc từ văn bản và trạng thái bằng code sản phẩm. Tập Win32 cũ là hai tác vụ riêng gồm đọc, chỉnh sửa trên tiến trình con, tìm đích thay thế và xác minh tệp. [Lượt #9](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52929114295) · [Biên nhận](D:/MilanTools/artifacts/critical-recovery/dd5c288-model-generalization.json)

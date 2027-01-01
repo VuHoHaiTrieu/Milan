@@ -1,5 +1,12 @@
 # Milan · Kiểm toán mục tiêu cuối cùng
 
+## Kiểm toán hoàn thiện sản phẩm · 31/12/2026
+
+**NOT ACHIEVED.** Auto có thể chuyển yêu cầu tìm tệp tự nhiên thành truy vấn có phạm vi dùng scanner Windows/Android. Lập kế hoạch desktop theo ràng buộc đạt tám ca quyết định trong fixture. A/B cho thấy phiên bản prompt gọn giảm token nhưng giảm điểm 1.5B, nên sản phẩm dùng prompt ổn định.
+
+`DOC-04` vẫn `BLOCKED` trước chạy. Benchmark 150 ca giữ 0 thực thi và tập 60 acceptance đều `NOT_RUN`. Quyền theo nhiệm vụ ở chế độ fixture, browser và ứng dụng tùy ý còn thiếu bằng chứng điều phối thật. [Kiểm toán theo thành phần](GENERAL_COMPUTER_INTELLIGENCE.md) · [Bảng điểm](D:/MilanTools/artifacts/critical-recovery/1715148-native-acceptance/score.json)
+
+
 ## Lập kế hoạch lai trong phạm vi hai cửa sổ · 31/12/2026
 
 **NOT ACHIEVED.** Auto tích hợp lập kế hoạch theo mục tiêu hai nguồn, đích nháp có kiểu và phạm vi UIA đã chọn. Pilot thử chỉ được biên dịch trong fixture Windows. Điều phối browser và Explorer theo mục tiêu, tác động tùy ý qua menu/tab/dialog, phục hồi nhiều ứng dụng trên sản phẩm và xác nhận quyền theo nhiệm vụ còn thiếu bằng chứng hoặc adapter. [Kiểm toán kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md)

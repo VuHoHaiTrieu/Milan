@@ -1,5 +1,8 @@
 # Chính sách trợ lý
 
+Auto có thể chuẩn bị bộ lọc tìm tệp từ yêu cầu VI/EN. Tên, loại, dung lượng, thời gian sửa và thứ tự chỉ trở thành dữ liệu typed. Câu có điều kiện không giải được hoặc ghép tác động yêu cầu làm rõ. Trợ lý không sinh scope ID. Windows và Android tiếp tục cấp phạm vi qua picker của hệ điều hành, và người dùng xem bộ lọc rồi bấm chạy. Kết quả của luồng này chỉ đọc siêu dữ liệu. [Giới hạn](GENERAL_COMPUTER_INTELLIGENCE.md)
+
+
 Bộ lập kế hoạch theo ràng buộc có thể diễn giải mục tiêu hai nguồn rõ ràng thành vai trò điều khiển và trạng thái UIA. Rust chọn lần lượt trong menu typed, đọc lại trước khi chuẩn bị thẻ và chỉ dùng cửa sổ đã chọn. Yêu cầu hai nguồn chưa ràng buộc được cần làm rõ. Các mục tiêu khác có thể dùng model cục bộ với menu đã lọc theo đích nháp nếu người dùng nêu duy nhất một đích. Hiệu ứng cần thẻ hoặc picker hiện hành. Quyền theo nhiệm vụ đang thử trên tài nguyên fixture Windows. [Phạm vi và điều kiện nghiệm thu](GENERAL_COMPUTER_INTELLIGENCE.md)
 
 Registry soạn nháp Auto tách chọn nhãn, bỏ nhãn và chọn đích. Model có thể ghép tối đa hai nhãn trong phạm vi cửa sổ đã chọn. Rust giữ thứ tự, giới hạn 160 đơn vị UTF-16, phiên bản quan sát và hồ sơ đích. Khi đọc lại phát hiện đổi giao diện hoặc mất cửa sổ, dữ liệu của phiên cũ bị loại khỏi menu. Quyền mở Ghi chú tạm hoặc Notepad và quyền lưu tệp tiếp tục qua các bước xác nhận hiện có. [Kiểm toán và đề xuất quyền theo nhiệm vụ](GENERAL_COMPUTER_INTELLIGENCE.md)

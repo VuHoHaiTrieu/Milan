@@ -1,5 +1,16 @@
 # Hồ sơ nghiệm thu native Milan
 
+## Tìm tệp từ Auto và kiểm định danh Notepad · 2026-12-31
+
+Ca Windows từ câu yêu cầu tìm PDF đến `run_windows` kiểm kích thước theo biên nghiêm ngặt, sắp theo tên và bỏ nguồn ngoài thư mục thử. Test React kiểm hiển thị bộ lọc VI/EN như văn bản. Hai kết quả thuộc fixture. Giao diện Tauri mới chưa được thao tác trên host vì guard C. [Hồ sơ CI sản phẩm](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52967749339) · [Bảng điểm native](D:/MilanTools/artifacts/critical-recovery/1715148-native-acceptance/score.json)
+
+Windows #49 tạo EXE/MSI/NSIS nguồn sản phẩm `1e62516`. Vòng đời cài mới, nâng cấp từ bản fixture cùng payload và gỡ đều đạt, giữ dữ liệu mẫu. Các gói chưa ký đã đối chiếu byte và SHA-256. APK ARM64 cùng nguồn qua kiểm tĩnh và ký thử v2/v3, căn 16 KiB. Emulator và thiết bị thật chưa có phép chạy cùng SHA. [Windows #49](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52967773001) · [Manifest Windows](D:/MilanTools/artifacts/critical-recovery/1e62516-windows-hosted/packages/windows-packages.json) · [Manifest Android](D:/MilanTools/artifacts/critical-recovery/1e62516-android-static/package/android-package.json)
+
+Lệnh xác minh catalog dùng `signtool verify /a /hash SHA256 /pa /tw /v`. Catalog Microsoft và timestamp ngày 04/09/2026 qua chính sách ký Windows; phép kiểm chung ở thời điểm hiện tại báo quá hạn vì ngày xác minh đã sau hạn chứng thư. Không thêm hồ sơ editor. Preview và lối tắt DOC-04 giữ profile D. Kiểm launcher về đúng lỗi CReserve trước khi tạo profile hay mở EXE. [Biên nhận catalog](D:/MilanTools/artifacts/critical-recovery/maximum-notepad-sha256-catalog.json) · [Kiểm launcher](D:/MilanTools/artifacts/critical-recovery/1e62516-windows-hosted/preview-preflight.json)
+
+CI #294 xác minh Windows với `1715148`, thay đổi riêng thứ tự dựng hard link trong fixture. Sau khi alias tồn tại và scope được ghim, thao tác tạo mới trả `report_already_exists` và tệp ngoài fixture đích giữ nguyên byte. Bộ cài vẫn dùng source sản phẩm `1e62516`. [Log Windows #294](D:/MilanTools/artifacts/critical-recovery/ci294-maximum-windows.log)
+
+
 ## Kiểm fixture pilot và preflight Tauri · 2026-12-31
 
 Windows CI #288 ở `dd5c288` qua phép thử hai cửa sổ tiến trình con, thư mục được cấp và một tệp mới. Rust kiểm UIA và xác minh lại qua Win32, cùng fixture kiểm byte và giá trị SHA-256 dự kiến. Các ca bị từ chối gồm sai cửa sổ, thư mục ngoài, thoát đường dẫn, quá 1 MiB, điều kiện trước ghi đã đổi, mở lại Stop, hết hạn/hết bước và ghi đè. Pilot hiện chưa có IPC trong Tauri production. [Test pilot](../src-tauri/src/assistant/effects/task_scope.rs) · [Lượt Windows CI](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52929114199)

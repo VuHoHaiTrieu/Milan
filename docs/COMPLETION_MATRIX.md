@@ -1,5 +1,10 @@
 # Milan completion matrix
 
+## G0–G9 · Tìm tệp có phạm vi và kiểm model
+
+G0 xác minh DriveGuard tại host, ổ C vẫn dưới ngưỡng. G1/G3 có thử A/B prompt desktop và luồng Auto lọc tệp theo metadata trên hai nền tảng. G4/G5 còn phụ thuộc thử đầu cuối xuyên ứng dụng. G6 giữ pilot trong fixture Windows. G7 có bộ cài fixture và APK Android static. G8 không có ca acceptance thực thi. G9 giữ mục tiêu tổng thể `NOT ACHIEVED`. [Kiểm toán](GENERAL_COMPUTER_INTELLIGENCE.md) · [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md)
+
+
 ## G0–G9 · Lập kế hoạch lai và pilot trong fixture
 
 G1/G3 tích hợp lập kế hoạch từ ràng buộc hai cửa sổ đã chọn, rồi dùng registry soạn nháp hiện hành. G6 có pilot chỉ biên dịch trong test Windows, chờ gate consent và thu hồi Tauri trên desktop thường. G2/G4 vẫn thiếu runtime tài khoản thường. `DOC-04` BLOCKED ở DriveGuard trên source `d461ca4`, 149 NOT_RUN và 60/60 acceptance NOT_RUN. [Kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md) · [Điểm native](D:/MilanTools/artifacts/critical-recovery/d461ca4-native-acceptance/score.json)
