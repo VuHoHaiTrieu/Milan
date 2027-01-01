@@ -33,6 +33,65 @@ pub(crate) struct LocalReading {
     passages: Vec<Passage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) report_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DocumentDraft {
+    question: String,
+}
+
+pub(super) fn document_draft(goal: &str) -> Option<DocumentDraft> {
+    if goal.len() > super::MAX_QUERY_BYTES || goal.chars().any(char::is_control) {
+        return None;
+    }
+    let prefixes = [
+        "tim thong tin ve",
+        "tim",
+        "trich xuat",
+        "doi chieu",
+        "find",
+        "extract",
+        "compare",
+    ];
+    let scopes = [
+        "trong cac tai lieu toi chon ",
+        "trong tai lieu toi chon ",
+        "trong cac tai lieu da chon ",
+        "trong ba tai lieu toi chon ",
+        "in the selected documents ",
+        "in the documents i select ",
+    ];
+    let reports = [
+        "roi tao bao cao word",
+        "va tao bao cao word",
+        "roi xuat word",
+        "va tao mot bao cao word",
+        "and prepare a word report",
+        "then create a word report",
+    ];
+    let (_, start) = goal
+        .match_indices(char::is_whitespace)
+        .map(|(offset, separator)| (super::normalize(&goal[..offset]), offset + separator.len()))
+        .take(4)
+        .filter(|(prefix, _)| prefixes.contains(&prefix.as_str()))
+        .last()?;
+    let body = goal[start..].trim();
+    for (offset, _) in body.match_indices(char::is_whitespace) {
+        let tail = super::normalize(body[offset..].trim());
+        if scopes.iter().any(|scope| {
+            tail.strip_prefix(scope)
+                .is_some_and(|rest| reports.contains(&rest))
+        }) {
+            let question = body[..offset].trim();
+            query_terms(question).ok()?;
+            return Some(DocumentDraft {
+                question: question.to_owned(),
+            });
+        }
+    }
+    None
 }
 
 fn terms(value: &str) -> BTreeSet<String> {
@@ -315,6 +374,44 @@ fn csv_passages(
     Ok(passages_by_row)
 }
 
+fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= 255
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(unsafe_text)
+        && matches!(
+            name.to_ascii_lowercase().rsplit_once('.'),
+            Some((_, "txt" | "md" | "csv"))
+        )
+}
+
+fn valid_text(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text.len() <= MAX_DOCUMENT_BYTES
+        && !text
+            .chars()
+            .any(|ch| unsafe_text(ch) && !matches!(ch, '\n' | '\r' | '\t'))
+}
+
+fn inspect_source(
+    doc: &LocalDocument,
+    query: &BTreeSet<String>,
+    cancelled: &impl Fn() -> bool,
+) -> Result<LocalReading, &'static str> {
+    let text = doc.text.trim_start_matches('\u{feff}');
+    let passages = if doc.name.to_ascii_lowercase().ends_with(".csv") {
+        csv_passages(text, query, cancelled)?
+    } else {
+        passages(text, query, 0, cancelled)?
+    };
+    Ok(LocalReading {
+        name: doc.name.clone(),
+        passages,
+        report_id: None,
+        error: None,
+    })
+}
+
 pub(crate) fn inspect_local(
     documents: Vec<LocalDocument>,
     question: &str,
@@ -323,41 +420,76 @@ pub(crate) fn inspect_local(
     let query = query_terms(question)?;
     if documents.is_empty()
         || documents.len() > MAX_DOCUMENTS
-        || documents.iter().any(|doc| {
-            doc.name.trim().is_empty()
-                || doc.name.len() > 255
-                || doc.name.contains(['/', '\\', ':'])
-                || doc.name.chars().any(unsafe_text)
-                || !matches!(
-                    doc.name.to_ascii_lowercase().rsplit_once('.'),
-                    Some((_, "txt" | "md" | "csv"))
-                )
-                || doc.text.trim().is_empty()
-                || doc.text.len() > MAX_DOCUMENT_BYTES
-                || doc
-                    .text
-                    .chars()
-                    .any(|ch| unsafe_text(ch) && !matches!(ch, '\n' | '\r' | '\t'))
-        })
+        || documents
+            .iter()
+            .any(|doc| !valid_name(&doc.name) || !valid_text(&doc.text))
     {
         return Err("knowledge_invalid_document");
     }
     documents
-        .into_iter()
-        .map(|doc| {
-            let text = doc.text.trim_start_matches('\u{feff}');
-            let passages = if doc.name.to_ascii_lowercase().ends_with(".csv") {
-                csv_passages(text, &query, &cancelled)?
-            } else {
-                passages(text, &query, 0, &cancelled)?
-            };
-            Ok(LocalReading {
-                name: doc.name,
-                passages,
-                report_id: None,
-            })
-        })
+        .iter()
+        .map(|doc| inspect_source(doc, &query, &cancelled))
         .collect()
+}
+
+pub(crate) fn inspect_document_goal(
+    documents: Vec<LocalDocument>,
+    question: &str,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<LocalReading>, &'static str> {
+    use super::goal_plan::{self, Decision};
+
+    let query = query_terms(question)?;
+    if documents.is_empty()
+        || documents.len() > MAX_DOCUMENTS
+        || documents
+            .iter()
+            .any(|doc| !valid_name(&doc.name) || doc.text.len() > MAX_DOCUMENT_BYTES)
+    {
+        return Err("knowledge_invalid_document");
+    }
+    let required = (1u8 << documents.len()) - 1;
+    let mut attempted = 0;
+    let mut receipts = Vec::with_capacity(documents.len());
+    loop {
+        if cancelled() {
+            return Err("knowledge_stopped");
+        }
+        let step = goal_plan::next(
+            attempted,
+            |state| state == required,
+            |state, offers| {
+                for index in 0..documents.len() {
+                    let bit = 1u8 << index;
+                    if state & bit == 0 {
+                        offers.push((index, state | bit));
+                    }
+                }
+            },
+        );
+        let index = match step {
+            Decision::Complete => return Ok(receipts),
+            Decision::Next(index) => index,
+            _ => return Err("knowledge_invalid_document"),
+        };
+        let doc = &documents[index];
+        let reading = if valid_text(&doc.text) {
+            inspect_source(doc, &query, &cancelled)
+        } else {
+            Err("knowledge_unreadable_source")
+        };
+        receipts.push(match reading {
+            Ok(reading) => reading,
+            Err("knowledge_stopped") => return Err("knowledge_stopped"),
+            Err(reason) => LocalReading {
+                name: doc.name.clone(),
+                passages: Vec::new(),
+                report_id: None,
+                error: Some(reason),
+            },
+        });
+        attempted |= 1u8 << index;
+    }
 }
 
 fn unsafe_text(ch: char) -> bool {
@@ -381,6 +513,14 @@ pub(crate) fn prepare_report(
         let heading = language.text("Nguồn", "Source");
         writeln!(report, "\n## {heading} {}\n", index + 1).ok()?;
         super::research::literal(&mut report, &source.name);
+        if source.error.is_some() {
+            let status = language.text(
+                "Không đọc được nguồn này.",
+                "This source could not be read.",
+            );
+            writeln!(report, "\n{status}").ok()?;
+            continue;
+        }
         if source.passages.is_empty() {
             let status = language.text("Không có đoạn khớp.", "No matching passages.");
             writeln!(report, "\n{status}").ok()?;
@@ -402,6 +542,79 @@ pub(crate) fn prepare_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_word_goal_preserves_the_topic_and_requires_explicit_document_scope() {
+        for (goal, expected) in [
+            (
+                "Tìm thông tin về ngân sách thiết bị trong các tài liệu tôi chọn rồi tạo báo cáo Word",
+                "ngân sách thiết bị",
+            ),
+            (
+                "Extract the sensor calibration dates in the selected documents then create a Word report.",
+                "the sensor calibration dates",
+            ),
+        ] {
+            assert_eq!(document_draft(goal).unwrap().question, expected);
+        }
+        assert!(document_draft("Find the budget on disk then create a Word report").is_none());
+        assert!(
+            document_draft(
+                "Find the budget in the selected documents then create a Word report and email it"
+            )
+            .is_none()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn word_goal_continues_after_a_bad_source_and_verifies_partial_docx() {
+        use crate::{
+            assistant::report_file::{self, ReportFormat},
+            fixture_verification::Fixture,
+        };
+        use std::io::Read;
+
+        let workspace = Fixture::new();
+        let selected = || {
+            [
+                ("bad.csv", "Item,Amount\nBudget,120,Invalid extra cell"),
+                (
+                    "minutes.txt",
+                    "Biên bản\n\nNgân sách thiết bị đã duyệt là 40 triệu.\n",
+                ),
+            ]
+            .into_iter()
+            .map(|(name, text)| LocalDocument {
+                name: name.into(),
+                text: text.into(),
+            })
+            .collect()
+        };
+        let question = "ngân sách thiết bị";
+        assert!(matches!(
+            inspect_document_goal(selected(), question, || true),
+            Err("knowledge_stopped")
+        ));
+        let readings = inspect_document_goal(selected(), question, || false).unwrap();
+        assert_eq!(readings[0].error, Some("knowledge_invalid_csv"));
+        let passage = &readings[1].passages[0];
+        assert_eq!((passage.first_line, passage.last_line), (3, 3));
+        let report = prepare_report(&readings, question, crate::assistant::Language::Vi).unwrap();
+        let path = workspace.slot("approved-findings.docx");
+        report_file::write_new_report(&path, &report, ReportFormat::Docx, || Ok(())).unwrap();
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut xml = String::new();
+        archive
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(xml.contains("bad.csv"));
+        assert!(xml.contains("Không đọc được nguồn này."));
+        assert!(xml.contains("40 triệu"));
+        assert!(!xml.contains("Invalid extra cell"));
+    }
 
     #[cfg(windows)]
     #[test]

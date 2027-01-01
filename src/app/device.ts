@@ -187,7 +187,8 @@ export interface RfcComparison {
   sharedTerms: string[];
   sources: { url: string; title: string | null; published: string | null; error: string | null; retrievedAtMs: number | null; passages: SourcePassage[] }[];
 }
-export interface LocalReading { name: string; passages: SourcePassage[]; reportId?: string }
+export interface LocalReading { name: string; passages: SourcePassage[]; reportId?: string; error?: string }
+export interface DocumentDraft { question: string }
 export interface SavedResearchReport { name: string; bytes: number; sha256: string }
 export type ResearchReportFormat = "markdown" | "docx";
 export interface RfcDraft { urls: [string, string]; question: string }
@@ -198,8 +199,8 @@ export function compareRfcDocuments(urls: [string, string], question: string, re
 export function saveRfcComparison(reportId: string, language: "vi" | "en", requestId: string, format: ResearchReportFormat | "text"): Promise<SavedResearchReport | null> {
   return invoke("save_rfc_comparison", { reportId, language, requestId, format });
 }
-export function inspectLocalDocuments(documents: { name: string; text: string }[], question: string, requestId: string, reportLanguage?: "vi" | "en"): Promise<LocalReading[]> {
-  return invoke("inspect_local_documents", { documents, question, requestId, reportLanguage });
+export function inspectLocalDocuments(documents: { name: string; text: string }[], question: string, requestId: string, reportLanguage?: "vi" | "en", documentGoal?: boolean): Promise<LocalReading[]> {
+  return invoke("inspect_local_documents", { documents, question, requestId, reportLanguage, documentGoal });
 }
 export type OcrLanguage = "vi" | "en";
 export interface OcrRegion { x: number; y: number; width: number; height: number }
@@ -266,6 +267,7 @@ export interface AssistantResponse {
   steps: AssistantStep[];
   storageReviewId?: string;
   fileSearch?: FileSearchQuery;
+  documentDraft?: DocumentDraft;
   rfcDraft?: RfcDraft;
   applicationWorkbook?: { id: number; rows: number; reportedSizes: number };
   desktopObservation?: DesktopObservation;

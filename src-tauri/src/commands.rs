@@ -571,6 +571,7 @@ pub async fn inspect_local_documents(
     question: String,
     request_id: String,
     report_language: Option<String>,
+    document_goal: Option<bool>,
 ) -> Result<Vec<crate::assistant::knowledge::LocalReading>, String> {
     if window.label() != "main" {
         return Err("assistant_invalid_window".into());
@@ -579,9 +580,12 @@ pub async fn inspect_local_documents(
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(not(windows))]
         let _ = report_language;
-        let reading = crate::assistant::knowledge::inspect_local(documents, &question, || {
-            worker.cancelled()
-        })?;
+        let cancelled = || worker.cancelled();
+        let reading = if document_goal.unwrap_or(false) {
+            crate::assistant::knowledge::inspect_document_goal(documents, &question, cancelled)?
+        } else {
+            crate::assistant::knowledge::inspect_local(documents, &question, cancelled)?
+        };
         #[cfg(windows)]
         let reading = {
             let mut reading = reading;

@@ -1818,6 +1818,31 @@ pub(crate) fn run_auto(
         _ => None,
     };
     if !cancelled()
+        && let Some((draft, language)) =
+            super::knowledge::document_draft(&request.query).zip(language)
+    {
+        let mut response = super::message(
+            Disposition::Clarification,
+            language.text(
+                "Tìm bằng chứng trong tài liệu",
+                "Find evidence in documents",
+            ),
+            if cfg!(windows) {
+                language.text(
+                    "Chọn tài liệu để Milan đọc và chuẩn bị bản xem trước báo cáo Word.",
+                    "Choose documents for Milan to read and prepare a Word report preview.",
+                )
+            } else {
+                language.text(
+                    "Bạn có thể chọn và đọc tài liệu. Lưu báo cáo Word hiện hỗ trợ Windows.",
+                    "You can choose and read documents. Saving a Word report currently requires Windows.",
+                )
+            },
+        );
+        response.document_draft = Some(draft);
+        return response;
+    }
+    if !cancelled()
         && let Some(l) = language
     {
         let now = std::time::SystemTime::now()

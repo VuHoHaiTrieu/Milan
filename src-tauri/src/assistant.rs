@@ -11,6 +11,7 @@ pub(crate) mod chat;
 #[cfg(any(windows, test))]
 pub(crate) mod effects;
 pub mod evidence;
+mod goal_plan;
 pub(crate) mod image_ocr;
 pub(crate) mod knowledge;
 pub mod local_actions;
@@ -418,6 +419,8 @@ pub struct AssistantResponse {
     storage_review_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     file_search: Option<crate::file_search::Query>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    document_draft: Option<knowledge::DocumentDraft>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rfc_draft: Option<Box<research::RfcDraft>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -994,6 +997,7 @@ fn message(
         workflow: None,
         storage_review_id: None,
         file_search: None,
+        document_draft: None,
         rfc_draft: None,
         application_workbook: None,
         #[cfg(windows)]
@@ -1129,6 +1133,7 @@ pub fn execute(
         workflow: None,
         storage_review_id: None,
         file_search: None,
+        document_draft: None,
         rfc_draft: None,
         application_workbook: None,
         #[cfg(windows)]

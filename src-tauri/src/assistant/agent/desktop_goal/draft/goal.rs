@@ -161,6 +161,8 @@ impl DraftGoal {
         working: &WorkingText,
         offers: &[Tool],
     ) -> Option<Tool> {
+        use crate::assistant::goal_plan::{self, Decision};
+
         let bind = |source: Source| {
             let mut matches = observations.iter().enumerate().filter(|(_, item)| {
                 item.window == source.window
@@ -174,22 +176,68 @@ impl DraftGoal {
             matches.next().is_none().then_some(index)
         };
         let indices = [bind(self.sources[0])?, bind(self.sources[1])?];
-        let next = if let Some(mismatch) = working
-            .evidence()
-            .iter()
-            .zip(indices)
-            .position(|(held, index)| *held != observations[index])
-        {
-            Tool::Remove(mismatch)
-        } else if let Some(&index) = indices.get(working.evidence().len()) {
-            Tool::Collect(index)
-        } else {
-            Tool::Prepare {
-                destination: self.destination,
-                input: Input::Collected,
-            }
+        let prepare = Tool::Prepare {
+            destination: self.destination,
+            input: Input::Collected,
         };
-        offers.contains(&next).then_some(next)
+        let empty = WorkingText::default().menu(observations, false);
+        if !indices
+            .iter()
+            .all(|&index| empty.contains(&Tool::Collect(index)))
+            || !offers.iter().any(|tool| {
+                matches!(
+                    tool, Tool::Prepare { destination, .. } if *destination == self.destination
+                )
+            })
+            || !crate::assistant::tasks::valid_scratchpad_text(&format!(
+                "{} | {}",
+                observations[indices[0]].control.label, observations[indices[1]].control.label
+            ))
+        {
+            return None;
+        }
+
+        let mut current = [None; 2];
+        for (slot, held) in current.iter_mut().zip(working.evidence()) {
+            *slot = Some(
+                observations
+                    .iter()
+                    .position(|label| label == held)
+                    .unwrap_or(usize::MAX),
+            );
+        }
+        let required = indices.map(Some);
+        let decision = goal_plan::next(
+            current,
+            |state| state == required,
+            |state, steps| {
+                let mut offer = |tool, outcome| {
+                    if state != current || offers.contains(&tool) {
+                        steps.push((tool, outcome));
+                    }
+                };
+                if state[0].is_some() {
+                    offer(Tool::Remove(0), [state[1], None]);
+                }
+                if state[1].is_some() {
+                    offer(Tool::Remove(1), [state[0], None]);
+                }
+                if let Some(open) = state.iter().position(Option::is_none) {
+                    for index in indices {
+                        if !state.contains(&Some(index)) {
+                            let mut outcome = state;
+                            outcome[open] = Some(index);
+                            offer(Tool::Collect(index), outcome);
+                        }
+                    }
+                }
+            },
+        );
+        match decision {
+            Decision::Complete if offers.contains(&prepare) => Some(prepare),
+            Decision::Next(tool) => Some(tool),
+            _ => None,
+        }
     }
 }
 

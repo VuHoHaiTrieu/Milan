@@ -5,7 +5,7 @@ import type { ActivityAction, ActivityOutcome } from "../../app/activity";
 import { AtlasIcon, Badge, Button, EmptyState, IconButton } from "../../components/atlas";
 import { askDeviceAssistant, getAssistantModelCatalog, getAssistantModelStatus, stopAssistantModel, cancelAssistantRequest, clearAssistantContext, confirmMilanAction, type AssistantChatDelta, type AssistantDestination, type AssistantMode, type AssistantModelInstallation, type AssistantModelMode, type AssistantModelStatus, type AssistantNotice, type AssistantProgress, type AssistantProvider, type AssistantResponse, type AssistantStepStatus, type LocalChange, type LocalPreview } from "../../app/device";
 import { confirmMilanTask, getMilanTimer, replayDeviceInspection, stopMilanExecution, type NativePlanner, type RfcDraft, type TaskPreview, type TimerSnapshot } from "../../app/device";
-import { listAssistantWindows, saveRfcComparison, type DesktopChoices, type FileSearchQuery } from "../../app/device";
+import { listAssistantWindows, saveRfcComparison, type DesktopChoices, type DocumentDraft, type FileSearchQuery } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
 import StorageReview from "./StorageReview";
@@ -219,6 +219,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
   const [activeConversation, setActiveConversation] = useState<string | null>(null);
   const [documentSession, setDocumentSession] = useState(0);
   const [researchDraft, setResearchDraft] = useState<RfcDraft | null>(null);
+  const [documentDraft, setDocumentDraft] = useState<DocumentDraft | null>(null);
   const [imageRequest, setImageRequest] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
@@ -602,6 +603,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
         setActiveConversation(restore?.id ?? null);
         setDocumentSession(previous => previous + 1);
         setResearchDraft(null);
+        setDocumentDraft(null);
         setImageRequest(0);
         setQuery("");
         if (restore) setInteractionMode("auto");
@@ -670,7 +672,8 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       setAwayFromEnd(!near);
     }}>
       <PublicSearch language={language} modelMode={modelMode} disabled={waiting || clearing || approving !== null} />
-      <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null} draft={researchDraft} imageRequest={imageRequest} />
+      <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null}
+        draft={researchDraft} documentDraft={documentDraft} imageRequest={imageRequest} />
       <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing || approving !== null}
         activeId={activeConversation} onSaved={setActiveConversation} onResume={chat => void clearConversation(chat)} onNew={() => void clearConversation()} />
       {!history.length && !waiting && <EmptyState icon="assistant" title={isChat ? (vi ? "Bạn muốn trò chuyện về điều gì?" : "What would you like to talk about?") : vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>
@@ -734,8 +737,17 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             })()}
           </div>}
           {response.rfcDraft && <Button disabled={waiting || clearing || approving !== null} onClick={() => {
-            if (response.rfcDraft) setResearchDraft({ ...response.rfcDraft });
+            if (response.rfcDraft) {
+              setDocumentDraft(null);
+              setResearchDraft({ ...response.rfcDraft });
+            }
           }}>{vi ? "Xem trước hai nguồn RFC" : "Review the two RFC sources"}</Button>}
+          {response.documentDraft && <Button disabled={waiting || clearing || approving !== null} onClick={() => {
+            if (response.documentDraft) {
+              setResearchDraft(null);
+              setDocumentDraft({ ...response.documentDraft });
+            }
+          }}>{vi ? "Xem mục tiêu và chọn tài liệu" : "Review goal and choose documents"}</Button>}
           {response.chat?.text && !response.calculation && (
             ["complete", "partial", "stopped"].includes(response.chat.status)
               ? <AssistantChatText text={response.chat.text} language={language} />

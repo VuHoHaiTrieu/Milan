@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   cancelAssistantRequest, compareRfcDocuments, getImageOcrLanguages, inspectImageText, inspectLocalDocuments, inspectPdfPage, saveRfcComparison,
-  type LocalReading, type OcrLanguage, type OcrReading, type PdfPageReading, type ResearchReportFormat, type RfcComparison, type RfcDraft, type SavedResearchReport, type SourcePassage,
+  type DocumentDraft, type LocalReading, type OcrLanguage, type OcrReading, type PdfPageReading, type ResearchReportFormat, type RfcComparison, type RfcDraft, type SavedResearchReport, type SourcePassage,
 } from "../../app/device";
 import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
@@ -46,6 +46,7 @@ function message(reason: string, vi: boolean) {
     case "search_unsupported": return vi ? "Đối chiếu và lưu RFC hiện hỗ trợ Windows." : "RFC comparison and saving are currently available on Windows.";
     case "knowledge_invalid_question": return vi ? "Nhập câu hỏi có từ khóa cụ thể." : "Enter a question with specific terms.";
     case "knowledge_invalid_document": return vi ? "Chọn tối đa ba tệp TXT, Markdown hoặc CSV UTF-8, mỗi tệp tối đa 96 KiB." : "Choose up to three UTF-8 TXT, Markdown or CSV files, each up to 96 KiB.";
+    case "knowledge_unreadable_source": return vi ? "Tệp trống hoặc không đọc được dưới dạng UTF-8." : "The file is empty or could not be read as UTF-8.";
     case "knowledge_invalid_csv": return vi ? "Chọn CSV phân cách bằng dấu phẩy, có dòng tiêu đề và cùng số cột ở mỗi bản ghi. Giới hạn 128 cột và 2.048 bản ghi." : "Choose a comma-separated CSV with headers and consistent columns. The limit is 128 columns and 2,048 records.";
     case "approval_unavailable":
     case "report_expired": return vi ? "Báo cáo đã hết hạn hoặc đã dùng để lưu. Hãy đọc lại tài liệu." : "The report expired or was already used to save. Read the documents again.";
@@ -59,12 +60,13 @@ function message(reason: string, vi: boolean) {
   }
 }
 
-export default function DocumentResearch({ language, disabled, draft, imageRequest = 0 }: {
-  language: "vi" | "en"; disabled: boolean; draft?: RfcDraft | null; imageRequest?: number;
+export default function DocumentResearch({ language, disabled, draft, documentDraft, imageRequest = 0 }: {
+  language: "vi" | "en"; disabled: boolean; draft?: RfcDraft | null; documentDraft?: DocumentDraft | null; imageRequest?: number;
 }) {
   const vi = language === "vi";
   const id = useId();
   const [mode, setMode] = useState<"local" | "rfc" | "ocr" | "pdf">("local");
+  const [wordGoal, setWordGoal] = useState(false);
   const [question, setQuestion] = useState("");
   const [urls, setUrls] = useState<[string, string]>(["", ""]);
   const [files, setFiles] = useState<File[]>([]);
@@ -87,6 +89,7 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
   const active = useRef<{ id: string; cancelled: boolean } | null>(null);
   const disclosure = useRef<HTMLDetailsElement>(null);
   const reviewedDraft = useRef<RfcDraft | null>(null);
+  const reviewedDocument = useRef<DocumentDraft | null>(null);
   const reviewedImageRequest = useRef(0);
   const filePicker = useRef<HTMLInputElement>(null);
   const optical = mode === "ocr" || mode === "pdf";
@@ -111,6 +114,7 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
   useEffect(() => {
     if (!draft || draft === reviewedDraft.current || busy || disabled) return;
     reviewedDraft.current = draft;
+    setWordGoal(false);
     setMode("rfc");
     setUrls(draft.urls);
     setQuestion(draft.question);
@@ -120,8 +124,20 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
   }, [draft, busy, disabled]);
 
   useEffect(() => {
+    if (!documentDraft || documentDraft === reviewedDocument.current || busy || disabled) return;
+    reviewedDocument.current = documentDraft;
+    setWordGoal(true);
+    setMode("local");
+    setQuestion(documentDraft.question);
+    setFiles([]);
+    clearResults();
+    openDocumentPanel();
+  }, [documentDraft, busy, disabled]);
+
+  useEffect(() => {
     if (!imageRequest || imageRequest === reviewedImageRequest.current || disabled || busy) return;
     reviewedImageRequest.current = imageRequest;
+    setWordGoal(false);
     if (mode !== "ocr") {
       setMode("ocr");
       setQuestion("");
@@ -244,12 +260,18 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
         let docs: { name: string; text: string }[];
         try {
           const decoder = new TextDecoder("utf-8", { fatal: true });
-          docs = await Promise.all(files.map(async file => ({ name: file.name, text: decoder.decode(await file.arrayBuffer()) })));
+          docs = await Promise.all(files.map(async file => {
+            try { return { name: file.name, text: decoder.decode(await file.arrayBuffer()) }; }
+            catch {
+              if (wordGoal) return { name: file.name, text: "" };
+              throw new Error("knowledge_invalid_document");
+            }
+          }));
         } catch {
           throw new Error("knowledge_invalid_document");
         }
         if (request.cancelled) return;
-        const result = await withTimeout(inspectLocalDocuments(docs, question.trim(), request.id, language), 8_000, "document_timeout");
+        const result = await withTimeout(inspectLocalDocuments(docs, question.trim(), request.id, language, wordGoal), 8_000, "document_timeout");
         if (!request.cancelled) setReading(result);
       }
     } catch (reason) {
@@ -364,6 +386,7 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
       <label htmlFor={id + "-mode"}>{vi ? "Nguồn tài liệu" : "Document source"}</label>
       <select id={id + "-mode"} value={mode} disabled={busy} onChange={event => {
         const next = event.target.value;
+        setWordGoal(false);
         setMode(next === "rfc" || next === "ocr" || next === "pdf" ? next : "local");
         setOcrLanguages(null);
         setOcrError(null);
@@ -467,14 +490,16 @@ export default function DocumentResearch({ language, disabled, draft, imageReque
       </details> : <p>{vi ? "Bộ nhận dạng không tìm thấy chữ trên trang này." : "The recognizer found no text on this page."}</p>}
       {pdf.text.truncated && <p role="status">{vi ? "Kết quả đã đạt giới hạn hiển thị." : "The page reached the output limit."}</p>}
     </section>}
+    {reading?.some(doc => doc.error) && <p role="status">{vi ? "Kết quả một phần. Một số tài liệu chưa đọc được." : "Partial result. Some documents could not be read."}</p>}
     {reading && <ol aria-live="polite">{reading.map((doc, index) => <li key={index}>
       <strong dir="auto">{doc.name}{pdf && ` · ${vi ? "Trang" : "Page"} ${pdf.page}`}</strong>
-      <Passages items={doc.passages} source={index + 1} vi={vi} fromRecognition={!!pdf || !!image} />
+      {doc.error ? <p>{message(doc.error, vi)}</p>
+        : <Passages items={doc.passages} source={index + 1} vi={vi} fromRecognition={!!pdf || !!image} />}
     </li>)}</ol>}
     {reading?.[0]?.reportId && <div className="button-row">
-      <Button disabled={disabled || busy} onClick={() => void save("markdown")}>
+      {!wordGoal && <Button disabled={disabled || busy} onClick={() => void save("markdown")}>
         {vi ? "Lưu kết quả Markdown…" : "Save Markdown findings…"}
-      </Button>
+      </Button>}
       <Button disabled={disabled || busy} onClick={() => void save("docx")}>
         {vi ? "Lưu kết quả Word…" : "Save Word findings…"}
       </Button>
