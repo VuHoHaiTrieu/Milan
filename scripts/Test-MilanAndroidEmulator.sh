@@ -18,6 +18,24 @@ case "$api" in
   *) echo 'Unsupported Android fixture API.' >&2; exit 1 ;;
 esac
 
+profile="${MILAN_ANDROID_GUEST_PROFILE:-standard}"
+guest_memory=3072
+guest_cores=2
+case "$profile" in
+  standard) ;;
+  more-resources)
+    if [[ "$RUNNER_OS:$RUNNER_ARCH" != macOS:X64 ]] ||
+       [[ "$(sysctl -n hw.ncpu)" -lt 4 ]] ||
+       [[ "$(sysctl -n hw.memsize)" -lt 12884901888 ]]; then
+      echo 'The larger guest profile requires a standard Intel macOS runner with four CPUs and at least 12 GiB RAM.' >&2
+      exit 1
+    fi
+    guest_memory=4096
+    guest_cores=3
+    ;;
+  *) echo 'Unknown isolated guest resource profile.' >&2; exit 1 ;;
+esac
+
 if ! command -v timeout > /dev/null; then
   timeout() {
     python3 -c '
@@ -34,6 +52,7 @@ fi
 scratch=$(mktemp -d "$RUNNER_TEMP/milan-android.XXXXXXXX")
 evidence="$RUNNER_TEMP/milan-emulator-evidence"
 mkdir -p "$evidence"
+printf 'profile=%s\napi=%s\nmemoryMiB=%s\ncores=%s\n' "$profile" "$api" "$guest_memory" "$guest_cores" > "$evidence/guest-profile.txt"
 export ANDROID_AVD_HOME="$scratch/avd"
 mkdir "$ANDROID_AVD_HOME"
 unset ADB_SERVER_SOCKET ANDROID_SERIAL ANDROID_ADB_SERVER_PORT
@@ -91,7 +110,7 @@ emulator="$sdk/emulator/emulator"
 printf 'Android CI processor acceleration: on (%s)\n' "$RUNNER_OS"
 emulator_args=(
   -avd milan-ci -port 5554 -no-window -noaudio -no-snapshot -no-boot-anim
-  -camera-back none -camera-front none -memory 3072 -cores 2 -gpu swiftshader -accel on
+  -camera-back none -camera-front none -memory "$guest_memory" -cores "$guest_cores" -gpu swiftshader -accel on
 )
 "$emulator" "${emulator_args[@]}" > "$scratch/emulator.txt" 2>&1 &
 emulator_pid=$!
@@ -176,6 +195,15 @@ if ! wait_for_webview_service; then
   exit 1
 fi
 cp "$scratch/webview.txt" "$evidence/guest-webview.txt"
+# Capture guest health before the APK is present. This separates startup
+# or system-service failures from problems first seen after Milan starts.
+capture_screen guest-before-install
+if timeout 20s "${device[@]}" logcat -d -b events -t 250 > "$scratch/before-install-events.txt" 2>&1; then
+  grep -E 'am_(anr|crash)|wm_(on_resume_called|resume_activity)' "$scratch/before-install-events.txt" \
+    > "$evidence/guest-before-install-events.txt" || true
+else
+  printf '%s\n' 'Guest events could not be read before installation.' > "$evidence/guest-before-install-events.txt"
+fi
 if ! install_milan; then
   if ! grep -Fq 'Failure calling service package: Broken pipe' "$scratch/install.txt" ||
      ! wait_for_package_service; then

@@ -18,6 +18,11 @@ on:
         type: choice
         default: '34'
         options: ['34', '35']
+      guest_profile:
+        description: Resource profile for the isolated Android guest
+        type: choice
+        default: standard
+        options: [standard, more-resources]
 
 permissions:
   contents: read
@@ -79,6 +84,7 @@ jobs:
         env:
           MILAN_ANDROID_RUNNER: ${{ runner.environment }}
           MILAN_ANDROID_API: ${{ inputs.system_image || '34' }}
+          MILAN_ANDROID_GUEST_PROFILE: ${{ inputs.guest_profile || 'standard' }}
           MILAN_ANDROID_TEST_PACKAGE: ${{ runner.temp }}/milan-signed-apk
         run: bash scripts/Test-MilanAndroidEmulator.sh
       - name: Retain the isolated emulator evidence
