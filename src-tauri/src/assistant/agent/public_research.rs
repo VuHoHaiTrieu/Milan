@@ -460,6 +460,73 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a disposable Windows runner with a pinned model and opted-in public egress"]
+    fn hosted_public_topic_research_verifies_sources_and_report() {
+        use crate::{
+            assistant::report_file::{ReportFormat, write_new_report},
+            fixture_verification::Fixture,
+        };
+
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(
+            std::env::var("MILAN_MODEL_FIXTURE_RUNNER").as_deref(),
+            Ok("github-hosted")
+        );
+        assert_eq!(
+            std::env::var("MILAN_MODEL_FIXTURE_SUITE").as_deref(),
+            Ok("public-research")
+        );
+        let topic = "graph neural networks";
+        let started = Instant::now();
+        let response = run(topic, "en", ModelMode::QwenThreeSmall, || false, |_| {});
+        let report = match response {
+            Ok(report) => report,
+            Err(reason) => {
+                println!(
+                    "MILAN_LIVE_RESEARCH {}",
+                    json!({"topic":topic, "error":reason})
+                );
+                panic!("Public research did not start.");
+            }
+        };
+        let urls = report
+            .sources
+            .iter()
+            .map(|source| source.url.as_str())
+            .collect::<Vec<_>>();
+        println!(
+            "MILAN_LIVE_RESEARCH {}",
+            json!({
+                "topic":topic,"model":report.model,"complete":report.complete,"steps":report.steps,
+                "reason":report.reason,"urls":urls,"elapsedMs":started.elapsed().as_millis(),
+            })
+        );
+        assert!(report.complete && report.steps.len() <= REQUEST_LIMIT);
+        assert_eq!(urls.len(), REQUIRED_SOURCES);
+        assert_eq!(
+            urls.iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            REQUIRED_SOURCES
+        );
+        assert!(urls.iter().all(|url| url.starts_with("https://doi.org/")
+            || url.starts_with("https://en.wikipedia.org/?oldid=")));
+        let markdown = report.markdown(topic).expect("verified Markdown report");
+        let fixture = Fixture::new();
+        let path = fixture.slot("public-research.md");
+        let receipt =
+            write_new_report(&path, &markdown, ReportFormat::Markdown, || Ok(())).unwrap();
+        let readback = std::fs::read_to_string(path).unwrap();
+        assert!(readback.contains(topic) && urls.iter().all(|url| readback.contains(url)));
+        println!(
+            "MILAN_LIVE_RESEARCH_REPORT {}",
+            json!({"receipt":receipt,"readbackMatches":readback == markdown})
+        );
+        assert_eq!(readback, markdown);
+    }
+
+    #[test]
     fn an_invalid_choice_or_revocation_cannot_dispatch() {
         let cancelled = Cell::new(false);
         let is_cancelled = || cancelled.get();

@@ -1,10 +1,14 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('qwen1.5b','qwen4b','qwen1.7b','qwen3.5-2b')][string]$Model
+    [Parameter(Mandatory)][ValidateSet('qwen1.5b','qwen4b','qwen1.7b','qwen3.5-2b')][string]$Model,
+    [ValidateSet('effects','public-research')][string]$Suite='effects'
 )
 
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_MODEL_FIXTURE_RUNNER -ne 'github-hosted') {
     throw 'This benchmark provisions model assets only on a disposable GitHub-hosted runner.'
+}
+if ($Suite -eq 'public-research' -and $Model -ne 'qwen1.7b') {
+    throw 'The public research probe is pinned to the Qwen3-1.7B fixture model.'
 }
 
 $root = 'D:\MilanTools\ai'
@@ -58,5 +62,10 @@ $machine = [ordered]@{
     freeMemoryKiB = $memory.FreePhysicalMemory
 }
 "MILAN_MODEL_HOST $($machine | ConvertTo-Json -Compress)" | Tee-Object -FilePath $log
-& cargo test --locked --manifest-path src-tauri/Cargo.toml --lib assistant::agent::desktop_goal::execution_lab::compare_local_planners_on_scoped_win32_goals -- --ignored --exact --nocapture | Tee-Object -FilePath $log -Append
+$test = if ($Suite -eq 'public-research') {
+    'assistant::agent::public_research::tests::hosted_public_topic_research_verifies_sources_and_report'
+} else {
+    'assistant::agent::desktop_goal::execution_lab::compare_local_planners_on_scoped_win32_goals'
+}
+& cargo test --locked --manifest-path src-tauri/Cargo.toml --lib $test -- --ignored --exact --nocapture | Tee-Object -FilePath $log -Append
 exit $LASTEXITCODE
