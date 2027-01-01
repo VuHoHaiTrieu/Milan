@@ -9,6 +9,7 @@ on:
       - 'src-tauri/src/assistant/agent/desktop_goal/**'
       - 'src-tauri/src/assistant/agent/goal_runtime.rs'
       - 'src-tauri/src/assistant/agent/local_model.rs'
+      - 'src-tauri/src/assistant/agent/runtime.rs'
       - 'src-tauri/src/assistant/effects/task_scope.rs'
   workflow_dispatch:
 
@@ -23,6 +24,10 @@ jobs:
   compare-planners:
     if: ${{ !github.event.repository.private }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [qwen1.5b, qwen4b, qwen1.7b, qwen3.5-2b]
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
@@ -35,16 +40,16 @@ jobs:
           toolchain: stable-x86_64-pc-windows-msvc
       - run: npm ci
       - run: npm run build
-      - name: Compare the rules baseline and two pinned local Qwen models
+      - name: Evaluate the pinned model against the same oracle
         shell: pwsh
         env:
           MILAN_MODEL_FIXTURE_RUNNER: ${{ runner.environment }}
-        run: ./scripts/Test-MilanHostedModelEffects.ps1
+        run: ./scripts/Test-MilanHostedModelEffects.ps1 -Model '${{ matrix.model }}'
       - name: Preserve the fixture receipts
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: milan-scoped-model-effects-${{ github.sha }}
+          name: milan-scoped-model-effects-${{ matrix.model }}-${{ github.sha }}
           path: ${{ runner.temp }}/milan-scoped-model-effects.log
           if-no-files-found: ignore
           retention-days: 7

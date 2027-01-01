@@ -511,13 +511,21 @@ fn compare_local_planners_on_scoped_win32_goals() {
         println!("MILAN_EXECUTION_CASE {result}");
         assert_eq!(result["pass"], true);
     }
-    if std::env::var("MILAN_FIXTURE_MODEL").as_deref() != Ok("all") {
+    let Ok(selected) = std::env::var("MILAN_FIXTURE_MODEL") else {
         return;
-    }
+    };
+    let mut evaluated = false;
+    let mut ready = true;
     for (name, mode) in [
         ("qwen1.5b", ModelMode::Lightweight),
         ("qwen4b", ModelMode::Balanced),
+        ("qwen1.7b", ModelMode::QwenThreeSmall),
+        ("qwen3.5-2b", ModelMode::QwenThreePointFiveSmall),
     ] {
+        if selected != name && selected != "all" {
+            continue;
+        }
+        evaluated = true;
         let started = Instant::now();
         let next = local_model::start(mode, &|| false, started + Duration::from_secs(90));
         match next {
@@ -542,6 +550,7 @@ fn compare_local_planners_on_scoped_win32_goals() {
                 drop(model);
             }
             Err(notice) => {
+                ready = false;
                 println!(
                     "MILAN_EXECUTION_MODEL {}",
                     json!({"mode":name,"blocked":format!("{notice:?}"),"startupMs":started.elapsed().as_millis()})
@@ -550,4 +559,6 @@ fn compare_local_planners_on_scoped_win32_goals() {
         }
         runtime::stop_all();
     }
+    assert!(evaluated, "the fixture model is not registered");
+    assert!(ready, "one or more selected models did not become ready");
 }

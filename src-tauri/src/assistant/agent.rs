@@ -943,6 +943,12 @@ pub enum ModelMode {
     Auto,
     Lightweight,
     Balanced,
+    #[cfg(all(test, windows))]
+    #[serde(skip)]
+    QwenThreeSmall,
+    #[cfg(all(test, windows))]
+    #[serde(skip)]
+    QwenThreePointFiveSmall,
 }
 
 pub fn model_status(mode: ModelMode) -> &'static str {

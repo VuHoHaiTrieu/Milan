@@ -73,6 +73,22 @@ const BALANCED: ModelSpec = ModelSpec {
     sha: "35295e9a0a42eff5ebc592412c754991c0b6cc36bf4f282b2a491b211476752d",
     startup_memory: 3_400 * MIB,
 };
+#[cfg(test)]
+const QWEN_THREE_SMALL: ModelSpec = ModelSpec {
+    name: "Qwen3-1.7B Q8_0",
+    path: r"D:\MilanTools\ai\models\Qwen3-1.7B-Q8_0.gguf",
+    bytes: 1_834_426_016,
+    sha: "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+    startup_memory: 3_400 * MIB,
+};
+#[cfg(test)]
+const QWEN_THREE_POINT_FIVE_SMALL: ModelSpec = ModelSpec {
+    name: "Qwen3.5-2B Q4_K_M",
+    path: r"D:\MilanTools\ai\models\Qwen_Qwen3.5-2B-Q4_K_M.gguf",
+    bytes: 1_396_198_496,
+    sha: "57a1085840f497d764a7fc5d346922dbde961efb54cc792ea81d694fd846a1d8",
+    startup_memory: 3_400 * MIB,
+};
 
 impl ModelSpec {
     fn installed(&self) -> bool {
@@ -103,6 +119,10 @@ fn spec(mode: ModelMode) -> &'static ModelSpec {
     match mode {
         ModelMode::Auto | ModelMode::Lightweight => &LIGHTWEIGHT,
         ModelMode::Balanced => &BALANCED,
+        #[cfg(test)]
+        ModelMode::QwenThreeSmall => &QWEN_THREE_SMALL,
+        #[cfg(test)]
+        ModelMode::QwenThreePointFiveSmall => &QWEN_THREE_POINT_FIVE_SMALL,
     }
 }
 
