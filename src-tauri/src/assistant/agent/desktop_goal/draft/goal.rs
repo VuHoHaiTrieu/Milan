@@ -190,23 +190,52 @@ fn named_windows(text: &str, titles: [&str; 2]) -> Option<[(usize, usize, usize)
     (positions[0].1 < positions[1].0).then_some(positions)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SourceOrder {
+    Unstated,
+    FirstBeforeSecond,
+    SecondBeforeFirst,
+    Conflicting,
+}
+
+fn relation_between_sources(clause: &str) -> SourceOrder {
+    let words = clause.split_whitespace().collect::<Vec<_>>();
+    let mut forward = false;
+    let mut reverse = false;
+    for (index, word) in words.iter().enumerate() {
+        match *word {
+            "before" | "first" | "then" | "truoc" | "roi" => forward = true,
+            "after" => reverse = true,
+            "sau" if words.get(index + 1) == Some(&"do") => forward = true,
+            "sau" => reverse = true,
+            _ => {}
+        }
+    }
+    match (forward, reverse) {
+        (false, false) => SourceOrder::Unstated,
+        (true, false) => SourceOrder::FirstBeforeSecond,
+        (false, true) => SourceOrder::SecondBeforeFirst,
+        (true, true) => SourceOrder::Conflicting,
+    }
+}
+
 impl DraftGoal {
     pub fn parse(goal: &str, titles: [&str; 2]) -> Option<Self> {
         let text = format!(" {} ", normalized(goal));
-        if !supported_request(&text)
-            || text.trim_start().starts_with("before ")
-            || ["after", "dat sau", "nam sau", "dung sau", "truoc khi"]
-                .iter()
-                .any(|term| has(&text, term))
-        {
+        if !supported_request(&text) {
             return None;
         }
         let destination = destination(&text)?;
         let positions = named_windows(&text, titles)?;
         let [(first, end, first_window), (second, last, second_window)] = positions;
-        if !roles_in(&text[last..]).is_empty() {
+        if !roles_in(&text[last..]).is_empty()
+            || ["before", "after", "truoc khi", "sau khi"]
+                .iter()
+                .any(|term| has(&text[..first], term))
+        {
             return None;
         }
+        let order = relation_between_sources(&text[end..second]);
         let predicate = |clause: &str, window| {
             let roles = roles_in(clause);
             let [(kind, state)] = roles.as_slice() else {
@@ -218,11 +247,15 @@ impl DraftGoal {
                 state: *state,
             })
         };
+        let first = predicate(&text[..first], first_window)?;
+        let second = predicate(&text[end..second], second_window)?;
+        let sources = match order {
+            SourceOrder::SecondBeforeFirst => [second, first],
+            SourceOrder::Unstated | SourceOrder::FirstBeforeSecond => [first, second],
+            SourceOrder::Conflicting => return None,
+        };
         Some(Self {
-            sources: [
-                predicate(&text[..first], first_window)?,
-                predicate(&text[end..second], second_window)?,
-            ],
+            sources,
             destination,
         })
     }
@@ -239,8 +272,16 @@ impl DraftGoal {
         let Some(destination) = destination(&text).filter(|_| supported_request(&text)) else {
             return Ok(None);
         };
-        let Some([(first, end, _), (second, last, _)]) = named_windows(&text, titles) else {
+        let Some([(first, end, first_window), (second, last, second_window)]) =
+            named_windows(&text, titles)
+        else {
             return Ok(None);
+        };
+        let required_first = match relation_between_sources(&text[end..second]) {
+            SourceOrder::FirstBeforeSecond => Some(first_window),
+            SourceOrder::SecondBeforeFirst => Some(second_window),
+            SourceOrder::Unstated => None,
+            SourceOrder::Conflicting => return Ok(None),
         };
         let phrase = format!(
             "{} {} {}",
@@ -267,6 +308,9 @@ impl DraftGoal {
                 },
             ];
             for sources in [pair, [pair[1], pair[0]]] {
+                if required_first.is_some_and(|required| sources[0].window != required) {
+                    continue;
+                }
                 let candidate = Some(Self {
                     destination,
                     sources,
@@ -425,7 +469,11 @@ mod tests {
 
         let text = "In a Notepad draft, put the enabled button label from Dock desk after the checked checkbox label from Review room.";
         let windows = ["Dock desk", "Review room"];
-        assert!(DraftGoal::parse(text, windows).is_none());
+        let parsed = DraftGoal::parse(text, windows).unwrap();
+        assert_eq!(parsed.sources[0].window, 2);
+        let vietnamese = "Soạn Notepad, đặt nhãn nút đang bật của Kho vật tư sau nhãn ô chọn đã đánh dấu ở Bảo trì.";
+        let vietnamese = DraftGoal::parse(vietnamese, ["Kho vật tư", "Bảo trì"]).unwrap();
+        assert_eq!(vietnamese, parsed);
         let runtime = Runtime {
             deadline: Instant::now() + Duration::from_secs(2),
             cancelled: &|| false,
@@ -434,6 +482,8 @@ mod tests {
             assert_eq!(context["goal"], text);
             assert_eq!(context["windows"][1]["window"], 2);
             let menu = context["menu"].as_array().unwrap();
+            assert!(menu.iter().all(|entry| entry["tool"]["clarify"] == true
+                || entry["tool"]["orderedSources"][0]["window"] == 2));
             menu.iter()
                 .position(|entry| {
                     let sources = &entry["tool"]["orderedSources"];
@@ -447,6 +497,7 @@ mod tests {
         let draft = DraftGoal::interpret(text, windows, &runtime, choose)
             .unwrap()
             .unwrap();
+        assert_eq!(draft, parsed);
         let observation = |window, kind, state, name: &str| ScopedLabel {
             window,
             revision: 0,
@@ -503,5 +554,15 @@ mod tests {
         )
         .unwrap();
         assert!(wrong_scope.is_none());
+        let conflicting = "Soạn Notepad, đặt nhãn nút đang bật của Kho vật tư trước rồi sau nhãn ô chọn đã đánh dấu ở Bảo trì.";
+        let windows = ["Kho vật tư", "Bảo trì"];
+        assert!(DraftGoal::parse(conflicting, windows).is_none());
+        assert!(
+            DraftGoal::interpret(conflicting, windows, &runtime, |_, _, _| panic!(
+                "conflicting order cannot be delegated"
+            ))
+            .unwrap()
+            .is_none()
+        );
     }
 }
