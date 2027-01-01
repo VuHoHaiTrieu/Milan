@@ -159,6 +159,7 @@ impl WorkingText {
 }
 
 impl Tool {
+    #[cfg(test)]
     pub(super) fn preserves_destination(self, requested: Option<Destination>) -> bool {
         match self {
             Self::Prepare { destination, .. } => requested.is_none_or(|value| destination == value),

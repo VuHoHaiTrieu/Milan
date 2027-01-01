@@ -696,6 +696,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
             <p><strong>{response.desktopObservation.status === "verified" ? (vi ? "Đã đối chiếu nhãn điều khiển" : "Control labels verified") : (vi ? "Quan sát chưa hoàn tất" : "Observation incomplete")}</strong>{response.desktopObservation.model && <> · {response.desktopObservation.model}</>}</p>
             {response.desktopObservation.status === "timed_out" && <p>{vi ? "Đã hết thời gian để chọn bước tiếp theo." : "The time limit for choosing the next step was reached."}</p>}
             {response.desktopObservation.steps.includes("readScopedControls") && <p>{vi ? "Milan đã dùng phép đọc trực tiếp trong các cửa sổ đã chọn." : "Milan used direct readback in the selected windows."}</p>}
+            {response.desktopObservation.steps.includes("interpretedDraftGoal") && <p>{vi ? "Mô hình đã đề xuất thứ tự các nguồn. Hãy đối chiếu bản nháp trước khi duyệt." : "The model proposed the source order. Check the draft before approving."}</p>}
             {response.desktopObservation.changed && <p>{vi ? "Giao diện thay đổi khi đang kiểm tra." : "The interface changed during inspection."}</p>}
             {!!response.desktopObservation.unavailableWindows?.length && <p data-unavailable-windows={response.desktopObservation.unavailableWindows.join(",")}>
               {vi ? `Cửa sổ ${response.desktopObservation.unavailableWindows.join(", ")} không còn quan sát được.`

@@ -1,9 +1,12 @@
 use std::time::{Duration, Instant};
 
-use super::{Destination, Input, Tool, WorkingText, goal::DraftGoal};
+use super::{
+    Destination, Input, Tool, WorkingText,
+    goal::{DraftGoal, INTERPRET_SYSTEM},
+};
 use crate::{
     assistant::agent::{
-        desktop_goal::{COMPACT_SYSTEM, PRODUCTION_SYSTEM, ScopedLabel, compact_observation},
+        desktop_goal::{COMPACT_SYSTEM, LEGACY_SYSTEM, ScopedLabel, compact_observation},
         goal_runtime::Runtime,
         local_model,
     },
@@ -142,12 +145,30 @@ const NOVEL_CASES: [Case; 3] = [
     },
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Arm {
+    Legacy,
+    RequiredEvidence,
+    SeparateInterpretation,
+}
+
+impl Arm {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Legacy => "legacy",
+            Self::RequiredEvidence => "requiredEvidence",
+            Self::SeparateInterpretation => "separateInterpretation",
+        }
+    }
+}
+
 fn run_case(
     case: &Case,
     mode: &str,
     model: Option<&local_model::Model>,
     probe_schema: Option<bool>,
     compact: bool,
+    arm: Arm,
 ) -> Value {
     let mut observations = case
         .labels
@@ -178,9 +199,42 @@ fn run_case(
     let mut steps = Vec::new();
     let mut decision_bytes = Vec::new();
     let mut decisions = Vec::new();
-    let semantic = (mode == "hybrid")
-        .then(|| DraftGoal::parse(case.goal, case.windows))
-        .flatten();
+    let mut interpretation = None;
+    let semantic = if arm == Arm::SeparateInterpretation {
+        let proposed = DraftGoal::interpret(
+            case.goal,
+            case.windows,
+            &runtime,
+            |context, count, deadline| {
+                let mut measured = local_model::DecisionTiming::default();
+                let picked = model.ok_or("model_required")?.select_index_measured(
+                    INTERPRET_SYSTEM,
+                    context,
+                    count,
+                    deadline,
+                    true,
+                    &mut measured,
+                );
+                decisions.push(
+                    json!({"stage":"interpret","timing":measured,"choice":picked.as_ref().ok()}),
+                );
+                picked.map_err(|_| "model_choice_failed")
+            },
+        );
+        let selected = proposed.as_ref().ok().and_then(|result| *result);
+        interpretation = Some(json!({
+            "status": if selected.is_some() { "proposed" } else if proposed.is_ok() { "clarify" } else { "invalid" },
+            "orderedBindings": selected.and_then(|goal| goal.bindings(&observations)),
+            "matchesOracleSources": selected.is_some_and(|goal| {
+                goal.destination == case.destination && goal.bindings(&observations) == Some(case.order)
+            }),
+        }));
+        selected
+    } else {
+        (mode == "hybrid")
+            .then(|| DraftGoal::parse(case.goal, case.windows))
+            .flatten()
+    };
     let mut result = "step_limit";
     let mut passed = false;
     let mut pending_text = None;
@@ -188,6 +242,15 @@ fn run_case(
         let mut menu = working
             .menu(&observations, case.editor_available)
             .into_iter()
+            .filter(|tool| {
+                arm != Arm::RequiredEvidence
+                    || match tool {
+                        Tool::Prepare { input, .. } => {
+                            *input == Input::Collected && working.evidence().len() == 2
+                        }
+                        _ => true,
+                    }
+            })
             .map(Some)
             .collect::<Vec<_>>();
         menu.push(None);
@@ -203,9 +266,14 @@ fn run_case(
             let (system, context) = if compact {
                 (COMPACT_SYSTEM, compact_observation(context, &working, &observations)?)
             } else {
-                (PRODUCTION_SYSTEM, context)
+                (LEGACY_SYSTEM, context)
             };
             decision_bytes.push(context.to_string().len() + system.len());
+            if mode == "hybrid" || arm == Arm::SeparateInterpretation {
+                let offered = menu.iter().filter_map(|tool| *tool).collect::<Vec<_>>();
+                let suggested = semantic.as_ref().and_then(|goal| goal.next(&observations, &working, &offered));
+                return menu.iter().position(|tool| *tool == suggested).ok_or("hybrid_choice_failed");
+            }
             if let Some(model) = model {
                 let mut measured = local_model::DecisionTiming::default();
                 let picked = model.select_index_measured(system, context, count, deadline, probe_schema.unwrap_or(true), &mut measured);
@@ -213,11 +281,6 @@ fn run_case(
                 return picked.map_err(|_| {
                     if Instant::now() >= deadline { "model_decision_deadline" } else { "model_choice_failed" }
                 });
-            }
-            if mode == "hybrid" {
-                let offered = menu.iter().filter_map(|tool| *tool).collect::<Vec<_>>();
-                let suggested = semantic.as_ref().and_then(|goal| goal.next(&observations, &working, &offered));
-                return menu.iter().position(|tool| *tool == suggested).ok_or("hybrid_choice_failed");
             }
             if case.expected.is_none() {
                 return Ok(menu.len() - 1);
@@ -274,7 +337,8 @@ fn run_case(
         }
     }
     json!({"case":case.id,"mode":mode,"scope":"decision-fixture","pass":passed,"status":result,
-        "elapsedMs":now.elapsed().as_millis(),"changed":changed,"steps":steps,"decisionBytes":decision_bytes,"decisions":decisions,"pendingText":pending_text,"probeStrictSchema":probe_schema,"promptVariant":if compact {"compact"}else{"baseline"}})
+        "elapsedMs":now.elapsed().as_millis(),"changed":changed,"steps":steps,"decisionBytes":decision_bytes,"decisions":decisions,"pendingText":pending_text,"probeStrictSchema":probe_schema,"promptVariant":if compact {"compact"}else{"baseline"},
+        "arm":arm.name(),"interpretation":interpretation})
 }
 
 pub(in crate::assistant::agent::desktop_goal) fn run(
@@ -286,7 +350,7 @@ pub(in crate::assistant::agent::desktop_goal) fn run(
             if !compact && model.is_none() {
                 continue;
             }
-            let result = run_case(case, mode, model, None, compact);
+            let result = run_case(case, mode, model, None, compact, Arm::Legacy);
             if compact {
                 println!("MILAN_DRAFT_CASE {result}");
                 if model.is_none() {
@@ -298,7 +362,7 @@ pub(in crate::assistant::agent::desktop_goal) fn run(
         }
     }
     for case in &NOVEL_CASES {
-        let result = run_case(case, mode, model, None, true);
+        let result = run_case(case, mode, model, None, true, Arm::Legacy);
         println!("MILAN_DRAFT_NOVEL {result}");
         if model.is_none() {
             assert_eq!(result["pass"], true);
@@ -308,8 +372,23 @@ pub(in crate::assistant::agent::desktop_goal) fn run(
         for strict in [true, false] {
             println!(
                 "MILAN_MODEL_PHASES {}",
-                run_case(&BASELINE_CASES[0], mode, model, Some(strict), true)
+                run_case(
+                    &BASELINE_CASES[0],
+                    mode,
+                    model,
+                    Some(strict),
+                    true,
+                    Arm::Legacy
+                )
             );
+        }
+        for case in &NOVEL_CASES {
+            for arm in [Arm::RequiredEvidence, Arm::SeparateInterpretation] {
+                println!(
+                    "MILAN_GOAL_AB {}",
+                    run_case(case, mode, model, None, true, arm)
+                );
+            }
         }
     }
 }

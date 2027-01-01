@@ -143,7 +143,6 @@ export default function PublicSearch({ language, modelMode, disabled }: {
   } : { found: "Candidates found", empty: "No candidates", verified: "Record verified", failed: "Could not verify" };
   const partialReason = research?.reason === "research_deadline" ? (vi ? "Đã hết thời gian tra cứu." : "The research timed out.")
     : research?.reason === "research_plan_invalid" ? (vi ? "Model không đưa ra bước hợp lệ." : "The model did not return a valid next step.")
-    : research?.reason === "research_agent_stopped" ? (vi ? "Model đã chọn dừng." : "The model chose to stop.")
     : vi ? "Chưa thu được đủ ba bản ghi đã xác minh." : "Fewer than three records were verified.";
   const message = error === "search_stopped" ? (vi ? "Đã dừng tra cứu." : "Search stopped.")
     : error === "research_model_low_memory" ? (vi ? "RAM khả dụng chưa đủ để chạy model." : "There is not enough available memory to start the model.")
