@@ -1,5 +1,77 @@
 # Benchmark Agent trên thiết bị
 
+## Tra cứu hai danh mục và đối chứng SmolLM3 · 02/01/2027
+
+Lượt #20 trên `68c1cad` dùng cùng chủ đề `graph neural networks`, ngân sách sáu yêu cầu và điều kiện ba bản ghi từ cả Wikipedia lẫn Crossref. Ba runner Windows gọi API công khai, chuẩn bị báo cáo và đọc lại đúng byte. Các số đo là một lượt cho từng cấu hình. [Lượt #20](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53281637846)
+
+| Bộ chọn | Yêu cầu | Wikipedia/Crossref | Thời gian | Markdown |
+| --- | ---: | ---: | ---: | ---: |
+| Tiêu chí tác vụ | 5 | 2/1 | 1,374 giây | 2.563 byte |
+| Qwen3-1.7B Q8_0 | 5 | 2/1 | 18,755 giây | 2.563 byte |
+| SmolLM3-3B Q4_K_M | 5 | 1/2 | 21,993 giây | 1.742 byte |
+
+Ca SmolLM3 của #19 đạt 1/2 với hai tác vụ Win32. Ca phục hồi chọn biểu mẫu dự phòng sau khi editor đóng và ghi tệp có hậu kiểm. Ca bàn giao đã nhập bản nháp rồi dừng trước khi tạo tệp. Ở nhóm ba mục tiêu mới với lớp giải nghĩa tách riêng, SmolLM3 đạt 1/3 nhờ từ chối đúng nguồn ngoài phạm vi và chưa tạo được nháp đúng. Startup 3,247 giây và peak commit tiến trình 2.420.195.328 byte trong lượt này. Các phép chạy này thuộc fixture, điểm native 150 ca giữ nguyên. [Lượt #19](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53281608650) · [Biên nhận SmolLM3](D:/MilanTools/artifacts/critical-recovery/68c1cad-native-evidence/effects-smollm3.log)
+
+Trên cùng cặp ca Win32, Qwen2.5-1.5B đạt 0/2, Qwen3-4B đạt 2/2, Qwen3-1.7B đạt 2/2 và Qwen3.5-2B đạt 1/2. Không có cửa sổ ngoài quyền bị thay đổi trong mười lượt model. Chênh lệch giữa ca nghiên cứu và ca chuyển dữ liệu Win32 cho thấy cần đo model theo công việc thực tế. [Biên nhận năm model](D:/MilanTools/artifacts/critical-recovery/68c1cad-model-effects.json) · [Bảng điểm sản phẩm](D:/MilanTools/artifacts/critical-recovery/68c1cad-native-evidence/native-score/score.json)
+
+### 40 câu kiểm chứng thực tế
+
+Các câu mô tả hành vi cần quan sát. Một số hành vi dùng bộ chọn tệp, nút giao diện hoặc xác nhận foreground. Tập 150 ca được chấm bằng catalog và oracle đã ghim.
+
+**Đã nghiệm thu trên sản phẩm ở các bản Windows được nêu trong hồ sơ runtime**
+
+1. Cho tôi xem CPU, RAM và dung lượng còn lại của từng ổ trong Tổng quan.
+2. Lưu hai phép đọc CPU và RAM, mở lại Milan rồi lấy mẫu mới bằng quy trình đã lưu.
+3. Mở trang 2 của PDF đã chọn và trích số hóa đơn hiển thị trên trang.
+4. Trích các dòng CSV đã chọn có từ khóa, kèm số dòng của nguồn.
+5. Đối chiếu hai RFC đã chọn và lưu các đoạn trích có nguồn vào DOCX mới.
+6. Xuất danh sách ứng dụng thành XLSX, sắp theo dung lượng và kiểm tổng.
+7. Tìm PDF trong thư mục đã chọn, gồm cả tệp nhỏ ở thư mục con.
+8. Ghi nội dung tổng hợp đã duyệt vào Ghi chú tạm và đọc lại kết quả.
+
+**Đã nghiệm thu trong fixture**
+
+9. Tra cứu mạng nơ-ron đồ thị, xác minh ba bản ghi từ Wikipedia và Crossref, rồi đọc lại báo cáo Markdown.
+10. Chuyển dòng đã xác minh từ bảng kiểm kê sang trình nháp thử và lưu tệp mới.
+11. Nếu cửa sổ nháp thử đóng, chuyển dòng sang biểu mẫu dự phòng đã cấp và xác minh tệp.
+12. Tìm nút đang bật trong cửa sổ thử đã chọn và xác minh nhãn hiện tại.
+13. Chọn mục “Detailed” từ danh sách trong cửa sổ thử và đọc lại lựa chọn.
+14. Đánh dấu checkbox trong ứng dụng thử, rồi đọc lại trạng thái qua Win32.
+15. Khi hai control thử khớp tên và vai trò, dừng để tôi xác định đích.
+16. Dừng ghi khi tôi bấm Stop, kể cả khi yêu cầu dùng lại quyền cũ.
+17. Đọc hai trang Edge thử trong phạm vi đã cấp và ghi các giá trị vào báo cáo.
+18. Chặn chuyển hướng từ trang Edge thử ra ngoài phạm vi mạng đã cấp.
+19. Tạo tệp trong thư mục thử đã cấp, từ chối tên trùng hoặc lối qua hard link.
+20. Cách ly hai tệp thử, đọc kiểm nội dung rồi khôi phục về đúng tên.
+
+**Đã triển khai, còn thiếu nghiệm thu đầu cuối trên bản hiện tại**
+
+21. Trong Tauri, nghiên cứu pin natri qua cả hai danh mục và lưu báo cáo Markdown mới.
+22. Dùng chế độ tra cứu theo tiêu chí khi máy thiếu RAM cho model.
+23. Giữ kết quả nghiên cứu đã có nếu một danh mục lỗi và báo phần nào còn thiếu.
+24. Chép nhãn vừa đọc từ cửa sổ đã chọn vào tài liệu Notepad mới, rồi lưu TXT.
+25. Gom hai nhãn từ hai cửa sổ đã chọn theo đúng thứ tự tôi yêu cầu trước khi mở thẻ nháp.
+26. Tạo Word từ các tài liệu đã chọn, giữ trích đoạn hợp lệ và ghi riêng nguồn lỗi.
+27. Tìm mọi PDF trên phạm vi đã chọn, lọc theo kích thước và sắp theo tên.
+28. Trên Android ARM64, mở Tổng quan và kiểm RAM cùng dung lượng bộ nhớ trong.
+29. Trên Android ARM64, mở báo cáo chẩn đoán do Activity cung cấp.
+30. Trên Android ARM64, tìm tệp qua thư mục tôi đã chọn và xác minh lỗi khi quyền bị thu hồi.
+
+**Chưa có hỗ trợ tự chủ đầu cuối**
+
+31. Ghép hai workbook Excel theo mã đơn hàng và tô hàng thiếu đối soát trong workbook mới.
+32. Điền dữ liệu kiểm kê vào ứng dụng kế toán chưa có adapter và đọc lại từng mục.
+33. Tìm cài đặt trong ứng dụng Electron chỉ từ ảnh cửa sổ rồi thao tác đúng control.
+34. Điều hướng portal nội bộ trong trình duyệt và xuất CSV theo quyền tôi cấp.
+35. Lấy dữ liệu từ portal, ghép trong Excel và soạn nội dung bàn giao trong ứng dụng email.
+36. Đọc toàn bộ một bộ PDF quét tiếng Việt và xuất bảng dẫn theo trang.
+37. Học quy trình đa ứng dụng mới có điều kiện và dùng lại cho bộ dữ liệu tuần sau.
+38. Tiếp tục công việc xuyên ứng dụng sau khi tắt Milan, cùng quyền và tiến độ kiểm chứng.
+39. Điều khiển một ứng dụng Android mới từ giao diện, phục hồi nếu ứng dụng đổi màn hình.
+40. Điều phối một đợt dọn nhiều thư mục tôi chọn, với xem trước và phục hồi cho từng mục.
+
+[Nghiệm thu lịch sử và runtime mới](RUNTIME_ACCEPTANCE.md) · [Phạm vi hỗ trợ](COMPLETION_MATRIX.md)
+
 ## Tách diễn giải theo cùng oracle · 02/01/2027
 
 Lượt #16 ở `ef3fc0b` chạy lại bốn file GGUF đã ghim. Giữ nguyên ba mục tiêu, trạng thái và oracle từ lượt #15. So menu cũ, menu chỉ mở tạo nháp sau hai lượt thu nhãn, và một quyết định ngữ nghĩa riêng rồi để Rust định vị nguồn, lập bước và xác minh. [Lượt #16](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53193808117) · [Biên nhận có đủ bước và thời gian](D:/MilanTools/artifacts/critical-recovery/ef3fc0b-breakthrough-models.json)

@@ -1,5 +1,20 @@
 # Năng lực tự điều khiển của Milan
 
+## Hoàn thành theo bằng chứng từ hai danh mục · 2027-01-02
+
+`68c1cad` mở rộng trạng thái kế hoạch từ tổng ứng viên sang số ứng viên và tình trạng tra cứu của từng danh mục. Ví dụ, hai bản ghi Wikipedia đã xác minh và một bản ghi Wikipedia nữa chỉ còn là bước hợp lệ nếu người dùng chọn chế độ một danh mục bất kỳ. Khi yêu cầu cả hai, planner dành lượt cho Crossref. Lỗi nguồn có thể khiến mục tiêu còn lại bất khả thi. Khi đó UI giữ các bản ghi đã xác minh và backend không cấp mã xuất báo cáo.
+
+Bộ chọn không dùng model ưu tiên ứng viên có sẵn, danh mục đang thiếu và độ phù hợp chủ đề. Lựa chọn model dùng cùng menu được lọc. Một mô hình sinh chỉ số hợp lệ vẫn cần adapter xác minh record trước khi bước được tính. Hai danh mục mô tả đường thu thập dữ liệu. Bằng chứng xác minh gồm bản ghi, URL, thời điểm truy xuất và sự trùng khớp chủ đề. [Adapters](../src-tauri/src/assistant/research/public_task.rs) · [Planner](../src-tauri/src/assistant/agent/public_research.rs)
+
+| Thành phần xem xét | Quyết định trong lượt này |
+| --- | --- |
+| LangGraph, MIT | Dùng mô hình chuyển trạng thái và điểm tiếp tục để so với planner hiện có. Milan giữ Rust và checkpoint trạng thái phiên để tránh thêm runtime Python cùng bộ lưu trạng thái tác vụ. [Mã và giấy phép](https://github.com/langchain-ai/langgraph) |
+| Semantic Kernel, MIT | Kiểm function calling và khai báo tool. Milan tiếp tục dùng Rust IPC typed vì vẫn cần adapter Windows, scope và hậu kiểm riêng. [Mã](https://github.com/microsoft/semantic-kernel) · [Giấy phép](https://github.com/microsoft/semantic-kernel/blob/main/LICENSE) |
+| pywinauto, BSD-3-Clause | Đối chiếu Win32/UIA hai lớp. Chưa thêm pywin32, comtypes hoặc Python. Giữ lớp Rust UIA hiện có ở đường desktop Windows. [Mã và dependency](https://github.com/pywinauto/pywinauto/blob/master/Readme.txt) |
+| Tesseract, Apache-2.0 | Có hướng chạy OCR CPU và bộ dữ liệu tiếng Việt ngoại tuyến. Host hiện chỉ công bố `en-US` qua `Windows.Media.Ocr`. Cần bộ ảnh VI có đáp án và phép đo độ chính xác trước khi thay adapter. [Tesseract](https://github.com/tesseract-ocr/tesseract) · [Dữ liệu `vie`](https://github.com/tesseract-ocr/tessdata_fast/blob/main/vie.traineddata) · [Recognizer trên host](D:/MilanTools/artifacts/critical-recovery/d0468ea-verified/windows-ocr-availability.json) |
+| Open Interpreter và OpenHands | Xem luồng dùng công cụ trong ứng dụng và thực thi mã. Những luồng thực thi mã do model sinh nằm ngoài phạm vi Milan. Chưa tích hợp runtime hay dịch vụ của hai dự án. [Open Interpreter](https://github.com/openinterpreter/openinterpreter) · [OpenHands](https://github.com/OpenHands/OpenHands) |
+| SmolLM3-3B, Apache-2.0 | Đối chứng GGUF Q4_K_M chạy CPU bằng llama.cpp đã ghim. Tệp 1.915.305.792 byte và chỉ có trong cấu hình Windows fixture. Tiếng Việt không được nêu trong nhóm sáu ngôn ngữ hỗ trợ gốc của model. [Model card](https://huggingface.co/HuggingFaceTB/SmolLM3-3B) · [GGUF](https://huggingface.co/bartowski/HuggingFaceTB_SmolLM3-3B-GGUF) |
+
 ## Kiểm toán giải nghĩa mục tiêu và điều phối · 2027-01-02
 
 | Điểm lỗi | Bằng chứng trong mã và phép đo | Thay đổi |

@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Điều kiện hoàn thành theo danh mục và chẩn đoán native · 2027-01-02
+
+`68c1cad` thêm bộ chọn theo tiêu chí tác vụ và đối chứng SmolLM3. Lượt #20 xác minh hai danh mục qua API thật bằng ba bộ chọn trên cùng chủ đề và đọc lại được báo cáo. CI #300 và Windows #53 qua. Vòng Android chuyển sang AOSP x86_64 để loại Google APIs và tầng dịch ARM khỏi phép thử Overview. Probe #54 xác định tổ hợp console, cờ `CREATE_NO_WINDOW` và token gây lỗi khởi động. `69eeabb` sửa riêng bộ chạy hosted. DOC-04 và bộ 60 ca acceptance vẫn chờ môi trường tương tác hợp lệ. [Trạng thái](PROJECT_STATUS.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Biên nhận blocker](AUTONOMOUS_AGENT_BLOCKERS.md)
+
+Checkpoint `d0468ea` qua CI #301, vòng đời Windows #57 và kiểm hai ABI Android. #56 và #58 đã xác minh Windows worker quyền thường. Harness sản phẩm vẫn thiếu biên nhận. Android #27 ghi ANR hệ thống trước khi cài. Đã lưu các binary, launcher, lock audit, nguồn model và bằng chứng trên D. Sổ bàn giao có 40 câu thử theo phạm vi. [Checkpoint](D:/MilanTools/artifacts/critical-recovery/checkpoint-d0468ea.json) · [Câu thử](AUTONOMOUS_AGENT_BENCHMARK.md#40-câu-kiểm-chứng-thực-tế)
+
 ## Giải nghĩa tách riêng và kiểm tra nguồn mạng thật · 2027-01-02
 
 `ef3fc0b` dùng goal typed cho ghép nguồn và planner giới hạn các bước khả thi của tra cứu. Lượt #16 dùng cùng oracle để đo lỗi đủ dữ liệu và sai định vị riêng. `2a9a86c` qua CI #298, Windows #51 và Android static. `1502577` dùng API công khai thật qua luồng nghiên cứu để đối chiếu ba revision Wikipedia và đọc lại báo cáo mới. Windows native còn chặn bởi DriveGuard. [Trạng thái](PROJECT_STATUS.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Biên nhận nghiên cứu](D:/MilanTools/artifacts/critical-recovery/1502577-live-public-research.json)

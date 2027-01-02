@@ -1,5 +1,11 @@
 # Milan completion matrix
 
+## G0–G9 · Tra cứu theo điều kiện hoàn thành · 2027-01-02
+
+G0 cô lập `CREATE_NO_WINDOW` trong lỗi khởi động tiến trình console giới hạn quyền trên runner. Host vẫn dưới ngưỡng DriveGuard. G1 thêm SmolLM3 thử bằng llama.cpp và chạy cùng bộ chấm. G3 xác minh ba bản ghi từ hai danh mục qua API thật và lưu Markdown trong fixture ở cả ba cấu hình. G4/G5 và G6 vẫn chờ ca tự chủ thực sự trên desktop được cấp quyền. G8 giữ nguyên một BLOCKED và 149 NOT_RUN, gồm toàn bộ 60 ca acceptance. G9 `NOT ACHIEVED`. [Đo model](AUTONOMOUS_AGENT_BENCHMARK.md) · [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md) · [Runtime](RUNTIME_ACCEPTANCE.md)
+
+G7 qua vòng đời MSI/NSIS và kiểm APK hai ABI trên `d0468ea`. Runtime Windows #58 chứng minh token của worker, còn thiếu kết quả harness Tauri. Lượt AOSP #27 dừng trước cài do ANR nền tảng trên Home. Android vật lý đang hoãn. [Hồ sơ G7](RUNTIME_ACCEPTANCE.md)
+
 ## G0–G9 · Tách diễn giải khỏi lập kế hoạch · 2027-01-02
 
 G1 đo ba phương án trên cùng ba ca fixture, hai ca Win32 giữ nguyên. Nhánh tách diễn giải có một nháp đúng và bốn lượt từ chối đúng khi nguồn ngoài phạm vi trong 12 lượt. G3 áp dụng mục tiêu typed trên desktop và giới hạn khả thi theo ngân sách ở tra cứu. G4/G5 thiếu tác động Tauri tương tác và công việc xuyên ứng dụng thực. G6 giữ pilot quyền theo nhiệm vụ ở fixture, chờ kiểm tương tác và thu hồi. G0 vẫn chặn host Windows ở DriveGuard. Benchmark native giữ một BLOCKED và 149 NOT_RUN. Tất cả 60 acceptance là NOT_RUN. Mục tiêu cuối `NOT ACHIEVED`. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Native](D:/MilanTools/artifacts/critical-recovery/2a9a86c-native-acceptance/score.json)

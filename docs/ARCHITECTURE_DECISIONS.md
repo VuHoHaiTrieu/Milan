@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Tra cứu · Điều kiện hoàn thành theo danh mục
+
+Tra cứu có thể yêu cầu ba bản ghi chứa kết quả từ cả Wikipedia và Crossref. Điều kiện này đi từ giao diện đến backend qua một giá trị typed. Planner duyệt ngân sách và trạng thái từng danh mục, rồi loại các bước không còn đường đạt mục tiêu. Backend xác minh từng bản ghi trước khi tính vào kết quả và chỉ chuẩn bị xuất Markdown khi đủ điều kiện. Bộ chọn theo tiêu chí tác vụ dùng cùng menu khả thi, quyền gửi mạng và giới hạn như model. Giao diện mặc định dùng bộ chọn này để chạy khi máy thiếu RAM cho model. [Thiết kế](GENERAL_COMPUTER_INTELLIGENCE.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ### Phân tầng giải nghĩa và xác minh đích
 
 Giữ cấu trúc Auto hiện tại. Windows chỉ đưa tên hai cửa sổ đã chọn và các diễn giải typed có thể có vào bước model, rồi dùng cùng bộ lập kế hoạch để gắn nguồn vào quan sát đã xác minh. Tra cứu công khai dùng planner để loại đường không khả thi trong ngân sách hiện hành. Model xếp hạng các bước còn lại. Không thêm adapter hệ điều hành hay quyền cho model. [Kiểm toán và nghiên cứu](GENERAL_COMPUTER_INTELLIGENCE.md)

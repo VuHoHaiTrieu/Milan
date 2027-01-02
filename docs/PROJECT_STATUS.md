@@ -1,5 +1,17 @@
 # Trạng thái dự án
 
+## Tra cứu hai danh mục và phục hồi worker Windows · 2027-01-02
+
+`68c1cad` thêm điều kiện hoàn thành theo danh mục, bộ chọn không cần model và điều khiển VI/EN trong Trợ lý. Đã đo API thật và hậu kiểm Markdown trên ba runner Windows. Lượt đối chứng `SmolLM3-3B Q4_K_M` được ghim byte và SHA-256, chỉ chạy trong fixture. Bộ cài Windows vẫn dùng Tauri và hệ thống quyền hiện hành. [Kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Đối chứng](AUTONOMOUS_AGENT_BENCHMARK.md)
+
+CI #300 trên `68c1cad` qua lint, typecheck, build, 94 frontend test, Rust format, Clippy, 215 Rust library test, 8 test tích hợp, 5 lượt Windows riêng và xác thực tập AI Lab. Hai ABI Android qua `cargo check`, dựng APK ký thử v2/v3 và kiểm căn 16 KiB. npm audit production có 0 advisory. OSV kiểm 432 package trong Cargo.lock, ghi một thông báo bảo trì `chrono` ngoài cây dependency runtime của Windows và Android ARM64. [CI #300](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53281608557) · [npm audit](D:/MilanTools/artifacts/critical-recovery/68c1cad-npm-audit.json) · [OSV](D:/MilanTools/artifacts/critical-recovery/68c1cad-rust-osv.json)
+
+Windows #54 cô lập `0xC0000142` ở tổ hợp cờ `CREATE_NO_WINDOW`, PE console và token deny-only. `69eeabb` đổi bộ thử runner sang console thường và bỏ sửa ACL. Windows #55 vượt lỗi nạp, rồi dừng khi `whoami` trả `Access is denied`. `b477dbb` xác minh mức integrity và desktop của chính worker qua Windows API. DOC-04 ở host vẫn chờ DriveGuard và thao tác foreground. G0/G4/G5/G6 cần bằng chứng tự chủ trên phiên Tauri tương tác. [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Blocker](AUTONOMOUS_AGENT_BLOCKERS.md)
+
+`d0468ea` qua CI #301 và Windows #57, có đủ EXE, MSI, NSIS và APK đã kiểm hash trên D. `b477dbb` xác minh worker non-admin ở integrity Medium trên runner #56. Luồng vẫn dừng ở bước khởi chạy harness với `Access is denied`; `dc5ad43` thử gọi harness bằng console của worker. Android AOSP #26 hiện Overview bên dưới ANR, và #27 thử chờ Home ổn định trước cài. Điểm acceptance hiện tại 0/60 với 60 ca NOT_RUN. [Bàn giao](RUNTIME_ACCEPTANCE.md) · [Bộ chấm](AUTONOMOUS_AGENT_BENCHMARK.md) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/checkpoint-d0468ea.json)
+
+Kết quả cuối của #58 vẫn thiếu log và mã thoát của harness, dù worker Medium đã ghi biên nhận. Android #27 dừng trước cài với 20 mẫu Home không đạt điều kiện ổn định. Ảnh và log đều ghi hộp thoại ANR hệ thống. Không tính hai lượt này vào điểm nghiệm thu sản phẩm. Tài nguyên xác minh tiếp theo là một phiên Windows tương tác đủ dự trữ với hồ sơ editor đã duyệt, cùng một guest Android ổn định hoặc thiết bị ARM64 được cấp quyền. [Windows #58](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53284672963) · [Android #27](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53284095246)
+
 ## Phân tầng giải nghĩa và lập kế hoạch · 2027-01-02
 
 `ef3fc0b` tách giải nghĩa mục tiêu hai nguồn khỏi định vị control và thực hiện. Luồng tra cứu dùng goal planner để loại các bước không còn đường đủ lượt, tự chọn bước bắt buộc và tự chốt sau ba bản ghi đã kiểm. Thay đổi ở desktop goal, research agent và hai thành phần Trợ lý. Model #16 chạy lại bốn Qwen trên cùng oracle. Ở nhánh tách, một nháp đúng và bốn lần từ chối đúng trong 12 lượt. [Kiểm toán kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Đối chứng](AUTONOMOUS_AGENT_BENCHMARK.md)

@@ -4,7 +4,9 @@
 
 Model cục bộ nhận câu yêu cầu và hai tiêu đề đã chọn khi cần giải nghĩa thứ tự. Danh mục diễn giải giới hạn ở đích đã nêu và vai trò cho từng cửa sổ. Nội dung control, tọa độ, đường dẫn, văn bản để ghi và grant không thuộc câu trả lời model. Adapter ghim danh tính UIA, xác minh duy nhất từng nguồn và đọc lại bằng chứng trước khi tạo preview. Một nguồn mơ hồ hoặc mất hiệu lực làm luồng dừng trước preview. Thẻ foreground và picker vẫn cấp phép riêng cho tác động thực tế. [Ranh giới kiến trúc](docs/GENERAL_COMPUTER_INTELLIGENCE.md)
 
-Trong tra cứu công khai, kiểm tra khả thi dùng thống kê số lượt và nguồn. Chỉ bản ghi kiểm qua API đích chính thức được tính đủ điều kiện. Việc chọn do model hay planner đều đi qua worker hiện hành và phạm vi cho phép từ màn hình tra cứu. Dừng của người dùng tiếp tục được kiểm trước và sau mỗi yêu cầu mạng.
+Trong tra cứu công khai, kiểm tra khả thi dùng ngân sách và số lượng theo từng danh mục. Khi người dùng yêu cầu cả hai danh mục, kết quả chỉ hoàn tất nếu có ba bản ghi xác minh và mỗi danh mục đóng góp ít nhất một bản ghi. Việc chọn do model hay planner đều đi qua worker hiện hành và phạm vi cho phép từ màn hình tra cứu. Dừng của người dùng tiếp tục được kiểm trước và sau mỗi yêu cầu mạng. Lưu Markdown vẫn yêu cầu chọn đích riêng và chỉ tạo tệp mới. Nguồn hiển thị là danh mục tra cứu. Crossref cung cấp metadata ấn phẩm và Wikipedia cung cấp đoạn trích.
+
+Bộ thử Windows hosted dùng token giới hạn và xác minh integrity Medium cùng desktop tương tác trước khi chạy EXE. Quyền truy cập thư mục dùng ACL được kế thừa ở runner. Phép thử này chỉ đọc thông tin đăng ký ứng dụng qua bản đóng gói. [Quy trình và biên nhận](docs/AUTONOMOUS_AGENT_BLOCKERS.md)
 
 ## Auto tìm tệp theo siêu dữ liệu
 
