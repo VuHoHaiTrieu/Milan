@@ -13,6 +13,7 @@ pub(crate) enum ReportFormat {
     Markdown,
     Docx,
     Text,
+    Xlsx,
 }
 
 #[cfg(windows)]
@@ -22,6 +23,7 @@ impl ReportFormat {
             Self::Markdown => "md",
             Self::Docx => "docx",
             Self::Text => "txt",
+            Self::Xlsx => "xlsx",
         }
     }
 
@@ -30,6 +32,7 @@ impl ReportFormat {
             Self::Markdown => "Markdown",
             Self::Docx => "Word",
             Self::Text => "TXT",
+            Self::Xlsx => "Excel",
         }
     }
 }
@@ -52,6 +55,7 @@ pub(crate) fn write_new_report(
             let contents = word_document(markdown).map_err(|_| "report_encode_failed")?;
             write_checked_file(path, format.extension(), &contents, before_write)
         }
+        ReportFormat::Xlsx => Err("report_invalid_path"),
     }
 }
 

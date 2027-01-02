@@ -40,6 +40,8 @@ mod storage;
 mod transaction;
 #[cfg(windows)]
 mod windows_signature;
+#[cfg(windows)]
+mod workbook_reconciliation;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -105,6 +107,7 @@ pub fn run() {
             commands::compare_rfc_documents,
             commands::save_rfc_comparison,
             commands::inspect_local_documents,
+            commands::reconcile_workbooks,
             commands::image_ocr_languages,
             commands::inspect_image_text,
             commands::inspect_pdf_page,

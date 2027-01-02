@@ -16,7 +16,7 @@ on:
       system_image:
         description: Android system image API
         type: choice
-        default: '34'
+        default: '35'
         options: ['34', '35']
       guest_profile:
         description: Resource profile for the isolated Android guest
@@ -94,7 +94,7 @@ jobs:
       - name: Install and verify the Overview on an isolated Android emulator
         env:
           MILAN_ANDROID_RUNNER: ${{ runner.environment }}
-          MILAN_ANDROID_API: ${{ inputs.system_image || '34' }}
+          MILAN_ANDROID_API: ${{ inputs.system_image || '35' }}
           MILAN_ANDROID_GUEST_PROFILE: ${{ inputs.guest_profile || 'standard' }}
           MILAN_ANDROID_TEST_PACKAGE: ${{ runner.temp }}/milan-signed-apk
         run: bash scripts/Test-MilanAndroidEmulator.sh

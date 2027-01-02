@@ -6,7 +6,8 @@ param(
     [string]$Artifact,
     [string]$Request,
     [string]$Profile,
-    [int]$Port
+    [int]$Port,
+    [ValidateSet('windows-identity', 'workbook-reconciliation')][string]$Suite = 'windows-identity'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,11 +18,11 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_RUNTIME_VM -ne 'github-hosted'
 
 if ($Application) {
     $out = Resolve-MilanDriveDPath $PSScriptRoot
+    $Profile = Resolve-MilanDriveDPath $Profile
     if ($out -ne 'D:\MilanTools\windows-identity' -or $Port -ne 9684 -or
         $Profile -notmatch '^D:\\MilanTools\\temp\\milan-ai-lab-[a-zA-Z0-9]+$') {
         throw 'Invalid hosted application fixture scope.'
     }
-    $Profile = Resolve-MilanDriveDPath $Profile
     $settings = Get-Content -LiteralPath (Join-Path $out 'request.json') -Raw | ConvertFrom-Json
     $proof = [ordered]@{ Source = $settings.Source; Stage = 'verifyArtifact'; Status = 'checking' }
     try {
@@ -173,7 +174,7 @@ process.exitCode = 37;
         $transport | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'node-transport.json') -Encoding UTF8
     }
     $env:MILAN_HOSTED_RUNTIME_MODE = 'brokered'
-    & $node $lab $stagedImage $out $manifest.sourceSha $entry.sha256 9684 --windows-identity
+    & $node $lab $stagedImage $out $manifest.sourceSha $entry.sha256 9684 "--$Suite"
     exit $LASTEXITCODE
 }
 if (!$runnerAdmin) {

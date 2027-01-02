@@ -198,8 +198,22 @@ export interface RfcDraft { urls: [string, string]; question: string }
 export function compareRfcDocuments(urls: [string, string], question: string, requestId: string): Promise<RfcComparison> {
   return invoke("compare_rfc_documents", { urls, question, requestId });
 }
-export function saveRfcComparison(reportId: string, language: "vi" | "en", requestId: string, format: ResearchReportFormat | "text"): Promise<SavedResearchReport | null> {
+export function saveRfcComparison(reportId: string, language: "vi" | "en", requestId: string, format: ResearchReportFormat | "text" | "xlsx"): Promise<SavedResearchReport | null> {
   return invoke("save_rfc_comparison", { reportId, language, requestId, format });
+}
+export type ReconciliationOutcome = "match" | "different" | "missingRow" | "missingValue";
+export interface WorkbookReconciliation {
+  sources: string[];
+  keys: number;
+  matched: number;
+  different: number;
+  missingRows: number;
+  missingValues: number;
+  sample: { key: string; outcome: ReconciliationOutcome; values: (string | null)[] }[];
+  reportId: string;
+}
+export function reconcileWorkbooks(sources: { name: string; bytes: number[] }[], key: string, field: string, language: "vi" | "en", requestId: string): Promise<WorkbookReconciliation> {
+  return invoke("reconcile_workbooks", { sources, key, field, language, requestId });
 }
 export function inspectLocalDocuments(documents: { name: string; text: string }[], question: string, requestId: string, reportLanguage?: "vi" | "en", documentGoal?: boolean): Promise<LocalReading[]> {
   return invoke("inspect_local_documents", { documents, question, requestId, reportLanguage, documentGoal });

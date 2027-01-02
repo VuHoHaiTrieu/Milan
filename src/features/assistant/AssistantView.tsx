@@ -8,6 +8,7 @@ import { confirmMilanTask, getMilanTimer, replayDeviceInspection, stopMilanExecu
 import { listAssistantWindows, saveRfcComparison, type DesktopChoices, type DocumentDraft, type FileSearchQuery } from "../../app/device";
 import PublicSearch from "./PublicSearch";
 import DocumentResearch from "./DocumentResearch";
+import ReconcileWorkbooks from "./ReconcileWorkbooks";
 import StorageReview from "./StorageReview";
 import ConversationArchive from "./ConversationArchive";
 import SavedInspection from "./SavedInspection";
@@ -674,6 +675,7 @@ export default function AssistantView({ active, language, onNavigate, onApply, o
       <PublicSearch language={language} modelMode={modelMode} disabled={waiting || clearing || approving !== null} />
       <DocumentResearch key={documentSession} language={language} disabled={waiting || clearing || approving !== null}
         draft={researchDraft} documentDraft={documentDraft} imageRequest={imageRequest} />
+      {/Windows NT/i.test(navigator.userAgent) && <ReconcileWorkbooks key={`reconciliation-${documentSession}`} language={language} disabled={waiting || clearing || approving !== null} />}
       <ConversationArchive language={language} turns={archiveTurns} disabled={waiting || clearing || approving !== null}
         activeId={activeConversation} onSaved={setActiveConversation} onResume={chat => void clearConversation(chat)} onNew={() => void clearConversation()} />
       {!history.length && !waiting && <EmptyState icon="assistant" title={isChat ? (vi ? "Bạn muốn trò chuyện về điều gì?" : "What would you like to talk about?") : vi ? "Bạn muốn kiểm tra điều gì?" : "What would you like to check?"}>

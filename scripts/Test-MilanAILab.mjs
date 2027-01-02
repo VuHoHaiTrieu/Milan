@@ -105,11 +105,12 @@ const [executable, artifact, source, expectedHash, portArgument = "9684", suite,
 const scheduleSuites = ["--schedule-arm", "--schedule-resume", "--schedule-revoked"];
 const inspectionSuites = ["--save-inspection", "--replay-inspection"];
 const identitySuite = "--windows-identity";
+const reconciliationSuite = "--workbook-reconciliation";
 const researchAgent = "--public-research-agent";
 const desktopGoal = "--desktop-goal";
 const manualNative = suite === "--native-ui-manual";
 const manualEditor = suite === "--desktop-editor-manual";
-const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, researchAgent, desktopGoal, ...scheduleSuites, ...inspectionSuites];
+const focusedSuites = ["--v15-baseline", "--v151-assessment", "--v16-documents", "--v16-docx", "--v16-reopen", "--v17-ocr", "--v18-retrieval", "--v19-rfc-save", "--v19-rfc-resume", "--computer-agent", "--native-ui", "--notepad-vm", "--rfc-draft", "--application-workbook", "--assistant-workbook", "--ocr-regions", "--workbook-stop", "--csv-documents", "--read-then-preview", "--navigation-alternative", "--pdf-page", identitySuite, reconciliationSuite, researchAgent, desktopGoal, ...scheduleSuites, ...inspectionSuites];
 if (manualNative || manualEditor) focusedSuites.push(suite);
 assert(suite === undefined || [...focusedSuites, "--v14-public-fixtures", "--v141-fixtures", "--v15-fixtures"].includes(suite));
 if (researchTopic !== undefined) {
@@ -133,7 +134,7 @@ assert.equal(hash, expectedHash.toLowerCase());
 const record = { source, sha256: hash, dataset: dataset.version, models: [] };
 const brokered = process.env.MILAN_HOSTED_RUNTIME_MODE === "brokered";
 if (brokered) {
-  assert.equal(suite, identitySuite);
+  assert([identitySuite, reconciliationSuite].includes(suite));
   assert.equal(process.env.GITHUB_ACTIONS, "true");
   assert.equal(process.env.MILAN_RUNTIME_VM, "github-hosted");
   assert.equal(source, process.env.GITHUB_SHA);
@@ -201,7 +202,7 @@ async function launchThroughHostedBroker() {
   let broker;
   try {
     stderr = await open(path.join(artifact, "runtime-broker-stderr.log"), "wx");
-    broker = spawn(powershell, ["-NoProfile", "-NonInteractive", "-File", script, "-Application", "-Profile", profile, "-Port", String(port)], {
+    broker = spawn(powershell, ["-NoProfile", "-NonInteractive", "-File", script, "-Application", "-Profile", path.normalize(profile), "-Port", String(port)], {
       cwd: artifact, windowsHide: true, stdio: ["ignore", stdout.fd, stderr.fd],
     });
   } finally {
@@ -1601,6 +1602,95 @@ public static class MilanSaveFixture {
     `) === "accepted", 18_000, "Could not identify the native save controls in the launched Milan process");
   };
   if (suite === desktopGoal || manualEditor) await testDesktopGoal();
+
+  if (suite === reconciliationSuite) {
+    const fixtures = [
+      ["before.xlsx", [["SKU-007", "12"], ["SKU-008", "=1+1"], ["SKU-009", "7"]]],
+      ["after.xlsx", [["SKU-007", "12"], ["SKU-008", "18"], ["SKU-010", "3"]]],
+    ];
+    const files = fixtures.map(([name]) => path.join(profile, "storage", name));
+    const parts = {
+      "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+      "_rels/.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+      "xl/workbook.xml": '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Stock" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      "xl/_rels/workbook.xml.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    };
+    const definitions = fixtures.map(([, rows], index) => ({ file: files[index], entries: Object.entries({ ...parts,
+      "xl/worksheets/sheet1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+        [["SKU", "Units"], ...rows].map((row, i) => `<row r="${i + 1}">` + row.map((value, c) =>
+          `<c r="${c ? "B" : "A"}${i + 1}" t="inlineStr"><is><t>${value}</t></is></c>`).join("") + '</row>').join("") + '</sheetData></worksheet>',
+    }).map(([name, xml]) => ({ name, xml })) }));
+    ps(`
+      $ErrorActionPreference='Stop'
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $definitions=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(JSON.stringify(definitions)).toString("base64")}'))|ConvertFrom-Json
+      foreach($fixture in $definitions){
+        $zip=[IO.Compression.ZipFile]::Open($fixture.file, [IO.Compression.ZipArchiveMode]::Create)
+        try { foreach($part in $fixture.entries) {
+          $writer=[IO.StreamWriter]::new($zip.CreateEntry($part.name).Open(),[Text.UTF8Encoding]::new($false))
+          try { $writer.Write($part.xml) } finally { $writer.Dispose() }
+        } } finally { $zip.Dispose() }
+      }
+    `);
+    const inputHashes = await Promise.all(files.map(async file => createHash("sha256").update(await readFile(file)).digest("hex")));
+    const panel = ".assistant-reconcile-workbooks";
+    await evaluate(`([...document.querySelectorAll('.sidebar button')].find(button=>button.getAttribute('aria-label')==='Trợ lý').click(),true)`);
+    await until(() => evaluate(`Boolean(document.querySelector('${panel}'))`), 5000, "Workbook panel is missing");
+    await evaluate(`(document.querySelector('${panel}').open=true,true)`);
+    const { root } = await call("DOM.getDocument");
+    const { nodeId } = await call("DOM.querySelector", { nodeId: root.nodeId, selector: `${panel} input[type=file]` });
+    assert(nodeId);
+    await call("DOM.setFileInputFiles", { nodeId, files });
+    await evaluate(`(() => {
+      const fields = [...document.querySelectorAll('${panel} input:not([type=file])')];
+      for (const [index, value] of ['SKU','Units'].entries()) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(fields[index],value);
+        fields[index].dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      return true;
+    })()`);
+    await until(() => evaluate(`!document.querySelector('${panel} button[type=submit]').disabled`), 5000, "Workbook form is unavailable");
+    await evaluate(`(document.querySelector('${panel} button[type=submit]').click(),true)`);
+    const summary = await until(() => evaluate(`document.querySelector('${panel} section > p')?.textContent`), 15000, "No workbook preview");
+    assert.match(summary, /4 khóa.*Khớp 1.*Khác giá trị 1.*Thiếu khóa 2.*Thiếu giá trị 0/);
+    record.reconciliation = { stage: "preview", summary, inputHashes };
+    await save();
+    const destination = path.join(profile, "storage", "milan-reconciled.xlsx");
+    await assert.rejects(readFile(destination), { code: "ENOENT" });
+    await evaluate(`([...document.querySelectorAll('${panel} button')].find(button=>button.textContent==='Lưu tệp XLSX mới').click(),true)`);
+    await chooseReportDestination(destination, "Lưu kết quả đối soát thành tệp Excel mới");
+    await until(() => evaluate(`document.querySelector('${panel} section [role=status]')?.textContent.includes('milan-reconciled.xlsx')`), 10000, "No verified workbook save");
+    const archivePath = Buffer.from(destination, "utf8").toString("base64");
+    const rows = JSON.parse(ps(`
+      $ErrorActionPreference='Stop'
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $path=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${archivePath}'))
+      $zip=[IO.Compression.ZipFile]::OpenRead($path)
+      try {
+        if($zip.Entries.Count -ne 5){throw 'Unexpected workbook parts'}
+        $reader=[IO.StreamReader]::new($zip.GetEntry('xl/worksheets/sheet1.xml').Open())
+        try{[xml]$xml=$reader.ReadToEnd()}finally{$reader.Dispose()}
+        $ns=[Xml.XmlNamespaceManager]::new($xml.NameTable)
+        $ns.AddNamespace('s','http://schemas.openxmlformats.org/spreadsheetml/2006/main')
+        if($xml.SelectSingleNode('//s:f',$ns)){throw 'Unexpected formula'}
+        $rows=@(foreach($row in $xml.SelectNodes('//s:row[@r!=1]',$ns)){
+          $key=$row.SelectSingleNode('s:c[starts-with(@r,"A")]/s:is/s:t',$ns).InnerText
+          $outcome=$row.SelectSingleNode('s:c[starts-with(@r,"B")]/s:is/s:t',$ns).InnerText
+          $value=$row.SelectSingleNode('s:c[starts-with(@r,"C")]/s:is/s:t',$ns)
+          [pscustomobject]@{key=$key;outcome=$outcome;left=$value.InnerText}
+        })
+        ConvertTo-Json -InputObject $rows -Compress
+      } finally { $zip.Dispose() }
+    `));
+    assert.deepEqual(rows.map(row => [row.key, row.outcome]), [["SKU-007", "Khớp"], ["SKU-008", "Khác giá trị"], ["SKU-009", "Thiếu khóa"], ["SKU-010", "Thiếu khóa"]]);
+    assert.equal(rows[1].left, "=1+1 [văn bản]");
+    assert.deepEqual(await Promise.all(files.map(async file => createHash("sha256").update(await readFile(file)).digest("hex"))), inputHashes);
+    const output = await readFile(destination);
+    record.reconciliation = { ...record.reconciliation, stage: "oracleComplete", rows, bytes: output.length,
+      outputSha256: createHash("sha256").update(output).digest("hex"), sourceFilesUnchanged: true };
+    if (brokered) record.launch.stage = "oracleComplete";
+    await save();
+  }
 
   const readFixtureWord = destination => {
     const encoded = Buffer.from(destination, "utf8").toString("base64");

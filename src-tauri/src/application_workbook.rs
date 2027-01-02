@@ -106,7 +106,7 @@ pub(crate) fn get(id: u32) -> Result<Arc<Snapshot>, &'static str> {
         .ok_or("report_expired")
 }
 
-fn text_cell(sheet: &mut String, column: char, row: usize, value: &str) {
+pub(crate) fn text_cell(sheet: &mut String, column: char, row: usize, value: &str) {
     write!(
         sheet,
         r#"<c r="{column}{row}" t="inlineStr"><is><t xml:space="preserve">"#
@@ -132,36 +132,48 @@ fn number_cell(sheet: &mut String, column: char, row: usize, value: u64) {
     write!(sheet, r#"<c r="{column}{row}"><v>{value}</v></c>"#).unwrap();
 }
 
+pub(crate) fn encode_single_sheet(name: &str, sheet: &str) -> Result<Vec<u8>, &'static str> {
+    const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>"#;
+    const RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>"#;
+    const WORKBOOK_RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>"#;
+    // All callers supply a fixed, translated worksheet name.
+    let workbook = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="{name}" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/>
+</workbook>"#
+    );
+    office_archive(&[
+        ("[Content_Types].xml", CONTENT_TYPES),
+        ("_rels/.rels", RELATIONSHIPS),
+        ("xl/workbook.xml", &workbook),
+        ("xl/_rels/workbook.xml.rels", WORKBOOK_RELATIONSHIPS),
+        ("xl/worksheets/sheet1.xml", sheet),
+    ])
+    .map_err(|_| "report_encode_failed")
+}
+
 impl Snapshot {
     pub(crate) fn expired(&self) -> bool {
         self.created.elapsed() >= SNAPSHOT_TTL
     }
 
     pub(crate) fn encode(&self, vi: bool) -> Result<Vec<u8>, &'static str> {
-        const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>"#;
-        const RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>"#;
-        const WORKBOOK_RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-</Relationships>"#;
         let text =
             |vi_text: &'static str, en_text: &'static str| if vi { vi_text } else { en_text };
         let name = text("Ứng dụng", "Applications");
-        let workbook = format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
- xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="{name}" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/>
-</workbook>"#
-        );
         let mut sheet = String::from(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -270,14 +282,7 @@ impl Snapshot {
             r#"</row></sheetData><autoFilter ref="A1:E{last}"/></worksheet>"#
         )
         .unwrap();
-        office_archive(&[
-            ("[Content_Types].xml", CONTENT_TYPES),
-            ("_rels/.rels", RELATIONSHIPS),
-            ("xl/workbook.xml", &workbook),
-            ("xl/_rels/workbook.xml.rels", WORKBOOK_RELATIONSHIPS),
-            ("xl/worksheets/sheet1.xml", &sheet),
-        ])
-        .map_err(|_| "report_encode_failed")
+        encode_single_sheet(name, &sheet)
     }
 }
 

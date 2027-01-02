@@ -8,6 +8,8 @@ on:
       - 'scripts/Test-MilanWindowsInstaller.ps1'
       - 'scripts/Test-MilanHostedRuntime.ps1'
       - 'scripts/MilanHostedDesktop.cs'
+      - 'scripts/Test-MilanAILab.mjs'
+      - 'src-tauri/src/workbook_reconciliation.rs'
   workflow_dispatch:
     inputs:
       mode:
@@ -57,11 +59,15 @@ jobs:
           retention-days: 7
 
   packaged-runtime:
-    name: Packaged runtime on the hosted desktop
+    name: Packaged runtime (${{ matrix.suite }})
     if: github.event_name == 'push' || inputs.mode == 'all'
     needs: lifecycle
     runs-on: windows-latest
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [windows-identity, workbook-reconciliation]
     permissions:
       contents: read
       actions: read
@@ -82,18 +88,19 @@ jobs:
           $packages = Resolve-MilanDriveDPath 'D:\MilanTools\packaged-runtime-input' -CreateDirectory
           gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY --name "windows-packages-$env:GITHUB_SHA" --dir $packages
           exit $LASTEXITCODE
-      - name: Verify read-only registration in the packaged product
+      - name: Verify the packaged product in the selected suite
         id: identity
         shell: powershell
         env:
           MILAN_RUNTIME_VM: ${{ runner.environment }}
-        run: .\scripts\Test-MilanHostedRuntime.ps1 -Direct -Artifact 'D:\MilanTools\packaged-runtime-input'
+          MILAN_RUNTIME_SUITE: ${{ matrix.suite }}
+        run: .\scripts\Test-MilanHostedRuntime.ps1 -Direct -Artifact 'D:\MilanTools\packaged-runtime-input' -Suite $env:MILAN_RUNTIME_SUITE
 
       - name: Retain the runtime result
         if: always() && steps.identity.outcome != 'skipped'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: windows-identity-${{ github.sha }}
+          name: windows-${{ matrix.suite == 'windows-identity' && 'identity' || matrix.suite }}-${{ github.sha }}
           path: |
             D:/MilanTools/windows-identity/ai-lab-runtime.json
             D:/MilanTools/windows-identity/runtime-launch.json

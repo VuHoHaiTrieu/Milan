@@ -318,8 +318,14 @@ pub fn research_public_topic() -> Result<(), &'static str> {
 #[cfg(windows)]
 struct PreparedReport {
     id: String,
-    effect: crate::assistant::effects::Pending<String>,
+    effect: crate::assistant::effects::Pending<ReportPayload>,
     kind: ReportKind,
+}
+
+#[cfg(windows)]
+enum ReportPayload {
+    Text(String),
+    Workbook(Vec<u8>),
 }
 
 #[cfg(windows)]
@@ -333,11 +339,15 @@ impl PreparedReport {
     }
 
     fn new(id: String, markdown: String, kind: ReportKind) -> Self {
+        Self::with_payload(id, ReportPayload::Text(markdown), kind)
+    }
+
+    fn with_payload(id: String, payload: ReportPayload, kind: ReportKind) -> Self {
         Self {
             id,
             kind,
             effect: crate::assistant::effects::Pending::new(
-                markdown,
+                payload,
                 std::time::Duration::from_secs(600),
             ),
         }
@@ -356,6 +366,7 @@ enum ReportKind {
     Desktop,
     LocalDocuments,
     EditorDraft,
+    Reconciliation,
 }
 
 #[cfg(windows)]
@@ -364,8 +375,12 @@ impl ReportKind {
         use crate::assistant::report_file::ReportFormat;
         match format {
             ReportFormat::Text => matches!(self, Self::EditorDraft),
-            ReportFormat::Markdown => !matches!(self, Self::EditorDraft),
-            ReportFormat::Docx => !matches!(self, Self::Desktop | Self::EditorDraft),
+            ReportFormat::Markdown => !matches!(self, Self::EditorDraft | Self::Reconciliation),
+            ReportFormat::Docx => !matches!(
+                self,
+                Self::Desktop | Self::EditorDraft | Self::Reconciliation
+            ),
+            ReportFormat::Xlsx => matches!(self, Self::Reconciliation),
         }
     }
 }
@@ -475,11 +490,14 @@ pub async fn save_rfc_comparison(
                 (_, ReportKind::LocalDocuments) => "Save the document findings as a new file",
                 ("vi", ReportKind::EditorDraft) => "Lưu bản nháp đã xác minh thành tệp TXT mới",
                 (_, ReportKind::EditorDraft) => "Save the verified draft as a new TXT file",
+                ("vi", ReportKind::Reconciliation) => "Lưu kết quả đối soát thành tệp Excel mới",
+                (_, ReportKind::Reconciliation) => "Save the reconciliation as a new workbook",
             };
             let stem = match kind {
                 ReportKind::Desktop => "milan-window-observations",
                 ReportKind::LocalDocuments => "milan-document-findings",
                 ReportKind::EditorDraft => "milan-editor-draft",
+                ReportKind::Reconciliation => "milan-reconciliation",
                 ReportKind::PublicTopic | ReportKind::Rfc => "milan-research",
             };
             let filename = format!("{stem}.{}", format.extension());
@@ -508,13 +526,26 @@ pub async fn save_rfc_comparison(
                 .approve((path, format))
                 .execute(
                     || worker.cancelled(),
-                    |markdown, (path, format), gate| {
-                        crate::assistant::report_file::write_new_report(
-                            &path,
-                            &markdown,
-                            format,
-                            || gate().map_err(Failure::code),
-                        )
+                    |payload, (path, format), gate| {
+                        let before_write = || gate().map_err(Failure::code);
+                        match payload {
+                            ReportPayload::Text(text) => {
+                                crate::assistant::report_file::write_new_report(
+                                    &path,
+                                    &text,
+                                    format,
+                                    before_write,
+                                )
+                            }
+                            ReportPayload::Workbook(bytes) => {
+                                crate::assistant::report_file::write_checked_file(
+                                    &path,
+                                    format.extension(),
+                                    &bytes,
+                                    before_write,
+                                )
+                            }
+                        }
                         .map_err(|error| {
                             if error == "report_incomplete_file" {
                                 Failure::Unverified(error)
@@ -535,6 +566,54 @@ pub async fn save_rfc_comparison(
         let _ = (report_id, request_id, language, format);
         Err("search_unsupported".into())
     }
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn reconcile_workbooks(
+    window: tauri::WebviewWindow,
+    sources: Vec<crate::workbook_reconciliation::Source>,
+    key: String,
+    field: String,
+    language: String,
+    request_id: String,
+) -> Result<crate::workbook_reconciliation::Preview, String> {
+    use crate::assistant::Language;
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    let language = match language.as_str() {
+        "vi" => Language::Vi,
+        "en" => Language::En,
+        _ => return Err("workbook_invalid_source".into()),
+    };
+    let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (mut result, bytes) =
+            crate::workbook_reconciliation::reconcile(&sources, &key, &field, language, || {
+                worker.cancelled()
+            })?;
+        let mut pending = PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")?;
+        if worker.cancelled() {
+            return Err("workbook_stopped".into());
+        }
+        let id = PreparedReport::next_id()?;
+        *pending = Some(PreparedReport::with_payload(
+            id.clone(),
+            ReportPayload::Workbook(bytes),
+            ReportKind::Reconciliation,
+        ));
+        result.report_id = id;
+        Ok(result)
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_owned())?
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn reconcile_workbooks() -> Result<(), &'static str> {
+    Err("workbook_unsupported")
 }
 
 #[cfg(windows)]
