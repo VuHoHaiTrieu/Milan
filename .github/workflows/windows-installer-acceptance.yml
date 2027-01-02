@@ -23,6 +23,11 @@ on:
       package_run:
         description: Installer run containing the verified package for runtime-existing
         type: string
+      desktop_image:
+        description: Windows image for the packaged runtime suite
+        type: choice
+        default: windows-latest
+        options: [windows-latest, windows-2022]
 
 permissions:
   contents: read
@@ -70,7 +75,7 @@ jobs:
       !cancelled() && ((needs.lifecycle.result == 'success' && (github.event_name == 'push' || inputs.mode == 'all')) ||
       (inputs.mode == 'runtime-existing' && needs.lifecycle.result == 'skipped'))
     needs: lifecycle
-    runs-on: windows-latest
+    runs-on: ${{ inputs.desktop_image || 'windows-latest' }}
     timeout-minutes: 8
     strategy:
       fail-fast: false

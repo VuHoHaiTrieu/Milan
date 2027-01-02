@@ -288,6 +288,7 @@ child.on("error", error => { childError = error; });
 let socket;
 let invoke;
 let webviewConnected = false;
+const launchedAt = new Date().toISOString();
 const desktopFixtures = [];
 const scratchpadChildren = () => JSON.parse(ps(`ConvertTo-Json -InputObject @(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${child.pid}' | Where-Object Name -eq 'milan.exe' | Where-Object CommandLine -Match ' --milan-scratchpad$' | Select-Object ProcessId,ExecutablePath,CreationDate) -Compress`))
   .filter(process => process.ExecutablePath && path.normalize(process.ExecutablePath).toLowerCase() === path.normalize(executable).toLowerCase());
@@ -2577,6 +2578,43 @@ public static class MilanSaveFixture {
       `));
     } catch (diagnosticError) {
       record.webviewDiagnosticError = diagnosticError.message.split("\n")[0];
+    }
+  }
+  if (brokered) {
+    try {
+      record.accessibilityProbe = JSON.parse(ps(`
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $id=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,[int]${child.pid})
+        $window=[Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,$id)
+        $document=$false; $overview=$false
+        if($window){
+          $type=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Document)
+          $document=($null -ne $window.FindFirst([Windows.Automation.TreeScope]::Descendants,$type))
+          $names=[Windows.Automation.AutomationElement]::NameProperty
+          $vi=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from("Tổng quan thiết bị").toString("base64")}'))
+          $heading=[Windows.Automation.OrCondition]::new([Windows.Automation.PropertyCondition]::new($names,$vi),[Windows.Automation.PropertyCondition]::new($names,'Device overview'))
+          $overview=($null -ne $window.FindFirst([Windows.Automation.TreeScope]::Descendants,$heading))
+        }
+        @{windowObserved=($null -ne $window); documentObserved=$document; overviewHeadingObserved=$overview} | ConvertTo-Json -Compress
+      `));
+    } catch (diagnosticError) {
+      record.accessibilityProbe = { error: diagnosticError.message.split("\n")[0] };
+    }
+    try {
+      record.applicationFaults = JSON.parse(ps(`
+        $started=[DateTimeOffset]::Parse('${launchedAt}').LocalDateTime.AddSeconds(-3)
+        $events=@(Get-WinEvent -FilterHashtable @{LogName='Application';ID=1000;StartTime=$started} -MaxEvents 12 -ErrorAction SilentlyContinue)
+        $matched=@(foreach($event in $events){
+          [xml]$xml=$event.ToXml(); $fields=@{}
+          foreach($field in $xml.Event.EventData.Data){$fields[[string]$field.Name]=[string]$field.'#text'}
+          if($fields.AppName -in 'milan.exe','msedgewebview2.exe'){
+            @{application=$fields.AppName;module=$fields.ModuleName;code=$fields.ExceptionCode;pid=$fields.ProcessId}
+          }
+        })
+        ConvertTo-Json -InputObject $matched -Compress
+      `));
+    } catch (diagnosticError) {
+      record.applicationFaultProbeError = diagnosticError.message.split("\n")[0];
     }
   }
   throw error;

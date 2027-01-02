@@ -44,6 +44,7 @@ if ($Application) {
         $proof.ExitCode = '0x{0:X8}' -f [MilanHostedDesktop]::RunStandardUserApplication($image, $Profile, $ready, $stop, $Port)
         $proof.StopRequested = Test-Path -LiteralPath $stop
         $proof.Status = 'exited'
+        if ($proof.ExitCode -ne '0x00000000') { exit 1 }
     } catch {
         $cause = $_.Exception.GetBaseException()
         $proof.Status = 'failed'
