@@ -14,7 +14,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_RUNTIME_VM -ne 'github-hosted'
 if ($Worker) {
     $out = Resolve-MilanDriveDPath (Split-Path -Parent $Request)
     $proof = Join-Path $out 'runtime-launch.json'
-    $launch = [ordered]@{ Session = (Get-Process -Id $PID).SessionId; Status = 'checking' }
+    $launch = [ordered]@{ Session = (Get-Process -Id $PID).SessionId; Status = 'checking'; Stage = 'verifyFixture' }
     try {
         $Request = Resolve-MilanDriveDPath $Request
         $settings = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json
@@ -40,6 +40,7 @@ if ($Worker) {
             $launch.WindowStation -ne 'WinSta0' -or $launch.Desktop -ne 'Default') {
             throw 'Hosted runtime requires a standard-user desktop session.'
         }
+        $launch.Stage = 'verifyExecutableHashes'
         $program = Resolve-MilanDriveDPath (Join-Path $out 'node.exe')
         $image = Resolve-MilanDriveDPath $settings.Executable
         $lab = Resolve-MilanDriveDPath (Join-Path $PSScriptRoot 'Test-MilanAILab.mjs')
@@ -49,14 +50,17 @@ if ($Worker) {
         if ((Get-FileHash -LiteralPath $image).Hash -ne $settings.Sha256) { throw 'Windows executable hash mismatch.' }
         if ((Get-FileHash -LiteralPath $program).Hash -ne $settings.NodeSha256) { throw 'Node executable hash mismatch.' }
         $env:MILAN_REQUIRE_DRIVE_D = '1'
-        $argsForLab = '"{0}" "{1}" "{2}" {3} {4} 9684 --windows-identity' -f $lab, $image, $out, $settings.Source, $settings.Sha256
-        $test = Start-Process -FilePath $program -ArgumentList $argsForLab -WorkingDirectory $out -WindowStyle Hidden -Wait -PassThru `
-            -RedirectStandardOutput (Join-Path $out 'runtime-stdout.log') -RedirectStandardError (Join-Path $out 'runtime-stderr.log')
-        $launch.ExitCode = $test.ExitCode
-        $launch.Status = if ($test.ExitCode -eq 0) { 'verified' } else { 'testFailed' }
+        $launch.Stage = 'runIdentityHarness'
+        $stdout = Join-Path $out 'runtime-stdout.log'
+        $stderr = Join-Path $out 'runtime-stderr.log'
+        # The CI worker already has a restricted token and a bounded wait. Keep its console.
+        & $program $lab $image $out $settings.Source $settings.Sha256 9684 --windows-identity > $stdout 2> $stderr
+        $launch.ExitCode = $LASTEXITCODE
+        $launch.Status = if ($LASTEXITCODE -eq 0) { 'verified' } else { 'testFailed' }
     } catch {
         $launch.Status = 'launchBlocked'
         $launch.Error = $_.Exception.Message
+        $launch.ErrorType = $_.Exception.GetBaseException().GetType().Name
     }
     $launch | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath "$proof.tmp" -Encoding UTF8
     Move-Item -LiteralPath "$proof.tmp" -Destination $proof
