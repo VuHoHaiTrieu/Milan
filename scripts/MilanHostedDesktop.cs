@@ -66,6 +66,17 @@ public static class MilanHostedDesktop
             disableAdministrators ? 1 : -1, noWindow);
     }
 
+    public static uint ProbeCurrentConsole(string image, string arguments, string directory)
+    {
+        var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)) };
+        var command = new StringBuilder("\"" + image + "\" " + arguments);
+        ProcessInformation child;
+        if (!CreateProcess(image, command, IntPtr.Zero, IntPtr.Zero, false, 0,
+            IntPtr.Zero, directory, ref startup, out child))
+            throw new Win32Exception();
+        return WaitForProbe(child, 15000);
+    }
+
     public static string WindowStationName()
     {
         return UserObjectName(GetProcessWindowStation());
@@ -237,6 +248,11 @@ public static class MilanHostedDesktop
             if (environment != IntPtr.Zero)
                 Marshal.FreeHGlobal(environment);
         }
+        return WaitForProbe(child, waitMilliseconds);
+    }
+
+    private static uint WaitForProbe(ProcessInformation child, uint waitMilliseconds)
+    {
         using (var processHandle = new SafeFileHandle(child.Process, true))
         using (var threadHandle = new SafeFileHandle(child.Thread, true))
         {
@@ -375,6 +391,11 @@ public static class MilanHostedDesktop
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint ResumeThread(SafeFileHandle thread);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CreateProcess(string application, StringBuilder commandLine,
+        IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment,
+        string workDirectory, ref StartupInfo startup, out ProcessInformation process);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool CreateRestrictedToken(SafeFileHandle parent, uint flags, uint sidCount,

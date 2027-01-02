@@ -16,7 +16,7 @@ on:
         description: Windows acceptance scenario
         type: choice
         default: lifecycle
-        options: [lifecycle, all, editor, desktop-probe, desktop-probe-2022]
+        options: [lifecycle, all, editor, desktop-probe, desktop-probe-2022, transport-probe]
 
 permissions:
   contents: read
@@ -132,6 +132,32 @@ jobs:
           path: D:/MilanTools/desktop-probe/*.json
           if-no-files-found: error
           retention-days: 7
+
+  hosted-node-transport:
+    if: inputs.mode == 'transport-probe'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Compare direct and nested launches of the same Node binary
+        env:
+          MILAN_RUNTIME_VM: ${{ runner.environment }}
+        shell: powershell
+        run: .\scripts\Test-MilanHostedNodeTransport.ps1
+      - name: Retain transport evidence
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: hosted-node-transport
+          path: |
+            D:/MilanTools/node-transport-probe/*.json
+            D:/MilanTools/node-transport-probe/*-std*.log
+          if-no-files-found: error
 
   native-editor:
     if: inputs.mode == 'editor'
