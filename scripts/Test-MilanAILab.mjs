@@ -1,7 +1,7 @@
 ﻿import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, realpath, writeFile } from "node:fs/promises";
 import { win32 as path } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -131,6 +131,15 @@ assert(Number.isSafeInteger(port) && port >= 1024 && port <= 65535);
 const hash = createHash("sha256").update(await readFile(executable)).digest("hex");
 assert.equal(hash, expectedHash.toLowerCase());
 const record = { source, sha256: hash, dataset: dataset.version, models: [] };
+const brokered = process.env.MILAN_HOSTED_RUNTIME_MODE === "brokered";
+if (brokered) {
+  assert.equal(suite, identitySuite);
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  assert.equal(process.env.MILAN_RUNTIME_VM, "github-hosted");
+  assert.equal(source, process.env.GITHUB_SHA);
+  assert.equal(path.normalize(artifact).toLowerCase(), "d:\\milantools\\windows-identity");
+  record.launch = { mode: "directRestricted", stage: "prepareProfile" };
+}
 await mkdir(artifact, { recursive: true });
 const rfcTask = suite === "--v19-rfc-save" || suite === "--v19-rfc-resume";
 const scheduled = scheduleSuites.includes(suite);
@@ -182,11 +191,66 @@ async function until(check, timeout, description) {
   throw Error(description);
 }
 
+async function launchThroughHostedBroker() {
+  const script = path.join(artifact, "Test-MilanHostedRuntime.ps1");
+  const powershell = path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const ready = path.join(artifact, "restricted-app-ready.json");
+  const stop = path.join(artifact, "restricted-app-stop");
+  const stdout = await open(path.join(artifact, "runtime-broker-stdout.log"), "wx");
+  let stderr;
+  let broker;
+  try {
+    stderr = await open(path.join(artifact, "runtime-broker-stderr.log"), "wx");
+    broker = spawn(powershell, ["-NoProfile", "-NonInteractive", "-File", script, "-Application", "-Profile", profile, "-Port", String(port)], {
+      cwd: artifact, windowsHide: true, stdio: ["ignore", stdout.fd, stderr.fd],
+    });
+  } finally {
+    await stdout.close();
+    await stderr?.close();
+  }
+  let brokerError;
+  const ended = new Promise(resolve => {
+    broker.once("error", error => { brokerError = error; resolve(); });
+    broker.once("exit", resolve);
+  });
+  const stopBroker = async () => {
+    if (broker.exitCode !== null || brokerError) return;
+    await writeFile(stop, "stop\n", { flag: "wx" });
+    await ended;
+  };
+  try {
+    record.launch.stage = "brokerStarting";
+    await save();
+    const childInfo = await until(async () => {
+      if (brokerError) throw brokerError;
+      assert.equal(broker.exitCode, null, "Hosted application broker exited before registration");
+      try { return JSON.parse(await readFile(ready, "utf8")); }
+      catch (error) { if (error.code === "ENOENT") return false; throw error; }
+    }, 20_000, "No standard-user application receipt");
+    assert(Number.isSafeInteger(childInfo.pid) && childInfo.pid > 0);
+    assert.equal(childInfo.standardUser, true);
+    assert.equal(childInfo.integritySid, "S-1-16-8192");
+    record.launch = { ...record.launch, ...childInfo, stage: "awaitWebView" };
+    return {
+      pid: childInfo.pid,
+      get exitCode() { return broker.exitCode; },
+      on: (...arguments_) => broker.on(...arguments_),
+      kill: stopBroker,
+    };
+  } catch (error) {
+    record.error = error.message;
+    await stopBroker();
+    await save();
+    throw error;
+  }
+}
+
 const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile, MILAN_PROFILE_ROOT: profile,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
 for (const name of ["MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
 if (suite === "--v16-documents" || docxReport || reopening || rfcTask || scheduled || inspection) delete env.MILAN_BRAVE_SEARCH_TOKEN;
-const child = spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: !manualNative && !manualEditor });
+const child = brokered ? await launchThroughHostedBroker()
+  : spawn(executable, [], { env, cwd: profile, stdio: "ignore", windowsHide: !manualNative && !manualEditor });
 let childError;
 child.on("error", error => { childError = error; });
 let socket;
@@ -217,6 +281,7 @@ try {
     socket.addEventListener("error", () => { clearTimeout(timeout); reject(Error("WebView connection failed")); }, { once: true });
   });
   webviewConnected = true;
+  if (brokered) record.launch.stage = "verifyTauriIpc";
   const pending = new Map();
   let requestNumber = 0;
   socket.addEventListener("message", event => {
@@ -573,6 +638,7 @@ $editor=Get-Process -Id $pidOfEditor
       versionObserved: edge.evidence.some(item => item.startsWith("File version ")),
       signatureObserved: edge.evidence.some(item => item.startsWith("Publisher from local signature verification ")),
     };
+    if (brokered) record.launch.stage = "oracleComplete";
     await save();
     console.log(JSON.stringify(record.identity));
   }
@@ -2379,7 +2445,7 @@ public static class MilanSaveFixture {
     }
   } finally {
     for (const fixture of desktopFixtures) fixture.kill();
-    child.kill();
+    await child.kill();
     await save();
   }
 }

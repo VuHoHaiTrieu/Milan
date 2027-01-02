@@ -1,14 +1,57 @@
 [CmdletBinding()]
 param(
     [switch]$Worker,
+    [switch]$Direct,
+    [switch]$Application,
     [string]$Artifact,
-    [string]$Request
+    [string]$Request,
+    [string]$Profile,
+    [int]$Port
 )
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\MilanDriveGuard.ps1"
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_RUNTIME_VM -ne 'github-hosted') {
     throw 'The runtime check requires the dedicated GitHub-hosted job.'
+}
+
+if ($Application) {
+    $out = Resolve-MilanDriveDPath $PSScriptRoot
+    if ($out -ne 'D:\MilanTools\windows-identity' -or $Port -ne 9684 -or
+        $Profile -notmatch '^D:\\MilanTools\\temp\\milan-ai-lab-[a-zA-Z0-9]+$') {
+        throw 'Invalid hosted application fixture scope.'
+    }
+    $Profile = Resolve-MilanDriveDPath $Profile
+    $settings = Get-Content -LiteralPath (Join-Path $out 'request.json') -Raw | ConvertFrom-Json
+    $proof = [ordered]@{ Source = $settings.Source; Stage = 'verifyArtifact'; Status = 'checking' }
+    try {
+        if ($settings.Source -ne $env:GITHUB_SHA -or $settings.Source -notmatch '^[a-f0-9]{40}$') {
+            throw 'Windows runtime provenance is invalid.'
+        }
+        $image = Resolve-MilanDriveDPath (Join-Path $out 'milan.exe')
+        $helper = Resolve-MilanDriveDPath (Join-Path $out 'MilanHostedDesktop.dll')
+        if ((Get-FileHash -LiteralPath $image).Hash -ne $settings.Sha256 -or
+            (Get-FileHash -LiteralPath $helper).Hash -ne $settings.HelperSha256) {
+            throw 'Hosted application fixture hash mismatch.'
+        }
+        [void][Reflection.Assembly]::LoadFrom($helper)
+        $ready = Join-Path $out 'restricted-app-ready.json'
+        $stop = Join-Path $out 'restricted-app-stop'
+        if ((Test-Path -LiteralPath $ready) -or (Test-Path -LiteralPath $stop)) { throw 'Expected a fresh application session.' }
+        $proof.Stage = 'launchAndObserve'
+        $proof.ExitCode = '0x{0:X8}' -f [MilanHostedDesktop]::RunStandardUserApplication($image, $Profile, $ready, $stop, $Port)
+        $proof.StopRequested = Test-Path -LiteralPath $stop
+        $proof.Status = 'exited'
+    } catch {
+        $cause = $_.Exception.GetBaseException()
+        $proof.Status = 'failed'
+        $proof.Error = $cause.Message
+        if ($cause -is [ComponentModel.Win32Exception]) { $proof.NativeErrorCode = $cause.NativeErrorCode }
+        throw
+    } finally {
+        $proof | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $out 'runtime-launch.json') -Encoding UTF8
+    }
+    return
 }
 
 if ($Worker) {
@@ -108,6 +151,31 @@ $requestFile = Join-Path $out 'request.json'
     ConvertTo-Json | Set-Content -LiteralPath $requestFile -Encoding UTF8
 
 $workerScript = Join-Path $out 'Test-MilanHostedRuntime.ps1'
+if ($Direct) {
+    $lab = Join-Path $out 'Test-MilanAILab.mjs'
+    $probe = Join-Path $out 'node-entry.cjs'
+    @'
+const { writeFileSync } = require("node:fs");
+console.log("MILAN_RESTRICTED_NODE_STDOUT");
+console.error("MILAN_RESTRICTED_NODE_STDERR");
+writeFileSync("node-entered.txt", "entry reached\n", {flag: "wx"});
+process.exitCode = 37;
+'@ | Set-Content -LiteralPath $probe -Encoding Ascii
+    $transport = [ordered]@{ Source = $manifest.sourceSha; Image = 'node.exe'; Mode = 'directRestricted'; ExpectedExit = 37 }
+    try {
+        $transport.ExitCode = [MilanHostedDesktop]::RunStandardUserWorker($stagedNode, ('"{0}"' -f $probe), $out)
+    } catch {
+        $cause = $_.Exception.GetBaseException()
+        $transport.Error = $cause.Message
+        if ($cause -is [ComponentModel.Win32Exception]) { $transport.NativeErrorCode = $cause.NativeErrorCode }
+    } finally {
+        $transport.Entered = Test-Path -LiteralPath (Join-Path $out 'node-entered.txt') -PathType Leaf
+        $transport | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'node-transport.json') -Encoding UTF8
+    }
+    $env:MILAN_HOSTED_RUNTIME_MODE = 'brokered'
+    & $node $lab $stagedImage $out $manifest.sourceSha $entry.sha256 9684 --windows-identity
+    exit $LASTEXITCODE
+}
 if (!$runnerAdmin) {
     & $workerScript -Worker -Request $requestFile
 } else {

@@ -58,7 +58,7 @@ jobs:
 
   packaged-runtime:
     name: Packaged runtime on the hosted desktop
-    if: inputs.mode == 'all'
+    if: github.event_name == 'push' || inputs.mode == 'all'
     needs: lifecycle
     runs-on: windows-latest
     timeout-minutes: 8
@@ -87,7 +87,7 @@ jobs:
         shell: powershell
         env:
           MILAN_RUNTIME_VM: ${{ runner.environment }}
-        run: .\scripts\Test-MilanHostedRuntime.ps1 -Artifact 'D:\MilanTools\packaged-runtime-input'
+        run: .\scripts\Test-MilanHostedRuntime.ps1 -Direct -Artifact 'D:\MilanTools\packaged-runtime-input'
 
       - name: Retain the runtime result
         if: always() && steps.identity.outcome != 'skipped'
@@ -98,6 +98,8 @@ jobs:
             D:/MilanTools/windows-identity/ai-lab-runtime.json
             D:/MilanTools/windows-identity/runtime-launch.json
             D:/MilanTools/windows-identity/native-worker.json
+            D:/MilanTools/windows-identity/node-transport.json
+            D:/MilanTools/windows-identity/restricted-app-ready.json
             D:/MilanTools/windows-identity/runtime-*.log
           if-no-files-found: warn
           retention-days: 7
