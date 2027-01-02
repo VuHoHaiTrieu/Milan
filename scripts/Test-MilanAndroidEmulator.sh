@@ -13,14 +13,14 @@ case "${RUNNER_OS:-}:${RUNNER_ARCH:-}" in
   *) echo 'Unsupported emulator host and architecture.' >&2; exit 1 ;;
 esac
 api="${MILAN_ANDROID_API:-34}"
-case "$api" in
-  34|35) ;;
+image_variant=${MILAN_ANDROID_IMAGE_VARIANT:-google_apis}
+case "$api:$image_variant" in
+  30:aosp_atd|34:default|35:default|34:google_apis|35:google_apis) ;;
   *) echo 'Unsupported Android fixture API.' >&2; exit 1 ;;
 esac
 
-image_variant=${MILAN_ANDROID_IMAGE_VARIANT:-google_apis}
 case "$image_variant:$guest_abi" in
-  default:x86_64) app_abi=x86_64; package_arch=x86_64 ;;
+  default:x86_64|aosp_atd:x86_64) app_abi=x86_64; package_arch=x86_64 ;;
   google_apis:*) app_abi=arm64-v8a; package_arch=arm64 ;;
   *) echo 'Unsupported system image and guest ABI combination.' >&2; exit 1 ;;
 esac
@@ -235,7 +235,7 @@ if ! wait_for_webview_service; then
   exit 1
 fi
 cp "$scratch/webview.txt" "$evidence/guest-webview.txt"
-if [[ "$image_variant" == default ]]; then
+if [[ "$image_variant" == default || "$image_variant" == aosp_atd ]]; then
   timeout 30s "${device[@]}" shell input keyevent KEYCODE_WAKEUP
   timeout 30s "${device[@]}" shell wm dismiss-keyguard
   if ! wait_for_aosp_home; then capture_screen guest-home-not-ready; exit 1; fi

@@ -17,17 +17,17 @@ on:
         description: Android system image API
         type: choice
         default: '35'
-        options: ['34', '35']
+        options: ['30', '34', '35']
       guest_profile:
         description: Resource profile for the isolated Android guest
         type: choice
         default: standard
         options: [standard, more-resources]
       image_variant:
-        description: Stock AOSP with a native x86_64 APK, or Google APIs with an ARM64 APK
+        description: Stock AOSP, AOSP Automated Test Device, or Google APIs
         type: choice
         default: default
-        options: [default, google_apis]
+        options: [default, aosp_atd, google_apis]
       package_source:
         description: Optional earlier CI SHA with identical product files
         type: string
@@ -83,7 +83,11 @@ jobs:
           if ! git diff --quiet "$package_source" "$GITHUB_SHA" -- . \
             ':(exclude).github/workflows/android-emulator-acceptance.yml' \
             ':(exclude)scripts/Test-MilanAndroidEmulator.sh' \
-            ':(exclude)scripts/Test-MilanHostedNodeTransport.ps1'; then
+            ':(exclude)scripts/Test-MilanHostedNodeTransport.ps1' \
+            ':(exclude).github/workflows/windows-installer-acceptance.yml' \
+            ':(exclude)scripts/MilanHostedDesktop.cs' \
+            ':(exclude)scripts/MilanHostedWebViewProbe.cs' \
+            ':(exclude)scripts/Test-MilanHostedWebViewControl.ps1'; then
             echo 'An earlier package may only be used after the listed fixture-only changes.' >&2
             exit 1
           fi
@@ -101,7 +105,7 @@ jobs:
             sleep 12
           done
           package=android-test-package
-          if [[ "$MILAN_ANDROID_IMAGE_VARIANT" == default ]]; then
+          if [[ "$MILAN_ANDROID_IMAGE_VARIANT" == default || "$MILAN_ANDROID_IMAGE_VARIANT" == aosp_atd ]]; then
             package=android-test-package-x86_64
           fi
           gh run download "$ci_run" --repo "$GITHUB_REPOSITORY" --name "$package-$package_source" \
