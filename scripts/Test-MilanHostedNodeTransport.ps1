@@ -34,6 +34,7 @@ if ($Worker) {
         Session = (Get-Process -Id $PID).SessionId
         Station = [MilanHostedDesktop]::WindowStationName(); Desktop = [MilanHostedDesktop]::ThreadDesktopName()
         NativeChild = [ordered]@{}; PowerShellChild = [ordered]@{}
+        InheritedConsole = [ordered]@{}; ManagedPipes = [ordered]@{}
     }
     try {
         if ($record.Administrator -or $record.Integrity -ne 'S-1-16-8192' -or $record.Session -eq 0) {
@@ -49,8 +50,31 @@ if ($Worker) {
             if (!$child.WaitForExit(10000)) { $child.Kill(); throw 'The nested probe exceeded its deadline.' }
             $record.PowerShellChild.Exit = $child.ExitCode
         } catch { Set-NativeFailure $record.PowerShellChild $_ }
+        try {
+            $child = Start-Process -FilePath $image -WorkingDirectory $folder -ArgumentList ('"{0}" inherited' -f $source) `
+                -NoNewWindow -PassThru
+            if (!$child.WaitForExit(10000)) { $child.Kill(); throw 'The inherited-console probe exceeded its deadline.' }
+            $record.InheritedConsole.Exit = $child.ExitCode
+        } catch { Set-NativeFailure $record.InheritedConsole $_ }
+        try {
+            $start = [Diagnostics.ProcessStartInfo]::new($image, ('"{0}" pipes' -f $source))
+            $start.WorkingDirectory = $folder
+            $start.UseShellExecute = $false
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $child = [Diagnostics.Process]::Start($start)
+            $stdout = $child.StandardOutput.ReadToEndAsync()
+            $stderr = $child.StandardError.ReadToEndAsync()
+            if (!$child.WaitForExit(10000)) { $child.Kill(); throw 'The managed-pipe probe exceeded its deadline.' }
+            if (!$stdout.Wait(2000) -or !$stderr.Wait(2000)) { throw 'The managed-pipe probe did not close its output.' }
+            $record.ManagedPipes.Exit = $child.ExitCode
+            $record.ManagedPipes.Stdout = $stdout.Result.Trim()
+            $record.ManagedPipes.Stderr = $stderr.Result.Trim()
+        } catch { Set-NativeFailure $record.ManagedPipes $_ }
         $record.NativeChild.Entered = Test-Path -LiteralPath (Join-Path $folder 'native.txt')
         $record.PowerShellChild.Entered = Test-Path -LiteralPath (Join-Path $folder 'redirected.txt')
+        $record.InheritedConsole.Entered = Test-Path -LiteralPath (Join-Path $folder 'inherited.txt')
+        $record.ManagedPipes.Entered = Test-Path -LiteralPath (Join-Path $folder 'pipes.txt')
     } finally {
         $record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $folder 'nested-transport.json') -Encoding UTF8
     }
@@ -62,7 +86,7 @@ $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1)
 @'
 const { writeFileSync } = require("node:fs");
 const mode = process.argv[2];
-if (!["parent", "native", "redirected"].includes(mode)) process.exit(42);
+if (!["parent", "native", "redirected", "inherited", "pipes"].includes(mode)) process.exit(42);
 writeFileSync(`${mode}.txt`, "entry verified\n", {flag:"wx"});
 console.log(`MILAN_TRANSPORT_STDOUT ${mode}`);
 console.error(`MILAN_TRANSPORT_STDERR ${mode}`);
