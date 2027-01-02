@@ -1,5 +1,13 @@
 # Nhật ký quyết định (ADR)
 
+### Tách tiến trình kiểm thử khỏi token chạy Milan
+
+Runner giữ Node cho oracle hiện có. Broker tạo EXE trong trạng thái tạm dừng bằng token giới hạn, xác minh token của chính tiến trình và cùng session trước khi cho EXE chạy. Oracle tiếp tục kiểm tiến trình WebView sở hữu listener loopback, trang `tauri.localhost` và IPC. Broker giữ handle của EXE thử để dừng đúng tiến trình. [Thiết kế và kết quả](RUNTIME_ACCEPTANCE.md)
+
+### Đối soát bảng tính theo hợp đồng cột
+
+Hai hoặc ba XLSX do người dùng chọn được đọc cục bộ theo cột khóa và cột giá trị. Bộ đối soát duyệt hợp khóa, phân biệt thiếu hàng, thiếu giá trị và sai khác, rồi chuẩn bị workbook. Calamine đọc worksheet theo dòng. XLSX dùng chung bộ đóng gói Office, phiên xem trước có hạn và cổng tạo tệp mới đã hậu kiểm. Nội dung nguồn giữ kiểu khi so sánh. Tệp xuất ghi giá trị và kiểu dưới dạng inline text. [Mã đối soát](../src-tauri/src/workbook_reconciliation.rs)
+
 ### Tra cứu · Điều kiện hoàn thành theo danh mục
 
 Tra cứu có thể yêu cầu ba bản ghi chứa kết quả từ cả Wikipedia và Crossref. Điều kiện này đi từ giao diện đến backend qua một giá trị typed. Planner duyệt ngân sách và trạng thái từng danh mục, rồi loại các bước không còn đường đạt mục tiêu. Backend xác minh từng bản ghi trước khi tính vào kết quả và chỉ chuẩn bị xuất Markdown khi đủ điều kiện. Bộ chọn theo tiêu chí tác vụ dùng cùng menu khả thi, quyền gửi mạng và giới hạn như model. Giao diện mặc định dùng bộ chọn này để chạy khi máy thiếu RAM cho model. [Thiết kế](GENERAL_COMPUTER_INTELLIGENCE.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)

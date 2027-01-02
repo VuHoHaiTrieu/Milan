@@ -42,7 +42,7 @@ Các câu mô tả hành vi cần quan sát. Một số hành vi dùng bộ ch�
 17. Đọc hai trang Edge thử trong phạm vi đã cấp và ghi các giá trị vào báo cáo.
 18. Chặn chuyển hướng từ trang Edge thử ra ngoài phạm vi mạng đã cấp.
 19. Tạo tệp trong thư mục thử đã cấp, từ chối tên trùng hoặc lối qua hard link.
-20. Cách ly hai tệp thử, đọc kiểm nội dung rồi khôi phục về đúng tên.
+20. Gộp ba XLSX thử theo cột Mã, tìm khóa và giá trị thiếu, rồi đọc lại workbook mới.
 
 **Đã triển khai, còn thiếu nghiệm thu đầu cuối trên bản hiện tại**
 
@@ -59,7 +59,7 @@ Các câu mô tả hành vi cần quan sát. Một số hành vi dùng bộ ch�
 
 **Chưa có hỗ trợ tự chủ đầu cuối**
 
-31. Ghép hai workbook Excel theo mã đơn hàng và tô hàng thiếu đối soát trong workbook mới.
+31. Ghép nhiều trang tính Excel theo khóa tổng hợp và tô các hàng thiếu đối soát trong workbook mới.
 32. Điền dữ liệu kiểm kê vào ứng dụng kế toán chưa có adapter và đọc lại từng mục.
 33. Tìm cài đặt trong ứng dụng Electron chỉ từ ảnh cửa sổ rồi thao tác đúng control.
 34. Điều hướng portal nội bộ trong trình duyệt và xuất CSV theo quyền tôi cấp.

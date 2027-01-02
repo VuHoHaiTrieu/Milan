@@ -1,5 +1,15 @@
 # Trạng thái dự án
 
+## Đối soát XLSX và chạy EXE qua broker · 2027-01-02
+
+Trợ lý Windows có đối soát 2–3 XLSX người dùng chọn theo cột khóa và cột giá trị. Phép ghép giữ đủ hợp khóa, phân biệt thiếu khóa, thiếu giá trị và sai khác. Tệp Excel xem trước được lưu qua picker tạo mới và hậu kiểm byte. Adapter dùng Calamine 0.41.0 MIT, đọc từng ô với giới hạn archive, dòng và cột. Model và dữ liệu bên ngoài không tham gia vào thao tác này. [Kiến trúc](ARCHITECTURE_DECISIONS.md) · [Backlog nghiệm thu](COMPLETION_MATRIX.md)
+
+Windows #59 chứng minh Node trực tiếp trả đúng stdout, stderr và mã 37 dưới token giới hạn. #63 cô lập lỗi ở đường `Start-Process`/pipe quản lý khi được gọi từ worker. Native `CreateProcessW` cùng worker hoạt động. Broker mới xác minh token của EXE và giữ oracle WebView2/Tauri IPC hiện có. #303 bắt được lỗi API khi đọc tên mục ZIP, đã sửa trong `8b19594`. [Đối chứng Windows](AUTONOMOUS_AGENT_BLOCKERS.md) · [CI #303](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53305254011) · [CI #304](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53305778144)
+
+Kiểm OSV ghi 443 bản crate, một thông báo bảo trì `chrono` ngoài đồ thị build/runtime của ba target. npm audit production ghi 0 advisory. Host lúc 20:50:22 còn `228.192.256` byte trên C, cả ba VSIX giữ khóa và chưa thu hồi byte nào. Android chạy lại với AOSP API 35 x86_64 và cùng oracle; hồ sơ APK giữ SHA nguồn sản phẩm riêng với SHA của harness. [OSV](D:/MilanTools/artifacts/critical-recovery/34379b3-osv.json) · [Giấy phép](D:/MilanTools/artifacts/critical-recovery/8b19594-license-inventory.json) · [DriveGuard](D:/MilanTools/artifacts/critical-recovery/8b19594-host-preflight.json) · [Android #29](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53306046076)
+
+`8b19594` qua CI #304 và vòng đời MSI/NSIS của #62. Windows hosted mở được EXE quyền thường. Việc xác nhận giao diện qua WebView và IPC vẫn bị chặn. #66 tái hiện lỗi `0x80010108` ở `EnsureCoreWebView2Async` bằng ứng dụng WinForms độc lập trên hai runner. #29 dừng trước cài do ANR System UI. Đã kiểm hash các gói Windows và Android trên D. Nghiệm thu tiếp theo cần Windows desktop tương tác đã cấp quyền với WebView2 hoạt động, và guest Android ổn định hoặc thiết bị ARM64 được phép. [Runtime](RUNTIME_ACCEPTANCE.md) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/checkpoint-8b19594.json)
+
 ## Tra cứu hai danh mục và phục hồi worker Windows · 2027-01-02
 
 `68c1cad` thêm điều kiện hoàn thành theo danh mục, bộ chọn không cần model và điều khiển VI/EN trong Trợ lý. Đã đo API thật và hậu kiểm Markdown trên ba runner Windows. Lượt đối chứng `SmolLM3-3B Q4_K_M` được ghim byte và SHA-256, chỉ chạy trong fixture. Bộ cài Windows vẫn dùng Tauri và hệ thống quyền hiện hành. [Kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Đối chứng](AUTONOMOUS_AGENT_BENCHMARK.md)

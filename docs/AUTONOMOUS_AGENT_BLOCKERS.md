@@ -1,5 +1,15 @@
 # Blocker nghiệm thu Milan · 30/12/2026
 
+## Tách broker Windows và xác minh stderr/stdout · 02/01/2027
+
+Windows #59 chạy trực tiếp Node đã ghim dưới token giới hạn. Node ghi marker, stdout, stderr và thoát mã 37. Broker đầu tiên dừng trước EXE vì profile do Node trả dùng dấu `/`, trong khi kiểm phạm vi yêu cầu đường dẫn Windows đã chuẩn hóa. Đã chuẩn hóa và xác minh đường dẫn D trước khi áp dụng regex. [Bằng chứng #59](D:/MilanTools/artifacts/critical-recovery/d991de1-runtime/hosted/evidence/)
+
+Lượt #63 giữ nguyên Node, đối số thử và token non-admin Medium trên `WinSta0\Default`. Tạo con qua `CreateProcessW` vào entry và thoát 37. `Start-Process -NoNewWindow` vào entry, nhưng `ExitCode` rỗng. `Start-Process` với stdout/stderr ra tệp tạo hai log rỗng và không có marker entry. `.NET Process.Start` với pipe stdout/stderr trả Win32 `ERROR_ACCESS_DENIED` (5) trước entry. Phép đo cô lập đường tạo tiến trình qua wrapper có redirect trên runner này. Broker mới giữ Node ở phía kiểm thử và trực tiếp tạo EXE dưới token đã kiểm. [Lượt #63](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53305884494) · [Biên nhận đối chứng](D:/MilanTools/artifacts/critical-recovery/ce6a748-transport/hosted/evidence/nested-transport.json) · [Tham chiếu Start-Process](https://learn.microsoft.com/powershell/module/microsoft.powershell.management/start-process)
+
+Nút thắt Windows tiếp theo nằm ở WebView2. #64 xác minh PID listener và 10 lần kết nối TCP nhưng 0 phản hồi HTTP. Ở #66, control WinForms độc lập tạo môi trường thành công rồi mất kết nối COM khi khởi tạo controller, tái hiện `RPC_E_DISCONNECTED` trên cả hai ảnh. Linh kiện vẫn chưa cho biết nguyên nhân nội bộ sâu hơn của WebView. Host thiếu dự trữ và chưa có VM tương tác đã cấp quyền để đối chứng trong phiên đăng nhập chuẩn. [WebView độc lập](/D:/MilanTools/artifacts/critical-recovery/27334fe-webview-control/windows-latest/evidence/profile/webview-control.log) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
+Android AOSP API 35 đã mở khóa và lên Home, sau đó System UI ANR giữ focus trước khi có Milan. Đây là biến thể khác API 34 và tiếp tục không tạo được guest đủ ổn định. Việc xác minh APK ARM64 vật lý vẫn hoãn theo yêu cầu. [Ảnh và log Android #29](RUNTIME_ACCEPTANCE.md)
+
 ## Cô lập điều kiện khởi động worker trên Windows · 02/01/2027
 
 Probe `68c1cad` trên Windows build 26100, session 2, `WinSta0\Default` biên dịch cùng một entry point chỉ gọi `ExitProcess(42)` thành hai PE với subsystem `CONSOLE` và `WINDOWS`. Token gốc đạt mã 42 ở cả bốn tổ hợp. Với Administrators SID ở trạng thái deny-only, chỉ tổ hợp `CONSOLE` và `CREATE_NO_WINDOW` trả `0xC0000142`. Ba tổ hợp kia đạt mã 42. Phép đo xác định tương tác giữa kiểu tiến trình console, cờ tạo và token trên runner này. `69eeabb` dùng console thông thường cho probe danh tính và worker, đồng thời bỏ chỉnh ACL ở luồng nghiệm thu. Lượt đầy đủ vẫn phải chứng minh worker, WebView và hành động được duyệt theo từng mức. [Probe #54](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53281635326) · [Biên nhận đầy đủ](D:/MilanTools/artifacts/critical-recovery/68c1cad-native-evidence/windows-desktop-probe/evidence/desktop-probe.json)

@@ -8,6 +8,10 @@ Trong tra cứu công khai, kiểm tra khả thi dùng ngân sách và số lư�
 
 Bộ thử Windows hosted dùng token giới hạn và xác minh integrity Medium cùng desktop tương tác trước khi chạy EXE. Quyền truy cập thư mục dùng ACL được kế thừa ở runner. Phép thử này chỉ đọc thông tin đăng ký ứng dụng qua bản đóng gói. [Quy trình và biên nhận](docs/AUTONOMOUS_AGENT_BLOCKERS.md)
 
+Broker hosted xác minh token của EXE ở trạng thái tạm dừng, cùng người dùng không có quyền Administrators và đúng session, rồi mới chạy và công bố PID. Cổng debug phục vụ fixture trên loopback. Phép thử XLSX chỉ nhập dữ liệu tổng hợp và xuất trong profile thử. [Quy trình](docs/RUNTIME_ACCEPTANCE.md)
+
+Đối soát Excel nhận byte của 2–3 XLSX người dùng chọn, tối đa 512 KiB mỗi tệp. Rust kiểm mục ZIP, giới hạn giải nén và số dòng/cột trước ghép. Nguồn hỗ trợ một worksheet hiển thị, không có macro, external link hoặc công thức ở tiêu đề và cột chọn. Văn bản trông như công thức vẫn là inline text. Preview có hạn và lưu một lần qua picker vào tệp mới, sau đó đọc kiểm byte. [Mã adapter](src-tauri/src/workbook_reconciliation.rs)
+
 ## Auto tìm tệp theo siêu dữ liệu
 
 Bộ lọc từ văn bản chỉ có thể đi qua schema `Query` và scanner hiện có. Đường dẫn, yêu cầu ghép tác động, phép loại trừ chưa hỗ trợ và tổ hợp lọc mâu thuẫn bị từ chối. Picker hệ điều hành là nguồn của phạm vi. Cây Android và thư mục Windows giữ cổng cấp quyền, hạn dùng, hủy, kiểm tra provider và link hiện có. Nút tìm từ Trợ lý cần một lần chọn thư mục mới rồi bấm chạy. Tệp và tên tệp không được gửi cho model. Pilot tạo tệp giữ create-new và có kiểm thử alias hard link vào fixture khác.

@@ -1,5 +1,9 @@
 # Milan Autonomous Engineering Ledger
 
+## Bàn giao theo ca thực tế · 2027-01-02
+
+Bộ thử Windows chuyển sang broker gọi tạo tiến trình native, xác minh token của EXE trước khi chạy. Lượt #63 đối chứng stdout, stderr, mã thoát giữa CreateProcessW, Start-Process và pipe .NET. Mã sản phẩm thêm ghép khóa toàn phần giữa các XLSX đã chọn, cùng xem trước và tạo tệp mới. Mốc nghiệm thu, điều kiện và bằng chứng được theo dõi ở một backlog. [Trạng thái](PROJECT_STATUS.md) · [Backlog](COMPLETION_MATRIX.md) · [Biên nhận #63](D:/MilanTools/artifacts/critical-recovery/ce6a748-transport/hosted/evidence/nested-transport.json)
+
 ## Điều kiện hoàn thành theo danh mục và chẩn đoán native · 2027-01-02
 
 `68c1cad` thêm bộ chọn theo tiêu chí tác vụ và đối chứng SmolLM3. Lượt #20 xác minh hai danh mục qua API thật bằng ba bộ chọn trên cùng chủ đề và đọc lại được báo cáo. CI #300 và Windows #53 qua. Vòng Android chuyển sang AOSP x86_64 để loại Google APIs và tầng dịch ARM khỏi phép thử Overview. Probe #54 xác định tổ hợp console, cờ `CREATE_NO_WINDOW` và token gây lỗi khởi động. `69eeabb` sửa riêng bộ chạy hosted. DOC-04 và bộ 60 ca acceptance vẫn chờ môi trường tương tác hợp lệ. [Trạng thái](PROJECT_STATUS.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Biên nhận blocker](AUTONOMOUS_AGENT_BLOCKERS.md)
