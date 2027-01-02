@@ -16,7 +16,13 @@ on:
         description: Windows acceptance scenario
         type: choice
         default: lifecycle
-        options: [lifecycle, all, editor, desktop-probe, desktop-probe-2022, transport-probe]
+        options: [lifecycle, all, editor, desktop-probe, desktop-probe-2022, transport-probe, runtime-existing]
+      package_source:
+        description: Built product SHA for runtime-existing
+        type: string
+      package_run:
+        description: Installer run containing the verified package for runtime-existing
+        type: string
 
 permissions:
   contents: read
@@ -60,7 +66,9 @@ jobs:
 
   packaged-runtime:
     name: Packaged runtime (${{ matrix.suite }})
-    if: github.event_name == 'push' || inputs.mode == 'all'
+    if: >-
+      !cancelled() && ((needs.lifecycle.result == 'success' && (github.event_name == 'push' || inputs.mode == 'all')) ||
+      (inputs.mode == 'runtime-existing' && needs.lifecycle.result == 'skipped'))
     needs: lifecycle
     runs-on: windows-latest
     timeout-minutes: 8
@@ -74,20 +82,44 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Fetch the packages from this exact run
+      - name: Fetch verified packages and confirm product provenance
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_MODE: ${{ inputs.mode }}
+          REQUESTED_PACKAGE_RUN: ${{ inputs.package_run }}
+          REQUESTED_PACKAGE_SOURCE: ${{ inputs.package_source }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           . .\scripts\MilanDriveGuard.ps1
           $packages = Resolve-MilanDriveDPath 'D:\MilanTools\packaged-runtime-input' -CreateDirectory
-          gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY --name "windows-packages-$env:GITHUB_SHA" --dir $packages
-          exit $LASTEXITCODE
+          $packageRun = $env:GITHUB_RUN_ID
+          $packageSource = $env:GITHUB_SHA
+          if ($env:REQUESTED_MODE -eq 'runtime-existing') {
+            $packageRun = $env:REQUESTED_PACKAGE_RUN
+            $packageSource = $env:REQUESTED_PACKAGE_SOURCE
+            if ($packageRun -notmatch '^[0-9]+$' -or $packageSource -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid package reference.' }
+            git merge-base --is-ancestor $packageSource $env:GITHUB_SHA
+            if ($LASTEXITCODE) { throw 'The package source must precede the harness.' }
+            git diff --quiet $packageSource $env:GITHUB_SHA -- . `
+              ':(exclude).github/workflows/windows-installer-acceptance.yml' ':(exclude).github/workflows/android-emulator-acceptance.yml' `
+              ':(exclude)scripts/MilanHostedDesktop.cs' ':(exclude)scripts/Test-MilanHostedRuntime.ps1' `
+              ':(exclude)scripts/Test-MilanHostedNodeTransport.ps1' ':(exclude)scripts/Test-MilanAILab.mjs' `
+              ':(exclude)scripts/Test-MilanAndroidEmulator.sh'
+            if ($LASTEXITCODE) { throw 'Product files differ from the packaged source.' }
+            $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$packageRun" | ConvertFrom-Json
+            if ($LASTEXITCODE -or $run.head_sha -ne $packageSource -or $run.path -ne '.github/workflows/windows-installer-acceptance.yml') { throw 'Unexpected installer run.' }
+            $jobs = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$packageRun/jobs" | ConvertFrom-Json
+            if ($LASTEXITCODE -or @($jobs.jobs | Where-Object { $_.name -eq 'lifecycle' -and $_.conclusion -eq 'success' }).Count -ne 1) { throw 'The referenced installer lifecycle did not pass.' }
+          }
+          gh run download $packageRun --repo $env:GITHUB_REPOSITORY --name "windows-packages-$packageSource" --dir $packages
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "MILAN_WINDOWS_PACKAGE_SOURCE=$packageSource" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
       - name: Verify the packaged product in the selected suite
         id: identity
         shell: powershell

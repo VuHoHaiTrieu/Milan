@@ -15,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_RUNTIME_VM -ne 'github-hosted') {
     throw 'The runtime check requires the dedicated GitHub-hosted job.'
 }
+$packageSource = if ($env:MILAN_WINDOWS_PACKAGE_SOURCE) { $env:MILAN_WINDOWS_PACKAGE_SOURCE } else { $env:GITHUB_SHA }
 
 if ($Application) {
     $out = Resolve-MilanDriveDPath $PSScriptRoot
@@ -26,7 +27,7 @@ if ($Application) {
     $settings = Get-Content -LiteralPath (Join-Path $out 'request.json') -Raw | ConvertFrom-Json
     $proof = [ordered]@{ Source = $settings.Source; Stage = 'verifyArtifact'; Status = 'checking' }
     try {
-        if ($settings.Source -ne $env:GITHUB_SHA -or $settings.Source -notmatch '^[a-f0-9]{40}$') {
+        if ($settings.Source -ne $packageSource -or $settings.HarnessSource -ne $env:GITHUB_SHA -or $settings.Source -notmatch '^[a-f0-9]{40}$') {
             throw 'Windows runtime provenance is invalid.'
         }
         $image = Resolve-MilanDriveDPath (Join-Path $out 'milan.exe')
@@ -62,7 +63,7 @@ if ($Worker) {
     try {
         $Request = Resolve-MilanDriveDPath $Request
         $settings = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json
-        if ($settings.Source -ne $env:GITHUB_SHA -or $settings.Source -notmatch '^[a-f0-9]{40}$') {
+        if ($settings.Source -ne $packageSource -or $settings.HarnessSource -ne $env:GITHUB_SHA -or $settings.Source -notmatch '^[a-f0-9]{40}$') {
             throw 'Windows runtime provenance is invalid.'
         }
         $env:TEMP = Resolve-MilanDriveDPath 'D:\MilanTools\temp'
@@ -121,7 +122,7 @@ $out = Resolve-MilanDriveDPath $outPath -CreateDirectory
 $proof = Join-Path $out 'runtime-launch.json'
 $temp = Resolve-MilanDriveDPath 'D:\MilanTools\temp' -CreateDirectory
 $manifest = Get-Content -LiteralPath (Join-Path $package 'windows-packages.json') -Raw | ConvertFrom-Json
-if ($manifest.sourceSha -ne $env:GITHUB_SHA) { throw 'Artifact revision mismatch.' }
+if ($manifest.sourceSha -ne $packageSource -or $packageSource -notmatch '^[a-f0-9]{40}$') { throw 'Artifact revision mismatch.' }
 $entry = $manifest.files | Where-Object name -eq 'milan.exe'
 $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
 $stagedNode = Join-Path $out 'node.exe'
@@ -147,7 +148,7 @@ $helper = Join-Path $out 'MilanHostedDesktop.dll'
 Add-Type -Path $source -OutputAssembly $helper
 [void][Reflection.Assembly]::LoadFrom($helper)
 $requestFile = Join-Path $out 'request.json'
-[ordered]@{ Source = $manifest.sourceSha; Sha256 = $entry.sha256; Executable = $stagedImage; NodeSha256 = $nodeHash;
+[ordered]@{ Source = $manifest.sourceSha; HarnessSource = $env:GITHUB_SHA; Sha256 = $entry.sha256; Executable = $stagedImage; NodeSha256 = $nodeHash;
     RunnerAdministrator = $runnerAdmin; HelperSha256 = (Get-FileHash -LiteralPath $helper).Hash } |
     ConvertTo-Json | Set-Content -LiteralPath $requestFile -Encoding UTF8
 

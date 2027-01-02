@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, open, readFile, realpath, writeFile } from "node:fs/promises";
+import { get as httpGet } from "node:http";
 import { win32 as path } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -137,9 +138,11 @@ if (brokered) {
   assert([identitySuite, reconciliationSuite].includes(suite));
   assert.equal(process.env.GITHUB_ACTIONS, "true");
   assert.equal(process.env.MILAN_RUNTIME_VM, "github-hosted");
-  assert.equal(source, process.env.GITHUB_SHA);
+  const packageSource = process.env.MILAN_WINDOWS_PACKAGE_SOURCE || process.env.GITHUB_SHA;
+  assert.equal(source, packageSource);
+  assert.match(process.env.GITHUB_SHA ?? "", /^[a-f0-9]{40}$/);
   assert.equal(path.normalize(artifact).toLowerCase(), "d:\\milantools\\windows-identity");
-  record.launch = { mode: "directRestricted", stage: "prepareProfile" };
+  record.launch = { mode: "directRestricted", stage: "prepareProfile", harnessSha: process.env.GITHUB_SHA };
 }
 await mkdir(artifact, { recursive: true });
 const rfcTask = suite === "--v19-rfc-save" || suite === "--v19-rfc-resume";
@@ -246,6 +249,34 @@ async function launchThroughHostedBroker() {
   }
 }
 
+function readDevToolsTargets(address, onConnect) {
+  return new Promise((resolve, reject) => {
+    const request = httpGet(`http://${address}:${port}/json/list`, { agent: false }, response => {
+      if (response.statusCode !== 200) {
+        response.resume();
+        reject(Error(`WebView DevTools HTTP status ${response.statusCode}`));
+        return;
+      }
+      let size = 0;
+      const chunks = [];
+      response.on("data", bytes => {
+        size += bytes.length;
+        if (size > 64 * 1024) request.destroy(Error("WebView DevTools target list exceeded its byte limit"));
+        else chunks.push(bytes);
+      });
+      response.on("end", () => {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
+        catch (error) { reject(error); }
+      });
+      response.on("error", reject);
+    });
+    const deadline = setTimeout(() => request.destroy(Object.assign(Error("WebView DevTools HTTP timed out"), { code: "ETIMEDOUT" })), 2000);
+    request.on("socket", socket => socket.once("connect", onConnect));
+    request.on("close", () => clearTimeout(deadline));
+    request.on("error", reject);
+  });
+}
+
 const env = { ...process.env, LOCALAPPDATA: local, APPDATA: roaming, TEMP: profile, TMP: profile, MILAN_PROFILE_ROOT: profile,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1` };
 for (const name of ["MILAN_DRIVE_D_PROFILE", "WEBVIEW2_USER_DATA_FOLDER"]) delete env[name];
@@ -269,12 +300,32 @@ try {
   }, 20_000, "Milan WebView2 did not listen");
   const children = JSON.parse(ps(`ConvertTo-Json -InputObject @(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${child.pid}' | Where-Object Name -eq 'msedgewebview2.exe' | Select-Object ProcessId) -Compress`));
   assert(active.every(row => ["127.0.0.1", "::1"].includes(row.LocalAddress) && children.some(item => item.ProcessId === row.OwningProcess)));
+  const address = brokered && !active.some(row => row.LocalAddress === "127.0.0.1") ? "[::1]" : "127.0.0.1";
+  if (brokered) {
+    record.launch.stage = "awaitHttpTargets";
+    record.launch.endpoint = { address, port, listeners: active, attempts: 0, connections: 0, successfulLists: 0 };
+    await save();
+  }
   const target = await until(async () => {
+    if (brokered) {
+      record.launch.endpoint.attempts++;
+      try {
+        const tabs = await readDevToolsTargets(address, () => { record.launch.endpoint.connections++; });
+        assert(Array.isArray(tabs), "DevTools target list is not an array");
+        record.launch.endpoint.successfulLists++;
+        return tabs.find(tab => tab.type === "page" && new URL(tab.url).origin === "http://tauri.localhost");
+      } catch (error) {
+        if (!["ECONNREFUSED", "ECONNRESET", "EPIPE", "ETIMEDOUT"].includes(error.code)) throw error;
+        record.launch.endpoint.lastTransportError = error.code;
+        return false;
+      }
+    }
     const response = await fetch(`http://127.0.0.1:${port}/json/list`, { redirect: "error", signal: AbortSignal.timeout(3000) });
     return (await response.json()).find(tab => tab.type === "page" && new URL(tab.url).origin === "http://tauri.localhost");
-  }, 12_000, "Milan app tab did not load");
+  }, brokered ? 20_000 : 12_000, "Milan app tab did not load");
   const url = new URL(target.webSocketDebuggerUrl);
-  assert.equal(url.origin, `ws://127.0.0.1:${port}`);
+  assert.equal(url.origin, `ws://${address}:${port}`);
+  if (brokered) record.launch.stage = "connectWebSocket";
   socket = new WebSocket(url);
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(Error("WebView connection timed out")), 6000);
@@ -306,6 +357,12 @@ try {
     return result.result.value;
   };
   invoke = (command, args = {}) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`);
+  if (brokered) {
+    const capabilities = await invoke("get_device_capabilities");
+    assert(capabilities && typeof capabilities === "object", "Tauri capability IPC did not return an object");
+    record.launch.ipcObserved = true;
+    await save();
+  }
 
   const testDesktopGoal = async () => {
     const fixture = `Milan observation fixture ${randomUUID()}`;
