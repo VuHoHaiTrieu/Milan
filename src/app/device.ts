@@ -215,6 +215,25 @@ export interface WorkbookReconciliation {
 export function reconcileWorkbooks(sources: { name: string; bytes: number[] }[], key: string, field: string, language: "vi" | "en", requestId: string): Promise<WorkbookReconciliation> {
   return invoke("reconcile_workbooks", { sources, key, field, language, requestId });
 }
+export interface LocalTaskPreview {
+  status: "complete" | "partial" | "blocked" | "stopped";
+  observations: { findings?: LocalReading[]; reconciliation?: WorkbookReconciliation };
+  receipts: { skill: "documentEvidence" | "reconcileWorkbooks" | "prepareWord"; verified: boolean; error?: string }[];
+  reportId: string | null;
+}
+export function composeLocalTask(
+  documents: { name: string; text: string }[],
+  workbooks: { name: string; bytes: number[] }[],
+  query: string,
+  comparison: { key: string; field: string },
+  language: "vi" | "en",
+  requestId: string,
+): Promise<LocalTaskPreview> {
+  return invoke("compose_local_task", {
+    task: { version: 1, language, goal: { query, comparison, deliverables: ["wordReport"] }, scope: { documents, workbooks } },
+    requestId,
+  });
+}
 export function inspectLocalDocuments(documents: { name: string; text: string }[], question: string, requestId: string, reportLanguage?: "vi" | "en", documentGoal?: boolean): Promise<LocalReading[]> {
   return invoke("inspect_local_documents", { documents, question, requestId, reportLanguage, documentGoal });
 }

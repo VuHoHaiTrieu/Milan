@@ -1,3 +1,5 @@
+use milan_agent_core::office::{encode_single_sheet, text_cell};
+
 use std::{
     fmt::Write,
     sync::{
@@ -7,11 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{
-    assistant::report_file::{office_archive, push_xml_text},
-    domain::{
-        ApplicationInfo, ApplicationReport, ApplicationWorkbookPreview, Metric, MetricStatus,
-    },
+use crate::domain::{
+    ApplicationInfo, ApplicationReport, ApplicationWorkbookPreview, Metric, MetricStatus,
 };
 
 const SNAPSHOT_TTL: Duration = Duration::from_secs(600);
@@ -106,63 +105,8 @@ pub(crate) fn get(id: u32) -> Result<Arc<Snapshot>, &'static str> {
         .ok_or("report_expired")
 }
 
-pub(crate) fn text_cell(sheet: &mut String, column: char, row: usize, value: &str) {
-    write!(
-        sheet,
-        r#"<c r="{column}{row}" t="inlineStr"><is><t xml:space="preserve">"#
-    )
-    .unwrap();
-    // SpreadsheetML reserves the _xNNNN_ syntax inside strings.
-    let mut start = 0;
-    for (index, _) in value.match_indices("_x") {
-        let Some(escape) = value.as_bytes().get(index + 2..index + 7) else {
-            continue;
-        };
-        if escape[4] == b'_' && escape[..4].iter().all(u8::is_ascii_hexdigit) {
-            push_xml_text(sheet, &value[start..index]);
-            sheet.push_str("_x005F_");
-            start = index + 1;
-        }
-    }
-    push_xml_text(sheet, &value[start..]);
-    sheet.push_str("</t></is></c>");
-}
-
 fn number_cell(sheet: &mut String, column: char, row: usize, value: u64) {
     write!(sheet, r#"<c r="{column}{row}"><v>{value}</v></c>"#).unwrap();
-}
-
-pub(crate) fn encode_single_sheet(name: &str, sheet: &str) -> Result<Vec<u8>, &'static str> {
-    const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>"#;
-    const RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>"#;
-    const WORKBOOK_RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-</Relationships>"#;
-    // All callers supply a fixed, translated worksheet name.
-    let workbook = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
- xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="{name}" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/>
-</workbook>"#
-    );
-    office_archive(&[
-        ("[Content_Types].xml", CONTENT_TYPES),
-        ("_rels/.rels", RELATIONSHIPS),
-        ("xl/workbook.xml", &workbook),
-        ("xl/_rels/workbook.xml.rels", WORKBOOK_RELATIONSHIPS),
-        ("xl/worksheets/sheet1.xml", sheet),
-    ])
-    .map_err(|_| "report_encode_failed")
 }
 
 impl Snapshot {

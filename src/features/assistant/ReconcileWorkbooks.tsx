@@ -1,17 +1,24 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { withTimeout } from "../../app/asyncRequest";
 import {
-  cancelAssistantRequest, reconcileWorkbooks, saveRfcComparison,
-  type SavedResearchReport, type WorkbookReconciliation,
+  cancelAssistantRequest, composeLocalTask, reconcileWorkbooks, saveRfcComparison,
+  type LocalTaskPreview, type SavedResearchReport, type WorkbookReconciliation,
 } from "../../app/device";
 import { Button } from "../../components/atlas";
 
 const limitBytes = 512 * 1024;
+const documentLimit = 96 * 1024;
 
 function errorMessage(reason: string, vi: boolean) {
   switch (reason) {
     case "workbook_stopped": case "search_stopped":
       return vi ? "Đã dừng yêu cầu." : "Request stopped.";
+    case "agent_no_document_evidence":
+      return vi ? "Chưa có đoạn phù hợp để tạo báo cáo Word. Hãy thử từ khóa khác." : "No matching passages for the Word report. Try a different query.";
+    case "agent_document_source_failed": case "knowledge_invalid_document":
+      return vi ? "Có tài liệu chưa đọc được. Hãy kiểm tra định dạng và nội dung UTF-8." : "A document could not be read. Check its format and UTF-8 text.";
+    case "knowledge_invalid_question":
+      return vi ? "Hãy nhập nội dung cần tìm rõ hơn." : "Enter a more specific search query.";
     case "workbook_timeout": return vi ? "Đối soát đã hết thời gian." : "The reconciliation timed out.";
     case "workbook_sheet": return vi ? "Mỗi tệp cần đúng một trang tính hiển thị." : "Each file needs exactly one visible worksheet.";
     case "workbook_header": return vi ? "Hàng đầu của mỗi tệp cần hai tên cột đã chọn, mỗi tên chỉ xuất hiện một lần." : "Each first row must contain both selected headers exactly once.";
@@ -36,6 +43,9 @@ export default function ReconcileWorkbooks({ language, disabled }: {language: "v
   const [files, setFiles] = useState<File[]>([]);
   const [key, setKey] = useState("");
   const [field, setField] = useState("");
+  const [documents, setDocuments] = useState<File[]>([]);
+  const [query, setQuery] = useState("");
+  const [combined, setCombined] = useState<LocalTaskPreview | null>(null);
   const [result, setResult] = useState<WorkbookReconciliation | null>(null);
   const [saved, setSaved] = useState<SavedResearchReport | null>(null);
   const [state, setState] = useState<"reading" | "saving" | null>(null);
@@ -45,6 +55,10 @@ export default function ReconcileWorkbooks({ language, disabled }: {language: "v
   const busy = state !== null;
   const validFiles = files.length >= 2 && files.length <= 3 && files.every(file => /\.xlsx$/i.test(file.name) && file.size > 0 && file.size <= limitBytes);
   const canSubmit = validFiles && key.trim() && field.trim() && key.trim().toLowerCase() !== field.trim().toLowerCase();
+  const wantsWord = documents.length > 0;
+  const validDocuments = documents.length <= 3 && documents.every(file => /\.(txt|md|csv)$/i.test(file.name) && file.size > 0 && file.size <= documentLimit);
+  const reportId = combined?.reportId ?? result?.reportId;
+  const format = combined ? "docx" : "xlsx";
   const labels = vi ? { match: "Khớp", different: "Khác giá trị", missingRow: "Thiếu khóa", missingValue: "Thiếu giá trị" }
     : { match: "Match", different: "Different values", missingRow: "Missing row", missingValue: "Missing value" };
 
@@ -57,19 +71,42 @@ export default function ReconcileWorkbooks({ language, disabled }: {language: "v
   function clearPreview() {
     setError(null);
     setResult(null);
+    setCombined(null);
     setSaved(null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disabled || active.current || !canSubmit) return;
+    if (disabled || active.current || !canSubmit || (wantsWord && (!validDocuments || !query.trim()))) return;
     const request = { id: crypto.randomUUID(), cancelled: false };
     active.current = request;
     clearPreview();
     setState("reading");
     try {
-      const sources = await Promise.all(files.map(async file => ({name: file.name, bytes: Array.from(new Uint8Array(await file.arrayBuffer()))})));
+      const [sources, texts] = await Promise.all([
+        Promise.all(files.map(async file => ({ name: file.name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) }))),
+        Promise.all(documents.map(async file => {
+          const bytes = await file.arrayBuffer();
+          try {
+            return { name: file.name, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+          } catch {
+            throw new Error("knowledge_invalid_document");
+          }
+        })),
+      ]);
       if (request.cancelled) return;
+      if (wantsWord) {
+        const preview = await withTimeout(composeLocalTask(
+          texts, sources, query.trim(), { key: key.trim(), field: field.trim() }, language, request.id,
+        ), 30_000, "workbook_timeout");
+        if (!request.cancelled) {
+          setCombined(preview);
+          setResult(preview.observations.reconciliation ?? null);
+          const failure = preview.receipts.find(receipt => !receipt.verified);
+          if (failure?.error) setError(failure.error);
+        }
+        return;
+      }
       const preview = await withTimeout(reconcileWorkbooks(sources, key.trim(), field.trim(), language, request.id), 30_000, "workbook_timeout");
       if (!request.cancelled) setResult(preview);
     } catch (reason) {
@@ -84,21 +121,25 @@ export default function ReconcileWorkbooks({ language, disabled }: {language: "v
   }
 
   async function save() {
-    if (disabled || active.current || !result?.reportId) return;
+    if (disabled || active.current || !reportId) return;
     const request = { id: crypto.randomUUID(), cancelled: false };
     active.current = request;
     setState("saving");
     setError(null);
     try {
-      const receipt = await saveRfcComparison(result.reportId, language, request.id, "xlsx");
+      const receipt = await saveRfcComparison(reportId, language, request.id, format);
       if (receipt) {
         setSaved(receipt);
         setResult(current => current && { ...current, reportId: "" });
+        setCombined(current => current && { ...current, reportId: null });
       }
     } catch (reason) {
       const code = reason instanceof Error ? reason.message : String(reason);
       if (!request.cancelled) setError(code);
-      if (code !== "assistant_busy") setResult(current => current && { ...current, reportId: "" });
+      if (code !== "assistant_busy") {
+        setResult(current => current && { ...current, reportId: "" });
+        setCombined(current => current && { ...current, reportId: null });
+      }
     } finally {
       active.current = null;
       setState(null);
@@ -132,19 +173,44 @@ export default function ReconcileWorkbooks({ language, disabled }: {language: "v
       <label htmlFor={`${id}-field`}>{vi ? "Cột cần so sánh" : "Column to compare"}</label>
       <input id={`${id}-field`} value={field} maxLength={128} required disabled={disabled || busy}
         onChange={event => { setField(event.target.value); clearPreview(); }} />
-      <Button type="submit" disabled={disabled || busy || !canSubmit}>{vi ? "Đối soát" : "Reconcile"}</Button>{" "}
+      <label htmlFor={`${id}-documents`}>{vi ? "Tài liệu cho báo cáo Word (tùy chọn)" : "Documents for a Word report (optional)"}</label>
+      <input id={`${id}-documents`} type="file" accept=".txt,.md,.csv" multiple disabled={disabled || busy}
+        aria-describedby={`${id}-document-limits`} onChange={event => { setDocuments(Array.from(event.target.files ?? [])); clearPreview(); }} />
+      <p className="muted" id={`${id}-document-limits`}>{vi
+        ? "Tối đa 3 tệp TXT, MD hoặc CSV mã UTF-8, mỗi tệp tối đa 96 KiB. Báo cáo Word gồm đoạn trích và kết quả đối soát."
+        : "Up to 3 UTF-8 TXT, MD or CSV files, 96 KiB each. The Word report combines excerpts with the reconciliation."}</p>
+      {wantsWord && <><label htmlFor={`${id}-query`}>{vi ? "Nội dung cần tìm trong tài liệu" : "What to find in the documents"}</label>
+        <input id={`${id}-query`} value={query} maxLength={512} required disabled={disabled || busy}
+          onChange={event => { setQuery(event.target.value); clearPreview(); }} />
+        {!validDocuments && <p role="status">{vi ? "Hãy chọn tài liệu trong giới hạn trên." : "Choose documents within the limits above."}</p>}</>}
+      <Button type="submit" disabled={disabled || busy || !canSubmit || (wantsWord && (!validDocuments || !query.trim()))}>
+        {wantsWord ? (vi ? "Chuẩn bị báo cáo Word" : "Prepare Word report") : (vi ? "Đối soát" : "Reconcile")}
+      </Button>{" "}
       {busy && <Button type="button" onClick={stop} disabled={stopping}>{vi ? "Dừng" : "Stop"}</Button>}
     </form>
     {state === "reading" && <p role="status">{vi ? "Đang đối soát bảng…" : "Reconciling workbooks…"}</p>}
     {error && <p role="status">{errorMessage(error, vi)}</p>}
     {result && <section aria-live="polite">
       <p>{result.keys} {vi ? "khóa" : "keys"} · {labels.match} {result.matched} · {labels.different} {result.different} · {labels.missingRow} {result.missingRows} · {labels.missingValue} {result.missingValues}</p>
-      {result.sample.length > 0 && <><p className="muted">{vi ? "Tối đa 16 khóa cần kiểm tra. Tệp xuất chứa toàn bộ kết quả." : "Up to 16 flagged keys. The exported workbook contains all results."}</p>
+      {result.sample.length > 0 && <><p className="muted">{vi ? "Tối đa 16 khóa cần kiểm tra." : "Up to 16 flagged keys."}</p>
         <ul>{result.sample.map(row => <li key={row.key}><strong dir="auto">{row.key}</strong> · {labels[row.outcome]}
           <ul>{row.values.map((value, index) => <li key={index}><span dir="auto">{result.sources[index]}</span> · <span dir="auto">{value ?? (vi ? "Trống" : "Blank")}</span></li>)}</ul>
         </li>)}</ul></>}
-      {result.reportId && <Button type="button" onClick={() => void save()} disabled={disabled || busy}>{vi ? "Lưu tệp XLSX mới" : "Save new XLSX"}</Button>}
-      {saved && <p role="status">{vi ? "Đã xác minh tệp" : "Verified file"} · <span dir="auto">{saved.name}</span></p>}
     </section>}
+    {combined?.observations.findings && <section aria-live="polite">
+      <p>{vi ? "Đoạn trích từ tài liệu đã chọn" : "Excerpts from selected documents"}</p>
+      <ul>{combined.observations.findings.map((source, index) => <li key={index}>
+        <strong dir="auto">{source.name}</strong>
+        {source.error
+          ? <p>{vi ? "Chưa đọc được tài liệu." : "Document could not be read."}</p>
+          : <ul>{source.passages.map((passage, index) => <li key={index}>
+            <span>{vi ? "Dòng" : "Lines"} {passage.firstLine}–{passage.lastLine}</span> · <span dir="auto">{passage.text}</span>
+          </li>)}</ul>}
+      </li>)}</ul>
+    </section>}
+    {reportId && <Button type="button" onClick={() => void save()} disabled={disabled || busy}>
+      {vi ? `Lưu tệp ${format.toUpperCase()} mới` : `Save new ${format.toUpperCase()}`}
+    </Button>}
+    {saved && <p role="status">{vi ? "Đã xác minh tệp" : "Verified file"} · <span dir="auto">{saved.name}</span></p>}
   </details>;
 }

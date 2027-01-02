@@ -325,7 +325,7 @@ struct PreparedReport {
 #[cfg(windows)]
 enum ReportPayload {
     Text(String),
-    Workbook(Vec<u8>),
+    Binary(Vec<u8>),
 }
 
 #[cfg(windows)]
@@ -367,6 +367,7 @@ enum ReportKind {
     LocalDocuments,
     EditorDraft,
     Reconciliation,
+    CombinedLocal,
 }
 
 #[cfg(windows)]
@@ -375,7 +376,10 @@ impl ReportKind {
         use crate::assistant::report_file::ReportFormat;
         match format {
             ReportFormat::Text => matches!(self, Self::EditorDraft),
-            ReportFormat::Markdown => !matches!(self, Self::EditorDraft | Self::Reconciliation),
+            ReportFormat::Markdown => !matches!(
+                self,
+                Self::EditorDraft | Self::Reconciliation | Self::CombinedLocal
+            ),
             ReportFormat::Docx => !matches!(
                 self,
                 Self::Desktop | Self::EditorDraft | Self::Reconciliation
@@ -492,12 +496,15 @@ pub async fn save_rfc_comparison(
                 (_, ReportKind::EditorDraft) => "Save the verified draft as a new TXT file",
                 ("vi", ReportKind::Reconciliation) => "Lưu kết quả đối soát thành tệp Excel mới",
                 (_, ReportKind::Reconciliation) => "Save the reconciliation as a new workbook",
+                ("vi", ReportKind::CombinedLocal) => "Lưu báo cáo tổng hợp thành tệp Word mới",
+                (_, ReportKind::CombinedLocal) => "Save the combined report as a new Word file",
             };
             let stem = match kind {
                 ReportKind::Desktop => "milan-window-observations",
                 ReportKind::LocalDocuments => "milan-document-findings",
                 ReportKind::EditorDraft => "milan-editor-draft",
                 ReportKind::Reconciliation => "milan-reconciliation",
+                ReportKind::CombinedLocal => "milan-combined-report",
                 ReportKind::PublicTopic | ReportKind::Rfc => "milan-research",
             };
             let filename = format!("{stem}.{}", format.extension());
@@ -537,7 +544,7 @@ pub async fn save_rfc_comparison(
                                     before_write,
                                 )
                             }
-                            ReportPayload::Workbook(bytes) => {
+                            ReportPayload::Binary(bytes) => {
                                 crate::assistant::report_file::write_checked_file(
                                     &path,
                                     format.extension(),
@@ -600,7 +607,7 @@ pub async fn reconcile_workbooks(
         let id = PreparedReport::next_id()?;
         *pending = Some(PreparedReport::with_payload(
             id.clone(),
-            ReportPayload::Workbook(bytes),
+            ReportPayload::Binary(bytes),
             ReportKind::Reconciliation,
         ));
         result.report_id = id;
@@ -613,6 +620,70 @@ pub async fn reconcile_workbooks(
 #[cfg(not(windows))]
 #[tauri::command]
 pub fn reconcile_workbooks() -> Result<(), &'static str> {
+    Err("workbook_unsupported")
+}
+
+#[cfg(windows)]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LocalTaskPreview {
+    status: milan_agent_core::runtime::Status,
+    observations: milan_agent_core::runtime::Observations,
+    receipts: Vec<milan_agent_core::runtime::Receipt>,
+    report_id: Option<String>,
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn compose_local_task(
+    window: tauri::WebviewWindow,
+    mut task: milan_agent_core::runtime::Request,
+    request_id: String,
+) -> Result<LocalTaskPreview, String> {
+    use milan_agent_core::runtime::{self, Deliverable, Format, Status};
+
+    if window.label() != "main" {
+        return Err("assistant_invalid_window".into());
+    }
+    // Only the Word deliverable has a save control in this surface.
+    task.goal.deliverables = vec![Deliverable::WordReport];
+    let worker = AssistantWorker::try_acquire(window.label(), request_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        *PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")? = None;
+        let result = runtime::run(task, || worker.cancelled())?;
+        let mut pending = PREPARED_REPORT.lock().map_err(|_| "worker_unavailable")?;
+        if worker.cancelled() || result.status == Status::Stopped {
+            return Err("workbook_stopped".into());
+        }
+        let mut report_id = None;
+        if result.status == Status::Complete {
+            let artifact = result
+                .artifacts
+                .into_iter()
+                .find(|item| item.format == Format::Docx)
+                .ok_or("agent_output_unreadable")?;
+            let id = PreparedReport::next_id()?;
+            *pending = Some(PreparedReport::with_payload(
+                id.clone(),
+                ReportPayload::Binary(artifact.bytes),
+                ReportKind::CombinedLocal,
+            ));
+            report_id = Some(id);
+        }
+        Ok(LocalTaskPreview {
+            status: result.status,
+            observations: result.observations,
+            receipts: result.receipts,
+            report_id,
+        })
+    })
+    .await
+    .map_err(|_| "worker_unavailable".to_owned())?
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) fn compose_local_task() -> Result<(), &'static str> {
     Err("workbook_unsupported")
 }
 

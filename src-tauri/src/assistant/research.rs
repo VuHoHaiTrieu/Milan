@@ -1,4 +1,4 @@
-use super::knowledge::Passage;
+use milan_agent_core::knowledge::Passage;
 use serde::{Deserialize, Serialize};
 
 #[cfg(any(windows, test))]
@@ -131,15 +131,7 @@ impl DocumentComparison {
 }
 
 #[cfg(windows)]
-pub(super) fn literal(out: &mut String, text: &str) {
-    for line in text.lines() {
-        out.push_str("    ");
-        out.extend(line.chars().filter(|ch| {
-            !ch.is_control() && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        }));
-        out.push('\n');
-    }
-}
+pub(super) use milan_agent_core::literal;
 
 #[cfg(windows)]
 pub(crate) fn compare_documents(

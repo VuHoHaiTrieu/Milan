@@ -1918,9 +1918,8 @@ dependencies = [
 name = "milan"
 version = "0.2.0"
 dependencies = [
- "calamine",
- "csv",
  "jni",
+ "milan-agent-core",
  "serde",
  "serde_json",
  "sha2",
@@ -1929,6 +1928,18 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "windows 0.61.3",
+ "zip",
+]
+
+[[package]]
+name = "milan-agent-core"
+version = "0.2.0"
+dependencies = [
+ "calamine",
+ "csv",
+ "serde",
+ "serde_json",
+ "sha2",
  "zip",
 ]
 

@@ -52,7 +52,8 @@ pub(crate) fn write_new_report(
             write_checked_file(path, format.extension(), markdown.as_bytes(), before_write)
         }
         ReportFormat::Docx => {
-            let contents = word_document(markdown).map_err(|_| "report_encode_failed")?;
+            let contents = milan_agent_core::office::word_document(markdown)
+                .map_err(|_| "report_encode_failed")?;
             write_checked_file(path, format.extension(), &contents, before_write)
         }
         ReportFormat::Xlsx => Err("report_invalid_path"),
@@ -154,71 +155,6 @@ pub(crate) fn write_checked_file(
         bytes: readback.len(),
         sha256,
     })
-}
-
-#[cfg(windows)]
-fn word_document(markdown: &str) -> Result<Vec<u8>, zip::result::ZipError> {
-    const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>"#;
-    const RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>"#;
-
-    let mut body = String::from(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#,
-    );
-    for line in markdown.lines() {
-        let heading = line.strip_prefix("# ").or_else(|| line.strip_prefix("## "));
-        let text = heading.unwrap_or_else(|| line.strip_prefix("    ").unwrap_or(line));
-        body.push_str("<w:p><w:r>");
-        if heading.is_some() {
-            body.push_str("<w:rPr><w:b/></w:rPr>");
-        }
-        body.push_str(r#"<w:t xml:space="preserve">"#);
-        push_xml_text(&mut body, text);
-        body.push_str("</w:t></w:r></w:p>");
-        if body.len() > 128 * 1024 {
-            return Err(std::io::Error::other("Word document exceeds its size limit").into());
-        }
-    }
-    body.push_str("</w:body></w:document>");
-    office_archive(&[
-        ("[Content_Types].xml", CONTENT_TYPES),
-        ("_rels/.rels", RELATIONSHIPS),
-        ("word/document.xml", &body),
-    ])
-}
-
-#[cfg(windows)]
-pub(crate) fn push_xml_text(xml: &mut String, text: &str) {
-    for ch in text.chars() {
-        match ch {
-            '&' => xml.push_str("&amp;"),
-            '<' => xml.push_str("&lt;"),
-            '>' => xml.push_str("&gt;"),
-            '\u{0}'..='\u{8}' | '\u{b}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => xml.push('�'),
-            _ => xml.push(ch),
-        }
-    }
-}
-
-#[cfg(windows)]
-pub(crate) fn office_archive(parts: &[(&str, &str)]) -> Result<Vec<u8>, zip::result::ZipError> {
-    use std::io::{Cursor, Write};
-    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
-
-    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    for (name, data) in parts {
-        archive.start_file(*name, options)?;
-        archive.write_all(data.as_bytes())?;
-    }
-    Ok(archive.finish()?.into_inner())
 }
 
 #[cfg(all(windows, test))]

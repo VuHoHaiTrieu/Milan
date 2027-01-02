@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Dùng chung lõi agent giữa Tauri và runtime độc lập
+
+`milan-agent-core` chứa planner giới hạn, bảng năng lực dữ liệu, đọc tài liệu, đối soát XLSX và mã hóa Office. Windows Tauri gọi lõi trong worker hiện có. Binary `milan-agent` nhận một hợp đồng JSON phiên bản 1 qua stdin và trả quan sát, biên nhận, artifact trong bộ nhớ qua stdout. Linux biên dịch package này riêng. Quyền chọn và tạo tệp mới thuộc Tauri, dùng lại báo cáo có hạn, hộp thoại hệ điều hành và bộ ghi có đọc lại. Mỗi nhiệm vụ dùng các nguồn và cột người dùng đã đưa vào phạm vi. [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ### Tách tiến trình kiểm thử khỏi token chạy Milan
 
 Runner giữ Node cho oracle hiện có. Broker tạo EXE trong trạng thái tạm dừng bằng token giới hạn, xác minh token của chính tiến trình và cùng session trước khi cho EXE chạy. Oracle tiếp tục kiểm tiến trình WebView sở hữu listener loopback, trang `tauri.localhost` và IPC. Broker giữ handle của EXE thử để dừng đúng tiến trình. [Thiết kế và kết quả](RUNTIME_ACCEPTANCE.md)

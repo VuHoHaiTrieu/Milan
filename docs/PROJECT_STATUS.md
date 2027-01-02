@@ -1,5 +1,9 @@
 # Trạng thái dự án
 
+## Tách lõi agent và tổng hợp tài liệu với XLSX · 2027-01-02
+
+Cargo workspace có package độc lập `milan-agent-core`. CLI dùng planner, trình đọc và bộ mã hóa Office chung với Tauri. Assistant Windows có thể chọn tài liệu UTF-8 cùng XLSX, xem kết quả từng nguồn rồi duyệt lưu một DOCX mới. Biên nhận phiên độc lập phân biệt đầy đủ, từng phần, bị chặn và dừng. Gói Word chỉ được chuẩn bị khi có đủ bằng chứng bắt buộc. [Quyết định kiến trúc](ARCHITECTURE_DECISIONS.md) · [Hồ sơ nghiệm thu](RUNTIME_ACCEPTANCE.md)
+
 ## Đối soát XLSX và chạy EXE qua broker · 2027-01-02
 
 Trợ lý Windows có đối soát 2–3 XLSX người dùng chọn theo cột khóa và cột giá trị. Phép ghép giữ đủ hợp khóa, phân biệt thiếu khóa, thiếu giá trị và sai khác. Tệp Excel xem trước được lưu qua picker tạo mới và hậu kiểm byte. Adapter dùng Calamine 0.41.0 MIT, đọc từng ô với giới hạn archive, dòng và cột. Model và dữ liệu bên ngoài không tham gia vào thao tác này. [Kiến trúc](ARCHITECTURE_DECISIONS.md) · [Backlog nghiệm thu](COMPLETION_MATRIX.md)

@@ -108,6 +108,7 @@ pub fn run() {
             commands::save_rfc_comparison,
             commands::inspect_local_documents,
             commands::reconcile_workbooks,
+            commands::compose_local_task,
             commands::image_ocr_languages,
             commands::inspect_image_text,
             commands::inspect_pdf_page,
