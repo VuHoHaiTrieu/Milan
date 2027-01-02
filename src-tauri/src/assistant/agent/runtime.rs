@@ -89,6 +89,14 @@ const QWEN_THREE_POINT_FIVE_SMALL: ModelSpec = ModelSpec {
     sha: "57a1085840f497d764a7fc5d346922dbde961efb54cc792ea81d694fd846a1d8",
     startup_memory: 3_400 * MIB,
 };
+#[cfg(test)]
+const SMOL_LM_3: ModelSpec = ModelSpec {
+    name: "SmolLM3-3B Q4_K_M",
+    path: r"D:\MilanTools\ai\models\HuggingFaceTB_SmolLM3-3B-Q4_K_M.gguf",
+    bytes: 1_915_305_792,
+    sha: "519732558d5fa7420ab058e1b776dcfe73da78013c2fe59c7ca43c325ef89132",
+    startup_memory: 3_400 * MIB,
+};
 
 impl ModelSpec {
     fn installed(&self) -> bool {
@@ -123,6 +131,8 @@ fn spec(mode: ModelMode) -> &'static ModelSpec {
         ModelMode::QwenThreeSmall => &QWEN_THREE_SMALL,
         #[cfg(test)]
         ModelMode::QwenThreePointFiveSmall => &QWEN_THREE_POINT_FIVE_SMALL,
+        #[cfg(test)]
+        ModelMode::SmolLm3 => &SMOL_LM_3,
     }
 }
 

@@ -52,6 +52,7 @@ $editor = if (Test-Path -LiteralPath $notepad -PathType Leaf) {
 }
 $results = [Collections.Generic.List[object]]::new()
 $tokenResults = [Collections.Generic.List[object]]::new()
+$bootstrapResults = [Collections.Generic.List[object]]::new()
 $report = [ordered]@{
     Source = $env:GITHUB_SHA
     Build = (Get-CimInstance Win32_OperatingSystem).BuildNumber
@@ -65,6 +66,7 @@ $report = [ordered]@{
     Editor = $editor
     DesktopProbes = $results
     TokenProbes = $tokenResults
+    BootstrapProbes = $bootstrapResults
 }
 
 try {
@@ -111,6 +113,37 @@ try {
             $row.NativeExit = '0x{0:X8}' -f [MilanHostedDesktop]::ProbeTokenRestriction($whoami, $out, $variants[$variant])
         } catch { $row.NativeError = $_.Exception.GetBaseException().Message }
         $tokenResults.Add($row)
+    }
+
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'The hosted C toolchain is unavailable.' }
+    Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+    Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=amd64 -host_arch=amd64'
+    $env:TEMP = $out
+    $env:TMP = $out
+    $source = Join-Path $out 'bootstrap.c'
+    $object = Join-Path $out 'bootstrap.obj'
+    @'
+#include <windows.h>
+void MilanEntry(void) { ExitProcess(42); }
+'@ | Set-Content -LiteralPath $source -Encoding Ascii
+    & cl.exe /nologo /c /GS- /Zl "/Fo$object" $source
+    if ($LASTEXITCODE -ne 0) { throw 'Compiling the bootstrap fixture failed.' }
+    foreach ($subsystem in 'CONSOLE', 'WINDOWS') {
+        $image = Join-Path $out "bootstrap-$subsystem.exe"
+        & link.exe /nologo /NODEFAULTLIB /ENTRY:MilanEntry "/SUBSYSTEM:$subsystem" "/OUT:$image" $object kernel32.lib
+        if ($LASTEXITCODE -ne 0) { throw "Linking the $subsystem bootstrap fixture failed." }
+        foreach ($noWindow in $true, $false) {
+            $row = [ordered]@{ Subsystem = $subsystem; NoWindow = $noWindow }
+            $bootstrapResults.Add($row)
+            $controlExit = [MilanHostedDesktop]::ProbeBootstrap($image, $out, $false, $noWindow)
+            $row.OriginalTokenExit = '0x{0:X8}' -f $controlExit
+            if ($controlExit -ne 42) { throw 'The original-token bootstrap control did not reach its entry point.' }
+            try {
+                $row.DenyOnlyAdministratorsExit = '0x{0:X8}' -f [MilanHostedDesktop]::ProbeBootstrap($image, $out, $true, $noWindow)
+            } catch { $row.DenyOnlyAdministratorsError = $_.Exception.GetBaseException().Message }
+        }
     }
 } finally {
     $report | ConvertTo-Json -Depth 6 | Tee-Object -Variable json

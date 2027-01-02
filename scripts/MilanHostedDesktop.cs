@@ -25,6 +25,12 @@ public static class MilanHostedDesktop
         return RunRestricted(image, "/user", directory, false, false, 15000, restrictions);
     }
 
+    public static uint ProbeBootstrap(string image, string directory, bool disableAdministrators, bool noWindow)
+    {
+        return RunRestricted(image, "", directory, false, false, 15000,
+            disableAdministrators ? 1 : -1, noWindow);
+    }
+
     public static string WindowStationName()
     {
         return UserObjectName(GetProcessWindowStation());
@@ -46,7 +52,7 @@ public static class MilanHostedDesktop
     }
 
     private static uint RunRestricted(string image, string arguments, string directory,
-        bool inheritDesktop, bool tokenEnvironment, uint waitMilliseconds, int restrictions)
+        bool inheritDesktop, bool tokenEnvironment, uint waitMilliseconds, int restrictions, bool noWindow = true)
     {
         // The restricted duplicate inherits this handle's access rights.
         const uint tokenAccess = 0x0001 | 0x0002 | 0x0008 | 0x0080;
@@ -59,7 +65,7 @@ public static class MilanHostedDesktop
         using (parent)
         {
             if (restrictions == -1)
-                return RunChild(parent, image, arguments, directory, inheritDesktop, tokenEnvironment, waitMilliseconds);
+                return RunChild(parent, image, arguments, directory, inheritDesktop, tokenEnvironment, waitMilliseconds, noWindow);
 
             using (var administrators = new LocalSid("S-1-5-32-544"))
             using (var medium = new LocalSid("S-1-16-8192"))
@@ -77,14 +83,14 @@ public static class MilanHostedDesktop
                     int labelSize = Marshal.SizeOf(typeof(SidAndAttributes));
                     if ((restrictions & 4) != 0 && !SetTokenInformation(token, tokenIntegrityLevel, ref integrity, labelSize + GetLengthSid(medium.Address)))
                         throw new Win32Exception();
-                    return RunChild(token, image, arguments, directory, inheritDesktop, tokenEnvironment, waitMilliseconds);
+                    return RunChild(token, image, arguments, directory, inheritDesktop, tokenEnvironment, waitMilliseconds, noWindow);
                 }
             }
         }
     }
 
     private static uint RunChild(SafeFileHandle token, string image, string arguments, string directory,
-        bool inheritDesktop, bool tokenEnvironment, uint waitMilliseconds)
+        bool inheritDesktop, bool tokenEnvironment, uint waitMilliseconds, bool noWindow)
     {
         var startup = new StartupInfo {
             Size = Marshal.SizeOf(typeof(StartupInfo)),
@@ -97,7 +103,7 @@ public static class MilanHostedDesktop
         {
             const uint createNoWindow = 0x08000000;
             const uint createUnicodeEnvironment = 0x00000400;
-            uint flags = createNoWindow | (tokenEnvironment ? createUnicodeEnvironment : 0);
+            uint flags = (noWindow ? createNoWindow : 0) | (tokenEnvironment ? createUnicodeEnvironment : 0);
             if (!CreateProcessAsUser(token, image, commandLine, IntPtr.Zero, IntPtr.Zero, false,
                 flags, environment, directory, ref startup, out child))
                 throw new Win32Exception();

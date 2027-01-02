@@ -85,6 +85,18 @@ jobs:
   android-static:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rust_target: aarch64-linux-android
+            tauri_target: aarch64
+            abi: arm64-v8a
+            artifact_suffix: ''
+          - rust_target: x86_64-linux-android
+            tauri_target: x86_64
+            abi: x86_64
+            artifact_suffix: '-x86_64'
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -104,7 +116,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: ${{ matrix.rust_target }}
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -131,20 +143,22 @@ jobs:
 
       - name: Android Rust check
         working-directory: src-tauri
-        run: cargo check --target aarch64-linux-android
+        run: cargo check --target ${{ matrix.rust_target }}
 
-      - name: Android ARM64 release APK build
+      - name: Android ${{ matrix.abi }} release APK build
         shell: bash
+        env:
+          TAURI_TARGET: ${{ matrix.tauri_target }}
         run: |
           set -u
           for attempt in 1 2; do
-            echo "Android ARM64 APK build attempt ${attempt}/2"
-            if npm run tauri android build -- --target aarch64 --split-per-abi --apk --ci; then
+            echo "Android $TAURI_TARGET APK build attempt ${attempt}/2"
+            if npm run tauri android build -- --target "$TAURI_TARGET" --split-per-abi --apk --ci; then
               exit 0
             else
               exit_code=$?
             fi
-            echo "Android ARM64 APK build attempt ${attempt} failed with exit code ${exit_code}" >&2
+            echo "Android $TAURI_TARGET APK build attempt ${attempt} failed with exit code ${exit_code}" >&2
             if [ "${attempt}" -eq 2 ]; then
               exit "${exit_code}"
             fi
@@ -152,16 +166,19 @@ jobs:
             sleep 10
           done
 
-      - name: Sign the ARM64 test APK and verify its ABI and alignment
-        run: >-
-          bash scripts/Sign-MilanAndroidTestApk.sh
-          src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk
-          "$RUNNER_TEMP/milan-android-package" 35.0.1
+      - name: Sign the test APK and verify its ABI and alignment
+        env:
+          APK_ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*-release-unsigned.apk')
+          [[ ${#apks[@]} -eq 1 ]]
+          bash scripts/Sign-MilanAndroidTestApk.sh "${apks[0]}" "$RUNNER_TEMP/milan-android-package" 35.0.1 "$APK_ABI"
 
       - name: Retain the exact-source Android test package
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: android-test-package-${{ github.sha }}
+          name: android-test-package${{ matrix.artifact_suffix }}-${{ github.sha }}
           path: ${{ runner.temp }}/milan-android-package
           if-no-files-found: error
           retention-days: 7

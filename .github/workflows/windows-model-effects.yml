@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: milan-model-effects-${{ github.ref }}
+  group: milan-model-effects-${{ github.ref }}-${{ inputs.suite || 'effects' }}
   cancel-in-progress: true
 
 jobs:
@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(inputs.suite == 'public-research' && '["qwen1.7b"]' || '["qwen1.5b","qwen4b","qwen1.7b","qwen3.5-2b"]') }}
+        model: ${{ fromJSON(inputs.suite == 'public-research' && '["planner","qwen1.7b","smollm3-3b"]' || '["qwen1.5b","qwen4b","qwen1.7b","qwen3.5-2b","smollm3-3b"]') }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5

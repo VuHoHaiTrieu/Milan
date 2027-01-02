@@ -521,6 +521,7 @@ fn compare_local_planners_on_scoped_win32_goals() {
         ("qwen4b", ModelMode::Balanced),
         ("qwen1.7b", ModelMode::QwenThreeSmall),
         ("qwen3.5-2b", ModelMode::QwenThreePointFiveSmall),
+        ("smollm3-3b", ModelMode::SmolLm3),
     ] {
         if selected != name && selected != "all" {
             continue;

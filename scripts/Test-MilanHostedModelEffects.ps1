@@ -1,14 +1,16 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('qwen1.5b','qwen4b','qwen1.7b','qwen3.5-2b')][string]$Model,
+    [Parameter(Mandatory)][ValidateSet('qwen1.5b','qwen4b','qwen1.7b','qwen3.5-2b','smollm3-3b','planner')][string]$Model,
     [ValidateSet('effects','public-research')][string]$Suite='effects'
 )
 
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_MODEL_FIXTURE_RUNNER -ne 'github-hosted') {
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_MODEL_FIXTURE_RUNNER -ne 'github-hosted' -or
+    (git rev-parse HEAD) -ne $env:GITHUB_SHA) {
     throw 'This benchmark provisions model assets only on a disposable GitHub-hosted runner.'
 }
-if ($Suite -eq 'public-research' -and $Model -ne 'qwen1.7b') {
-    throw 'The public research probe is pinned to the Qwen3-1.7B fixture model.'
+if (($Suite -eq 'public-research' -and $Model -notin @('qwen1.7b', 'smollm3-3b', 'planner')) -or
+    ($Suite -eq 'effects' -and $Model -eq 'planner')) {
+    throw 'Unsupported planner for the selected fixture suite.'
 }
 
 $root = 'D:\MilanTools\ai'
@@ -33,9 +35,11 @@ $models = Join-Path $root 'models'
 $null = New-Item -ItemType Directory -Path $runtime, $models, "$root\cache", "$root\temp"
 $env:TEMP = Join-Path $root 'temp'
 $env:TMP = $env:TEMP
-$zip = Join-Path $root 'llama-b13171.zip'
-Save-VerifiedAsset 'https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cpu-x64.zip' $zip 25741203 '5d91f747a77f5418ba825ec7f6b7a51c31fdbada720a51ad6ba3c3982525fbef'
-Expand-Archive -LiteralPath $zip -DestinationPath $runtime
+if ($Model -ne 'planner') {
+    $zip = Join-Path $root 'llama-b13171.zip'
+    Save-VerifiedAsset 'https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cpu-x64.zip' $zip 25741203 '5d91f747a77f5418ba825ec7f6b7a51c31fdbada720a51ad6ba3c3982525fbef'
+    Expand-Archive -LiteralPath $zip -DestinationPath $runtime
+}
 switch ($Model) {
     'qwen1.5b' {
         Save-VerifiedAsset 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf' (Join-Path $models 'qwen2.5-1.5b-instruct-q4_k_m.gguf') 1117320736 '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e'
@@ -48,6 +52,9 @@ switch ($Model) {
     }
     'qwen3.5-2b' {
         Save-VerifiedAsset 'https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/resolve/7d26695454df6de5fbcce2e58681e62dae06ce43/Qwen_Qwen3.5-2B-Q4_K_M.gguf' (Join-Path $models 'Qwen_Qwen3.5-2B-Q4_K_M.gguf') 1396198496 '57a1085840f497d764a7fc5d346922dbde961efb54cc792ea81d694fd846a1d8'
+    }
+    'smollm3-3b' {
+        Save-VerifiedAsset 'https://huggingface.co/bartowski/HuggingFaceTB_SmolLM3-3B-GGUF/resolve/86b3536ed1ca0dcb4716745642db4e6804bf3d32/HuggingFaceTB_SmolLM3-3B-Q4_K_M.gguf' (Join-Path $models 'HuggingFaceTB_SmolLM3-3B-Q4_K_M.gguf') 1915305792 '519732558d5fa7420ab058e1b776dcfe73da78013c2fe59c7ca43c325ef89132'
     }
 }
 

@@ -18,6 +18,13 @@ case "$api" in
   *) echo 'Unsupported Android fixture API.' >&2; exit 1 ;;
 esac
 
+image_variant=${MILAN_ANDROID_IMAGE_VARIANT:-google_apis}
+case "$image_variant:$guest_abi" in
+  default:x86_64) app_abi=x86_64; package_arch=x86_64 ;;
+  google_apis:*) app_abi=arm64-v8a; package_arch=arm64 ;;
+  *) echo 'Unsupported system image and guest ABI combination.' >&2; exit 1 ;;
+esac
+
 profile="${MILAN_ANDROID_GUEST_PROFILE:-standard}"
 guest_memory=3072
 guest_cores=2
@@ -52,7 +59,8 @@ fi
 scratch=$(mktemp -d "$RUNNER_TEMP/milan-android.XXXXXXXX")
 evidence="$RUNNER_TEMP/milan-emulator-evidence"
 mkdir -p "$evidence"
-printf 'profile=%s\napi=%s\nmemoryMiB=%s\ncores=%s\n' "$profile" "$api" "$guest_memory" "$guest_cores" > "$evidence/guest-profile.txt"
+printf 'profile=%s\napi=%s\nmemoryMiB=%s\ncores=%s\nimageVariant=%s\nappAbi=%s\n' \
+  "$profile" "$api" "$guest_memory" "$guest_cores" "$image_variant" "$app_abi" > "$evidence/guest-profile.txt"
 export ANDROID_AVD_HOME="$scratch/avd"
 mkdir "$ANDROID_AVD_HOME"
 unset ADB_SERVER_SOCKET ANDROID_SERIAL ANDROID_ADB_SERVER_PORT
@@ -60,8 +68,8 @@ sdk="${ANDROID_HOME:?Android SDK required}"
 app=com.vuhohaitrieu.milan
 tools="$sdk/build-tools/35.0.1"
 package="${MILAN_ANDROID_TEST_PACKAGE:?Exact-source package required}"
-signed="$package/milan-arm64-test-signed.apk"
-python3 - "$signed" "$package/android-package.json" <<'PY'
+signed="$package/milan-$package_arch-test-signed.apk"
+python3 - "$signed" "$package/android-package.json" "$app_abi" <<'PY'
 import hashlib
 import json
 import os
@@ -74,10 +82,11 @@ manifest = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 assert manifest["sourceSha"] == os.environ["GITHUB_SHA"]
 assert manifest["file"] == apk.name and manifest["bytes"] == apk.stat().st_size
 assert manifest["sha256"] == hashlib.sha256(apk.read_bytes()).hexdigest()
+assert manifest["abi"] == sys.argv[3]
 with ZipFile(apk) as archive:
     native = {name.split("/")[1] for name in archive.namelist() if name.startswith("lib/") and name.endswith(".so")}
-    assert native == {"arm64-v8a"}
-    assert "lib/arm64-v8a/libmilan_lib.so" in archive.namelist()
+    assert native == {sys.argv[3]}
+    assert f"lib/{sys.argv[3]}/libmilan_lib.so" in archive.namelist()
 PY
 "$tools/apksigner" verify --verbose "$signed" > "$evidence/signature.txt"
 grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$evidence/signature.txt"
@@ -85,7 +94,7 @@ grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$evidence/s
 "$tools/zipalign" -c -P 16 4 "$signed"
 cp "$package/android-package.json" "$evidence/"
 
-image="system-images;android-$api;google_apis;$guest_abi"
+image="system-images;android-$api;$image_variant;$guest_abi"
 sdkmanager emulator "$image"
 printf 'no\n' | avdmanager create avd -n milan-ci -k "$image" -d pixel_5
 python3 - "$ANDROID_AVD_HOME/milan-ci.avd/config.ini" <<'PY'
@@ -139,9 +148,9 @@ timeout 20s "${device[@]}" shell wm density >> "$evidence/guest-display.txt"
 primary_abi=$(timeout 20s "${device[@]}" shell getprop ro.product.cpu.abi | tr -d '\r')
 abis=$(timeout 20s "${device[@]}" shell getprop ro.product.cpu.abilist | tr -d '\r')
 bridge=$(timeout 20s "${device[@]}" shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')
-if [[ "$primary_abi" != "$guest_abi" || ",$abis," != *,arm64-v8a,* ||
-      ( "$guest_abi" == x86_64 && ( -z "$bridge" || "$bridge" == 0 ) ) ]]; then
-  printf 'ARM64 guest support unavailable. Primary ABI %s, ABI list %s, native bridge %s\n' "$primary_abi" "$abis" "$bridge" >&2
+if [[ "$primary_abi" != "$guest_abi" || ",$abis," != *,"$app_abi",* ||
+      ( "$app_abi" != "$guest_abi" && ( -z "$bridge" || "$bridge" == 0 ) ) ]]; then
+  printf 'Guest support for %s unavailable. Primary ABI %s, ABI list %s, native bridge %s\n' "$app_abi" "$primary_abi" "$abis" "$bridge" >&2
   exit 1
 fi
 printf 'Android guest is ready. API %s, primary ABI %s, ABI list %s, native bridge %s\n' "$api" "$primary_abi" "$abis" "$bridge"
@@ -343,7 +352,7 @@ PY
     fi
     cp "$scratch/window.xml" "$evidence/diagnostic.xml"
     save_app_log
-    python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$api" "$primary_abi" <<'PY' | tee "$evidence/runtime.json"
+    python3 - "$signed" "$evidence/overview.png" "$abis" "$bridge" "$api" "$primary_abi" "$app_abi" "$image_variant" <<'PY' | tee "$evidence/runtime.json"
 import hashlib
 import json
 import os
@@ -358,7 +367,8 @@ print(json.dumps({
     "apkSha256": sha(sys.argv[1]),
     "screenshotSha256": sha(sys.argv[2]),
     "api": int(sys.argv[5]),
-    "appAbi": "arm64-v8a",
+    "appAbi": sys.argv[7],
+    "imageVariant": sys.argv[8],
     "primaryAbi": sys.argv[6],
     "emulatorAbis": sys.argv[3],
     "nativeBridge": sys.argv[4],

@@ -6,21 +6,27 @@ if [[ "${GITHUB_ACTIONS:-}" != true || "$(git rev-parse HEAD)" != "${GITHUB_SHA:
   echo 'The test signing job requires its exact GitHub Actions source.' >&2
   exit 1
 fi
-unsigned=${1:?Unsigned ARM64 APK required}
+unsigned=${1:?Unsigned APK required}
 destination=${2:?Artifact directory required}
 tools="${ANDROID_HOME:?Android SDK required}/build-tools/${3:?Build Tools version required}"
+abi=${4:-arm64-v8a}
+case "$abi" in
+  arm64-v8a) package_arch=arm64 ;;
+  x86_64) package_arch=x86_64 ;;
+  *) echo 'Unsupported test package ABI.' >&2; exit 1 ;;
+esac
 scratch=$(mktemp -d "${RUNNER_TEMP:?Hosted runner temp required}/milan-apk.XXXXXXXX")
 mkdir -p "$destination"
-signed="$destination/milan-arm64-test-signed.apk"
+signed="$destination/milan-$package_arch-test-signed.apk"
 
-python3 - "$unsigned" <<'PY'
+python3 - "$unsigned" "$abi" <<'PY'
 import sys
 from zipfile import ZipFile
 
 with ZipFile(sys.argv[1]) as apk:
     native = {name.split("/")[1] for name in apk.namelist() if name.startswith("lib/") and name.endswith(".so")}
-    assert native == {"arm64-v8a"}
-    assert "lib/arm64-v8a/libmilan_lib.so" in apk.namelist()
+    assert native == {sys.argv[2]}
+    assert f"lib/{sys.argv[2]}/libmilan_lib.so" in apk.namelist()
 PY
 
 keytool -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 2 \
@@ -35,7 +41,7 @@ grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$destinatio
 "$tools/zipalign" -c -P 16 4 "$scratch/signed.apk"
 mv "$scratch/signed.apk" "$signed"
 
-python3 - "$signed" <<'PY' | tee "$destination/android-package.json"
+python3 - "$signed" "$abi" <<'PY' | tee "$destination/android-package.json"
 import hashlib
 import json
 import os
@@ -48,7 +54,7 @@ print(json.dumps({
     "file": apk.name,
     "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
     "bytes": apk.stat().st_size,
-    "abi": "arm64-v8a",
+    "abi": sys.argv[2],
     "signing": "ephemeral CI test key",
     "signatureSchemesVerified": [2, 3],
     "alignmentKiB": 16,

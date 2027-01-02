@@ -949,6 +949,9 @@ pub enum ModelMode {
     #[cfg(all(test, windows))]
     #[serde(skip)]
     QwenThreePointFiveSmall,
+    #[cfg(all(test, windows))]
+    #[serde(skip)]
+    SmolLm3,
 }
 
 pub fn model_status(mode: ModelMode) -> &'static str {

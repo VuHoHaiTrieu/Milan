@@ -158,6 +158,7 @@ export function searchPublicEncyclopedia(query: string, language: "vi" | "en", r
 }
 
 export type ResearchOrigin = "wikipedia" | "crossref";
+export type ResearchCoverage = "anyCatalog" | "bothCatalogs";
 export interface PublicResearchStep {
   action: "search" | "read";
   origin: ResearchOrigin;
@@ -165,15 +166,16 @@ export interface PublicResearchStep {
   error?: string;
 }
 export interface PublicResearchReport {
-  model: string;
+  model: string | null;
+  coverage: ResearchCoverage;
   complete: boolean;
   steps: PublicResearchStep[];
   sources: { origin: ResearchOrigin; title: string; url: string; text: string; retrievedAtMs: number }[];
   reason: string | null;
   reportId: string | null;
 }
-export function researchPublicTopic(query: string, language: "vi" | "en", requestId: string, modelMode: AssistantModelMode): Promise<PublicResearchReport> {
-  return invoke("research_public_topic", { query, language, requestId, modelMode });
+export function researchPublicTopic(query: string, language: "vi" | "en", requestId: string, modelMode: AssistantModelMode, coverage: ResearchCoverage, useLocalModel: boolean): Promise<PublicResearchReport> {
+  return invoke("research_public_topic", { query, language, requestId, modelMode, coverage, useLocalModel });
 }
 
 export interface SourcePassage {

@@ -256,6 +256,8 @@ pub async fn research_public_topic(
     language: String,
     request_id: String,
     model_mode: crate::assistant::agent::ModelMode,
+    coverage: Option<crate::assistant::agent::public_research::Coverage>,
+    use_local_model: Option<bool>,
 ) -> Result<crate::assistant::agent::public_research::Report, String> {
     use crate::assistant::agent::public_research;
     if window.label() != "main" {
@@ -273,7 +275,8 @@ pub async fn research_public_topic(
         let mut report = public_research::run(
             &query,
             &language,
-            model_mode,
+            use_local_model.unwrap_or(true).then_some(model_mode),
+            coverage.unwrap_or_default(),
             || worker.cancelled(),
             |step| {
                 let _ = window.emit(

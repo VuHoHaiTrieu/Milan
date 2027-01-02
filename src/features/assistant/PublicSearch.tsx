@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   cancelAssistantRequest, researchPublicTopic, saveRfcComparison, searchPublicEncyclopedia,
-  type AssistantModelMode, type PublicResearchReport, type PublicResearchStep, type PublicSearchProvider, type PublicSearchResults,
+  type AssistantModelMode, type PublicResearchReport, type PublicResearchStep, type PublicSearchProvider, type PublicSearchResults, type ResearchCoverage,
 } from "../../app/device";
 import { withTimeout } from "../../app/asyncRequest";
 import { Button } from "../../components/atlas";
@@ -14,6 +14,8 @@ export default function PublicSearch({ language, modelMode, disabled }: {
   const vi = language === "vi";
   const [query, setQuery] = useState("");
   const [provider, setProvider] = useState<PublicSearchProvider | "agent">("wikipedia");
+  const [coverage, setCoverage] = useState<ResearchCoverage>("bothCatalogs");
+  const [useLocalModel, setUseLocalModel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [result, setResult] = useState<PublicSearchResults | null>(null);
@@ -79,7 +81,7 @@ export default function PublicSearch({ language, modelMode, disabled }: {
     }
     try {
       if (provider === "agent") {
-        const outcome = await withTimeout(researchPublicTopic(text, language, request.id, modelMode), 82_000, "search_timeout");
+        const outcome = await withTimeout(researchPublicTopic(text, language, request.id, modelMode, coverage, useLocalModel), 82_000, "search_timeout");
         if (request.cancelled) return;
         setResearch(outcome);
         setSteps(outcome.steps);
@@ -143,6 +145,7 @@ export default function PublicSearch({ language, modelMode, disabled }: {
   } : { found: "Candidates found", empty: "No candidates", verified: "Record verified", failed: "Could not verify" };
   const partialReason = research?.reason === "research_deadline" ? (vi ? "Đã hết thời gian tra cứu." : "The research timed out.")
     : research?.reason === "research_plan_invalid" ? (vi ? "Model không đưa ra bước hợp lệ." : "The model did not return a valid next step.")
+    : research?.coverage === "bothCatalogs" ? (vi ? "Cần ba bản ghi đã xác minh, có ít nhất một bản ghi từ mỗi danh mục." : "This task requires three verified records, with at least one from each catalog.")
     : vi ? "Chưa thu được đủ ba bản ghi đã xác minh." : "Fewer than three records were verified.";
   const message = error === "search_stopped" ? (vi ? "Đã dừng tra cứu." : "Search stopped.")
     : error === "research_model_low_memory" ? (vi ? "RAM khả dụng chưa đủ để chạy model." : "There is not enough available memory to start the model.")
@@ -181,13 +184,27 @@ export default function PublicSearch({ language, modelMode, disabled }: {
         <option value="brave">{vi ? "Tìm web · Brave Search (cần cấu hình)" : "Web search · Brave Search (configuration required)"}</option>
         <option value="rfcEditor">{vi ? "Đọc tài liệu kỹ thuật RFC" : "Read an RFC technical document"}</option>
       </select>
+      {provider === "agent" && <>
+        <label htmlFor="milan-research-coverage">{vi ? "Điều kiện hoàn thành" : "Completion criteria"}</label>
+        <select id="milan-research-coverage" value={coverage} disabled={busy || saving}
+          onChange={event => setCoverage(event.target.value === "bothCatalogs" ? "bothCatalogs" : "anyCatalog")}>
+          <option value="bothCatalogs">{vi ? "Ba bản ghi từ cả hai danh mục" : "Three records across both catalogs"}</option>
+          <option value="anyCatalog">{vi ? "Ba bản ghi từ danh mục bất kỳ" : "Three records from either catalog"}</option>
+        </select>
+        <label htmlFor="milan-research-ranking">{vi ? "Cách chọn bản ghi" : "Record selection"}</label>
+        <select id="milan-research-ranking" value={useLocalModel ? "model" : "planner"} disabled={busy || saving}
+          onChange={event => setUseLocalModel(event.target.value === "model")}>
+          <option value="planner">{vi ? "Theo tiêu chí của tác vụ" : "Task criteria"}</option>
+          <option value="model">{vi ? "Dùng mô hình cục bộ" : "Use a local model"}</option>
+        </select>
+      </>}
       <label htmlFor="milan-public-query">{direct ? (vi ? "Địa chỉ RFC dạng văn bản" : "Plain-text RFC address") : vi ? "Chủ đề công khai" : "Public topic"}</label>
       <input id="milan-public-query" value={query} onChange={event => setQuery(event.target.value)} maxLength={192}
         placeholder={direct ? "https://www.rfc-editor.org/rfc/rfc9110.txt" : undefined}
         disabled={busy || saving} aria-describedby="milan-public-disclosure" aria-invalid={!!query.trim() && (limit || invalidInput)} />
       <p className="muted" id="milan-public-disclosure">{provider === "agent" ? (vi
-        ? "Gửi đúng chủ đề này đến " + hosts + ". Tối đa sáu yêu cầu để xác minh ba bản ghi. Model cục bộ chọn bản ghi cần kiểm tra."
-        : "Send this exact public topic to " + hosts + ". Up to six requests to verify three records. The local model selects records to verify.") : direct ? (vi ? "Milan đọc phần tóm tắt từ tài liệu văn bản của RFC Editor." : "Milan reads the abstract from a plain-text RFC Editor document.") : vi
+        ? "Gửi đúng chủ đề này đến " + hosts + ". Milan dùng tối đa sáu yêu cầu để xác minh ba bản ghi."
+        : "Send this exact public topic to " + hosts + ". Milan uses up to six requests to verify three records.") : direct ? (vi ? "Milan đọc phần tóm tắt từ tài liệu văn bản của RFC Editor." : "Milan reads the abstract from a plain-text RFC Editor document.") : vi
         ? `Chỉ gửi nội dung của ô này đến ${host}. Hãy dùng chủ đề công khai và tránh thông tin cá nhân.`
         : `Only this field is sent to ${host}. Use a public topic and leave out personal information.`}</p>
       {provider === "brave" && <p className="muted">{vi ? "Mỗi lần gửi dùng một lượt truy vấn trong gói Brave đã cấu hình." : "Each submission uses one request from the configured Brave plan."}</p>}
@@ -214,9 +231,11 @@ export default function PublicSearch({ language, modelMode, disabled }: {
         : step.error === "search_timeout" ? (vi ? "Nguồn phản hồi quá thời hạn" : "The source timed out") : statusName[step.result]}</li>)}
     </ol>}
     {research && <section aria-live="polite">
-      <p role="status">{research.complete ? (vi ? "Đã xác minh ba nguồn." : "Three sources verified.") : (vi
+      <p role="status">{research.complete ? (research.coverage === "bothCatalogs"
+        ? (vi ? "Đã xác minh ba bản ghi từ cả Wikipedia và Crossref." : "Three records verified across Wikipedia and Crossref.")
+        : (vi ? "Đã xác minh ba bản ghi." : "Three records verified.")) : (vi
         ? "Nghiên cứu chưa hoàn tất. Chỉ hiển thị nguồn đã xác minh."
-        : "Research is incomplete. Only verified sources are shown.")} · {research.model}</p>
+        : "Research is incomplete. Only verified sources are shown.")}{research.model && ` · ${research.model}`}</p>
       {!research.complete && <p>{partialReason}</p>}
       <ol>{research.sources.map(source => <li key={source.url}>
         <strong dir="auto">{source.title}</strong>
