@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
@@ -12,9 +13,32 @@ public static class MilanHostedDesktop
         return RunRestricted(image, arguments, directory, false, false, 180000, 7, false);
     }
 
-    public static uint ProbeWorkerIdentity(string image, string directory)
+    public static string CurrentIntegritySid()
     {
-        return RunRestricted(image, "/user", directory, false, false, 15000, 7, false);
+        const uint tokenQuery = 0x0008;
+        const int tokenIntegrityLevel = 25;
+        const int insufficientBuffer = 122;
+        SafeFileHandle token;
+        if (!OpenProcessToken(GetCurrentProcess(), tokenQuery, out token))
+            throw new Win32Exception();
+        using (token)
+        {
+            int length;
+            if (GetTokenInformation(token, tokenIntegrityLevel, IntPtr.Zero, 0, out length) ||
+                Marshal.GetLastWin32Error() != insufficientBuffer || length <= 0 || length > 1024)
+                throw new InvalidOperationException("Could not determine the integrity label buffer size.");
+            IntPtr information = Marshal.AllocHGlobal(length);
+            try
+            {
+                if (!GetTokenInformation(token, tokenIntegrityLevel, information, length, out length))
+                    throw new Win32Exception();
+                return new SecurityIdentifier(Marshal.ReadIntPtr(information)).Value;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(information);
+            }
+        }
     }
 
     public static uint ProbeStandardUserProcess(string image, string arguments, string directory,
@@ -253,6 +277,9 @@ public static class MilanHostedDesktop
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool SetTokenInformation(SafeFileHandle token, int kind, ref SidAndAttributes information, int size);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetTokenInformation(SafeFileHandle token, int kind, IntPtr information, int size, out int needed);
 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool CreateProcessAsUser(SafeFileHandle token, string application, StringBuilder commandLine,

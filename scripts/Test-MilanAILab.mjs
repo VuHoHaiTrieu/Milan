@@ -152,7 +152,7 @@ await Promise.all([path.join(local, "Milan"), roaming, path.join(profile, "stora
   .map(dir => mkdir(dir, { recursive: true })));
 await writeFile(path.join(local, "Milan", "profile-root.txt"), profile + "\r\n");
 const ps = command => execFileSync("powershell.exe", ["-NoProfile", "-Command", command], {
-  cwd: profile, env: { ...process.env, TEMP: profile, TMP: profile }, encoding: "utf8", windowsHide: true, timeout: 8000,
+  cwd: profile, env: { ...process.env, TEMP: profile, TMP: profile }, encoding: "utf8", windowsHide: suite !== identitySuite, timeout: 8000,
 }).trim();
 const listeners = () => JSON.parse(ps(`ConvertTo-Json -InputObject @(Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object LocalAddress,OwningProcess) -Compress`));
 const platform = ps("$os=Get-CimInstance Win32_OperatingSystem; $os.BuildNumber");

@@ -7,6 +7,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\MilanDriveGuard.ps1"
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_RUNTIME_VM -ne 'github-hosted') {
+    throw 'The runtime check requires the dedicated GitHub-hosted job.'
+}
 
 if ($Worker) {
     $out = Resolve-MilanDriveDPath (Split-Path -Parent $Request)
@@ -15,27 +18,37 @@ if ($Worker) {
     try {
         $Request = Resolve-MilanDriveDPath $Request
         $settings = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json
+        if ($settings.Source -ne $env:GITHUB_SHA -or $settings.Source -notmatch '^[a-f0-9]{40}$') {
+            throw 'Windows runtime provenance is invalid.'
+        }
         $env:TEMP = Resolve-MilanDriveDPath 'D:\MilanTools\temp'
         $env:TMP = $env:TEMP
+        $helper = Resolve-MilanDriveDPath (Join-Path $out 'MilanHostedDesktop.dll')
+        if ((Get-FileHash -LiteralPath $helper).Hash -ne $settings.HelperSha256) { throw 'Hosted desktop helper hash mismatch.' }
+        [void][Reflection.Assembly]::LoadFrom($helper)
         $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
         $principal = [Security.Principal.WindowsPrincipal]::new($identity)
         $admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-        $integrity = [regex]::Match((& whoami.exe /groups /fo csv /nh | Out-String), 'S-1-16-(\d+)').Groups[1].Value
+        $integrity = [MilanHostedDesktop]::CurrentIntegritySid()
         $launch.Source = $settings.Source
         $launch.RunnerAdministrator = $settings.RunnerAdministrator
-        $launch.Integrity = $integrity
+        $launch.IntegritySid = $integrity
         $launch.Administrator = $admin
-        if (!$integrity -or $admin -or [int]$integrity -ge 12288 -or $launch.Session -eq 0) {
+        $launch.WindowStation = [MilanHostedDesktop]::WindowStationName()
+        $launch.Desktop = [MilanHostedDesktop]::ThreadDesktopName()
+        if ($admin -or $integrity -ne 'S-1-16-8192' -or $launch.Session -eq 0 -or
+            $launch.WindowStation -ne 'WinSta0' -or $launch.Desktop -ne 'Default') {
             throw 'Hosted runtime requires a standard-user desktop session.'
         }
         $program = Resolve-MilanDriveDPath (Join-Path $out 'node.exe')
         $image = Resolve-MilanDriveDPath $settings.Executable
         $lab = Resolve-MilanDriveDPath (Join-Path $PSScriptRoot 'Test-MilanAILab.mjs')
-        if ($settings.Source -notmatch '^[a-f0-9]{40}$' -or $settings.Sha256 -notmatch '^[a-f0-9]{64}$') {
+        if ($settings.Sha256 -notmatch '^[a-f0-9]{64}$') {
             throw 'Windows runtime provenance is invalid.'
         }
         if ((Get-FileHash -LiteralPath $image).Hash -ne $settings.Sha256) { throw 'Windows executable hash mismatch.' }
         if ((Get-FileHash -LiteralPath $program).Hash -ne $settings.NodeSha256) { throw 'Node executable hash mismatch.' }
+        $env:MILAN_REQUIRE_DRIVE_D = '1'
         $argsForLab = '"{0}" "{1}" "{2}" {3} {4} 9684 --windows-identity' -f $lab, $image, $out, $settings.Source, $settings.Sha256
         $test = Start-Process -FilePath $program -ArgumentList $argsForLab -WorkingDirectory $out -WindowStyle Hidden -Wait -PassThru `
             -RedirectStandardOutput (Join-Path $out 'runtime-stdout.log') -RedirectStandardError (Join-Path $out 'runtime-stderr.log')
@@ -50,8 +63,7 @@ if ($Worker) {
     return
 }
 
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_RUNTIME_VM -ne 'github-hosted' -or
-    (git rev-parse HEAD) -ne $env:GITHUB_SHA) {
+if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) {
     throw 'The runtime check requires the dedicated GitHub-hosted job and exact source.'
 }
 $package = Resolve-MilanDriveDPath $Artifact
@@ -80,27 +92,25 @@ foreach ($name in 'cases.json','calculation-validation.json','workflow-validatio
 $stagedImage = Join-Path $out 'milan.exe'
 [IO.File]::Copy((Resolve-MilanDriveDPath (Join-Path $package 'milan.exe')), $stagedImage)
 
+$env:TEMP = $temp
+$env:TMP = $env:TEMP
+$source = Resolve-MilanDriveDPath (Join-Path $PSScriptRoot 'MilanHostedDesktop.cs')
+$helper = Join-Path $out 'MilanHostedDesktop.dll'
+Add-Type -Path $source -OutputAssembly $helper
+[void][Reflection.Assembly]::LoadFrom($helper)
 $requestFile = Join-Path $out 'request.json'
-[ordered]@{ Source = $manifest.sourceSha; Sha256 = $entry.sha256; Executable = $stagedImage; NodeSha256 = $nodeHash; RunnerAdministrator = $runnerAdmin } |
+[ordered]@{ Source = $manifest.sourceSha; Sha256 = $entry.sha256; Executable = $stagedImage; NodeSha256 = $nodeHash;
+    RunnerAdministrator = $runnerAdmin; HelperSha256 = (Get-FileHash -LiteralPath $helper).Hash } |
     ConvertTo-Json | Set-Content -LiteralPath $requestFile -Encoding UTF8
 
 $workerScript = Join-Path $out 'Test-MilanHostedRuntime.ps1'
 if (!$runnerAdmin) {
     & $workerScript -Worker -Request $requestFile
 } else {
-    $env:TEMP = $temp
-    $env:TMP = $env:TEMP
-    $source = Resolve-MilanDriveDPath (Join-Path $PSScriptRoot 'MilanHostedDesktop.cs')
-    Add-Type -Path $source
     $powerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
     $argsForWorker = '-NoProfile -NonInteractive -File "{0}" -Worker -Request "{1}"' -f $workerScript,$requestFile
     $native = [ordered]@{ Source = $manifest.sourceSha; Launcher = 'restrictedToken'; CreateNoWindow = $false }
     try {
-        $identityProbe = Join-Path ([Environment]::SystemDirectory) 'whoami.exe'
-        $native.PreflightExit = '0x{0:X8}' -f [MilanHostedDesktop]::ProbeWorkerIdentity($identityProbe, $out)
-        if ($native.PreflightExit -ne '0x00000000') {
-            throw "The hosted desktop could not initialize a standard-user identity probe. Exit $($native.PreflightExit)."
-        }
         $native.ExitCode = '0x{0:X8}' -f [MilanHostedDesktop]::RunStandardUserWorker($powerShell, $argsForWorker, $out)
     } catch {
         $native.Error = $_.Exception.GetBaseException().Message
