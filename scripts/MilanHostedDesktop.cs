@@ -9,7 +9,12 @@ public static class MilanHostedDesktop
 {
     public static uint RunStandardUserWorker(string image, string arguments, string directory)
     {
-        return RunRestricted(image, arguments, directory, false, false, 180000, 7);
+        return RunRestricted(image, arguments, directory, false, false, 180000, 7, false);
+    }
+
+    public static uint ProbeWorkerIdentity(string image, string directory)
+    {
+        return RunRestricted(image, "/user", directory, false, false, 15000, 7, false);
     }
 
     public static uint ProbeStandardUserProcess(string image, string arguments, string directory,

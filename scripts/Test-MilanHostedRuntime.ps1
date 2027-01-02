@@ -80,13 +80,6 @@ foreach ($name in 'cases.json','calculation-validation.json','workflow-validatio
 $stagedImage = Join-Path $out 'milan.exe'
 [IO.File]::Copy((Resolve-MilanDriveDPath (Join-Path $package 'milan.exe')), $stagedImage)
 
-# The disposable profile belongs to the same runner account used by the restricted token.
-foreach ($directory in $out, $temp) {
-    $access = Get-Acl -LiteralPath $directory
-    $rule = [Security.AccessControl.FileSystemAccessRule]::new($identity.User, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
-    $access.AddAccessRule($rule)
-    Set-Acl -LiteralPath $directory -AclObject $access
-}
 $requestFile = Join-Path $out 'request.json'
 [ordered]@{ Source = $manifest.sourceSha; Sha256 = $entry.sha256; Executable = $stagedImage; NodeSha256 = $nodeHash; RunnerAdministrator = $runnerAdmin } |
     ConvertTo-Json | Set-Content -LiteralPath $requestFile -Encoding UTF8
@@ -101,10 +94,10 @@ if (!$runnerAdmin) {
     Add-Type -Path $source
     $powerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
     $argsForWorker = '-NoProfile -NonInteractive -File "{0}" -Worker -Request "{1}"' -f $workerScript,$requestFile
-    $native = [ordered]@{ Source = $manifest.sourceSha; Launcher = 'restrictedToken' }
+    $native = [ordered]@{ Source = $manifest.sourceSha; Launcher = 'restrictedToken'; CreateNoWindow = $false }
     try {
         $identityProbe = Join-Path ([Environment]::SystemDirectory) 'whoami.exe'
-        $native.PreflightExit = '0x{0:X8}' -f [MilanHostedDesktop]::ProbeStandardUserProcess($identityProbe, '/user', $out, $false, $false)
+        $native.PreflightExit = '0x{0:X8}' -f [MilanHostedDesktop]::ProbeWorkerIdentity($identityProbe, $out)
         if ($native.PreflightExit -ne '0x00000000') {
             throw "The hosted desktop could not initialize a standard-user identity probe. Exit $($native.PreflightExit)."
         }
