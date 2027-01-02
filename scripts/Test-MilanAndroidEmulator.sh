@@ -198,13 +198,22 @@ install_milan() {
     tee "$scratch/install.txt" &&
     grep -Fxq 'Success' <(tr -d '\r' < "$scratch/install.txt")
 }
+top_resumed_activity() {
+  local deadline=$1 pattern='topResumedActivity='
+  # Android 11 prints the top resumed activity in a summary with a different key.
+  if [[ "$api" == 30 ]]; then
+    pattern='^[[:space:]]*ResumedActivity:[[:space:]]+ActivityRecord\{'
+  fi
+  timeout "$deadline" "${device[@]}" shell dumpsys activity activities |
+    grep -E "$pattern" | tail -n 1 | tr -d '\r'
+}
 wait_for_aosp_home() {
   local limit=$((SECONDS+240)) stable=0 previous_faults='' state activity focus home faults
   while (( SECONDS < limit )); do
     state=$(timeout 20s "${device[@]}" shell am get-started-user-state 0 | tr -d '\r' || true)
     home=$(timeout 20s "${device[@]}" shell cmd package resolve-activity --brief --user 0 \
       -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1 | tr -d '\r' || true)
-    activity=$(timeout 20s "${device[@]}" shell dumpsys activity activities | grep 'topResumedActivity=' | tail -n 1 || true)
+    activity=$(top_resumed_activity 20s || true)
     focus=$(timeout 20s "${device[@]}" shell dumpsys window | grep 'mCurrentFocus=' | tail -n 1 || true)
     if timeout 20s "${device[@]}" logcat -d -b events -t 500 > "$scratch/boot-events.txt"; then
       faults=$(grep -E 'am_(anr|crash)' "$scratch/boot-events.txt" || true)
@@ -309,8 +318,7 @@ retried=0
 last_activity=''
 captured_foreground=0
 while (( SECONDS < deadline )); do
-  activity=$(timeout 25s "${device[@]}" shell dumpsys activity activities |
-    grep 'topResumedActivity=' | tail -n 1 | tr -d '\r' || true)
+  activity=$(top_resumed_activity 25s || true)
   if [[ "$activity" != "$last_activity" ]]; then
     printf 'Guest foreground: %s\n' "$activity"
     last_activity=$activity
@@ -371,8 +379,7 @@ PY
       esac
       if [[ -n "${swipe[0]:-}" ]]; then
         for attempt in 1 2; do
-          if ! timeout 12s "${device[@]}" shell dumpsys activity activities |
-            grep -F 'topResumedActivity=' | grep -Fq "$app/.MainActivity"; then break; fi
+          if [[ "$(top_resumed_activity 12s || true)" != *"$app/.MainActivity"* ]]; then break; fi
           timeout 15s "${device[@]}" shell input swipe "${swipe[@]}" 450
           sleep 2
           if dump_milan_window && diagnostic_report_visible; then break; fi
@@ -429,7 +436,7 @@ echo "The native Android WebView did not expose all required Overview metric sta
 capture_screen guest-final
 save_app_log
 timeout 20s "${device[@]}" shell dumpsys activity activities |
-  grep -E 'topResumedActivity|mResumedActivity|com\.vuhohaitrieu\.milan' | tail -n 14 || true
+  grep -E 'topResumedActivity|ResumedActivity:|com\.vuhohaitrieu\.milan' | tail -n 14 || true
 timeout 20s "${device[@]}" logcat -d -b crash -t 50 || true
 timeout 25s "${device[@]}" logcat -d -b events -t 500 |
   grep -E 'am_(anr|crash|proc_start|proc_died|activity_launch_time)|wm_(on_resume_called|resume_activity)' |
