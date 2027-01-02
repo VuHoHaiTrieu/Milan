@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -21,6 +22,9 @@ internal static class MilanHostedWebViewProbe
     {
         if (string.IsNullOrEmpty(Profile)) return 1;
         Record("entered");
+        var devTools = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"));
+        Record("devTools=" + devTools);
+        Record("apartment=" + Thread.CurrentThread.GetApartmentState());
         var exit = 2;
         using (var form = new Form { Text = "Milan hosted WebView control", Width = 560, Height = 360 })
         using (var web = new WebView2 { Dock = DockStyle.Fill })
@@ -40,7 +44,7 @@ internal static class MilanHostedWebViewProbe
                     var readback = await web.ExecuteScriptAsync("document.querySelector('#probe').textContent");
                     if (readback != "\"Milan control verified\"") throw new InvalidOperationException("Local DOM readback differs.");
                     Record("domVerified");
-                    if (await CheckDebugServer()) exit = 0;
+                    if (!devTools || await CheckDebugServer()) exit = 0;
                     else exit = 3;
                 }
                 catch (Exception failure)

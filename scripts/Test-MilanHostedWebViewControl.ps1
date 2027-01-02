@@ -1,3 +1,4 @@
+param([switch]$WithoutDevTools)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\MilanDriveGuard.ps1"
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:MILAN_RUNTIME_VM -ne 'github-hosted' -or (git rev-parse HEAD) -ne $env:GITHUB_SHA) {
@@ -8,7 +9,7 @@ $env:TEMP = $out
 $env:TMP = $out
 $profile = Resolve-MilanDriveDPath (Join-Path $out 'profile') -CreateDirectory
 foreach ($name in 'local', 'roaming', 'webview') { $null = Resolve-MilanDriveDPath (Join-Path $profile $name) -CreateDirectory }
-$report = [ordered]@{ Source = $env:GITHUB_SHA; Build = (Get-CimInstance Win32_OperatingSystem).BuildNumber; Scope = 'independent WebView2 control'; Sdk = '1.0.2792.45' }
+$report = [ordered]@{ Source = $env:GITHUB_SHA; Build = (Get-CimInstance Win32_OperatingSystem).BuildNumber; Scope = 'independent WebView2 control'; Sdk = '1.0.2792.45'; DevTools = !$WithoutDevTools }
 try {
     $bundle = Join-Path $out 'webview2.nupkg'
     & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 35 --no-progress-meter --output $bundle `
@@ -31,7 +32,8 @@ try {
     Add-Type -Path (Join-Path $PSScriptRoot 'MilanHostedWebViewProbe.cs') -ReferencedAssemblies $references -OutputAssembly $target -OutputType WindowsApplication
     Add-Type -Path (Join-Path $PSScriptRoot 'MilanHostedDesktop.cs')
     $report.DirectoryIsolated = $true
-    $report.Exit = '0x{0:X8}' -f [MilanHostedDesktop]::RunStandardUserApplication($target, $profile, (Join-Path $out 'ready.json'), (Join-Path $out 'stop'), 9685)
+    $port = if ($WithoutDevTools) { 0 } else { 9685 }
+    $report.Exit = '0x{0:X8}' -f [MilanHostedDesktop]::RunStandardUserApplication($target, $profile, (Join-Path $out 'ready.json'), (Join-Path $out 'stop'), $port)
 } catch {
     $cause = $_.Exception.GetBaseException()
     $report.Error = $cause.Message

@@ -143,7 +143,7 @@ public static class MilanHostedDesktop
 
     public static uint RunStandardUserApplication(string image, string profile, string readyPath, string stopPath, int port)
     {
-        if (port < 1024 || port > 65535)
+        if (port != 0 && (port < 1024 || port > 65535))
             throw new ArgumentOutOfRangeException("port");
         return WithToken(7, token => {
             var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)), Desktop = @"winsta0\default" };
@@ -153,10 +153,11 @@ public static class MilanHostedDesktop
                 { "APPDATA", Path.Combine(profile, "roaming") },
                 { "MILAN_REQUIRE_DRIVE_D", "1" },
                 { "MILAN_PROFILE_ROOT", profile },
-                { "WEBVIEW2_USER_DATA_FOLDER", Path.Combine(profile, "webview") },
-                { "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--remote-debugging-port=" +
-                    port.ToString(CultureInfo.InvariantCulture) + " --remote-debugging-address=127.0.0.1" }
+                { "WEBVIEW2_USER_DATA_FOLDER", Path.Combine(profile, "webview") }
             };
+            if (port != 0)
+                overrides["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=" +
+                    port.ToString(CultureInfo.InvariantCulture) + " --remote-debugging-address=127.0.0.1";
             const uint createSuspendedWithUnicodeEnvironment = 0x00000004 | 0x00000400;
             var environment = CreateProbeEnvironment(token, profile, overrides);
             ProcessInformation child;
