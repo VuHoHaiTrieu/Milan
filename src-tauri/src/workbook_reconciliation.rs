@@ -109,7 +109,10 @@ fn validate_archive(bytes: &[u8], stopped: &impl Fn() -> bool) -> Result<(), &'s
         let entry = archive
             .by_index(index)
             .map_err(|_| "workbook_invalid_source")?;
-        let name = entry.name().to_ascii_lowercase();
+        let name = entry
+            .name()
+            .map_err(|_| "workbook_invalid_source")?
+            .to_ascii_lowercase();
         if entry.encrypted()
             || entry.enclosed_name().is_none()
             || name.contains('\\')
