@@ -15,7 +15,7 @@ esac
 api="${MILAN_ANDROID_API:-34}"
 image_variant=${MILAN_ANDROID_IMAGE_VARIANT:-google_apis}
 case "$api:$image_variant" in
-  30:aosp_atd|34:default|35:default|34:google_apis|35:google_apis) ;;
+  30:aosp_atd|34:aosp_atd|35:aosp_atd|34:default|35:default|34:google_apis|35:google_apis) ;;
   *) echo 'Unsupported Android fixture API.' >&2; exit 1 ;;
 esac
 
