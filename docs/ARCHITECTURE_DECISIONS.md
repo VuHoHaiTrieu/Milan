@@ -1,5 +1,9 @@
 # Nhật ký quyết định (ADR)
 
+### Phân tầng giải nghĩa và xác minh đích
+
+Giữ cấu trúc Auto hiện tại. Windows chỉ đưa tên hai cửa sổ đã chọn và các diễn giải typed có thể có vào bước model, rồi dùng cùng bộ lập kế hoạch để gắn nguồn vào quan sát đã xác minh. Tra cứu công khai dùng planner để loại đường không khả thi trong ngân sách hiện hành. Model xếp hạng các bước còn lại. Không thêm adapter hệ điều hành hay quyền cho model. [Kiểm toán và nghiên cứu](GENERAL_COMPUTER_INTELLIGENCE.md)
+
 ### Auto · Nối bộ lọc typed với scanner hiện có
 
 Biên dịch các điều kiện tìm tệp độc lập thành `Query` dùng chung. Khi không đọc được một điều kiện, yêu cầu làm rõ cả mục tiêu. UI chỉ chuyển thông số lọc trong phiên để người dùng chọn thư mục rồi chạy; scanner vẫn kiểm phạm vi và giữ bằng chứng tìm kiếm. Prompt desktop rút gọn được giữ ở fixture A/B vì độ chính xác của model giảm. Bản sản phẩm dùng prompt đã qua đối chiếu. [Kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md)

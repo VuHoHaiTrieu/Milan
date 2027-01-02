@@ -1,5 +1,20 @@
 # Benchmark Agent trên thiết bị
 
+## Tách diễn giải theo cùng oracle · 02/01/2027
+
+Lượt #16 ở `ef3fc0b` chạy lại bốn file GGUF đã ghim. Giữ nguyên ba mục tiêu, trạng thái và oracle từ lượt #15. So menu cũ, menu chỉ mở tạo nháp sau hai lượt thu nhãn, và một quyết định ngữ nghĩa riêng rồi để Rust định vị nguồn, lập bước và xác minh. [Lượt #16](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53193808117) · [Biên nhận có đủ bước và thời gian](D:/MilanTools/artifacts/critical-recovery/ef3fc0b-breakthrough-models.json)
+
+| Model | Menu cũ | Ép đủ hai nhãn | Tách diễn giải | Hai ca Win32 riêng |
+| --- | ---: | ---: | ---: | ---: |
+| Qwen2.5-1.5B | 0/3 | 0/3 | 2/3 | 0/2 |
+| Qwen3-4B | 0/3 | 0/3 | 1/3 | 2/2 |
+| Qwen3-1.7B | 0/3 | 0/3 | 1/3 | 2/2 |
+| Qwen3.5-2B | 0/3 | 0/3 | 1/3 | 2/2 |
+
+Ở nhánh chỉ ép đủ nhãn, năm lượt dừng vì hết bước và bảy lượt tạo bản nháp sai. Một lượt Qwen3.5-2B có nội dung đúng và đích sai. Tách diễn giải tạo đúng một bản nháp bằng Qwen2.5-1.5B. Cả bốn model dừng đúng khi một nguồn ngoài các cửa sổ đã chọn. Bảy lượt có thể soạn còn lại dừng trước preview do diễn giải cần làm rõ, hết thời gian, lỗi lựa chọn hoặc nguồn do model chọn không định vị được. Giới hạn số nhãn chặn việc thiếu bằng chứng. Liên kết nguồn và đích cần kiểm tra riêng. Các lượt này không tăng điểm tập nghiệm thu native.
+
+Lượt #18 ở source phát hành thử `44845bc` chạy lại cả bốn model sau khi miền diễn giải giữ ràng buộc trước và sau. Menu cũ và menu chỉ ép đủ nhãn vẫn 0/3 với từng model. Nhánh tách đạt lần lượt 2/3, 2/3, 2/3 và 1/3 theo thứ tự bảng, gồm ba bản nháp đúng trên tám lượt có thể soạn và bốn lần dừng đúng trên bốn lượt ngoài phạm vi. Hồi quy Rust riêng xác minh câu trước và sau bằng VI/EN, ràng buộc trong menu, định vị control duy nhất và yêu cầu làm rõ với quan hệ trái nhau. [Lượt #18](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53197200307) · [Biên nhận](D:/MilanTools/artifacts/critical-recovery/44845bc-final-order-models.json)
+
 ## Prompt desktop rút gọn và bộ ca mở rộng · 31/12/2026
 
 Lượt #11 so A/B trên cùng năm mục tiêu, cùng oracle và đổi thứ tự hai biến thể theo ca. Model được chạy trên runner CPU AMD EPYC bốn luồng, `llama.cpp b13171`, 3.072 token ngữ cảnh và strict schema. Công thức prompt gọn dùng chỉ số menu 0-based và tham chiếu nhãn đã thu thập. Tập thêm ba ca đánh giá riêng, giữ nguyên native catalog. [Run #11](https://github.com/VuHoHaiTrieu/Milan/actions/runs/52966557805) · [Biên nhận chi tiết](D:/MilanTools/artifacts/critical-recovery/0dbf381-model-ab.json)

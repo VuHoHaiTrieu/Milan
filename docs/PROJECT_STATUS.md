@@ -1,5 +1,17 @@
 # Trạng thái dự án
 
+## Phân tầng giải nghĩa và lập kế hoạch · 2027-01-02
+
+`ef3fc0b` tách giải nghĩa mục tiêu hai nguồn khỏi định vị control và thực hiện. Luồng tra cứu dùng goal planner để loại các bước không còn đường đủ lượt, tự chọn bước bắt buộc và tự chốt sau ba bản ghi đã kiểm. Thay đổi ở desktop goal, research agent và hai thành phần Trợ lý. Model #16 chạy lại bốn Qwen trên cùng oracle. Ở nhánh tách, một nháp đúng và bốn lần từ chối đúng trong 12 lượt. [Kiểm toán kiến trúc](GENERAL_COMPUTER_INTELLIGENCE.md) · [Đối chứng](AUTONOMOUS_AGENT_BENCHMARK.md)
+
+`2a9a86c` là source gói và CI #298. Kiểm frontend lint, typecheck, build và 94 test, Rust format, Clippy, 213 test thư viện, 8 tích hợp và 5 phép Windows riêng đều đạt. Windows #51 qua cài mới, nâng cấp từ fixture cùng payload và gỡ. APK ARM64 ký thử qua static và căn 16 KiB. Bốn gói được xác minh theo SHA-256 trên D. [CI #298](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53194448623) · [Kết quả và artifact](RUNTIME_ACCEPTANCE.md)
+
+`1502577` bổ sung phép đo thao tác tra cứu thật trong runner Windows. Luồng sản phẩm xác minh ba revision Wikipedia, truy vấn thêm Crossref, tự tạo Markdown và đọc lại đúng byte. Mô hình là Qwen3-1.7B trong runner thử, còn ca chạy Tauri tương tác chờ môi trường. [Biên nhận](D:/MilanTools/artifacts/critical-recovery/1502577-live-public-research.json)
+
+Không thay đổi Android Manifest, Tauri capabilities hay lockfile. npm production audit có 0 advisory. OSV so 432 bản crate, ghi một thông báo bảo trì `chrono` ngoài cây đang dùng ở hai target. Còn ba VSIX bị khóa với lỗi chia sẻ. DriveGuard chặn DOC-04 và pilot quyền theo nhiệm vụ giữ ở fixture. Mục tiêu tổng quát vẫn chưa đạt. Khi có desktop thường đủ dự trữ, chạy launcher DOC-04 với dữ liệu tổng hợp và đo các tiêu chí thu hồi/Stop cùng hậu kiểm. [Bảng điểm](D:/MilanTools/artifacts/critical-recovery/2a9a86c-native-acceptance/score.json) · [OSV](D:/MilanTools/artifacts/critical-recovery/2a9a86c-rust-osv.json) · [Điều kiện môi trường](AUTONOMOUS_AGENT_BLOCKERS.md)
+
+`44845bc` sửa ràng buộc trước và sau rồi qua CI #299, vòng đời Windows #52 và Android static. Lượt model #18 có ba nháp đúng và bốn lần dừng đúng ngoài phạm vi trong nhánh tách diễn giải. Tập 150 native giữ một BLOCKED và 149 NOT_RUN, gồm 60/60 acceptance NOT_RUN. C lúc 14:28 còn khoảng 540 MiB và cả ba VSIX vẫn khóa. Cổng runtime Windows chờ host đủ dự trữ hoặc desktop tương tác được cấp quyền. Hai thử nghiệm emulator Intel phát hiện ANR trước khi cài Milan. [Lượt #18](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53197200307) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Checkpoint](D:/MilanTools/artifacts/critical-recovery/verified-breakthrough-checkpoint-44845bc.json)
+
 ## Khôi phục trí tuệ tự chủ · 2027-01-02
 
 Mã sản phẩm `b46e255d58e251b734742f2e649dcae449f753bb` đưa lập kế hoạch trên trạng thái hữu hạn vào luồng ghép hai nguồn UIA và phân tích tối đa ba tài liệu đã chọn. Auto chuyển yêu cầu báo cáo Word vào cửa sổ chọn tệp. Backend giữ lỗi riêng từng nguồn, giữ đoạn trích và số dòng từ các nguồn đọc được, sau đó chuẩn bị báo cáo cho hộp thoại lưu hiện hành trên Windows. Thay đổi ở Rust planner, desktop adapter, knowledge, IPC và hai thành phần Trợ lý. [Kiến trúc và câu thử](GENERAL_COMPUTER_INTELLIGENCE.md)

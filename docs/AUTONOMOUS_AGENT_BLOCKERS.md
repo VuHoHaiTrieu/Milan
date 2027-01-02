@@ -1,5 +1,13 @@
 # Blocker nghiệm thu Milan · 30/12/2026
 
+## Điều kiện chạy native tại checkpoint `2a9a86c` · 02/01/2027
+
+Lần kiểm lại lúc 03:08 ghi khoảng 601 MiB trống trên C, đủ ba VSIX trả `0x80070020` và 12 tiến trình VS Code còn chạy. Chưa thu hồi byte nào. Cần người dùng tự thoát VS Code để kiểm khóa và cách ly đúng ba mục. So với dự trữ 5 GiB, ngay cả khi chuyển thành công cả ba mục vẫn thiếu khoảng 3,1 GiB theo mẫu. Phương án độc lập là desktop VM tương tác bằng tài khoản thường do chủ dự án cấp quyền. Không phát hiện trình quản lý hoặc tiến trình VM tương tác mới trong lần kiểm trên host. Digest Notepad host vẫn trùng hồ sơ đã ký trước đó. [Kiểm khóa](D:/MilanTools/artifacts/critical-recovery/breakthrough-storage-preflight.json) · [Định danh Notepad](D:/MilanTools/artifacts/critical-recovery/2a9a86c-notepad-digest.json) · [DriveGuard](D:/MilanTools/artifacts/critical-recovery/2a9a86c-windows-hosted/preview-preflight.json)
+
+Cả hai guest Intel API 34 ghi ANR của System UI trước cài. Tăng guest từ hai lõi và 3 GiB sang ba lõi và 4 GiB vẫn tái hiện lỗi hạ tầng. Các lần thử đã chốt bằng log trước cài và ảnh sau khởi động. Nghiệm thu Android cần guest đủ ổn định hoặc thiết bị ARM64 khi chủ dự án bỏ hoãn. [Đối chứng Android](RUNTIME_ACCEPTANCE.md)
+
+Kiểm lại lúc 14:28, C còn `566.329.344` byte và vẫn có 12 tiến trình Code. Cả ba cache được duyệt tiếp tục từ chối mở độc quyền. [Lần kiểm mới nhất](D:/MilanTools/artifacts/critical-recovery/44845bc-storage-locks.json)
+
 ## Kiểm lại điều kiện trên source `b46e255` · 02/01/2027
 
 Lúc 02:24, C còn `629.702.656` byte và D còn `45.226.004.480` byte. Kiểm đọc độc quyền ba mục đã duyệt đều trả `0x80070020`. PID VS Code 10480 và 11 tiến trình Code khác vẫn hiện diện. Không có byte được thu hồi. Chênh lệch so với ngưỡng 5 GiB khoảng 4,41 GiB. Nếu sau khi thoát có thể cách ly đủ cả ba mục, C vẫn cần thêm khoảng 3,08 GiB theo mẫu này. [Biên nhận dung lượng và khóa](D:/MilanTools/artifacts/critical-recovery/b46e255-storage-locks.json)

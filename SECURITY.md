@@ -1,5 +1,11 @@
 # Chính sách bảo mật
 
+## Giải nghĩa mục tiêu trước khi lập kế hoạch
+
+Model cục bộ nhận câu yêu cầu và hai tiêu đề đã chọn khi cần giải nghĩa thứ tự. Danh mục diễn giải giới hạn ở đích đã nêu và vai trò cho từng cửa sổ. Nội dung control, tọa độ, đường dẫn, văn bản để ghi và grant không thuộc câu trả lời model. Adapter ghim danh tính UIA, xác minh duy nhất từng nguồn và đọc lại bằng chứng trước khi tạo preview. Một nguồn mơ hồ hoặc mất hiệu lực làm luồng dừng trước preview. Thẻ foreground và picker vẫn cấp phép riêng cho tác động thực tế. [Ranh giới kiến trúc](docs/GENERAL_COMPUTER_INTELLIGENCE.md)
+
+Trong tra cứu công khai, kiểm tra khả thi dùng thống kê số lượt và nguồn. Chỉ bản ghi kiểm qua API đích chính thức được tính đủ điều kiện. Việc chọn do model hay planner đều đi qua worker hiện hành và phạm vi cho phép từ màn hình tra cứu. Dừng của người dùng tiếp tục được kiểm trước và sau mỗi yêu cầu mạng.
+
 ## Auto tìm tệp theo siêu dữ liệu
 
 Bộ lọc từ văn bản chỉ có thể đi qua schema `Query` và scanner hiện có. Đường dẫn, yêu cầu ghép tác động, phép loại trừ chưa hỗ trợ và tổ hợp lọc mâu thuẫn bị từ chối. Picker hệ điều hành là nguồn của phạm vi. Cây Android và thư mục Windows giữ cổng cấp quyền, hạn dùng, hủy, kiểm tra provider và link hiện có. Nút tìm từ Trợ lý cần một lần chọn thư mục mới rồi bấm chạy. Tệp và tên tệp không được gửi cho model. Pilot tạo tệp giữ create-new và có kiểm thử alias hard link vào fixture khác.

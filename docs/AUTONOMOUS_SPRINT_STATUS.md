@@ -1,5 +1,11 @@
 # Milan Autonomous Engineering Ledger
 
+## Giải nghĩa tách riêng và kiểm tra nguồn mạng thật · 2027-01-02
+
+`ef3fc0b` dùng goal typed cho ghép nguồn và planner giới hạn các bước khả thi của tra cứu. Lượt #16 dùng cùng oracle để đo lỗi đủ dữ liệu và sai định vị riêng. `2a9a86c` qua CI #298, Windows #51 và Android static. `1502577` dùng API công khai thật qua luồng nghiên cứu để đối chiếu ba revision Wikipedia và đọc lại báo cáo mới. Windows native còn chặn bởi DriveGuard. [Trạng thái](PROJECT_STATUS.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Biên nhận nghiên cứu](D:/MilanTools/artifacts/critical-recovery/1502577-live-public-research.json)
+
+`44845bc` làm rõ chiều của quan hệ trước và sau trong goal Windows. Mỗi ràng buộc thứ tự có thể được kiểm trước khi mở menu cho model. Bản phát hành thử nghiệm theo SHA mới được dựng lại trên runner. [Thứ tự nguồn](GENERAL_COMPUTER_INTELLIGENCE.md) · [CI #299](https://github.com/VuHoHaiTrieu/Milan/actions/runs/53197200317)
+
 ## Khôi phục bộ lập kế hoạch và đo thêm model · 2027-01-02
 
 `efb9763` ghim và chạy thêm Qwen3-1.7B Q8_0 cùng Qwen3.5-2B Q4_K_M trên Windows hosted, cùng hai model đang có. `b46e255` nối lập kế hoạch hữu hạn vào ghép nguồn UIA và luồng tài liệu báo cáo Word. Hồi quy xác minh DOCX chứa đoạn trích hợp lệ và thông báo nguồn CSV lỗi. CI #296 qua Windows và Android static. Kết quả mới chưa có biên nhận sản phẩm Windows tương tác vì DriveGuard chặn ở dự trữ C. Tập 60 acceptance vẫn chưa chạy. [Trạng thái](PROJECT_STATUS.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Bảng điểm](D:/MilanTools/artifacts/critical-recovery/b46e255-native-acceptance/score.json)

@@ -1,5 +1,11 @@
 # Milan completion matrix
 
+## G0–G9 · Tách diễn giải khỏi lập kế hoạch · 2027-01-02
+
+G1 đo ba phương án trên cùng ba ca fixture, hai ca Win32 giữ nguyên. Nhánh tách diễn giải có một nháp đúng và bốn lượt từ chối đúng khi nguồn ngoài phạm vi trong 12 lượt. G3 áp dụng mục tiêu typed trên desktop và giới hạn khả thi theo ngân sách ở tra cứu. G4/G5 thiếu tác động Tauri tương tác và công việc xuyên ứng dụng thực. G6 giữ pilot quyền theo nhiệm vụ ở fixture, chờ kiểm tương tác và thu hồi. G0 vẫn chặn host Windows ở DriveGuard. Benchmark native giữ một BLOCKED và 149 NOT_RUN. Tất cả 60 acceptance là NOT_RUN. Mục tiêu cuối `NOT ACHIEVED`. [Benchmark](AUTONOMOUS_AGENT_BENCHMARK.md) · [Native](D:/MilanTools/artifacts/critical-recovery/2a9a86c-native-acceptance/score.json)
+
+G7 có bộ cài Windows thử và APK ký thử đã xác minh. Hai guest Android mở ứng dụng, đồng thời ghi ANR của System UI trước khi cài Milan. Cả hai thiếu bằng chứng đầy đủ cho Overview và Android vật lý vẫn hoãn. [Runtime](RUNTIME_ACCEPTANCE.md)
+
 ## G0–G9 · Khôi phục trí tuệ tự chủ · 2027-01-02
 
 G1 có bốn model chạy thật dưới cùng oracle Windows. Cả bốn đạt 0/3 trên nhóm mục tiêu nhiều bước mới. G3 dùng chung planner trạng thái hữu hạn để ràng buộc bằng chứng desktop và phân tích tài liệu được chọn. G4/G5 vẫn thiếu Tauri desktop có tác động và biên nhận xuyên ứng dụng. G6 tiếp tục giữ pilot trong fixture. G0 chặn host vì dự trữ C. G8 ghi 0 ca chạy trong tập 150, gồm 1 BLOCKED và 149 NOT_RUN. Tập 60 acceptance có 60 NOT_RUN, mục tiêu 57/60 còn thiếu. G9 giữ `NOT ACHIEVED`. [Model](AUTONOMOUS_AGENT_BENCHMARK.md) · [Nghiệm thu](RUNTIME_ACCEPTANCE.md) · [Bảng điểm](D:/MilanTools/artifacts/critical-recovery/b46e255-native-acceptance/score.json)
