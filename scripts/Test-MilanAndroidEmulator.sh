@@ -197,6 +197,36 @@ install_milan() {
     tee "$scratch/install.txt" &&
     grep -Fxq 'Success' <(tr -d '\r' < "$scratch/install.txt")
 }
+wait_for_aosp_home() {
+  local limit=$((SECONDS+240)) stable=0 previous_faults='' state activity focus home faults
+  while (( SECONDS < limit )); do
+    state=$(timeout 20s "${device[@]}" shell am get-started-user-state 0 | tr -d '\r' || true)
+    home=$(timeout 20s "${device[@]}" shell cmd package resolve-activity --brief --user 0 \
+      -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1 | tr -d '\r' || true)
+    activity=$(timeout 20s "${device[@]}" shell dumpsys activity activities | grep 'topResumedActivity=' | tail -n 1 || true)
+    focus=$(timeout 20s "${device[@]}" shell dumpsys window | grep 'mCurrentFocus=' | tail -n 1 || true)
+    if timeout 20s "${device[@]}" logcat -d -b events -t 500 > "$scratch/boot-events.txt"; then
+      faults=$(grep -E 'am_(anr|crash)' "$scratch/boot-events.txt" || true)
+      if [[ "$state" == RUNNING_UNLOCKED && "$home" =~ ^[[:alnum:]_.]+/ &&
+            "$home" != android/* && "$home" != com.android.settings/* &&
+            "$activity" == *"$home"* && "$focus" == *"${home%/*}/"* && "$faults" == "$previous_faults" ]]; then
+        stable=$((stable+1))
+      else
+        stable=0
+      fi
+      previous_faults="$faults"
+    else
+      stable=0
+    fi
+    printf 'elapsed=%s stable=%s state=%s home=%s activity=%s focus=%s\n' \
+      "$SECONDS" "$stable" "$state" "$home" "$activity" "$focus" >> "$evidence/guest-readiness.txt"
+    if (( stable == 3 )); then return 0; fi
+    sleep 10
+  done
+  printf '%s\n' "$previous_faults" > "$evidence/guest-readiness-faults.txt"
+  echo 'The isolated AOSP guest did not reach an unlocked and stable Home screen before installation.' >&2
+  return 1
+}
 if ! wait_for_package_service; then capture_screen guest-package-service; exit 1; fi
 if ! wait_for_webview_service; then
   cp "$scratch/webview.txt" "$evidence/guest-webview.txt"
@@ -204,6 +234,11 @@ if ! wait_for_webview_service; then
   exit 1
 fi
 cp "$scratch/webview.txt" "$evidence/guest-webview.txt"
+if [[ "$image_variant" == default ]]; then
+  timeout 30s "${device[@]}" shell input keyevent KEYCODE_WAKEUP
+  timeout 30s "${device[@]}" shell wm dismiss-keyguard
+  if ! wait_for_aosp_home; then capture_screen guest-home-not-ready; exit 1; fi
+fi
 # Capture guest health before the APK is present. This separates startup
 # or system-service failures from problems first seen after Milan starts.
 capture_screen guest-before-install
