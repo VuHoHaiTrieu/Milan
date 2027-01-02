@@ -28,6 +28,9 @@ on:
         type: choice
         default: default
         options: [default, google_apis]
+      package_source:
+        description: Optional earlier CI SHA with identical product files
+        type: string
 
 permissions:
   contents: read
@@ -41,6 +44,9 @@ jobs:
       MILAN_ANDROID_IMAGE_VARIANT: ${{ inputs.image_variant || 'default' }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -68,12 +74,23 @@ jobs:
       - name: Fetch the verified test APK from the same commit
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_PACKAGE_SOURCE: ${{ inputs.package_source }}
         run: |
           set -euo pipefail
+          package_source=${REQUESTED_PACKAGE_SOURCE:-$GITHUB_SHA}
+          [[ "$package_source" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$package_source" "$GITHUB_SHA"
+          if ! git diff --quiet "$package_source" "$GITHUB_SHA" -- . \
+            ':(exclude).github/workflows/android-emulator-acceptance.yml' \
+            ':(exclude)scripts/Test-MilanAndroidEmulator.sh' \
+            ':(exclude)scripts/Test-MilanHostedNodeTransport.ps1'; then
+            echo 'An earlier package may only be used after the listed fixture-only changes.' >&2
+            exit 1
+          fi
           deadline=$((SECONDS + 1320))
           ci_run=''
           until [[ "$ci_run" =~ ^[0-9]+$ ]]; do
-            ci_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" \
+            ci_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$package_source" \
               --event push --limit 5 --json databaseId,conclusion \
               --jq 'map(select(.conclusion == "success"))[0].databaseId // empty')
             if [[ "$ci_run" =~ ^[0-9]+$ ]]; then break; fi
@@ -87,9 +104,10 @@ jobs:
           if [[ "$MILAN_ANDROID_IMAGE_VARIANT" == default ]]; then
             package=android-test-package-x86_64
           fi
-          gh run download "$ci_run" --repo "$GITHUB_REPOSITORY" --name "$package-$GITHUB_SHA" \
+          gh run download "$ci_run" --repo "$GITHUB_REPOSITORY" --name "$package-$package_source" \
             --dir "$RUNNER_TEMP/milan-signed-apk"
-          echo "Downloaded the exact-source package from CI run $ci_run."
+          echo "Downloaded the verified package from CI run $ci_run, built at $package_source."
+          printf 'MILAN_ANDROID_PACKAGE_SOURCE=%s\n' "$package_source" >> "$GITHUB_ENV"
           sdkmanager "platform-tools" "build-tools;35.0.1"
       - name: Install and verify the Overview on an isolated Android emulator
         env:

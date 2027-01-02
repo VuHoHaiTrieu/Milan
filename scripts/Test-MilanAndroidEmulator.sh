@@ -69,6 +69,7 @@ app=com.vuhohaitrieu.milan
 tools="$sdk/build-tools/35.0.1"
 package="${MILAN_ANDROID_TEST_PACKAGE:?Exact-source package required}"
 signed="$package/milan-$package_arch-test-signed.apk"
+export MILAN_ANDROID_PACKAGE_SOURCE=${MILAN_ANDROID_PACKAGE_SOURCE:-$GITHUB_SHA}
 python3 - "$signed" "$package/android-package.json" "$app_abi" <<'PY'
 import hashlib
 import json
@@ -79,7 +80,7 @@ from zipfile import ZipFile
 
 apk = Path(sys.argv[1])
 manifest = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-assert manifest["sourceSha"] == os.environ["GITHUB_SHA"]
+assert manifest["sourceSha"] == os.environ["MILAN_ANDROID_PACKAGE_SOURCE"]
 assert manifest["file"] == apk.name and manifest["bytes"] == apk.stat().st_size
 assert manifest["sha256"] == hashlib.sha256(apk.read_bytes()).hexdigest()
 assert manifest["abi"] == sys.argv[3]
@@ -398,7 +399,8 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 print(json.dumps({
-    "sourceSha": os.environ["GITHUB_SHA"],
+    "sourceSha": os.environ["MILAN_ANDROID_PACKAGE_SOURCE"],
+    "harnessSha": os.environ["GITHUB_SHA"],
     "apkSha256": sha(sys.argv[1]),
     "screenshotSha256": sha(sys.argv[2]),
     "api": int(sys.argv[5]),
